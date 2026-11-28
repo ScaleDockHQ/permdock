@@ -1719,6 +1719,7 @@ declare
   v_request jsonb;
   v_facts jsonb;
   v_covers jsonb;
+  v_cover_facts jsonb;
   v_member text[];
   v_delegator uuid;
 begin
@@ -1840,7 +1841,53 @@ begin
         and (c ->> 'within' is null or c ->> 'within' = v_request ->> 'within')
         and (c ->> 'resources' is null or c -> 'resources' ? (v_request ->> 'resource'))
     loop
-      if "permdock".permdock_cover_approves(v_delegator, v_request -> 'approvers', v_request ->> 'within', v_request ->> 'requester') then
+      -- Each delegator's facts are read once, over the requests a cover of theirs reaches.
+      if v_cover_facts is null then
+        if v_member is null then
+          select coalesce(array_agg(m.id::text), '{}') into v_member from "permdock".member_organization_ids() m(id);
+        end if;
+        with applicable as (
+          select c ->> 'delegator' as delegator, r
+          from jsonb_array_elements(v_covers) c, jsonb_array_elements(v_requests) r
+          where coalesce(r ->> 'requester', '') <> ''
+            and c ->> 'delegator' <> r ->> 'requester'
+            and (c ->> 'within' is null or c ->> 'within' = r ->> 'within')
+            and (c ->> 'resources' is null or c -> 'resources' ? (r ->> 'resource'))
+            and (r ->> 'within' is null or r ->> 'within' = any (v_member))
+        ),
+        cover_leaves as (
+          select a.delegator, a.r ->> 'within' as within, l ->> 'permission' as permission
+          from applicable a, jsonb_path_query(a.r -> 'approvers', 'strict $.** ? (@.kind == "permission")') l
+        ),
+        cover_managers as (
+          select distinct a.delegator, a.r ->> 'requester' as requester, a.r ->> 'within' as within, coalesce(l -> 'levels', '1'::jsonb) as levels
+          from applicable a, jsonb_path_query(a.r -> 'approvers', 'strict $.** ? (@.kind == "manager")') l
+        )
+        select coalesce(jsonb_object_agg(d.delegator, jsonb_build_object(
+          'global', (
+          select coalesce(jsonb_object_agg(p.permission, coalesce("permdock".permdock_has_permission_for(d.delegator::uuid, p.permission), false)), '{}'::jsonb)
+          from (select distinct l.permission from cover_leaves l where l.delegator = d.delegator and l.within is null and l.permission is not null) p
+        ),
+          'within', (
+          select coalesce(jsonb_object_agg(p.permission, (
+            select coalesce(jsonb_agg(i.id::text), '[]'::jsonb)
+            from "permdock".permitted_organization_ids_by_permission_for(d.delegator::uuid, p.permission) i(id)
+          )), '{}'::jsonb)
+          from (select distinct l.permission from cover_leaves l where l.delegator = d.delegator and l.within is not null and l.permission is not null) p
+        ),
+        'manages', (
+          select coalesce(jsonb_object_agg(
+            jsonb_build_array(m.requester, m.within, m.levels::text::integer)::text,
+            coalesce("permdock".permdock_manages_for(d.delegator, m.requester, m.levels::text::integer, m.within), false)
+          ), '{}'::jsonb)
+          from cover_managers m
+          where m.delegator = d.delegator and jsonb_typeof(m.levels) = 'number' and m.levels::text ~ '^[0-9]{1,2}$'
+        )
+        )), '{}'::jsonb)
+        into v_cover_facts
+        from (select distinct a.delegator from applicable a) d;
+      end if;
+      if "permdock".permdock_approver_matches(v_request -> 'approvers', v_request ->> 'within', v_request ->> 'requester', v_delegator::text, coalesce(v_cover_facts -> v_delegator::text, '{}'::jsonb)) then
         return next v_request ->> 'id';
         exit;
       end if;
