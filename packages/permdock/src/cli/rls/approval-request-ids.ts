@@ -29,9 +29,6 @@ const APPROVER_MATCHES = "permdock_approver_matches";
  */
 const MAX_APPROVER_REQUESTS = 5000;
 
-/** The function `rls.approvals.delegations` writes for a cover's own rights. */
-const COVER_APPROVES = "permdock_cover_approves";
-
 /**
  * `permdock_approver_request_ids(p_requests jsonb, p_kinds jsonb, p_current
  * boolean default false)`: the `id` of every element of `p_requests` (`{ id,
@@ -40,10 +37,11 @@ const COVER_APPROVES = "permdock_cover_approves";
  * kind to its approvers, and `p_current` passes each element's `approvers`, as
  * the provider's `approvers` and `requestApprovers` options do. An element
  * answers as `permdock_is_approver` does for it, but the caller's `holder()`,
- * manager and cover facts are read once per call, not once per request. A
- * policy or a set query calls it uncorrelated, so Postgres runs it once per
- * statement. More than `MAX_APPROVER_REQUESTS` elements raise `54000`, and a
- * `p_kinds` entry under the empty kind matches nothing.
+ * manager and cover facts, and each cover's delegator's facts, are read once
+ * per call, not once per request. A policy or a set query calls it
+ * uncorrelated, so Postgres runs it once per statement. More than
+ * `MAX_APPROVER_REQUESTS` elements raise `54000`, and a `p_kinds` entry under
+ * the empty kind matches nothing.
  */
 export function approverRequestIdsSql(
   ctx: RlsSqlContext,
@@ -119,6 +117,56 @@ export function approverRequestIdsSql(
       where jsonb_typeof(m.levels) = 'number' and m.levels::text ~ '^[0-9]{1,2}$'
     )`
     : "";
+  const database = ctx.authorize === "database";
+  // A cover passes on the delegator's own rights, as permdock_cover_approves
+  // decides them: holder() through the _for helpers in database mode only.
+  const delegatorGlobal = database
+    ? `(
+          select coalesce(jsonb_object_agg(p.permission, coalesce(${qualified(ctx, PERMISSION_HELPERS.hasFor)}(d.delegator::${user}, p.permission), false)), '{}'::jsonb)
+          from (select distinct l.permission from cover_leaves l where l.delegator = d.delegator and l.within is null and l.permission is not null) p
+        )`
+    : "'{}'::jsonb";
+  const delegatorTenant =
+    database && root !== undefined
+      ? `(
+          select coalesce(jsonb_object_agg(p.permission, (
+            select coalesce(jsonb_agg(i.id::text), '[]'::jsonb)
+            from ${qualified(ctx, checkName(`${permittedByPermissionHelper(root)}_for`))}(d.delegator::${user}, p.permission) i(id)
+          )), '{}'::jsonb)
+          from (select distinct l.permission from cover_leaves l where l.delegator = d.delegator and l.within is not null and l.permission is not null) p
+        )`
+      : "'{}'::jsonb";
+  const delegatorManages = options.managers
+    ? `,
+        'manages', (
+          select coalesce(jsonb_object_agg(
+            jsonb_build_array(m.requester, m.within, m.levels::text::integer)::text,
+            coalesce(${qualified(ctx, MANAGES_FOR)}(d.delegator, m.requester, m.levels::text::integer, m.within), false)
+          ), '{}'::jsonb)
+          from cover_managers m
+          where m.delegator = d.delegator and jsonb_typeof(m.levels) = 'number' and m.levels::text ~ '^[0-9]{1,2}$'
+        )`
+    : "";
+  const coverManagerLeaves = options.managers
+    ? `,
+        cover_managers as (
+          select distinct a.delegator, a.r ->> 'requester' as requester, a.r ->> 'within' as within, coalesce(l -> 'levels', '1'::jsonb) as levels
+          from applicable a, jsonb_path_query(a.r -> 'approvers', 'strict $.** ? (@.kind == "manager")') l
+        )`
+    : "";
+  // A request in a tenant counts only where the caller is a member, as the
+  // loop below skips the others before it looks at a cover.
+  const memberOnly =
+    root === undefined
+      ? "r ->> 'within' is null"
+      : "(r ->> 'within' is null or r ->> 'within' = any (v_member))";
+  const loadMember =
+    root === undefined
+      ? ""
+      : `
+        if v_member is null then
+          select coalesce(array_agg(m.id::text), '{}') into v_member from ${qualified(ctx, memberIdsHelper(root))}() m(id);
+        end if;`;
   const member =
     root === undefined
       ? `    if v_request ->> 'within' is not null then
@@ -158,7 +206,29 @@ ${member}
         and (c ->> 'within' is null or c ->> 'within' = v_request ->> 'within')
         and (c ->> 'resources' is null or c -> 'resources' ? (v_request ->> 'resource'))
     loop
-      if ${qualified(ctx, COVER_APPROVES)}(v_delegator, v_request -> 'approvers', v_request ->> 'within', v_request ->> 'requester') then
+      -- Each delegator's facts are read once, over the requests a cover of theirs reaches.
+      if v_cover_facts is null then${loadMember}
+        with applicable as (
+          select c ->> 'delegator' as delegator, r
+          from jsonb_array_elements(v_covers) c, jsonb_array_elements(v_requests) r
+          where coalesce(r ->> 'requester', '') <> ''
+            and c ->> 'delegator' <> r ->> 'requester'
+            and (c ->> 'within' is null or c ->> 'within' = r ->> 'within')
+            and (c ->> 'resources' is null or c -> 'resources' ? (r ->> 'resource'))
+            and ${memberOnly}
+        ),
+        cover_leaves as (
+          select a.delegator, a.r ->> 'within' as within, l ->> 'permission' as permission
+          from applicable a, jsonb_path_query(a.r -> 'approvers', 'strict $.** ? (@.kind == "permission")') l
+        )${coverManagerLeaves}
+        select coalesce(jsonb_object_agg(d.delegator, jsonb_build_object(
+          'global', ${delegatorGlobal},
+          'within', ${delegatorTenant}${delegatorManages}
+        )), '{}'::jsonb)
+        into v_cover_facts
+        from (select distinct a.delegator from applicable a) d;
+      end if;
+      if ${matches}(v_request -> 'approvers', v_request ->> 'within', v_request ->> 'requester', v_delegator::text, coalesce(v_cover_facts -> v_delegator::text, '{}'::jsonb)) then
         return next v_request ->> 'id';
         exit;
       end if;
@@ -167,6 +237,7 @@ ${member}
   const coverDeclarations = options.delegations
     ? `
   v_covers jsonb;
+  v_cover_facts jsonb;
   v_member text[];
   v_delegator ${user};`
     : "";
