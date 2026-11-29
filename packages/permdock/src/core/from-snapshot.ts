@@ -57,26 +57,42 @@ function resourceRef(
     : { type: permission.resource, id };
 }
 
+interface FromSnapshotOptions {
+  readonly tenant?: string;
+  readonly team?: string;
+  /** The `clientBundle(policy)` of a snapshot built with `omitStatic`. */
+  readonly bundle?: ClientBundle;
+  /**
+   * The `customRoleRecord` of each tenant the snapshot names custom roles of,
+   * and of the global roles (`null`). A role without its record grants
+   * nothing.
+   */
+  readonly customRoles?: readonly CustomRoleRecord[];
+}
+
 export function fromSnapshot(
   input: Snapshot,
-  options: {
-    readonly tenant?: string;
-    readonly team?: string;
-    /** The `clientBundle(policy)` of a snapshot built with `omitStatic`. */
-    readonly bundle?: ClientBundle;
-    /**
-     * The `customRoleRecord` of each tenant the snapshot names custom roles of,
-     * and of the global roles (`null`). A role without its record grants
-     * nothing.
-     */
-    readonly customRoles?: readonly CustomRoleRecord[];
-  } = {},
+  options: FromSnapshotOptions = {},
 ): PermDock {
   const wire = parseSnapshot(input);
   const snapshot = expandSnapshot(
     wire,
     compact({ bundle: options.bundle, customRoles: options.customRoles }),
   );
+  return scopedInstance(wire, snapshot, options);
+}
+
+/**
+ * The instance of one tenant and team over a snapshot that is already parsed
+ * and expanded. The expanded grants are frozen and do not depend on the tenant
+ * or team, so `tenant()` and `team()` share them and never expand the wire
+ * snapshot again.
+ */
+function scopedInstance(
+  wire: Snapshot,
+  snapshot: ExpandedSnapshot,
+  options: FromSnapshotOptions,
+): PermDock {
   const subject = subjectFromSnapshot(snapshot, options.tenant);
   const team = options.team;
 
@@ -296,8 +312,9 @@ export function fromSnapshot(
       return (): void => undefined;
     },
     tenant(id: string): PermDock {
-      return fromSnapshot(
+      return scopedInstance(
         wire,
+        snapshot,
         compact({
           tenant: id,
           team,
@@ -307,8 +324,9 @@ export function fromSnapshot(
       );
     },
     team(id: string): PermDock {
-      return fromSnapshot(
+      return scopedInstance(
         wire,
+        snapshot,
         compact({
           tenant: options.tenant,
           team: id,

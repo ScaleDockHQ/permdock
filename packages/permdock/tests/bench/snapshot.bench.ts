@@ -93,6 +93,12 @@ describe("snapshot", () => {
       bench("serialise with omitStatic", () => {
         JSON.stringify(lean);
       }),
+      bench("tenant() of a snapshot instance", () => {
+        client.tenant("org0");
+      }),
+      bench("tenant() with the bundle", () => {
+        leanClient.tenant("org0");
+      }),
       bench("decide() from the snapshot", () => {
         client.decide(leaf, row);
       }),
