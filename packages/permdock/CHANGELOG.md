@@ -1,5 +1,11 @@
 # permdock
 
+## 0.38.2
+
+### Patch Changes
+
+- [#399](https://github.com/ScaleDockHQ/permdock/pull/399) [`528b72a`](https://github.com/ScaleDockHQ/permdock/commit/528b72a2a17729ecd680b10ef28c82bb26185a4c) Thanks [@martijn00](https://github.com/martijn00)! - `tenant()` and `team()` on an instance built with `fromSnapshot` reuse the expanded snapshot instead of parsing and expanding it again. On a CentraKit-size policy a call takes 0.003 ms instead of 3 ms, which matters for a navigation that scopes the instance once per permission check. Building a snapshot is about a third faster, because its type-level table no longer hashes a decision token for every permission.
+
 ## 0.38.1
 
 ### Patch Changes
