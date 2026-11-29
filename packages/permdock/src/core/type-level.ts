@@ -2,6 +2,7 @@ import type { Decision } from "./decision.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type { ExpandedSnapshot, SnapshotTypeLevel } from "./snapshot-types.ts";
+import type { Subject } from "./subject.ts";
 
 import { compact } from "./compact.ts";
 import { findPermission } from "./permission-registry.ts";
@@ -21,18 +22,26 @@ function clockDependent(snapshot: ExpandedSnapshot): boolean {
   );
 }
 
+/**
+ * The rowless answer of one permission. The table reads only the outcome and
+ * the denial reasons, so the evaluator runs outcome-only: it neither freezes
+ * the decision nor hashes a decision token, which is most of the cost of
+ * answering every permission of a snapshot.
+ */
 function rowless(
   snapshot: ExpandedSnapshot,
+  subject: Subject,
   permission: Permission,
 ): Decision | null {
   try {
     return evaluateSnapshot(
       snapshot,
-      subjectFromSnapshot(snapshot, undefined),
+      subject,
       permission,
       undefined,
       undefined,
       {},
+      true,
     );
   } catch {
     /* v8 ignore next */
@@ -65,10 +74,11 @@ export function typeLevelOf(
       .filter((entry) => entry.effect === "allow")
       .map((entry) => entry.permission),
   );
+  const subject = subjectFromSnapshot(snapshot, undefined);
   for (const key of [...keys].toSorted()) {
     const permission = findPermission(policy.permissions, key);
     const decision =
-      permission === undefined ? null : rowless(snapshot, permission);
+      permission === undefined ? null : rowless(snapshot, subject, permission);
     if (decision === null) {
       continue;
     }
