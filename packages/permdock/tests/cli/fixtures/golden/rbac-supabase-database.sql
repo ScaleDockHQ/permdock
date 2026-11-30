@@ -27,7 +27,7 @@ create table if not exists "permdock"."user_roles" (
 alter table "permdock"."user_roles" enable row level security;
 revoke all on table "permdock"."user_roles" from authenticated, anon, public;
 
--- permdock helpers (database: reads the membership and user_roles tables) sha-256:_oD6lWb-XsYrvROMSUUIms1ylDcFawceSikEjeW2CmI
+-- permdock helpers (database: reads the membership and user_roles tables) sha-256:dIYBdvwzyTiJ5Wcrc2OJTFmMBP4nk6aZA6xYlVOD7nM
 -- policies call them uncorrelated, so Postgres evaluates each once per statement
 
 create schema if not exists "permdock";
@@ -58,6 +58,10 @@ create table if not exists "permdock".role_permissions (
   effect text not null default 'allow' check (effect in ('allow', 'deny')),
   primary key (role, grant_key, scope)
 );
+-- the API key and token scope checks and the custom-role guard look up a grant key's
+-- rows without the role, which the primary key leads with
+create index if not exists "role_permissions_grant_idx"
+  on "permdock".role_permissions (grant_key, effect);
 alter table "permdock".role_permissions enable row level security;
 revoke all on table "permdock".role_permissions from anon, authenticated, public;
 create or replace function "permdock".permdock_role_grant_keys(p_scope text, p_role text)

@@ -27,7 +27,7 @@ create table if not exists "app"."user_roles" (
 alter table "app"."user_roles" enable row level security;
 revoke all on table "app"."user_roles" from authenticated, anon, public;
 
--- permdock helpers (jwt: reads the role and memberships claims) sha-256:PdpLlcpanrcQzQBGxk0lFmusNdWWfOJ78YG9DohfR04
+-- permdock helpers (jwt: reads the role and memberships claims) sha-256:WxNSuwBbhf8TJTpIcjYGEoSjvd6JJZTsZL41IXsbWZQ
 -- policies call them uncorrelated, so Postgres evaluates each once per statement
 
 create schema if not exists "app";
@@ -58,6 +58,10 @@ create table if not exists "app".role_permissions (
   effect text not null default 'allow' check (effect in ('allow', 'deny')),
   primary key (role, grant_key, scope)
 );
+-- the API key and token scope checks and the custom-role guard look up a grant key's
+-- rows without the role, which the primary key leads with
+create index if not exists "role_permissions_grant_idx"
+  on "app".role_permissions (grant_key, effect);
 alter table "app".role_permissions enable row level security;
 revoke all on table "app".role_permissions from anon, authenticated, public;
 create or replace function "app".permdock_role_grant_keys(p_scope text, p_role text)

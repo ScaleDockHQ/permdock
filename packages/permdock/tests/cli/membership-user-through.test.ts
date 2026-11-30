@@ -227,7 +227,7 @@ describe("membership sources with a user through a profile table", () => {
         'join "public"."contact_profiles" mu on mu."id" = m."contact_profile_id"',
       );
       expect(body).toContain(
-        's."user_id"::text = (mu."user_id")::text and s."disabled_at" is null',
+        `s."user_id" = (pg_catalog.jsonb_populate_record(null::"public"."profiles", pg_catalog.jsonb_build_object('user_id', mu."user_id")))."user_id" and s."disabled_at" is null`,
       );
       expect(body).toContain('s."closed_at" is null');
     }
