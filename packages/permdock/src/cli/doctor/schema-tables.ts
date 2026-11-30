@@ -14,7 +14,7 @@ export async function pd134(
   if (input.config.rls === undefined) {
     return [];
   }
-  const tables = await schemaTables(input.cwd);
+  const tables = await (input.schemaTables?.() ?? schemaTables(input.cwd));
   if (tables.size === 0) {
     return [];
   }

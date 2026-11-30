@@ -61,6 +61,21 @@ export function parseSync(
   return oxc().parseSync(...args);
 }
 
+export function parseTree(
+  ...args: Parameters<typeof Oxc.parseSync>
+): Oxc.ParseResult {
+  const parser = oxc();
+  const [file, text, options] = args;
+  if (!parser.rawTransferSupported()) {
+    return parser.parseSync(file, text, options);
+  }
+  const raw: Oxc.ParserOptions & { readonly experimentalRawTransfer: true } = {
+    ...options,
+    experimentalRawTransfer: true,
+  };
+  return parser.parseSync(file, text, raw);
+}
+
 /** `new Visitor(visitor)` from `oxc-parser`, loaded on first call. */
 export function createVisitor(visitor: Oxc.VisitorObject): Oxc.Visitor {
   return new (oxc().Visitor)(visitor);

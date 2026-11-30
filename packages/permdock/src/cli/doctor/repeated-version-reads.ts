@@ -2,7 +2,7 @@ import type { Estree } from "../codemod/ast.ts";
 import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
 import { nameOf, walk } from "../codemod/ast.ts";
-import { parseSync } from "../core/optional.ts";
+import { parseTree } from "../core/optional.ts";
 
 /** Options that give an instance its own cache or membership source. */
 const OWN_OPTIONS: ReadonlySet<string> = new Set([
@@ -27,7 +27,7 @@ function sitesOf(source: DoctorSource): {
   readonly usesFor: boolean;
   readonly builders: readonly Site[];
 } {
-  const parsed = parseSync(source.file, source.text);
+  const parsed = parseTree(source.file, source.text);
   const failed = parsed.errors.some((error) => {
     // `Severity` is an ambient const enum, which isolated modules cannot reference.
     const severity: string = error.severity;

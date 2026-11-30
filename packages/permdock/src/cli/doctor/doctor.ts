@@ -831,7 +831,12 @@ async function supabaseSetup(
   try {
     manifest = supabaseHookManifest(
       scopeList(policy.scopes),
-      await withSchemaDefaults(input.cwd, input.config, policy),
+      await withSchemaDefaults(
+        input.cwd,
+        input.config,
+        policy,
+        input.schemaTables(),
+      ),
       { out: hookOut(input.cwd, input.config) },
       policy,
     );

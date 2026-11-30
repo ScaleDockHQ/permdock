@@ -8,7 +8,7 @@ vi.mock(import("../../src/cli/core/optional.ts"), async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
-    parseSync: (file: string, source: string) => {
+    parseTree: (file: string, source: string) => {
       if (file.endsWith("throws.ts")) {
         throw new Error("parser crashed");
       }
@@ -16,7 +16,7 @@ vi.mock(import("../../src/cli/core/optional.ts"), async (importOriginal) => {
         const thrown: unknown = "native failure";
         throw thrown;
       }
-      const result = actual.parseSync(file, source);
+      const result = actual.parseTree(file, source);
       if (!file.endsWith("unlabelled.ts")) {
         return result;
       }

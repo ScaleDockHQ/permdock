@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 
 import type { Policy } from "../../index.ts";
+import type { SupabaseManifestTableRead } from "../../supabase/manifest.ts";
 import type { CollectOutcome } from "../collect.ts";
 import type { SqlConnect } from "../pg.ts";
 import type {
@@ -13,7 +14,9 @@ import type { CliIo, PermDockConfig } from "../types.ts";
 import { runCollect } from "../collect.ts";
 import { describeError } from "../core/errors.ts";
 import { doctorSrcPath, listSourceFiles, rel } from "../files.ts";
+import { committedManifest, manifestTableReads } from "../rls/table-reads.ts";
 import { nodeFiles } from "../shared/doctor-files.ts";
+import { schemaTables } from "../sql/schema-tables.ts";
 import { asPolicy, loadModule, pickNamed } from "./load.ts";
 
 export type PolicyLoad =
@@ -53,6 +56,8 @@ export function loadProject(input: {
   let sources: readonly DoctorSource[] | undefined;
   let policyLoad: Promise<PolicyLoad> | undefined;
   let collected: Promise<CollectOutcome> | undefined;
+  let tables: ReturnType<typeof schemaTables> | undefined;
+  let tableReads: Promise<readonly SupabaseManifestTableRead[]> | undefined;
 
   const loadPolicy = (): Promise<PolicyLoad> => {
     policyLoad ??= readPolicy(cwd, config.policy);
@@ -91,6 +96,20 @@ export function loadProject(input: {
         loadPolicy: policy,
       });
       return collected;
+    },
+    schemaTables: () => {
+      tables ??= schemaTables(cwd);
+      return tables;
+    },
+    manifestTableReads: () => {
+      if (tableReads === undefined) {
+        const manifest = committedManifest(cwd);
+        tableReads =
+          manifest === undefined
+            ? Promise.resolve([])
+            : manifestTableReads(cwd, config, manifest);
+      }
+      return tableReads;
     },
   };
 }

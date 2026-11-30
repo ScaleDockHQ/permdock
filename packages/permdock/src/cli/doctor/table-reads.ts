@@ -18,7 +18,8 @@ export async function pd128(
   if (manifest === undefined || recorded === undefined) {
     return [];
   }
-  const current = await manifestTableReads(input.cwd, input.config, manifest);
+  const current = await (input.manifestTableReads?.() ??
+    manifestTableReads(input.cwd, input.config, manifest));
   const now = new Map(current.map((read) => [read.table, read]));
   return recorded.flatMap((read) => {
     if (read.share !== "tenant") {
@@ -78,7 +79,8 @@ export async function pd137(
   if (recorded === undefined || recorded.length === 0) {
     return twoArgument;
   }
-  const reads = await manifestTableReads(input.cwd, input.config, manifest);
+  const reads = await (input.manifestTableReads?.() ??
+    manifestTableReads(input.cwd, input.config, manifest));
   const now = new Map(reads.map((read) => [read.table, read]));
   const valid = new Set(
     (

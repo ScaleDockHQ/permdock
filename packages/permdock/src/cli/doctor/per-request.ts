@@ -2,7 +2,7 @@ import type { CallExpression } from "oxc-parser";
 
 import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
-import { createVisitor, parseSync } from "../core/optional.ts";
+import { createVisitor, parseTree } from "../core/optional.ts";
 
 /** Factories whose answers or entries only pay off when one is shared. */
 const SHARED_FACTORIES: Readonly<Record<string, "PD080" | "PD081">> = {
@@ -52,7 +52,7 @@ function callsInFunctions(
   source: DoctorSource,
   cacheHelpers: ReadonlySet<string>,
 ): readonly Call[] {
-  const { program } = parseSync(source.file, source.text);
+  const { program } = parseTree(source.file, source.text);
   const names = new Map<string, string>();
   const namespaces = new Set<string>();
   const lazy: { start: number; end: number }[] = [];
