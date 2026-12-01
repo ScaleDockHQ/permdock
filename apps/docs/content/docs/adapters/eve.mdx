@@ -157,7 +157,31 @@ createPermDock(policy, {
 
 Approvals from a child appear on the parent session, and the child's `response` policy decides who may answer. [Parallel agents](/docs/security/delegation#parallel-agents) covers the pattern outside eve.
 
-**Schedules.** A `defineSchedule` handler sends with `appAuth` (`principalId: 'eve:app'`), which holds no role, so its tools deny until `subject` maps it; pass a user's auth instead when the work needs that user's grants. Eve's experimental dynamic schedules call their `auth` callback on each occurrence to turn the stored creator into current access; look the creator up there and return `null` for a removed member, and that occurrence fails without running. For a recurring job that PermDock decides at fire time, see [Automations](/docs/concepts/automations).
+**Schedules.** A `defineSchedule` handler sends with `appAuth` (`principalId: 'eve:app'`), which holds no role, so its tools deny until `subject` maps it; pass a user's auth instead when the work needs that user's grants. Eve's dynamic schedules (`eve/schedules`) call their `auth` callback on each occurrence to turn the stored creator into current access; look the creator up there and return `null` for a removed member, and that occurrence fails without running. For a recurring job that PermDock decides at fire time, see [Automations](/docs/concepts/automations).
+
+## Channel subscriptions
+
+eve 1.6.0 lets a session subscribe to a channel's events with `eve__subscribe`. `subscriptionFor(permission, { data?, onEvent })` returns the `onSubscribe` and `onEvent` hooks for `experimental.subscriptions` on `defineChannel` or `githubChannel`:
+
+```ts title="agent/channels/github.ts"
+const { onSubscribe, onEvent } = subscriptionFor(permissions.repo.watch, {
+  data: (input) => loadRepo(input.owner, input.repo),
+  onEvent: ({ event }) => describeGitHubEvent(event),
+});
+
+export default githubChannel({
+  experimental: { subscriptions: { onSubscribe, onEvent } },
+});
+```
+
+- `onSubscribe` decides as the subscribing session's `auth` and throws unless the permission is granted. The message is the denial reason the model reads. `approval-required` is a denial, because subscribing has no approval path.
+- `onEvent` decides again on every delivery and returns `null` when the subscriber no longer holds the grant. Otherwise it returns what your `onEvent` formats.
+- A session without `auth`, a `data` loader that throws and a missing row all deny.
+- `subject`, `actor`, `delegation` and `tenant` apply as for a tool call. The check runs under the tool name `eve__subscribe`, so a delegation's tool list can exclude it.
+
+### Why
+
+Without `onSubscribe`, eve lets any session of the agent subscribe to any scope the channel emits, and it captures `auth` when the session subscribes without checking it again. A revoked member would keep receiving events. Deciding on every delivery closes that gap.
 
 ## Use with better-supabase
 
