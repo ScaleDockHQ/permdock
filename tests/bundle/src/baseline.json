@@ -71,7 +71,7 @@
   "./cli/plugins/powersync": 1052748,
   "./cli/plugins/supabase": 1055605,
   "./cli/plugins/better-supabase": 4562,
-  "./cli/plugins/openapi": 1050467,
+  "./cli/plugins/openapi": 1061112,
   "./cli/plugins/scim": 18583,
   "./cli/plugins/schemas": 289534,
   "./cli/plugins/ui": 289475,
