@@ -67,6 +67,7 @@ pnpm test:runtimes         # Bun, Deno, workerd; CI requires all three
 pnpm lint && pnpm format   # oxlint, oxfmt; `pnpm fix` applies both
 pnpm knip                  # unused files, exports, dependencies
 pnpm size                  # per-entry gzip, failing 1% above the record
+pnpm typecheck:entries     # every entry's .d.ts with skipLibCheck: false (after pnpm build)
 pnpm generate:perf         # generator time and peak RSS against scripts/generate-perf.json
 pnpm runtime:perf && pnpm rls-bench   # runtime matrix, plan-shape gate (Docker)
 pnpm gen:check && pnpm doctor   # catalogs and SQL current; doctors

@@ -252,11 +252,57 @@ jobs:
       - name: Runtimes
         run: pnpm exec turbo run test:runtimes --filter=@permdock/runtimes
 
+  # Every published entry point's declarations with skipLibCheck: false, as a consumer with full
+  # declaration checking reads them. Errors in other packages' declarations only report.
+  entry-types:
+    name: Entry types (TypeScript ${{ matrix.typescript }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix:
+        typescript: [catalog, 7.1.0-beta]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+        with:
+          turbo-team: ${{ vars.TURBO_TEAM }}
+          trust-lockfile: "true"
+
+      - name: Build
+        run: pnpm exec turbo run build --filter=permdock
+
+      - name: Entry types
+        env:
+          TYPESCRIPT: ${{ matrix.typescript }}
+        run: |
+          if [ "$TYPESCRIPT" = "catalog" ]; then
+            node scripts/check-entry-types.ts
+          else
+            node scripts/check-entry-types.ts --typescript "$TYPESCRIPT"
+          fi
+
   # The one required check. A skipped suite counts as passed; a skipped matrix never creates
   # job names that branch protection could require.
   gate:
     name: CI
-    needs: [changes, build, instant, verify, perf, integration, runtimes]
+    needs:
+      [
+        changes,
+        build,
+        instant,
+        verify,
+        perf,
+        integration,
+        runtimes,
+        entry-types,
+      ]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 3
