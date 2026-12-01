@@ -32,6 +32,10 @@ import { tenantFromPath as tenantFromRequestPath } from "../server/tenant-from-p
 import { SUPABASE_OPTIONS, supabaseOptionsOf } from "./definition-options.ts";
 import { subjectFromSupabase } from "./subject.ts";
 
+// This entry depends on `@supabase/middleware` only, and `JWTClaims` lives in
+// `@supabase/server`. Import it once a package this entry already depends on
+// exports it (upstream issue not filed yet, upstream-link:
+// server-jwt-claims-type).
 /**
  * The verified Supabase Auth access-token payload as `@supabase/server`
  * contributes it under `ctx.jwtClaims`. Structural, so the `JWTClaims`
@@ -207,7 +211,9 @@ function readString(ctx: object, key: string): string | undefined {
 /**
  * `authMode` and `authKeyName` are optional upstream contributions (only
  * `withSupabase` makes them), so they are read here instead of being part of
- * the entry's declared prerequisites.
+ * the entry's declared prerequisites. Declare them as optional prerequisites
+ * and drop `Reflect.get` once `@supabase/middleware` supports them (upstream
+ * issue not filed yet, upstream-link: middleware-optional-prerequisites).
  */
 function secretKeySubject(
   subjects: ReadonlyMap<string, Subject>,
@@ -343,6 +349,9 @@ export function createPermDock<
         adapter: "supabase-middleware",
         wrap: composeWraps(options.otel, options.wrap),
         deniedResponse: options.deniedResponse,
+        // Workaround for supabase/middleware#53: entries get no
+        // ExecutionContext, so the app passes `waitUntil`. Read it from the
+        // context once the engine exposes it.
         waitUntil: options.waitUntil,
       }),
     );

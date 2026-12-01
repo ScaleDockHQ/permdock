@@ -2,6 +2,8 @@ import type { RefreshTrigger } from "../client/refresh-on.ts";
 
 import { AUTHZ_EVENT, authzUserTopic } from "./authz-topic.ts";
 
+// Structural because of supabase/supabase-js#2897: replace with the channel
+// interface realtime-js exports once it ships.
 /** The part of a supabase-js `RealtimeChannel` the trigger uses. */
 export type RealtimeRefreshChannel = {
   readonly on: (
@@ -12,6 +14,9 @@ export type RealtimeRefreshChannel = {
   readonly subscribe: () => unknown;
 };
 
+// Structural because of supabase/supabase-js#2897 and the missing client
+// interface (not filed yet, upstream-link: supabase-js-client-interface).
+// Replace with the published interfaces.
 /** The part of a browser supabase-js client the trigger uses. */
 export type RealtimeRefreshClient<
   C extends RealtimeRefreshChannel = RealtimeRefreshChannel,

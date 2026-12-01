@@ -157,9 +157,15 @@ async function schemaProblems(text: string): Promise<readonly string[]> {
     }
   }
   for (const [index, statement] of nodes.entries()) {
+    // supabase/pg-toolbelt#658: pg-topo hoists a `do` block to bootstrap and
+    // scans its body with a regex, so objects it creates are ordered wrong.
     if (statement.kind === "DoStmt" && /\bcreate\b/iu.test(doBody(statement))) {
       problems.add("a do block whose body contains create");
     }
+    // Workaround for supabase/pg-toolbelt#595 (fixed on main, unreleased) and
+    // the bulk grant ordering issue (not filed yet, upstream-link:
+    // pg-topo-bulk-grant-ordering): allow `grant on all` once a pg-topo release
+    // resolves its schema and orders it after every table the schema holds.
     if (
       statement.kind === "GrantStmt" &&
       statement.node["targtype"] === "ACL_TARGET_ALL_IN_SCHEMA"

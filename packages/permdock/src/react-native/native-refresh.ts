@@ -15,6 +15,10 @@ import { AUTHZ_EVENT, authzUserTopic } from "../supabase/authz-topic.ts";
 import { authzVersionQuery, highestVersion } from "./powersync.ts";
 import { appStateForeground, netInfoOnline } from "./subscriptions.ts";
 
+// NativeRefreshSession and NativeRefreshSupabase are structural because of
+// supabase/supabase-js#2897 and the missing client interface (not filed yet,
+// upstream-link: supabase-js-client-interface). Replace them with the
+// published interfaces.
 /** The part of a supabase-js session `nativeRefresh` reads. */
 export type NativeRefreshSession = {
   readonly access_token: string;
