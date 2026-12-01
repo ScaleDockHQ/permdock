@@ -1,5 +1,13 @@
 # permdock
 
+## 0.38.3
+
+### Patch Changes
+
+- [#403](https://github.com/ScaleDockHQ/permdock/pull/403) [`9264ef0`](https://github.com/ScaleDockHQ/permdock/commit/9264ef06b7a6c21156a64ce897a888b24312af8a) Thanks [@mick340](https://github.com/mick340)! - `permdock doctor` runs faster on a large project and reports the same findings. It reads source trees through oxc-parser's raw transfer where the platform supports it, and reads the schema files' tables and the manifest's table reads once per run instead of once per check.
+
+- [#404](https://github.com/ScaleDockHQ/permdock/pull/404) [`b24f461`](https://github.com/ScaleDockHQ/permdock/commit/b24f461fbe1e11c79b04c0b9105925f68ac0446a) Thanks [@martijn00](https://github.com/martijn00)! - `permdock rls generate` writes faster helpers. A membership source's suspension check now reads the user and tenant tables by their key instead of scanning them for every membership. `role_permissions` gets an index on `(grant_key, effect)`, so API key and token scope checks no longer read the whole table. The custom-role version lookup compares the tenant with explicit null branches, which can use its index. Run `permdock rls generate` and apply the new SQL to get them.
+
 ## 0.38.2
 
 ### Patch Changes

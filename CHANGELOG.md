@@ -2,6 +2,11 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.38.3 (2026-12-01)
+
+- `permdock doctor` runs faster on a large project and reports the same findings. It reads source trees through oxc-parser's raw transfer where the platform supports it, and reads the schema files' tables and the manifest's table reads once per run instead of once per check.
+- `permdock rls generate` writes faster helpers. A membership source's suspension check now reads the user and tenant tables by their key instead of scanning them for every membership. `role_permissions` gets an index on `(grant_key, effect)`, so API key and token scope checks no longer read the whole table. The custom-role version lookup compares the tenant with explicit null branches, which can use its index. Run `permdock rls generate` and apply the new SQL to get them.
+
 ## 0.38.2 (2026-11-29)
 
 - `tenant()` and `team()` on an instance built with `fromSnapshot` reuse the expanded snapshot instead of parsing and expanding it again. On a CentraKit-size policy a call takes 0.003 ms instead of 3 ms, which matters for a navigation that scopes the instance once per permission check. Building a snapshot is about a third faster, because its type-level table no longer hashes a decision token for every permission.
