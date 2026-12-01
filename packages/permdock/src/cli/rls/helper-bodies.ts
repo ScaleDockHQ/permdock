@@ -703,6 +703,8 @@ export type Body = {
     readonly scope: string;
     readonly user: string;
     readonly api?: "better-supabase";
+    /** The SQL text that keys the memo with the user; the grant by default. */
+    readonly key?: string;
   };
 };
 
@@ -859,11 +861,12 @@ export function functionBody(
 ): string {
   const planner = `cost 1000${setof ? `\nrows ${String(SETOF_ROWS)}` : ""}${parallelSafe ? "\nparallel safe" : ""}`;
   if (body.memo !== undefined) {
+    const key = body.memo.key ?? "p_grant";
     const declare = [
       ...body.vars,
       `v_user text := ${body.memo.user}::text;`,
-      `v_key text := 'permdock.m.' || ${quoteLiteral(body.memo.scope)} || '.k' || (hashtext(p_grant) & 1023)::text;`,
-      `v_disc text := ${memoDiscriminatorSql("v_user", "p_grant")};`,
+      `v_key text := 'permdock.m.' || ${quoteLiteral(body.memo.scope)} || '.k' || (hashtext(${key}) & 1023)::text;`,
+      `v_disc text := ${memoDiscriminatorSql("v_user", key)};`,
       `v_memo text := ${memoReadSql(body.memo.api, "v_key")};`,
     ];
     if (body.memo.type === "boolean") {
