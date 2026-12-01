@@ -5,6 +5,7 @@ import type { SupabaseRpcClient } from "../../src/supabase/index.ts";
 import {
   claimsFirst,
   getPermDock,
+  instanceCache,
   memoryVersionCache,
 } from "../../src/index.ts";
 import { postgrestSources } from "../../src/supabase/index.ts";
@@ -142,6 +143,25 @@ describe("version reads for a member with a custom role", () => {
       1,
     );
     expect(calls).not.toContain("custom_roles_version_for");
+  });
+});
+
+describe("version reads for the instance cache key", () => {
+  it("reads both versions of a write in one call", async () => {
+    const { client, calls } = database({ combined: true });
+    const sources = postgrestSources(client, { policy });
+    const user = token(0);
+    const permdock = await getPermDock(policy, user, {
+      tenant: "acme",
+      intent: "write",
+      instances: instanceCache(),
+      memberships: claimsFirst(sources.memberships, { onStale: "reread" }),
+      customRoles: sources.customRoles(user.principal),
+    });
+    expect(permdock.can(permissions.asset.read, asset)).toBe(true);
+    expect(calls.filter((call) => VERSION_FUNCTIONS.has(call))).toStrictEqual([
+      "authz_versions_for",
+    ]);
   });
 });
 

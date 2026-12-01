@@ -1,4 +1,8 @@
-import type { MemberEntry, MembershipSource } from "./interfaces.ts";
+import type {
+  MemberEntry,
+  MembershipSource,
+  VersionContext,
+} from "./interfaces.ts";
 import type { Membership } from "./subject.ts";
 import type { VersionCache } from "./version-cache.ts";
 
@@ -195,6 +199,10 @@ export function asMembershipSource(
     : (input as MembershipSource);
 }
 
+function isClaimedVersion(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
 /**
  * Trust the memberships the verified token carries, and read `source` only when
  * the token marks them truncated. With `version`, a token minted before the
@@ -204,7 +212,11 @@ export function asMembershipSource(
  * version, and the custom-role version of its tenant, from that process-wide
  * cache, so concurrent instances share one read; a token's `authz_ver` seeds it
  * dated by `iat`, so a token issued within its `maxStaleMs` needs none. Intent
- * `write` always reads.
+ * `write` always reads. With `staleTokens: 'refused-by-database'`, an instance
+ * with intent `write` or `database-write` reads neither version: it takes the
+ * token's own `authz_ver` and `custom_roles_ver` claims, because the database
+ * refuses a request whose token is behind (`supabase.hook.staleTokens:
+ * 'refuse'`). A token without the claim is read as before.
  */
 export function claimsFirst(
   source: MembershipSource | readonly MembershipSource[],
@@ -212,12 +224,13 @@ export function claimsFirst(
     readonly version?: MembershipSource["version"];
     readonly onStale?: "deny" | "reread";
     readonly versions?: VersionCache;
+    readonly staleTokens?: "refused-by-database";
   } = {},
 ): MembershipSource {
   const inner = asMembershipSource(source);
   const read = options.version ?? inner.version?.bind(inner);
   const versions = options.versions;
-  const version: MembershipSource["version"] =
+  const cached: MembershipSource["version"] =
     read === undefined
       ? undefined
       : versions === undefined
@@ -237,6 +250,16 @@ export function claimsFirst(
               live,
             });
           };
+  const refused = (context: VersionContext | undefined): boolean =>
+    options.staleTokens === "refused-by-database" &&
+    (context?.intent === "write" || context?.intent === "database-write");
+  const version: MembershipSource["version"] =
+    cached === undefined
+      ? undefined
+      : (principal, context) =>
+          refused(context) && isClaimedVersion(principal.authzVersion)
+            ? principal.authzVersion
+            : cached(principal, context);
   return {
     membershipsFor: (principal, query) =>
       inner.membershipsFor(principal, query),
@@ -247,11 +270,12 @@ export function claimsFirst(
     ...(inner.customRolesVersion === undefined
       ? {}
       : {
-          customRolesVersion:
-            versions === undefined
-              ? (query, context) => inner.customRolesVersion?.(query, context)
-              : (query, context) =>
-                  versions.current(
+          customRolesVersion: (query, context) =>
+            refused(context) && isClaimedVersion(query.claimed)
+              ? query.claimed
+              : versions === undefined
+                ? inner.customRolesVersion?.(query, context)
+                : versions.current(
                     { id: `custom-roles:${query.tenant}` },
                     () => inner.customRolesVersion?.(query, context),
                     {

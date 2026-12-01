@@ -531,6 +531,23 @@ The generated triggers bump `permdock_authz_version.version` for the affected us
 
 A table that changes what a user may do without being a hook source, such as better-supabase's `entitlement_members`, bumps its users with `permdock_bump_authz_version_for(array[...])` from its own trigger. The function is `security definer`, and `execute` is revoked from `public`, `anon` and `authenticated` and granted to no one, so only the function's owner can call it: a `security definer` trigger owned by the table owner, or a migration. The manifest names it in `authzVersionBump`.
 
+### Refusing stale tokens
+
+`supabase.hook.staleTokens: 'refuse'` writes `refuse_stale_token() returns void` into the hook schema (default `'allow'` writes nothing). It is a PostgREST `db_pre_request` function. A request whose token has a `sub` is refused with SQLSTATE `PT401` (HTTP 401) when:
+
+- the token has no numeric `authz_ver`, or it differs from `authz_version_for(sub)`;
+- the user is unknown or suspended;
+- the token carries `custom_roles_ver` and a tenant claim, and the version differs from `custom_roles_version_for(<tenant>)`.
+
+A request without a `sub` passes: `anon`, a secret key, `service_role`. So does a slim OAuth token. The client refreshes its session and retries. Register the function once, or `perform` it from the pre-request function the project already has:
+
+```sql
+alter role authenticator set pgrst.db_pre_request = 'permdock.refuse_stale_token';
+notify pgrst, 'reload config';
+```
+
+With it registered, a server can stop reading the version before a write. `claimsFirst(source, { staleTokens: 'refused-by-database' })` gives an instance with intent `write` or `database-write` the token's own `authz_ver` and, for its active tenant, `custom_roles_ver`, so it reads neither version. A token without the claim is read as before, and `read` keeps the version cache. Turn it on only when every write the server admits runs through PostgREST with the caller's token. An email, a webhook or a direct Postgres connection runs before, or outside, the check that refuses the request. `version: false` cannot be combined with it.
+
 ### Version broadcast
 
 A custom-role edit bumps the tenant's `custom_role_version` once per statement and, with `broadcast` on, sends `{ tenant, version }` with event `custom_roles` on `authz-tenant:<tenant>`, one message per edited tenant however many users hold the role; an edit of a shared or platform role sends one message on the server topic. No receive policy is written for `authz-tenant:<tenant>`, so a secret-key server client subscribes to it and a browser does not.

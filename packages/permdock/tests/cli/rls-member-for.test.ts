@@ -85,11 +85,13 @@ $permdock$;`);
   });
 
   it("agrees with member_<scope>_ids() in database mode except for the user", () => {
+    // Without the memo, which only member_<scope>_ids() carries.
     const ctx: RlsSqlContext = {
       ...base,
       authorize: "database",
       sources,
       memberSources: sources,
+      noMemo: true,
     };
     const sql = helpers(ctx);
     const own = fn(sql, "member_organization_ids");

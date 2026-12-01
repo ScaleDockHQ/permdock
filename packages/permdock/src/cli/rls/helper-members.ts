@@ -40,9 +40,17 @@ import {
   sourceRows,
   sourcesBodyOf,
   sourcesKeep,
+  memoizes,
   sqlBody,
 } from "./helper-bodies.ts";
 import { instancesActive, keyTenantLine, userActive } from "./helper-rows.ts";
+import { memoUserSql } from "./interactive-only.ts";
+
+/**
+ * The memo key of `member_<scope>_ids()`: the request's whole claims, so an API
+ * key, a delegation or any other claim the rows read gets its own entry.
+ */
+const MEMBER_MEMO_KEY = `'member:' || md5(coalesce(current_setting('request.jwt.claims', true), ''))`;
 
 /**
  * The body of `member_<scope>_ids()`: instances of `scope` the subject holds a
@@ -183,13 +191,17 @@ function membershipClaim(ctx: RlsSqlContext): string {
     : raw;
 }
 
-export function memberFunction(
+/**
+ * The body of `member_<scope>_ids()`, with the root scope's API-key rows. In
+ * `database` mode on Supabase it is memoized per statement like
+ * `permitted_<scope>_ids`, so the policies of one RPC read the memberships
+ * once.
+ */
+export function memberIdsBody(
   ctx: RlsSqlContext,
   scope: string,
   type: string,
-  anonExecute: boolean,
-): string {
-  const fn = qualified(ctx, memberIdsHelper(scope));
+): Body {
   const body = memberBody(ctx, scope, type);
   const keys = ctx.apiKeys;
   const keyed =
@@ -199,6 +211,30 @@ export function memberFunction(
           sql: `${body.sql}\n  union\n${serviceKeyMemberSql(ctx, keys, scope, type)}`,
           vars: body.vars,
         };
+  if (!memoizes(ctx)) {
+    return keyed;
+  }
+  return {
+    ...keyed,
+    memo: {
+      type,
+      // Its own slots, so a grant of permitted_<scope>_ids never evicts it.
+      scope: `member.${scope}`,
+      user: memoUserSql(ctx, subjectIdSql(ctx)),
+      key: MEMBER_MEMO_KEY,
+      ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+    },
+  };
+}
+
+export function memberFunction(
+  ctx: RlsSqlContext,
+  scope: string,
+  type: string,
+  anonExecute: boolean,
+): string {
+  const fn = qualified(ctx, memberIdsHelper(scope));
+  const keyed = memberIdsBody(ctx, scope, type);
   const grants = anonExecute
     ? `revoke execute on function ${fn}() from public;
 grant execute on function ${fn}() to anon, authenticated;`
@@ -206,7 +242,7 @@ grant execute on function ${fn}() to anon, authenticated;`
 grant execute on function ${fn}() to authenticated;`;
   return `create or replace function ${fn}()
 returns setof ${type}
-${functionBody(keyed, true, true)}
+${functionBody(keyed, keyed.memo === undefined, true)}
 ${grants}`;
 }
 

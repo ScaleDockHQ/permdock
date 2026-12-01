@@ -193,7 +193,15 @@ export type MembershipSource = {
    * read.
    */
   customRolesVersion?: (
-    query: { readonly id: string; readonly tenant: string },
+    query: {
+      readonly id: string;
+      readonly tenant: string;
+      /**
+       * The `custom_roles_ver` the token claims, when `tenant` is the token's
+       * active tenant.
+       */
+      readonly claimed?: number;
+    },
     context?: VersionContext,
   ) => number | undefined | Promise<number | undefined>;
   /**

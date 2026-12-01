@@ -165,6 +165,51 @@ begin
   return next;
 end;
 $$;
+
+create function public.member_memo_after(p_seed text, p_next text, p_fake text)
+returns table (seeded text[], next text[])
+language plpgsql
+as $$
+begin
+  perform set_config('request.jwt.claims', p_seed, true);
+  perform set_config(
+    'permdock.m.member.tenant.k' || (hashtext('member:' || md5(p_seed)) & 1023)::text,
+    jsonb_build_object(
+      'k', md5(concat_ws('|',
+        (select permdock.permdock_user_id())::text,
+        'member:' || md5(p_seed),
+        coalesce((select auth.jwt()) ->> 'authz_ver', ''),
+        coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
+        coalesce((select auth.jwt()) ->> 'session_id', ''),
+        statement_timestamp()::text
+      )),
+      'ids', to_jsonb(array[p_fake]::text[])
+    )::text,
+    true
+  );
+  seeded := array(select permdock.member_tenant_ids());
+  perform set_config('request.jwt.claims', p_next, true);
+  next := array(select permdock.member_tenant_ids());
+  return next;
+end;
+$$;
+
+create function public.member_cycle_insert(p_user uuid)
+returns table (first text[], second text[])
+language plpgsql
+as $$
+begin
+  perform set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', p_user, 'role', 'authenticated')::text,
+    true
+  );
+  first := array(select permdock.member_tenant_ids());
+  insert into public.organization_members values ('acme', p_user, 'member');
+  second := array(select permdock.member_tenant_ids());
+  return next;
+end;
+$$;
 `;
 
 const CLAIMS = (sub: string): string =>
@@ -390,6 +435,60 @@ describe("RLS memo generation against Postgres", () => {
       ]);
       expect(result.rows[0]?.a_ids).toStrictEqual(["acme"]);
       expect(result.rows[0]?.b_ids).toStrictEqual(["beta"]);
+    });
+  });
+
+  describe("member_<scope>_ids()", () => {
+    const token = (extra: Readonly<Record<string, unknown>> = {}): string =>
+      JSON.stringify({
+        sub: VIEWER,
+        role: "authenticated",
+        authz_ver: 0,
+        session_id: "s1",
+        ...extra,
+      });
+    const after = async (
+      next: string,
+    ): Promise<{ readonly seeded?: string[]; readonly next?: string[] }> =>
+      rolledBack(async (tx) => {
+        const result = await tx.query<{
+          readonly seeded: string[];
+          readonly next: string[];
+        }>("select * from public.member_memo_after($1, $2, $3)", [
+          token(),
+          next,
+          "fake",
+        ]);
+        return result.rows[0] ?? {};
+      });
+
+    it("answers from the memo for the same claims in one statement", async () => {
+      expect(await after(token())).toStrictEqual({
+        seeded: ["fake"],
+        next: ["fake"],
+      });
+    });
+
+    it("reads again for a changed authz_ver, session, delegation or API key", async () => {
+      for (const extra of [
+        { authz_ver: 1 },
+        { session_id: "s2" },
+        { act: { sub: ADMIN } },
+        { api_key: { tenant: "acme" } },
+      ]) {
+        expect((await after(token(extra))).next).toStrictEqual(["beta"]);
+      }
+    });
+
+    it("sees an inserted membership in the same statement", async () => {
+      await rolledBack(async (tx) => {
+        const result = await tx.query<{
+          readonly first: string[];
+          readonly second: string[];
+        }>("select * from public.member_cycle_insert($1::uuid)", [NOBODY]);
+        expect(result.rows[0]?.first).toStrictEqual([]);
+        expect(result.rows[0]?.second).toStrictEqual(["acme"]);
+      });
     });
   });
 });

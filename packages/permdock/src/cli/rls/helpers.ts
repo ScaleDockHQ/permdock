@@ -53,6 +53,7 @@ import {
 import {
   memberForFunction,
   memberFunction,
+  memberIdsBody,
   memberOfFunction,
   memberRolesFunction,
 } from "./helper-members.ts";
@@ -630,6 +631,10 @@ export function memoReadsSql(ctx: RlsSqlContext): string {
   return [
     bodies.has.sql,
     ...ctx.scopes.map((scope) => bodies.ids(scope.name).sql),
+    ...ctx.scopes.map(
+      (scope) =>
+        memberIdsBody(ctx, scope.name, scopeTypeOf(ctx, scope.name)).sql,
+    ),
   ].join("\n");
 }
 

@@ -1,5 +1,10 @@
 import type { InstanceCache, InstanceCacheKey } from "./instance-cache.ts";
-import type { CustomRoleSourceFactory, Intent } from "./interfaces.ts";
+import type {
+  CustomRoleSourceFactory,
+  MembershipSource,
+  VersionContext,
+  VersionQuery,
+} from "./interfaces.ts";
 import type { PermDockOptions } from "./permdock.ts";
 import type { Principal } from "./subject.ts";
 
@@ -7,6 +12,7 @@ import { compact } from "./compact.ts";
 import { versionQuery } from "./freshness.ts";
 import { asMembershipSource } from "./memberships.ts";
 import { undeclaredRole } from "./resolve-subject.ts";
+import { sourceMemo } from "./source-memo.ts";
 import { isSubject } from "./subject.ts";
 
 /**
@@ -62,7 +68,7 @@ async function customRolesVersion(
   policy: SubjectMapper,
   principal: Principal,
   options: PermDockOptions,
-  intent: Intent,
+  context: VersionContext,
 ): Promise<number | undefined | null> {
   const tenant = options.tenant ?? principal.tenant;
   if (
@@ -85,12 +91,32 @@ async function customRolesVersion(
   }
   try {
     const version = await source.customRolesVersion(
-      { id: principal.id, tenant },
-      { intent },
+      compact({
+        id: principal.id,
+        tenant,
+        claimed:
+          tenant === principal.tenant
+            ? principal.customRolesVersion
+            : undefined,
+      }),
+      context,
     );
     return isVersion(version) ? version : null;
   } catch {
     return null;
+  }
+}
+
+/** The principal's authorization version; `undefined` when the read fails. */
+async function membershipVersion(
+  source: MembershipSource,
+  query: VersionQuery,
+  context: VersionContext,
+): Promise<unknown> {
+  try {
+    return await source.version?.(query, context);
+  } catch {
+    return undefined;
   }
 }
 
@@ -116,27 +142,23 @@ async function cacheKey(
     return undefined;
   }
   const intent = options.intent ?? "write";
-  let version = options.version?.known;
-  if (!isVersion(version) && options.memberships !== undefined) {
-    try {
-      version = await asMembershipSource(options.memberships).version?.(
-        versionQuery(resolved.principal, resolved.issuedAt),
-        { intent },
-      );
-    } catch {
-      return undefined;
-    }
-  }
-  if (!isVersion(version)) {
-    return undefined;
-  }
-  const rolesVersion = await customRolesVersion(
-    policy,
-    resolved.principal,
-    options,
-    intent,
-  );
-  if (rolesVersion === null) {
+  // One memo for both reads, so a source that batches the reads of one tick
+  // (the PostgREST source's `authz_versions_for`) sends them as one call.
+  const context: VersionContext = { intent, memo: sourceMemo() };
+  const known = options.version?.known;
+  // Both reads start before either is awaited: a write-intent request pays one
+  // round trip, not two.
+  const [version, rolesVersion] = await Promise.all([
+    isVersion(known) || options.memberships === undefined
+      ? known
+      : membershipVersion(
+          asMembershipSource(options.memberships),
+          versionQuery(resolved.principal, resolved.issuedAt),
+          context,
+        ),
+    customRolesVersion(policy, resolved.principal, options, context),
+  ]);
+  if (!isVersion(version) || rolesVersion === null) {
     return undefined;
   }
   const data: Record<string, unknown> = { intent };

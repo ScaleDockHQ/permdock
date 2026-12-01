@@ -677,7 +677,7 @@ const permdock = await getPermDock(policy, user, {
 });
 ```
 
-`maxStaleMs` is the one number to choose. It is clamped to 60 seconds and bounds how long a removed member keeps read access; a write is checked live. `maxEntries` bounds memory, and the least recently used principal goes first.
+`maxStaleMs` is the one number to choose. It is clamped to 60 seconds and bounds how long a removed member keeps read access; a write is checked live. With `claimsFirst(…, { staleTokens: 'refused-by-database' })` and the hook's [`refuse_stale_token()`](/docs/adapters/supabase-hook#refusing-stale-tokens) registered, a write reads no version: it takes the token's claims, and the database refuses the request if they are behind. `maxEntries` bounds memory, and the least recently used principal goes first.
 
 ### Evict on change
 
