@@ -68,6 +68,11 @@ const CONFIG_DEFAULTS: readonly ConfigDefault[] = Object.freeze([
   },
   {
     section: "supabase.hook",
+    path: ["supabase", "hook", "staleTokens"],
+    value: "allow",
+  },
+  {
+    section: "supabase.hook",
     path: ["supabase", "hook", "membershipsClaim"],
     value: true,
   },

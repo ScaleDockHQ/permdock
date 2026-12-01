@@ -137,6 +137,16 @@ export type SupabaseHookConfig = {
    */
   readonly api?: { readonly schema?: string; readonly prefix?: string };
   /**
+   * \`'refuse'\` writes \`refuse_stale_token()\`, a PostgREST
+   * \`db_pre_request\` function that refuses (\`PT401\`) a request whose token
+   * has a \`sub\` and an \`authz_ver\` that is missing or differs from the
+   * stored version, or a \`custom_roles_ver\` behind its tenant. With it
+   * registered, a \`claimsFirst(source, { staleTokens: 'refused-by-database'
+   * })\` write takes the versions from the token instead of reading them. Needs
+   * \`version\`. Default \`'allow'\`: no function.
+   */
+  readonly staleTokens?: "allow" | "refuse";
+  /**
    * Whose rights the hook reads with. `'invoker'` (default) runs as
    * `supabase_auth_admin`, so the hook grants it `select` and a read policy on
    * every table it reads. `'definer'` runs as the owner of the migration

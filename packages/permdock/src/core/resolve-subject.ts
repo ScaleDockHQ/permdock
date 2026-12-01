@@ -95,7 +95,10 @@ function rolesCheckOf(
     read: () =>
       isVersion(known)
         ? known
-        : source.customRolesVersion?.({ id: principal.id, tenant }, context),
+        : source.customRolesVersion?.(
+            { id: principal.id, tenant, claimed },
+            context,
+          ),
   };
 }
 
@@ -122,7 +125,14 @@ function primeVersions(
     if (options.tenant !== undefined) {
       reads.push(
         source.customRolesVersion?.(
-          { id: principal.id, tenant: options.tenant },
+          compact({
+            id: principal.id,
+            tenant: options.tenant,
+            claimed:
+              options.tenant === principal.tenant
+                ? principal.customRolesVersion
+                : undefined,
+          }),
           context,
         ),
       );

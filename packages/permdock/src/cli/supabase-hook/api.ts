@@ -425,6 +425,104 @@ $$;
 revoke execute on function ${fn}(uuid, ${type}) from public, anon, authenticated;`;
 }
 
+const REFUSE_STALE_TOKEN = "refuse_stale_token";
+
+/**
+ * `refuse_stale_token() returns void`, written with `supabase.hook.staleTokens:
+ * 'refuse'`: a PostgREST `db_pre_request` function that refuses, with SQLSTATE
+ * `PT401`, a request whose token has a `sub` and an `authz_ver` that is missing
+ * or differs from `authz_version_for(sub)`, or a `custom_roles_ver` that
+ * differs from `custom_roles_version_for` of the token's tenant. A token
+ * without a `sub` (anon, service role) passes, and so does a slim OAuth token,
+ * which carries no memberships. `anon` and `authenticated` may execute it:
+ * PostgREST calls it as the request's role.
+ */
+export function refuseStaleTokenSql(
+  parts: Parts,
+  config: PermDockConfig,
+): string {
+  if (parts.hook.staleTokens !== "refuse") {
+    return "";
+  }
+  if (!parts.version) {
+    throw configError(
+      "PermDock CLI: supabase.hook.staleTokens 'refuse' compares the authz_ver claim, which supabase.hook.version: false turns off",
+    );
+  }
+  const schema = quoteIdent(parts.schema);
+  const fn = `${schema}.${REFUSE_STALE_TOKEN}`;
+  const slim =
+    parts.oauth === "slim"
+      ? `
+  -- a slim OAuth token carries no memberships, roles or authz_ver
+  if coalesce(claims ->> 'client_id', '') <> '' then
+    return;
+  end if;`
+      : "";
+  const custom = storesCustomRoles(config)
+    ? `
+  if jsonb_typeof(claims -> 'custom_roles_ver') = 'number'
+    and coalesce(claims ->> ${quoteLiteral(parts.tenantClaim)}, '') <> '' then
+    begin
+      current := ${schema}.${CUSTOM_ROLES_VERSION_FOR}((claims ->> ${quoteLiteral(parts.tenantClaim)})::${tenantTypeFor(parts, config)});
+    exception when invalid_text_representation then
+      current := null;
+    end;
+    if current is null or (claims ->> 'custom_roles_ver')::numeric <> current then
+      raise exception using
+        errcode = 'PT401',
+        message = 'permdock: stale token',
+        detail = 'custom_roles_ver is behind the tenant''s custom roles',
+        hint = 'refresh the session and retry';
+    end if;
+  end if;`
+    : "";
+  return `-- supabase.hook.staleTokens: refuse a request whose token is behind the stored versions; set it as PostgREST's db_pre_request:
+--   alter role authenticator set pgrst.db_pre_request = '${parts.schema}.${REFUSE_STALE_TOKEN}';
+--   notify pgrst, 'reload config';
+-- or call it from the pre-request function the project already has
+create or replace function ${fn}()
+returns void
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  claims jsonb := coalesce(nullif(current_setting('request.jwt.claims', true), ''), '{}')::jsonb;
+  uid uuid;
+  current bigint;
+begin
+  begin
+    uid := nullif(claims ->> 'sub', '')::uuid;
+  exception when invalid_text_representation then
+    uid := null;
+  end;
+  if uid is null then
+    return;
+  end if;${slim}
+  if jsonb_typeof(claims -> 'authz_ver') is distinct from 'number' then
+    raise exception using
+      errcode = 'PT401',
+      message = 'permdock: stale token',
+      detail = 'the token has no authz_ver claim',
+      hint = 'refresh the session and retry';
+  end if;
+  current := ${schema}.${AUTHZ_VERSION_FOR}(uid);
+  if current is null or (claims ->> 'authz_ver')::numeric <> current then
+    raise exception using
+      errcode = 'PT401',
+      message = 'permdock: stale token',
+      detail = 'authz_ver is behind the stored authorization version',
+      hint = 'refresh the session and retry';
+  end if;${custom}
+end;
+$$;
+revoke execute on function ${fn}() from public;
+grant usage on schema ${schema} to anon, authenticated;
+grant execute on function ${fn}() to anon, authenticated;`;
+}
+
 const MEMBERS_OF = "members_of";
 
 export function membersOfSql(parts: Parts): string {

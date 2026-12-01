@@ -91,7 +91,14 @@ async function customRolesVersion(
   }
   try {
     const version = await source.customRolesVersion(
-      { id: principal.id, tenant },
+      compact({
+        id: principal.id,
+        tenant,
+        claimed:
+          tenant === principal.tenant
+            ? principal.customRolesVersion
+            : undefined,
+      }),
       context,
     );
     return isVersion(version) ? version : null;
