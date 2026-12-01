@@ -38,6 +38,7 @@ import { pd132, pd133 } from "./budgets.ts";
 import { pd002, pd003, pd004, pd067, pd070 } from "./catalog.ts";
 import { pd077 } from "./config-names.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
+import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
 import { eventsOf, pd085 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
@@ -136,6 +137,7 @@ const SQL_CHECKS = [
   ["PD089", pd089],
   ["PD090", pd090],
   ["PD093", pd093],
+  ["PD140", pd140],
 ] as const;
 
 export type DoctorReport = {

@@ -5,6 +5,7 @@ import { afterAll, describe, expect, it } from "vitest";
 import type { DoctorFinding } from "../../src/cli/shared/doctor-types.ts";
 import type { PermDockConfig } from "../../src/cli/types.ts";
 
+import { pd140 } from "../../src/cli/doctor/dynamic-sql.ts";
 import {
   pd046,
   pd047,
@@ -84,6 +85,67 @@ describe("doctor sql", () => {
       const cwd = project({ "migrations/1.sql": "select raw_user_meta_data;" });
       expect(pd047(cwd, config)).toStrictEqual([]);
       expect(pd047(cwd, { rls: { dialect: "supabase" } })).toHaveLength(1);
+    });
+  });
+
+  describe("PD140 dynamic SQL clients can call", () => {
+    const sql = `create function public.exec_sql(query text) returns void language plpgsql security definer set search_path = '' as $$ begin execute query; end $$;
+create function public.run(p_table text, p_where text) returns setof record language plpgsql set search_path = '' as $$
+declare v text := 'select * from ' || quote_ident(p_table) || ' where ' || p_where;
+begin
+  return query execute v;
+end $$;
+create function public.safe_read(p_table text, p_id uuid) returns setof record language plpgsql security definer set search_path = '' as $$
+begin
+  -- execute p_table directly would be unsafe
+  return query execute format('select * from %I where id = $1', p_table) using p_id;
+end $$;
+create function public.quoted(p_name text) returns void language plpgsql security definer set search_path = '' as $$ begin execute 'select ' || quote_literal(p_name); end $$;
+create function public.revoked(sql text) returns void language plpgsql security definer set search_path = '' as $$ begin execute sql; end $$;
+revoke execute on function public.revoked(text) from public, anon, authenticated;
+create function public.members(cmd varchar) returns void language plpgsql set search_path = '' as $$ begin execute 'select 1'; end $$;
+revoke execute on function public.members(varchar) from public, anon;
+create function private.hidden(query text) returns void language plpgsql security definer set search_path = '' as $$ begin execute query; end $$;
+create function public.sql_fn(query text) returns void language sql as $$ select 1 $$;`;
+
+    it("reports PL/pgSQL functions in exposed schemas that execute a text parameter", () => {
+      const findings = pd140(migration(sql), config);
+      expect(
+        findings.map((item) => [item.severity, item.message]),
+      ).toStrictEqual([
+        [
+          "error",
+          `${MIGRATION}:1 security definer function public.exec_sql runs SQL passed in query, and anon and authenticated can call it through /rest/v1/rpc/exec_sql`,
+        ],
+        [
+          "warning",
+          `${MIGRATION}:2 security invoker function public.run runs SQL passed in p_where, and anon and authenticated can call it through /rest/v1/rpc/run`,
+        ],
+        [
+          "warning",
+          `${MIGRATION}:15 security invoker function public.members runs SQL passed in cmd, and authenticated can call it through /rest/v1/rpc/members`,
+        ],
+      ]);
+      expect(findings[0]?.fix).toBe(
+        "revoke execute on function public.exec_sql(…) from public, anon, authenticated; or replace the statement with fixed SQL and pass values through execute … using",
+      );
+    });
+
+    it("skips schemas outside [api] schemas and follows grants after a revoke", () => {
+      const regranted =
+        migration(`create function api.exec(q text) returns void language plpgsql security definer set search_path = '' as $$ begin execute q; end $$;
+revoke all on function api.exec(text) from public;
+grant execute on function api.exec(text) to authenticated;`);
+      expect(messages(pd140(regranted, config))).toStrictEqual([]);
+      const exposed = project({
+        [MIGRATION]: `create function api.exec(q text) returns void language plpgsql security definer set search_path = '' as $$ begin execute q; end $$;
+revoke all on function api.exec(text) from public;
+grant execute on function api.exec(text) to authenticated;`,
+        "supabase/config.toml": `[api]\nschemas = ["public", "api"]\n`,
+      });
+      expect(messages(pd140(exposed, config))).toStrictEqual([
+        `${MIGRATION}:1 security definer function api.exec runs SQL passed in q, and authenticated can call it through /rest/v1/rpc/exec`,
+      ]);
     });
   });
 

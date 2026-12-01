@@ -38,6 +38,8 @@ const ADVISOR_CODES: Readonly<Record<string, `PD${string}`>> = {
   security_definer_view: "PD022",
   anon_security_definer_function_executable: "PD049",
   authenticated_security_definer_function_executable: "PD046",
+  anon_dynamic_sql_function_executable: "PD140",
+  authenticated_dynamic_sql_function_executable: "PD140",
 };
 
 export type AdvisorFinding = {

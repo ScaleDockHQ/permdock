@@ -27,24 +27,24 @@ import { supautilsRejections } from "../sql/supautils.ts";
 import { supabaseConfig, supabaseConfigName } from "../supabase-config.ts";
 
 /** One statement of a migration: comments blanked, its file and first line. */
-type SqlStatement = {
+export type SqlStatement = {
   readonly file: string;
   readonly line: number;
   readonly text: string;
 };
 
 /** Supabase's `[api] schemas` when `config.toml` sets none. */
-const API_SCHEMAS = ["public", "graphql_public"] as const;
+export const API_SCHEMAS = ["public", "graphql_public"] as const;
 
-const NAME = String.raw`((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)`;
-const IDENT = String.raw`("[^"]+"|\w+)`;
+export const NAME: string = String.raw`((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)`;
+export const IDENT: string = String.raw`("[^"]+"|\w+)`;
 
 /** A statement without its dollar-quoted bodies: what a function header says. */
 function header(text: string): string {
   return text.replaceAll(/\$([A-Za-z_]*)\$[\s\S]*?\$\1\$/gu, "$$$$");
 }
 
-function isSupabase(
+export function isSupabase(
   files: DoctorFiles,
   cwd: string,
   config: PermDockConfig,
@@ -56,7 +56,7 @@ function isSupabase(
   );
 }
 
-function migrationStatements(
+export function migrationStatements(
   files: DoctorFiles,
   cwd: string,
   config: PermDockConfig,
@@ -128,11 +128,11 @@ function policyTable(policy: SqlPolicy): string {
 }
 
 /** The schema of a `tableKey`, which always names one. */
-function schemaOf(key: string): string {
+export function schemaOf(key: string): string {
   return key.slice(0, key.indexOf("."));
 }
 
-function unquote(name: string): string {
+export function unquote(name: string): string {
   return name.replaceAll('"', "").toLowerCase();
 }
 
@@ -213,7 +213,7 @@ type CreatedFunction = SqlStatement & {
   readonly head: string;
 };
 
-function createdFunctions(
+export function createdFunctions(
   statements: readonly SqlStatement[],
 ): readonly CreatedFunction[] {
   return statements.flatMap((statement) => {
@@ -271,7 +271,7 @@ export function pd048(
  * Roles each `revoke` statement takes `execute` from, per function key or
  * `schema.*`.
  */
-function revokedExecute(
+export function revokedExecute(
   statements: readonly SqlStatement[],
 ): ReadonlyMap<string, ReadonlySet<string>> {
   const revoked = new Map<string, Set<string>>();
