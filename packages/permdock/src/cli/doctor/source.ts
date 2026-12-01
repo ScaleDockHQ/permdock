@@ -13,7 +13,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
-import { createVisitor, jiti, parseSync } from "../core/optional.ts";
+import { createVisitor, jiti, parseSync, parseTree } from "../core/optional.ts";
 
 /**
  * Entries a client file must not import; `tests/cli/doctor-entries.test.ts`
@@ -291,7 +291,7 @@ function isPermDockSpecifier(value: string): boolean {
 function permdockOptionObjects(
   source: DoctorSource,
 ): readonly ObjectExpression[] {
-  const { program } = parseSync(source.file, source.text);
+  const { program } = parseTree(source.file, source.text);
   const functions = new Set<string>();
   const namespaces = new Set<string>();
   const constants = new Map<string, ObjectExpression>();

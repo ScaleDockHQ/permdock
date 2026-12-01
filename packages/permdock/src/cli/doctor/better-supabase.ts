@@ -365,7 +365,12 @@ async function providerOf(input: DoctorInput): Promise<Provider | undefined> {
   const path = catalogPath(input.config, input.cwd);
   try {
     const scopes = scopeList(policy.scopes);
-    const config = await withSchemaDefaults(input.cwd, input.config, policy);
+    const config = await withSchemaDefaults(
+      input.cwd,
+      input.config,
+      policy,
+      input.schemaTables?.(),
+    );
     const manifest = hooklessDatabase(input.config)
       ? supabaseDatabaseManifest(scopes, config, {}, policy)
       : supabaseHookManifest(scopes, config, {}, policy);

@@ -238,12 +238,13 @@ export async function withSchemaDefaults(
   cwd: string,
   config: PermDockConfig,
   policy: Policy,
+  known?: Promise<SchemaTables>,
 ): Promise<PermDockConfig> {
   const rls = config.rls;
   if (rls === undefined) {
     return config;
   }
-  const tables = await schemaTables(cwd);
+  const tables = await (known ?? schemaTables(cwd));
   if (tables.size === 0) {
     return config;
   }

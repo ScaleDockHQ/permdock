@@ -1,5 +1,7 @@
 import type { Policy } from "../../index.ts";
+import type { SupabaseManifestTableRead } from "../../supabase/manifest.ts";
 import type { CollectOutcome } from "../collect.ts";
+import type { SchemaTables } from "../sql/schema-tables.ts";
 import type { PermDockConfig } from "../types.ts";
 
 /** `info` is a hint: `--fail-on warning` never fails on it. */
@@ -49,4 +51,8 @@ export type DoctorInput = {
   readonly policy?: () => Promise<Policy | undefined>;
   /** `collect --check` over the project. */
   readonly collected?: () => Promise<CollectOutcome>;
+  readonly schemaTables?: () => Promise<SchemaTables>;
+  readonly manifestTableReads?: () => Promise<
+    readonly SupabaseManifestTableRead[]
+  >;
 };

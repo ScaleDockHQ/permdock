@@ -11,7 +11,7 @@ import type {
 } from "./types.ts";
 
 import { CliError, describeError } from "./core/errors.ts";
-import { createVisitor, parseSync, visitorKeyTypes } from "./core/optional.ts";
+import { createVisitor, parseTree, visitorKeyTypes } from "./core/optional.ts";
 import { rel } from "./files.ts";
 
 /**
@@ -104,7 +104,7 @@ export function scanSources(
     const source = readFileSync(file, "utf8");
     const fileRel = rel(cwd, file);
     try {
-      const result = parseSync(file, source);
+      const result = parseTree(file, source);
       const error = result.errors.find((item) =>
         PARSE_ERRORS.has(item.severity),
       );

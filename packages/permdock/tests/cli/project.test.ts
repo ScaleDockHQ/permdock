@@ -88,6 +88,31 @@ describe("project", () => {
       expect(loadsOf("src/policy.ts")).toBe(1);
     });
 
+    it("reads the schema tables and the manifest's table reads once", async () => {
+      const cwd = policyProject(
+        { policy: GRANTS },
+        {
+          "supabase/schemas/posts.sql":
+            "create table public.posts (id uuid primary key, title text);\n",
+        },
+      );
+      const project = loadProject({
+        cwd,
+        config: CONFIG,
+        now: NOW,
+        io: quietIo,
+      });
+      const [tables, again] = await Promise.all([
+        project.schemaTables(),
+        project.schemaTables(),
+      ]);
+      expect(again).toBe(tables);
+      expect(tables.get("public.posts")?.get("title")).toBe("text");
+      const reads = await project.manifestTableReads();
+      expect(reads).toStrictEqual([]);
+      expect(await project.manifestTableReads()).toBe(reads);
+    });
+
     it("loads nothing for a check that reads only the sources", async () => {
       const cwd = policyProject({ policy: GRANTS });
       await doctor(cwd, ["naming"]);
