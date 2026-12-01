@@ -22,21 +22,26 @@ export const reviewer: EvePrincipal = {
 
 export const app = backend(env.cloud);
 
-export const { approval, approvalFor, getPermDock } = createPermDock(policy, {
-  subject: ({ session }) =>
-    userById((session?.auth?.current ?? session?.auth?.initiator)?.principalId),
-  store: app.store,
-  ...(app.sink === null ? {} : { sink: app.sink }),
-  ...(app.policies === null ? {} : { policies: hostedPolicies(app.policies) }),
-  approvers: { roles: ["admin"] },
-  delegation: () => ({
-    scopes: [permissions.post.list.scope, permissions.post.delete.scope],
-  }),
-  operations: defineOperations(permissions, {
-    list_posts: { permission: permissions.post.list },
-    delete_post: { permission: permissions.post.delete, data: () => ownPost },
-  }),
-});
+export const { approval, approvalFor, getPermDock, subscriptionFor } =
+  createPermDock(policy, {
+    subject: ({ session }) =>
+      userById(
+        (session?.auth?.current ?? session?.auth?.initiator)?.principalId,
+      ),
+    store: app.store,
+    ...(app.sink === null ? {} : { sink: app.sink }),
+    ...(app.policies === null
+      ? {}
+      : { policies: hostedPolicies(app.policies) }),
+    approvers: { roles: ["admin"] },
+    delegation: () => ({
+      scopes: [permissions.post.list.scope, permissions.post.delete.scope],
+    }),
+    operations: defineOperations(permissions, {
+      list_posts: { permission: permissions.post.list },
+      delete_post: { permission: permissions.post.delete, data: () => ownPost },
+    }),
+  });
 
 export function callContext(
   sessionId: string,
@@ -70,3 +75,17 @@ export async function approve(
   });
   return result;
 }
+
+/**
+ * Gates `eve__subscribe` on a channel: only a caller who may list posts
+ * subscribes.
+ */
+export const subscriptions = subscriptionFor(permissions.post.list, {
+  onEvent: ({ event }) => `${event.name} occurred.`,
+});
+
+export const stranger: EvePrincipal = {
+  principalId: "u404",
+  principalType: "user",
+  attributes: {},
+};

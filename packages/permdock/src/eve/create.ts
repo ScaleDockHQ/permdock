@@ -90,6 +90,57 @@ export type EvePermDockOptions<TUser = unknown> = Omit<
   readonly approvers?: EveApprovers;
 };
 
+/** Structural `SessionAuthContext` of the session that is subscribed. */
+export type EveSubscriber = {
+  readonly auth: EvePrincipal | null;
+  readonly sessionId: string;
+};
+
+/** What a session asked `eve__subscribe` for, as `onSubscribe` sees it. */
+export type EveSubscriptionRequest = {
+  readonly channelName: string;
+  readonly event: string;
+  readonly input: Readonly<Record<string, unknown>>;
+};
+
+/** One delivery, as eve's `onEvent` sees it. */
+export type EveChannelEvent = {
+  readonly id: string;
+  readonly name: string;
+  readonly data: Readonly<Record<string, unknown>>;
+};
+
+/** The subscription a delivery belongs to. */
+export type EveSubscription = EveSubscriptionRequest & { readonly id: string };
+
+export type EveSubscriptionOptions = {
+  /** Loads the row the permission is checked on from the subscription's `input`. */
+  readonly data?: (input: Readonly<Record<string, unknown>>) => unknown;
+  /**
+   * Formats a delivery for a subscriber that still holds the grant; `null`
+   * drops it.
+   */
+  readonly onEvent: (
+    context: EveSubscriber & {
+      readonly event: EveChannelEvent;
+      readonly subscription: EveSubscription;
+    },
+  ) => string | null | Promise<string | null>;
+};
+
+/** `onSubscribe` and `onEvent` for a channel's `experimental.subscriptions`. */
+export type EveSubscriptionPair = {
+  readonly onSubscribe: (
+    context: EveSubscriber & { readonly subscription: EveSubscriptionRequest },
+  ) => Promise<void>;
+  readonly onEvent: (
+    context: EveSubscriber & {
+      readonly event: EveChannelEvent;
+      readonly subscription: EveSubscription;
+    },
+  ) => Promise<string | null>;
+};
+
 export type EveRequestResult =
   | "not-applicable"
   | "user-approval"
@@ -112,10 +163,22 @@ export type EvePermDock<V extends PolicyVocabulary = PolicyVocabulary> =
       permission: Permission,
       data?: (input: unknown) => unknown,
     ) => EveApprovalPair;
+    /**
+     * Gates an eve channel's subscriptions on `permission`: `onSubscribe`
+     * throws unless the subscriber is granted, and `onEvent` drops a delivery
+     * once the grant is gone. eve captures `auth` when the session subscribes.
+     */
+    readonly subscriptionFor: (
+      permission: Permission,
+      options: EveSubscriptionOptions,
+    ) => EveSubscriptionPair;
     readonly getPermDock: (ctx: EveContext) => Promise<PermDock<V>>;
   };
 
 const TOKENS_PER_PROCESS = 1000;
+
+/** The tool name a subscription check is recorded and delegated under. */
+const SUBSCRIBE_TOOL = "eve__subscribe";
 
 export function rolesOf(principal: EvePrincipal | null | undefined): string[] {
   const roles = principal?.attributes?.["roles"];
@@ -324,5 +387,63 @@ export function createPermDock<
     return pairFor(() => binding);
   };
 
-  return Object.freeze({ ...agent, approval, approvalFor });
+  const subscriptionFor = (
+    permission: Permission,
+    subscriptionOptions: EveSubscriptionOptions,
+  ): EveSubscriptionPair => {
+    const { data } = subscriptionOptions;
+    // SAFETY: the binding receives the subscription input, a JSON object.
+    const load = (input: unknown): unknown =>
+      data?.(input as Readonly<Record<string, unknown>>);
+    const binding: ToolBinding = compact({
+      permission,
+      data: data === undefined ? undefined : load,
+    });
+    // Subscribing has no approval path: anything but a grant denies.
+    const verdictFor = (
+      subscriber: EveSubscriber,
+      input: Readonly<Record<string, unknown>>,
+    ): Promise<ToolVerdict> => {
+      if (subscriber.auth === null) {
+        return Promise.resolve<ToolVerdict>({
+          outcome: "denied",
+          decision: null,
+          permission,
+          reason:
+            "Denied: the subscribing session has no authenticated caller.",
+        });
+      }
+      return kernel.evaluate(
+        binding,
+        SUBSCRIBE_TOOL,
+        input,
+        {
+          session: {
+            id: subscriber.sessionId,
+            auth: { initiator: subscriber.auth, current: subscriber.auth },
+          },
+        },
+        { denyPending: true },
+      );
+    };
+    return Object.freeze({
+      onSubscribe: async (context) => {
+        const verdict = await verdictFor(context, context.subscription.input);
+        if (verdict.outcome === "granted") {
+          return;
+        }
+        throw new Error(
+          verdict.outcome === "denied" ? verdict.reason : verdict.summary,
+        );
+      },
+      onEvent: async (context) => {
+        const verdict = await verdictFor(context, context.subscription.input);
+        return verdict.outcome === "granted"
+          ? subscriptionOptions.onEvent(context)
+          : null;
+      },
+    });
+  };
+
+  return Object.freeze({ ...agent, approval, approvalFor, subscriptionFor });
 }

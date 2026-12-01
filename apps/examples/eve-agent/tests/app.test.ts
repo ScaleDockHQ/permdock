@@ -34,6 +34,11 @@ describe("without PERMDOCK_CLOUD_URL", () => {
     expect(await recheck.json()).toEqual({ result: "not-applicable" });
   });
 
+  it("lets a caller who may list posts subscribe and refuses a stranger", async () => {
+    expect((await get("/subscribe")).status).toBe(200);
+    expect((await get("/subscribe?as=stranger")).status).toBe(403);
+  });
+
   it("answers 401 on the approvals API without a session", async () => {
     expect((await get("/approvals/pending")).status).toBe(401);
   });

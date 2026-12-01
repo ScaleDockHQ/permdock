@@ -12,7 +12,13 @@ export type {
   EvePermDock,
   EvePermDockOptions,
   EvePrincipal,
+  EveChannelEvent,
   EveRequestResult,
   EveResponseContext,
   EveResponseResult,
+  EveSubscriber,
+  EveSubscription,
+  EveSubscriptionOptions,
+  EveSubscriptionPair,
+  EveSubscriptionRequest,
 } from "./create.ts";

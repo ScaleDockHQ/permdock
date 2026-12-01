@@ -1,4 +1,8 @@
 import type {
+  ChannelOnEvent,
+  ChannelOnSubscribe,
+} from "eve/experimental/channels";
+import type {
   Approval,
   ApprovalConfiguration,
   ApprovalContext,
@@ -15,7 +19,7 @@ import type {
 import { createPermDock } from "../../src/eve/index.ts";
 import { ownPost, permissions, policy } from "../fixtures/quick-start.ts";
 
-const { approval, approvalFor } = createPermDock(policy, {
+const { approval, approvalFor, subscriptionFor } = createPermDock(policy, {
   operations: { delete_post: { permission: permissions.post.delete } },
 });
 
@@ -65,5 +69,13 @@ describe("permdock/eve context shapes against eve", () => {
 
   it("reads only keys eve's approval context has", () => {
     expectTypeOf<keyof EveApprovalContext>().toExtend<keyof ApprovalContext>();
+  });
+
+  it("returns subscription hooks eve accepts", () => {
+    const pair = subscriptionFor(permissions.post.list, {
+      onEvent: () => null,
+    });
+    expectTypeOf(pair.onSubscribe).toExtend<ChannelOnSubscribe>();
+    expectTypeOf(pair.onEvent).toExtend<ChannelOnEvent>();
   });
 });

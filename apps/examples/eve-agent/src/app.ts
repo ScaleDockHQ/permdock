@@ -2,7 +2,15 @@ import type { Subject } from "permdock";
 
 import { approvalsHandler } from "permdock/approvals";
 
-import { app, approval, approve, callContext } from "./agent.ts";
+import {
+  app,
+  approval,
+  approve,
+  callContext,
+  initiator,
+  stranger,
+  subscriptions,
+} from "./agent.ts";
 import { ownPost } from "./permissions.ts";
 import { userById } from "./policy.ts";
 
@@ -28,6 +36,26 @@ function json(data: unknown, status = 200): Response {
   });
 }
 
+async function subscribe(
+  session: string,
+  asStranger: boolean,
+): Promise<Response> {
+  try {
+    await subscriptions.onSubscribe({
+      auth: asStranger ? stranger : initiator,
+      sessionId: session,
+      subscription: {
+        channelName: "builds",
+        event: "build.finished",
+        input: {},
+      },
+    });
+    return json({ result: "subscribed" });
+  } catch (error) {
+    return json({ result: "denied", reason: String(error) }, 403);
+  }
+}
+
 export async function route(request: Request): Promise<Response> {
   const url = new URL(request.url);
   const path = url.pathname;
@@ -47,6 +75,9 @@ export async function route(request: Request): Promise<Response> {
       callContext(session, call, "delete_post", { id: ownPost.id }),
     );
     return json(app.inbox === null ? { result } : { result, inbox: app.inbox });
+  }
+  if (request.method === "GET" && path === "/subscribe") {
+    return subscribe(session, url.searchParams.get("as") === "stranger");
   }
   if (request.method === "POST" && path === "/approve") {
     return json({ result: await approve(session, call, "delete_post") });
