@@ -6,6 +6,11 @@ import { pathToFileURL } from "node:url";
  * Resolves a package from the app, then from the installed `better-supabase`,
  * which pins `@supabase/pg-delta` and `@supabase/pg-topo` and whose BS709 tells
  * the app to remove its own entries. Under pnpm the app then cannot see them.
+ *
+ * The resolved copy is not checked against the peer ranges in
+ * `pnpm-workspace.yaml`: neither package exports `./package.json`, so its
+ * version does not resolve by name. Check the range once both export it
+ * (supabase/pg-toolbelt#691).
  */
 export function resolveFromApp(cwd: string, name: string): string | undefined {
   const app = createRequire(join(cwd, "package.json"));

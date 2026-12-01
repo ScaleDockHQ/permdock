@@ -12,7 +12,8 @@ import {
 /**
  * PD095: a schema file the app or an export wrote creates a function or policy
  * a PermDock file also creates. The shadow load then applies both, and the
- * later file wins. Files in `_custom/` and `_cluster/` are left out.
+ * later file wins. Files in `_custom/` and `_cluster/` are left out. pg-delta's
+ * schema apply does not stop on the duplicate (supabase/pg-toolbelt#694).
  */
 export async function exportedDuplicates(
   schemaDir: string,

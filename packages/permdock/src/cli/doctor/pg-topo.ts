@@ -59,13 +59,21 @@ function refKey(ref: TopoRef): string {
   return `${ref.kind}:${ref.schema ?? ""}:${ref.name}:${ref.signature ?? ""}`;
 }
 
-/** `<input:3>` is the fourth SQL text passed to `analyzeAndSort`. */
+/**
+ * `<input:3>` is the fourth SQL text passed to `analyzeAndSort`. Workaround for
+ * supabase/pg-toolbelt#599: remove once `analyzeAndSort` takes named inputs and
+ * reports them in `statementId.filePath`.
+ */
 function fileOf(files: readonly string[], filePath: string): string {
   const index = /^<input:(\d+)>$/u.exec(filePath)?.[1];
   return index === undefined ? filePath : (files[Number(index)] ?? filePath);
 }
 
-/** Whether every key names one function, so the keys differ only in arguments. */
+/**
+ * Whether every key names one function, so the keys differ only in arguments.
+ * Workaround for supabase/pg-toolbelt#610 (fixed on main, unreleased after
+ * 1.0.0-alpha.8): remove once a pg-topo release keeps overloads apart.
+ */
 function overloadsOnly(keys: readonly string[]): boolean {
   const names = new Set(
     keys.map((key) => {
@@ -97,7 +105,9 @@ async function argTypes(sql: string): Promise<string | undefined> {
 /**
  * Whether the producers of a function key declare different argument lists.
  * pg-topo 1.0.0-alpha.8 drops array bounds from a signature, so `f(text, uuid)`
- * and `f(text, uuid[])` share a key.
+ * and `f(text, uuid[])` share a key. Workaround for supabase/pg-toolbelt#610
+ * (fixed on main, unreleased): remove once the pg-topo peer floor includes the
+ * fix.
  */
 async function distinctOverloads(
   ref: TopoRef,
@@ -135,6 +145,10 @@ async function repeatable(sql: string): Promise<boolean> {
   }
 }
 
+/**
+ * Workaround for supabase/pg-toolbelt#598: remove once pg-topo stops reporting
+ * repeated `create schema if not exists` as `DUPLICATE_PRODUCER`.
+ */
 async function allRepeatable(producers: readonly TopoNode[]): Promise<boolean> {
   for (const node of producers) {
     if (!(await repeatable(node.sql))) {
@@ -155,6 +169,8 @@ function configTables(input: DoctorInput): ReadonlySet<string> {
   );
 }
 
+// pg-delta's schema apply ignores the DUPLICATE_PRODUCER pg-topo reports and
+// loads both statements, so PD125 reports it (supabase/pg-toolbelt#694).
 async function duplicates(
   diagnostics: readonly TopoDiagnostic[],
   ordered: readonly TopoNode[],
@@ -231,6 +247,11 @@ function cycles(
   });
 }
 
+// Only tables `rls.tables` names are reported. pg-topo also reports built-in
+// types, unqualified built-in calls and Supabase-provided schemas as
+// unresolved, and a self-recursive function's call to itself:
+// supabase/pg-toolbelt#596, supabase/pg-toolbelt#597, supabase/pg-toolbelt#601,
+// supabase/pg-toolbelt#663 and supabase/pg-toolbelt#690.
 function unresolvedTables(
   diagnostics: readonly TopoDiagnostic[],
   input: DoctorInput,
@@ -269,9 +290,10 @@ function unresolvedTables(
  * PD125: pg-topo's dependency analysis of the declarative schema directory. It
  * reports cycles, an object two statements create, and a table `rls.tables`
  * names that no schema file creates. Overloads of one function are left out:
- * pg-topo 1.0.0-alpha.8 cannot tell them apart. So is a schema that only
- * `create schema if not exists` statements create. Under better-supabase's
- * doctor, BS722 and BS723 report cycles and duplicates.
+ * pg-topo 1.0.0-alpha.8 cannot tell them apart (supabase/pg-toolbelt#610). So
+ * is a schema that only `create schema if not exists` statements create
+ * (supabase/pg-toolbelt#598). Under better-supabase's doctor, BS722 and BS723
+ * report cycles and duplicates.
  */
 export async function pd125(
   input: DoctorInput,

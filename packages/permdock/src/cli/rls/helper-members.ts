@@ -287,7 +287,8 @@ function authAdminGrants(grants: readonly string[]): string {
 /**
  * The `authAdminGrants` blocks of `sql` as plain grants, for a split helpers
  * file: a declarative schema keeps no `do` block, and Supabase always has the
- * role.
+ * role. pg-topo sorts the guarded `do` block before the function it grants on
+ * (supabase/pg-toolbelt#658); keep this while that is open.
  */
 export function unguardAuthAdminGrants(sql: string): string {
   let out = "";

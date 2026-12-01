@@ -4,7 +4,7 @@ import type { Client } from "pg";
  * The Splinter release the oracle runs; `splinter.json` is fetched, never
  * vendored.
  */
-const SPLINTER_VERSION = "2026.09.1";
+const SPLINTER_VERSION = "2026.11.0";
 
 const SPLINTER_URL = `https://github.com/supabase/splinter/releases/download/${SPLINTER_VERSION}/splinter.json`;
 
@@ -86,6 +86,8 @@ export async function runSplinter(
     await client.query("select set_config('pgrst.db_schemas', $1, true)", [
       options.schemas ?? API_SCHEMAS,
     ]);
+    // 0025 reads `splinter.public_buckets`, which `setup` sets for this
+    // transaction only (supabase/splinter#181), so both run in one transaction.
     await client.query(setup);
     for (const lint of lints) {
       const result = await client.query<{
@@ -136,7 +138,8 @@ function generatedObjects(sql: string): readonly string[] {
 
 /**
  * WARN and ERROR rows about what `generated` creates, minus `allow`: each entry
- * is a `cache_key` prefix with the reason it is accepted.
+ * is a `cache_key` prefix with the reason it is accepted. Replace `allow` with
+ * Splinter's inline suppression once supabase/splinter#218 ships.
  */
 export function generatedFindings(
   findings: readonly SplinterFinding[],

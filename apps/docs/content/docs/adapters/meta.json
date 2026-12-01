@@ -57,6 +57,7 @@
     "---Providers---",
     "supabase",
     "supabase-hook",
+    "supabase-upstream",
     "better-supabase",
     "better-auth",
     "clerk",

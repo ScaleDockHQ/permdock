@@ -157,15 +157,23 @@ async function schemaProblems(text: string): Promise<readonly string[]> {
     }
   }
   for (const [index, statement] of nodes.entries()) {
+    // supabase/pg-toolbelt#658: pg-topo hoists a `do` block to bootstrap and
+    // scans its body with a regex, so objects it creates are ordered wrong.
     if (statement.kind === "DoStmt" && /\bcreate\b/iu.test(doBody(statement))) {
       problems.add("a do block whose body contains create");
     }
+    // Workaround for supabase/pg-toolbelt#595 (fixed on main, unreleased) and
+    // supabase/pg-toolbelt#689 (a bulk grant can sort after a per-object revoke
+    // and re-open the object): allow `grant on all` once a pg-topo release
+    // fixes both.
     if (
       statement.kind === "GrantStmt" &&
       statement.node["targtype"] === "ACL_TARGET_ALL_IN_SCHEMA"
     ) {
       problems.add("grant on all");
     }
+    // pg-delta's schema apply loads both definitions without the
+    // DUPLICATE_PRODUCER pg-topo reports (supabase/pg-toolbelt#694).
     if (statement.kind === "CreateFunctionStmt") {
       const signature = `${definedName(statement) ?? ""}(${(functionArgTypes(statement) ?? []).join(",")})`;
       if (signatures.has(signature)) {

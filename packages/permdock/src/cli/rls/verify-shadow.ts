@@ -250,6 +250,9 @@ async function planned(
         code: 2,
         output: [
           "PermDock CLI: rls verify --shadow could not load the schema files into the shadow:",
+          // Workaround for supabase/pg-toolbelt#604 (fixed on main, unreleased
+          // after 1.0.0-alpha.61): filter with `isBlockingDiagnostic` once the
+          // pg-delta peer floor includes it.
           ...diagnostics
             .filter((item) => item.severity === "error")
             .map((item) => `  ${item.code}: ${item.message}`),
