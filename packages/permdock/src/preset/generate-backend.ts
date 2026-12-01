@@ -1,7 +1,13 @@
 import type { ResourceSpec } from "./domain.ts";
 import type { Context, GeneratedFile } from "./generate-shared.ts";
 
-import { env, fieldsOf, ownedFile, pascal } from "./generate-shared.ts";
+import {
+  env,
+  fieldsOf,
+  ownedFile,
+  pascal,
+  supabaseGlobal,
+} from "./generate-shared.ts";
 
 function memoryData(ctx: Context): string {
   const tenancy = ctx.has("tenancy");
@@ -214,6 +220,7 @@ export function backendApp(ctx: Context): {
   if (ctx.preset.backend !== "supabase") {
     return { imports: [], preamble: [], options: [] };
   }
+  const global = supabaseGlobal(ctx);
   return {
     imports: [
       `import { createClient } from "@supabase/supabase-js";`,
@@ -222,7 +229,17 @@ export function backendApp(ctx: Context): {
     preamble: [
       `// Server-only: the secret key lets subject_for read any user's memberships.`,
       `const sources = postgrestSources(`,
-      `  createClient(${env("SUPABASE_URL")} ?? "", ${env("SUPABASE_SECRET_KEY")} ?? ""),`,
+      ...(global === undefined
+        ? [
+            `  createClient(${env("SUPABASE_URL")} ?? "", ${env("SUPABASE_SECRET_KEY")} ?? ""),`,
+          ]
+        : [
+            `  createClient(`,
+            `    ${env("SUPABASE_URL")} ?? "",`,
+            `    ${env("SUPABASE_SECRET_KEY")} ?? "",`,
+            `    { ${global} },`,
+            `  ),`,
+          ]),
       `  { policy },`,
       `);`,
     ],

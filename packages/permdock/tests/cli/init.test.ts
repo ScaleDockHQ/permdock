@@ -1,5 +1,6 @@
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -10,6 +11,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { run } from "../../src/cli/core/run.ts";
+import { cliVersion } from "../../src/cli/core/version.ts";
+import { presetClientInfo } from "../../src/cli/init.ts";
 import { encodePreset, resolvePreset } from "../../src/preset/index.ts";
 import { jsonData } from "./envelope.ts";
 
@@ -49,6 +52,26 @@ describe("init", () => {
         "npx shadcn@latest add @permdock/gated-button",
       );
       expect(result.stdout).toContain(`permdock.com/create?preset=${code}`);
+    });
+
+    it("names permdock as via in X-Client-Info unless the project has supabase-js before 2.120", () => {
+      const install = (version: string): string => {
+        const cwd = project();
+        writeFileSync(join(cwd, "package.json"), "{}");
+        const dir = join(cwd, "node_modules", "@supabase", "supabase-js");
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          join(dir, "package.json"),
+          JSON.stringify({ name: "@supabase/supabase-js", version }),
+        );
+        return cwd;
+      };
+      const via = { via: `permdock/${cliVersion()}` };
+      expect(presetClientInfo(project())).toStrictEqual(via);
+      expect(presetClientInfo(install("2.120.0"))).toStrictEqual(via);
+      expect(presetClientInfo(install("3.0.0"))).toStrictEqual(via);
+      expect(presetClientInfo(install("2.119.2"))).toBeUndefined();
+      expect(presetClientInfo(install("1.35.7"))).toBeUndefined();
     });
 
     it("keeps an existing file unless --force, and writes nothing on --dry-run", async () => {

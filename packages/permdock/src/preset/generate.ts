@@ -656,6 +656,19 @@ function docsFor(ctx: Context): string[] {
   return [...new Set(docs)];
 }
 
+/** Options of `generatePreset`. */
+export type GeneratePresetOptions = {
+  /** The source directory the files go in; `src` by default. */
+  readonly src?: string;
+  /**
+   * Parameters the generated Supabase clients append to `X-Client-Info` through
+   * supabase-js's `global.clientInfo`, such as `{ via: "permdock/1.2.0" }`.
+   * supabase-js before 2.120 has no such option, so leave it unset for those;
+   * unset, the clients pass none.
+   */
+  readonly clientInfo?: Readonly<Record<string, string>>;
+};
+
 /**
  * The files, dependencies and recipes for `preset`. Pure: no file system and no
  * network, so the same function runs in the CLI, in a registry route and in the
@@ -663,13 +676,16 @@ function docsFor(ctx: Context): string[] {
  */
 export function generatePreset(
   preset: Preset,
-  options: { readonly src?: string } = {},
+  options: GeneratePresetOptions = {},
 ): GeneratedPreset {
   const ctx: Context = {
     preset,
     domain: DOMAINS[preset.archetype],
     has: (feature) => preset.features.includes(feature),
     src: options.src ?? "src",
+    ...(options.clientInfo === undefined
+      ? {}
+      : { clientInfo: Object.freeze({ ...options.clientInfo }) }),
   };
   const owned = (path: string, contents: string): GeneratedFile =>
     ownedFile(`${ctx.src}/${path}`, contents);

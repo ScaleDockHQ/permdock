@@ -48,6 +48,8 @@ const { code, files, dependencies, recipes, docs } = generatePreset(preset);
 
 [permdock init](/docs/cli/init#generated-files) lists what each choice writes.
 
+`generatePreset(preset, { clientInfo })` passes `clientInfo` to supabase-js's `global.clientInfo` in the Supabase clients `session.ts` and `permdock.ts` create, so their requests carry the parameters in `X-Client-Info`, such as `via=permdock/<version>` ([client info specification](https://github.com/supabase/sdk/blob/main/packages/capability-matrix/specs/client/observability/client_info.md)). supabase-js added the option in 2.120 and its earlier types reject it, so leave it unset for older releases; unset, the clients pass none. `proxy.ts` refreshes the application's own session and never carries it.
+
 Every generated file is the application's own code. The rules (role ceilings, holder counts, approval binding, limits, verification) are in the `permdock` package that these files call, so updating the package updates them.
 
 ## Why

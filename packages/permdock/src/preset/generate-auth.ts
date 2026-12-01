@@ -1,6 +1,6 @@
 import type { Context, GeneratedFile } from "./generate-shared.ts";
 
-import { env, ownedFile } from "./generate-shared.ts";
+import { env, ownedFile, supabaseGlobal } from "./generate-shared.ts";
 
 /**
  * How the framework and agent files reach the signed-in caller through
@@ -63,7 +63,8 @@ export async function currentUser(${param}): Promise<User | null> {
 `;
 }
 
-function supabaseCookieSession(): string {
+function supabaseCookieSession(ctx: Context): string {
+  const global = supabaseGlobal(ctx);
   return `import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { subjectFromSupabase } from "permdock/supabase";
@@ -78,7 +79,9 @@ export async function currentSubject() {
   const supabase = createServerClient(
     ${env("SUPABASE_URL")} ?? "",
     ${env("SUPABASE_PUBLISHABLE_KEY")} ?? "",
-    { cookies: { getAll: () => store.getAll(), setAll: () => undefined } },
+    {
+      cookies: { getAll: () => store.getAll(), setAll: () => undefined },${global === undefined ? "" : `\n      ${global},`}
+    },
   );
   const { data, error } = await supabase.auth.getClaims();
   return subjectFromSupabase(error ? null : (data?.claims ?? null));
@@ -131,9 +134,10 @@ export const config = {
 
 function supabaseSession(ctx: Context): string {
   if (!sessionCall(ctx).takesRequest) {
-    return supabaseCookieSession();
+    return supabaseCookieSession(ctx);
   }
   const h = headersOf(ctx);
+  const global = supabaseGlobal(ctx);
   return moduleText(
     [
       `import { createClient } from "@supabase/supabase-js";`,
@@ -152,7 +156,7 @@ export async function currentSubject(${h.param}) {
   }
   const supabase = createClient(
     ${env("SUPABASE_URL")} ?? "",
-    ${env("SUPABASE_PUBLISHABLE_KEY")} ?? "",
+    ${env("SUPABASE_PUBLISHABLE_KEY")} ?? "",${global === undefined ? "" : `\n    { ${global} },`}
   );
   const { data, error } = await supabase.auth.getClaims(token);
   return subjectFromSupabase(error ? null : (data?.claims ?? null));
