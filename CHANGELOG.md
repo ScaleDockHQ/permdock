@@ -2,6 +2,10 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.39.0 (2026-12-01)
+
+- `permdock/eve` adds `subscriptionFor`, which returns `onSubscribe` and `onEvent` for an eve 1.6 channel's `experimental.subscriptions`: it refuses `eve__subscribe` without the grant and drops a delivery once the subscriber loses it.
+
 ## 0.38.3 (2026-12-01)
 
 - `permdock doctor` runs faster on a large project and reports the same findings. It reads source trees through oxc-parser's raw transfer where the platform supports it, and reads the schema files' tables and the manifest's table reads once per run instead of once per check.
