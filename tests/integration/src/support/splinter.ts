@@ -138,7 +138,8 @@ function generatedObjects(sql: string): readonly string[] {
 
 /**
  * WARN and ERROR rows about what `generated` creates, minus `allow`: each entry
- * is a `cache_key` prefix with the reason it is accepted.
+ * is a `cache_key` prefix with the reason it is accepted. Replace `allow` with
+ * Splinter's inline suppression once supabase/splinter#218 ships.
  */
 export function generatedFindings(
   findings: readonly SplinterFinding[],

@@ -169,6 +169,8 @@ function configTables(input: DoctorInput): ReadonlySet<string> {
   );
 }
 
+// pg-delta's schema apply ignores the DUPLICATE_PRODUCER pg-topo reports and
+// loads both statements, so PD125 reports it (supabase/pg-toolbelt#694).
 async function duplicates(
   diagnostics: readonly TopoDiagnostic[],
   ordered: readonly TopoNode[],
@@ -247,8 +249,9 @@ function cycles(
 
 // Only tables `rls.tables` names are reported. pg-topo also reports built-in
 // types, unqualified built-in calls and Supabase-provided schemas as
-// unresolved: supabase/pg-toolbelt#596, supabase/pg-toolbelt#597,
-// supabase/pg-toolbelt#601 and supabase/pg-toolbelt#663.
+// unresolved, and a self-recursive function's call to itself:
+// supabase/pg-toolbelt#596, supabase/pg-toolbelt#597, supabase/pg-toolbelt#601,
+// supabase/pg-toolbelt#663 and supabase/pg-toolbelt#690.
 function unresolvedTables(
   diagnostics: readonly TopoDiagnostic[],
   input: DoctorInput,

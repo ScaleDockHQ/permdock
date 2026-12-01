@@ -23,8 +23,8 @@ function isHandoff(value: unknown): value is Handoff {
 }
 
 // A copy of the Hono bridge in supabase/server `examples/frameworks`. Import
-// the bridge instead once `@supabase/middleware` publishes it (upstream issue
-// not filed yet, upstream-link: middleware-framework-bridges).
+// the bridge instead once `@supabase/middleware` publishes it
+// (supabase/middleware#62).
 /**
  * Runs `@supabase/middleware` entries in Hono's middleware slot and publishes
  * every contribution on `c.var`, so a route reads `c.var.permdock`. Register it

@@ -28,9 +28,9 @@ export type SupabaseRpcResult = {
 };
 
 // Structural because of supabase/supabase-js#2902 (exact sub-package pins
-// install two postgrest-js copies) and the missing client interface (not filed
-// yet, upstream-link: supabase-js-client-interface). Import a published client
-// interface once supabase-js exports one that every copy satisfies.
+// install two postgrest-js copies) and supabase/supabase-js#2949. Import a
+// published client interface once supabase-js exports one that every copy
+// satisfies.
 /**
  * The part of a supabase-js client `postgrestSources` calls:
  * `client.schema(name).rpc(fn, args)`. Pass a client that may execute the

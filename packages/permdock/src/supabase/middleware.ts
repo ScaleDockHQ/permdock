@@ -32,10 +32,10 @@ import { tenantFromPath as tenantFromRequestPath } from "../server/tenant-from-p
 import { SUPABASE_OPTIONS, supabaseOptionsOf } from "./definition-options.ts";
 import { subjectFromSupabase } from "./subject.ts";
 
-// This entry depends on `@supabase/middleware` only, and `JWTClaims` lives in
-// `@supabase/server`. Import it once a package this entry already depends on
-// exports it (upstream issue not filed yet, upstream-link:
-// server-jwt-claims-type).
+// Restates `JWTClaims` from `@supabase/server`, which this entry does not
+// depend on. supabase/server#212 asks for the claims Supabase Auth issues and a
+// type parameter; import the upstream type once it has both and a package this
+// entry depends on exports it.
 /**
  * The verified Supabase Auth access-token payload as `@supabase/server`
  * contributes it under `ctx.jwtClaims`. Structural, so the `JWTClaims`
@@ -212,8 +212,8 @@ function readString(ctx: object, key: string): string | undefined {
  * `authMode` and `authKeyName` are optional upstream contributions (only
  * `withSupabase` makes them), so they are read here instead of being part of
  * the entry's declared prerequisites. Declare them as optional prerequisites
- * and drop `Reflect.get` once `@supabase/middleware` supports them (upstream
- * issue not filed yet, upstream-link: middleware-optional-prerequisites).
+ * and drop `Reflect.get` once `@supabase/middleware` supports them
+ * (supabase/middleware#64).
  */
 function secretKeySubject(
   subjects: ReadonlyMap<string, Subject>,

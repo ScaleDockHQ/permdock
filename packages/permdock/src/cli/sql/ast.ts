@@ -23,9 +23,9 @@ export interface SqlNode {
 
 /**
  * Maps the byte offsets libpg_query reports onto string indices, so every range
- * this layer returns indexes the JavaScript string. Remove it once the parser
- * reports string indices (upstream issue not filed yet, upstream-link:
- * pg-parser-char-offsets).
+ * this layer returns indexes the JavaScript string. It stays while the CLI
+ * parses with pgsql-parser; supabase-community/pg-parser#43 asks pg-parser for
+ * string indices, which would remove it if the CLI moves to pg-parser.
  */
 export function charIndex(text: string): (byte: number) => number {
   if (Buffer.byteLength(text) === text.length) {

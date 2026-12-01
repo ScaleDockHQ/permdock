@@ -14,9 +14,8 @@ export type RealtimeRefreshChannel = {
   readonly subscribe: () => unknown;
 };
 
-// Structural because of supabase/supabase-js#2897 and the missing client
-// interface (not filed yet, upstream-link: supabase-js-client-interface).
-// Replace with the published interfaces.
+// Structural because of supabase/supabase-js#2897 and
+// supabase/supabase-js#2949. Replace with the published interfaces.
 /** The part of a browser supabase-js client the trigger uses. */
 export type RealtimeRefreshClient<
   C extends RealtimeRefreshChannel = RealtimeRefreshChannel,

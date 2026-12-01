@@ -163,15 +163,17 @@ async function schemaProblems(text: string): Promise<readonly string[]> {
       problems.add("a do block whose body contains create");
     }
     // Workaround for supabase/pg-toolbelt#595 (fixed on main, unreleased) and
-    // the bulk grant ordering issue (not filed yet, upstream-link:
-    // pg-topo-bulk-grant-ordering): allow `grant on all` once a pg-topo release
-    // resolves its schema and orders it after every table the schema holds.
+    // supabase/pg-toolbelt#689 (a bulk grant can sort after a per-object revoke
+    // and re-open the object): allow `grant on all` once a pg-topo release
+    // fixes both.
     if (
       statement.kind === "GrantStmt" &&
       statement.node["targtype"] === "ACL_TARGET_ALL_IN_SCHEMA"
     ) {
       problems.add("grant on all");
     }
+    // pg-delta's schema apply loads both definitions without the
+    // DUPLICATE_PRODUCER pg-topo reports (supabase/pg-toolbelt#694).
     if (statement.kind === "CreateFunctionStmt") {
       const signature = `${definedName(statement) ?? ""}(${(functionArgTypes(statement) ?? []).join(",")})`;
       if (signatures.has(signature)) {
