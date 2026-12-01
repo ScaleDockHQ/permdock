@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { CustomRole } from "../../src/index.ts";
 
@@ -104,5 +104,45 @@ describe("the instance cache and the tenant's custom-role version", () => {
       },
     );
     expect(db.reads.versions).toBe(0);
+  });
+
+  it("starts the user and custom-role version reads before either answers", async () => {
+    const started: string[] = [];
+    const answers: (() => void)[] = [];
+    const pending = <T>(name: string, value: T): Promise<T> => {
+      started.push(name);
+      return new Promise<T>((resolve) => {
+        answers.push(() => {
+          resolve(value);
+        });
+      });
+    };
+    const base = memoryMembershipSource({ u1: principal.memberships });
+    const built = getPermDock(
+      policy,
+      { principal, context: {} },
+      {
+        tenant: "acme",
+        intent: "write",
+        instances: instanceCache(),
+        memberships: claimsFirst(
+          {
+            ...base,
+            version: () => pending("authz", 4),
+            customRolesVersion: () => pending("custom-roles", 1),
+          },
+          { onStale: "reread" },
+        ),
+        customRoles: world().customRoles,
+      },
+    );
+    await vi.waitFor(() => {
+      expect(started).toStrictEqual(["authz", "custom-roles"]);
+    });
+    for (const answer of answers) {
+      answer();
+    }
+    const permdock = await built;
+    expect(permdock.can(permissions.asset.read, asset)).toBe(true);
   });
 });
