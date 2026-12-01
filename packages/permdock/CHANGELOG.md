@@ -1,5 +1,11 @@
 # permdock
 
+## 0.39.0
+
+### Minor Changes
+
+- [#407](https://github.com/ScaleDockHQ/permdock/pull/407) [`2ead6fe`](https://github.com/ScaleDockHQ/permdock/commit/2ead6fede283d1c996827dd1e1a98d16cd435a7d) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/eve` adds `subscriptionFor`, which returns `onSubscribe` and `onEvent` for an eve 1.6 channel's `experimental.subscriptions`: it refuses `eve__subscribe` without the grant and drops a delivery once the subscriber loses it.
+
 ## 0.38.3
 
 ### Patch Changes
