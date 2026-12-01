@@ -206,7 +206,7 @@ begin
   on conflict (tenant_id) do update set version = v.version + 1;
   for r in
     select distinct u.own_id, u.scope, u.role, (
-      select v.version from ${versions} v where v.tenant_id is not distinct from u.own_id
+      select v.version from ${versions} v where (v.tenant_id = u.own_id or (v.tenant_id is null and u.own_id is null))
     ) as version
     from unnest(p_owners, p_scopes, p_roles) u(own_id, scope, role)
   loop

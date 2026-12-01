@@ -120,11 +120,14 @@ having jsonb_agg(distinct m."role"::text order by m."role"::text) filter (where 
     expect(select).toContain('to_jsonb(m."seats") as seats');
     expect(select).toContain('(m."ends_at" is null or m."ends_at" > now())');
     expect(select).toContain(
-      'exists (select 1 from "public"."profiles" s where s."id"::text = (m."uid")::text and s."banned_at" is null)',
+      `exists (select 1 from "public"."profiles" s where s."id" = (pg_catalog.jsonb_populate_record(null::"public"."profiles", pg_catalog.jsonb_build_object('id', m."uid")))."id" and s."banned_at" is null)`,
     );
     expect(select).toContain(
       `s."state"::text = any(array['active', 'o''k']::text[])`,
     );
+    // A key column cast to text cannot use its index: each membership row would read
+    // the whole suspension table.
+    expect(select).not.toMatch(/\bs\."[^"]+"::text = \(/u);
     expect(select).toContain(
       `coalesce(case when m."kind"::text = 'tenant' then m."ref"::text end, m."parents" ->> 'tenant')`,
     );
@@ -569,9 +572,11 @@ describe("a user column through a profile table", () => {
 join "public"."contact_profiles" mu on mu."id" = m."contact_profile_id"
 where mu."user_id" = $1`);
     expect(select).toContain(
-      `exists (select 1 from "public"."profiles" s where s."user_id"::text = (mu."user_id")::text and s."disabled_at" is null)`,
+      `exists (select 1 from "public"."profiles" s where s."user_id" = (pg_catalog.jsonb_populate_record(null::"public"."profiles", pg_catalog.jsonb_build_object('user_id', mu."user_id")))."user_id" and s."disabled_at" is null)`,
     );
-    expect(select).toContain('s."id"::text = (m."organization_id"::text)');
+    expect(select).toContain(
+      `s."id" = (pg_catalog.jsonb_populate_record(null::"public"."organizations", pg_catalog.jsonb_build_object('id', m."organization_id"::text)))."id"`,
+    );
     expect(source.sql.list()).toContain(`select mu."user_id"::text as user_id`);
     expect(source.sql.list()).toContain(
       `group by mu."user_id", m."customer_id"`,
@@ -745,7 +750,7 @@ describe("suspension keep", () => {
     });
     expect(source.sql.keeps).toBe(true);
     const select = source.sql.select("$1");
-    const tenant = `(m."org_id"::text is null or exists (select 1 from "public"."orgs" s where s."id"::text = (m."org_id"::text)::text and s."closed_at" is null))`;
+    const tenant = `(m."org_id"::text is null or exists (select 1 from "public"."orgs" s where s."id" = (pg_catalog.jsonb_populate_record(null::"public"."orgs", pg_catalog.jsonb_build_object('id', m."org_id"::text)))."id" and s."closed_at" is null))`;
     const kept = `(select jsonb_agg(k order by k) from unnest(array['tenant.export', 'tenant.restore']::text[]) k where (${tenant} or k = any(array['tenant.export', 'tenant.restore']::text[])))`;
     expect(select).toContain(
       `(array_agg(case when ${tenant} then null else ${kept} end))[1] as keep`,

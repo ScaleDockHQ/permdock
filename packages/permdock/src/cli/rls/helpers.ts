@@ -481,6 +481,10 @@ export function helpersSql(
   effect text not null default 'allow' check (effect in ('allow', 'deny')),
   primary key (role, grant_key, scope)
 );
+-- the API key and token scope checks and the custom-role guard look up a grant key's
+-- rows without the role, which the primary key leads with
+create index if not exists ${quoteIdent("role_permissions_grant_idx")}
+  on ${rp} (grant_key, effect);
 alter table ${rp} enable row level security;
 revoke all on table ${rp} from anon, authenticated, public;
 ${roleGrantKeysSql(ctx)}`);

@@ -21,8 +21,17 @@ export function col(name: string): string {
   return `m.${ident(name)}`;
 }
 
+/**
+ * Whether the row for `id` in `row.table` is active. `id` is converted to the
+ * key column's own type, so the lookup uses the table's key: casting the column
+ * to text instead hides it from its index and reads the whole table once per
+ * membership row. A null `id` matches no row and fails closed.
+ */
 function activeRow(row: SupabaseActiveRow, id: string): string {
-  const parts = [`s.${ident(row.id)}::text = (${id})::text`];
+  const table = quoteQualifiedTable(row.table);
+  const key = ident(row.id);
+  const typed = `(pg_catalog.jsonb_populate_record(null::${table}, pg_catalog.jsonb_build_object(${literal(row.id)}, ${id}))).${key}`;
+  const parts = [`s.${key} = ${typed}`];
   if (row.disabledAt !== undefined) {
     parts.push(`s.${ident(row.disabledAt)} is null`);
   }
@@ -42,7 +51,7 @@ function activeRow(row: SupabaseActiveRow, id: string): string {
       "PermDock: a suspension table needs disabledAt or status",
     );
   }
-  return `exists (select 1 from ${quoteQualifiedTable(row.table)} s where ${parts.join(" and ")})`;
+  return `exists (select 1 from ${table} s where ${parts.join(" and ")})`;
 }
 
 export type Shape = {
