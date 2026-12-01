@@ -415,6 +415,9 @@ overrides:
   "body-parser@2": 2.4.0
   # GHSA-q7qp-rjg7-q26m: multer 2.0.0 to 2.4.x, through @nestjs/platform-express.
   "multer@2": "catalog:"
+  # GHSA-37g9-w4hg-h9qr: ws 7.0.0 to 7.5.13 and 8.0.0 to 8.22.x, through Expo, React Native, Metro and jsdom.
+  "ws@7": 7.5.14
+  "ws@8": 8.23.1
 
 allowBuilds:
   # Engine downloads are for `prisma migrate`; tests/integration creates tables with SQL.
