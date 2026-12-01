@@ -72,6 +72,40 @@ describe("rls verify --advisors", () => {
     expect(result.output).toContain("1 finding(s) at WARN or above");
   });
 
+  it("maps the dynamic SQL lints 0031 and 0032 to PD140", async () => {
+    const rows = {
+      results: [
+        "anon_dynamic_sql_function_executable",
+        "authenticated_dynamic_sql_function_executable",
+      ].map((name) => ({
+        name,
+        level: "ERROR",
+        detail:
+          "Function `public.exec_sql(query text)` appears to run SQL passed in `query`.",
+        remediation: `https://supabase.com/docs/guides/database/database-linter?lint=${name}`,
+        cacheKey: `${name}_public_exec_sql_query text`,
+      })),
+    };
+    const result = await runRlsAdvisors({
+      cwd: "/app",
+      json: true,
+      env: {},
+      exec: fake(JSON.stringify(rows), [], NO_ROWS),
+    });
+    expect(result.code).toBe(1);
+    const data: unknown = JSON.parse(result.output);
+    expect(data).toMatchObject({
+      errors: 2,
+      findings: [
+        { name: "anon_dynamic_sql_function_executable", code: "PD140" },
+        {
+          name: "authenticated_dynamic_sql_function_executable",
+          code: "PD140",
+        },
+      ],
+    });
+  });
+
   it("also runs the performance advisors and maps their lints to doctor codes", async () => {
     const seen: string[][] = [];
     const performance = JSON.stringify({

@@ -29,4 +29,8 @@ export { PRESET_FLAGS, presetFlags } from "./flags.ts";
 export { generatePreset } from "./generate.ts";
 export { presetMatrix } from "./matrix.ts";
 export type { MatrixAccess, PresetMatrix } from "./matrix.ts";
-export type { GeneratedFile, GeneratedPreset } from "./generate.ts";
+export type {
+  GeneratedFile,
+  GeneratedPreset,
+  GeneratePresetOptions,
+} from "./generate.ts";

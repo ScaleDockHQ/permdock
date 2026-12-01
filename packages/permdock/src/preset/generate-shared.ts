@@ -19,6 +19,8 @@ export type Context = {
   readonly has: (feature: FeatureId) => boolean;
   /** The source directory, `src`. */
   readonly src: string;
+  /** `global.clientInfo` for the Supabase clients the files create. */
+  readonly clientInfo?: Readonly<Record<string, string>>;
 };
 
 export function pascal(name: string): string {
@@ -36,6 +38,25 @@ export function quote(value: string): string {
  */
 export function env(name: string): string {
   return ["process", `env[${quote(name)}]`].join(".");
+}
+
+/**
+ * The `global` option of a generated Supabase client: `global: { clientInfo }`,
+ * or `undefined` without `clientInfo`. supabase-js before 2.120 has no
+ * `clientInfo` option and its types reject one, so `permdock init` sets it only
+ * for 2.120 and later.
+ */
+export function supabaseGlobal(ctx: Context): string | undefined {
+  if (ctx.clientInfo === undefined) {
+    return undefined;
+  }
+  const entries = Object.entries(ctx.clientInfo)
+    .map(
+      ([key, value]) =>
+        `${/^[A-Za-z_]\w*$/u.test(key) ? key : quote(key)}: ${quote(value)}`,
+    )
+    .join(", ");
+  return `global: { clientInfo: { ${entries} } }`;
 }
 
 export function ownedFile(path: string, contents: string): GeneratedFile {

@@ -1,7 +1,7 @@
 import type { Agent } from "package-manager-detector";
 
-import { existsSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 
 import type { Preset, PresetInput } from "../preset/index.ts";
 import type { CommandResult, NextStep } from "./core/result.ts";
@@ -17,6 +17,7 @@ import { CliError } from "./core/errors.ts";
 import { applyFiles } from "./core/files.ts";
 import { nonEmptyOr } from "./core/output.ts";
 import { addLine } from "./core/peer.ts";
+import { cliVersion } from "./core/version.ts";
 
 /** The page a preset code opens in the builder. */
 const CREATE_URL = "https://permdock.com/create";
@@ -57,6 +58,60 @@ function decoded(code: string, command: string): Preset {
 }
 
 /**
+ * The version of the supabase-js the project at `cwd` resolves, walking up
+ * `node_modules` folders as Node does. `NODE_PATH`, which package managers set
+ * for the CLI's own process, is not searched.
+ */
+function installedSupabaseJs(cwd: string): string | undefined {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    const file = join(
+      dir,
+      "node_modules",
+      "@supabase",
+      "supabase-js",
+      "package.json",
+    );
+    if (existsSync(file)) {
+      try {
+        const manifest: unknown = JSON.parse(readFileSync(file, "utf8"));
+        const version: unknown =
+          typeof manifest === "object" && manifest !== null
+            ? Reflect.get(manifest, "version")
+            : undefined;
+        return typeof version === "string" ? version : undefined;
+      } catch {
+        return undefined;
+      }
+    }
+    if (dirname(dir) === dir) {
+      return undefined;
+    }
+  }
+}
+
+/** The first supabase-js release with `global.clientInfo`. */
+const CLIENT_INFO_SINCE = [2, 120] as const;
+
+/**
+ * `{ via: "permdock/<version>" }` for the generated Supabase clients, unless
+ * the project already installs a supabase-js older than 2.120, whose types
+ * reject `clientInfo`. Without one, the install line adds the latest release.
+ */
+export function presetClientInfo(
+  cwd: string,
+): Readonly<Record<string, string>> | undefined {
+  const version = installedSupabaseJs(cwd);
+  if (version !== undefined) {
+    const [major = 0, minor = 0] = version.split(/[.+-]/u, 2).map(Number);
+    const [sinceMajor, sinceMinor] = CLIENT_INFO_SINCE;
+    if (major < sinceMajor || (major === sinceMajor && minor < sinceMinor)) {
+      return undefined;
+    }
+  }
+  return { via: `permdock/${cliVersion()}` };
+}
+
+/**
  * Writes the preset's owned files into `cwd` and lists what to install. An
  * existing file is kept unless `force` is set, so `init` never overwrites code
  * the application already changed. It installs nothing and calls no network:
@@ -67,10 +122,11 @@ export function runInit(options: InitOptions): CommandResult {
     typeof options.preset === "string"
       ? decoded(options.preset, "init")
       : resolvePreset(options.preset);
-  const generated = generatePreset(
-    preset,
-    options.src === undefined ? {} : { src: options.src },
-  );
+  const clientInfo = presetClientInfo(options.cwd);
+  const generated = generatePreset(preset, {
+    ...(options.src === undefined ? {} : { src: options.src }),
+    ...(clientInfo === undefined ? {} : { clientInfo }),
+  });
   const writes = generated.files.filter(
     (file) =>
       options.force === true || !existsSync(join(options.cwd, file.path)),

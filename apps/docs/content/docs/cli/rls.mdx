@@ -1216,6 +1216,8 @@ With `--grant-calls` and `--db-url-stdin`, the command also reads `pg_stat_state
 | `security_definer_view` (0010)                              | PD022        |
 | `anon_security_definer_function_executable` (0028)          | PD049        |
 | `authenticated_security_definer_function_executable` (0029) | PD046        |
+| `anon_dynamic_sql_function_executable` (0031)               | PD140        |
+| `authenticated_dynamic_sql_function_executable` (0032)      | PD140        |
 
 The repository runs Splinter's lints itself on the SQL `rls generate` writes: `tests/integration` applies several fixtures on the `supabase/postgres` image, as `postgres`, and fails on any `WARN` or `ERROR` row about an object the generated SQL created.
 

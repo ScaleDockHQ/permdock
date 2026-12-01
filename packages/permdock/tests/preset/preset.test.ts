@@ -255,6 +255,31 @@ describe("generated presets", () => {
     expect(hono.some((file) => file.path.endsWith("proxy.ts"))).toBe(false);
   });
 
+  it("pass clientInfo to every Supabase client the files read through, and none without it", () => {
+    const clientInfo = { via: "permdock/9.9.9" };
+    const stamped = 'global: { clientInfo: { via: "permdock/9.9.9" } }';
+    for (const input of [
+      { framework: "next", backend: "supabase" },
+      { framework: "hono", backend: "supabase" },
+    ] as const) {
+      const preset = resolvePreset({
+        archetype: "b2b",
+        auth: "supabase",
+        ...input,
+      });
+      const files = generatePreset(preset, { clientInfo }).files;
+      const text = (end: string): string =>
+        files.find((file) => file.path.endsWith(end))?.contents ?? "";
+      expect(text("session.ts")).toContain(stamped);
+      expect(text("permdock.ts")).toContain(stamped);
+      expect(text("proxy.ts")).not.toContain("clientInfo");
+      const plain = generatePreset(preset).files;
+      expect(
+        plain.filter((file) => file.contents.includes("clientInfo")),
+      ).toStrictEqual([]);
+    }
+  });
+
   it("type-check against the package source", () => {
     writeCases();
     const tsc = path.join(PACKAGE, "node_modules", ".bin", "tsc");
