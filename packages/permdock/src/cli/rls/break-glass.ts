@@ -62,7 +62,7 @@ export function breakGlassEntries(
   tables: Readonly<Record<string, string>> | undefined,
 ): readonly BreakGlassEntry[] {
   const byResource = new Map<string, BreakGlassGrant[]>();
-  for (const item of collectGrants(policy)) {
+  for (const item of collectGrants(policy, { assurance: true })) {
     const { grant } = item;
     if (grant.breakGlass === undefined) {
       continue;

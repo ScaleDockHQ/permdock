@@ -37,7 +37,11 @@ import {
 } from "./conditions.ts";
 import { breakGlassHolder, breakGlassKey, collectGrants } from "./grants.ts";
 import { quoteLiteral } from "./quote.ts";
-import { subjectClaimJsonSql, subjectClaimSql } from "./subject.ts";
+import {
+  assuranceSql,
+  subjectClaimJsonSql,
+  subjectClaimSql,
+} from "./subject.ts";
 
 export type { SqlCommand };
 
@@ -702,7 +706,7 @@ export function compileGrants(
   skipClosures: boolean,
   rowActions = false,
 ): CompiledGrants {
-  const items = collectGrants(policy);
+  const items = collectGrants(policy, { assurance: true });
   const entries = items.flatMap((item) => {
     const entry = prepare(
       item,
@@ -725,7 +729,8 @@ export function compileGrants(
       entry.using !== undefined ||
       entry.check !== undefined ||
       entry.item.grant.validity !== undefined ||
-      entry.item.grant.requires !== undefined
+      entry.item.grant.requires !== undefined ||
+      entry.item.assurance !== undefined
     ) {
       conditionedKeys.add(grantKey);
     }
@@ -868,6 +873,12 @@ export function compileGrants(
     }
     const validity = validitySql(grant.validity);
     accessExpr = andSql(accessExpr, validity);
+    for (const required of item.assurance ?? []) {
+      accessExpr = andSql(
+        accessExpr,
+        assuranceSql(ctx, required, grant.permission.key),
+      );
+    }
     for (const key of grant.requires ?? []) {
       accessExpr = andSql(
         accessExpr,

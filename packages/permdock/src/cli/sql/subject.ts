@@ -152,6 +152,106 @@ grant execute on function ${name}() to authenticated;
 `;
 }
 
+export const ASSURANCE_HELPER = "permdock_assurance_met";
+
+/** A `text[]` literal, or `null::text[]` for an empty or missing list. */
+function textArraySql(values: readonly string[] | undefined): string {
+  return values === undefined || values.length === 0
+    ? "null::text[]"
+    : `array[${values.map((value) => quoteLiteral(value)).join(", ")}]::text[]`;
+}
+
+/**
+ * An `assurance()` grantee as a call to `permdock_assurance_met()`. Only
+ * Supabase tokens carry `aal` and `amr` in `auth.jwt()`.
+ */
+export function assuranceSql(
+  ctx: RlsSqlContext,
+  grantee: {
+    readonly acr?: readonly string[];
+    readonly amr?: readonly string[];
+    readonly maxAge?: number;
+  },
+  permission: string,
+): string {
+  if (ctx.dialect !== "supabase") {
+    throw configError(
+      `PermDock CLI: grant ${permission} is limited to an assurance grantee, which RLS compiles only in the supabase dialect (got ${ctx.dialect}); enforce it in the application`,
+    );
+  }
+  const maxAge =
+    grantee.maxAge === undefined
+      ? "null::integer"
+      : `${Math.floor(grantee.maxAge)}`;
+  return `(select ${qualified(ctx, ASSURANCE_HELPER)}(${textArraySql(grantee.acr)}, ${textArraySql(grantee.amr)}, ${maxAge}))`;
+}
+
+/**
+ * `permdock_assurance_met(acr, amr, max_age)`: the token meets an `assurance()`
+ * grantee, read the way `subjectFromSupabase` reads it. `acr` is `aal` and
+ * passes when it is one of `acr`; `amr` holds each `amr[].method` (and plain
+ * string entries), plus `mfa` at `aal2`, and must contain every listed method;
+ * `max_age` is compared with the latest `amr[].timestamp`. A null or empty
+ * list, or a null `max_age`, is no requirement.
+ */
+export function assuranceHelperSql(ctx: RlsSqlContext): string {
+  const name = qualified(ctx, ASSURANCE_HELPER);
+  return `create or replace function ${name}(
+  p_acr text[],
+  p_amr text[],
+  p_max_age integer
+)
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  with token as (
+    select (select auth.jwt()) as claims
+  ),
+  entries as (
+    select
+      case jsonb_typeof(e.value)
+        when 'string' then e.value #>> '{}'
+        when 'object' then e.value ->> 'method'
+      end as method,
+      case
+        when jsonb_typeof(e.value) = 'object'
+          and jsonb_typeof(e.value -> 'timestamp') = 'number'
+        then (e.value ->> 'timestamp')::numeric
+      end as stamped_at
+    from token t
+    cross join lateral jsonb_array_elements(
+      case jsonb_typeof(t.claims -> 'amr')
+        when 'array' then t.claims -> 'amr'
+        else '[]'::jsonb
+      end
+    ) as e(value)
+  ),
+  held as (
+    select
+      coalesce(array_agg(method) filter (where method is not null and method <> ''), '{}'::text[])
+        || case when (select claims ->> 'aal' from token) = 'aal2' then array['mfa'] else '{}'::text[] end
+        as methods,
+      max(stamped_at) as auth_time
+    from entries
+  )
+  select coalesce(
+    (coalesce(cardinality(p_acr), 0) = 0 or (select claims ->> 'aal' from token) = any (p_acr))
+    and (coalesce(cardinality(p_amr), 0) = 0 or h.methods @> p_amr)
+    and (
+      p_max_age is null
+      or (h.auth_time is not null and extract(epoch from now()) - h.auth_time <= p_max_age)
+    ),
+    false
+  )
+  from held h
+$$;
+revoke execute on function ${name}(text[], text[], integer) from public, anon;
+grant execute on function ${name}(text[], text[], integer) to authenticated;
+`;
+}
+
 export function subjectIdSql(ctx: RlsSqlContext): string {
   if (ctx.subjectId !== undefined) {
     return ctx.subjectId;
