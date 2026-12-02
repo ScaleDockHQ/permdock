@@ -2,6 +2,10 @@
 
 export { QuoteTools } from "./quote-tools.tsx";
 
+import type { Route } from "next";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useProtectedAction } from "permdock/react";
 
 import { Button } from "@/components/ui/button";
@@ -9,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { QuoteRecord } from "../quote-record.ts";
 
 import { permissions } from "../../../permissions.ts";
+import { needsStepUp } from "../../auth/step-up.ts";
 import {
   approveQuote,
   deleteQuote,
@@ -94,12 +99,35 @@ function ApproveButton(props: { readonly quote: QuoteRecord }) {
   );
 }
 
+/**
+ * Deleting a draft needs an `aal2` session (`supabaseMfa()` in the policy). An
+ * owner signed in with a password holds the role but not the assurance, so the
+ * snapshot denies with `insufficient-user-authentication` and the button links
+ * to the step-up page instead.
+ */
 function DeleteButton(props: { readonly quote: QuoteRecord }) {
+  const pathname = usePathname();
   const handle = useProtectedAction(
     deleteQuote,
     permissions.quotes.delete,
     props.quote,
   );
+  if (needsStepUp(handle.gate.decision)) {
+    const locale = pathname.split("/")[1] ?? "en";
+    const href = `/${locale}/step-up?next=${encodeURIComponent(pathname)}`;
+    return (
+      <Button
+        size="sm"
+        variant="outline"
+        nativeButton={false}
+        // SAFETY: the step-up page is a route under the same locale segment.
+        render={<Link href={href as Route} />}
+        data-testid="delete-step-up"
+      >
+        Verify to delete
+      </Button>
+    );
+  }
   return (
     <ActionButton
       label="Delete"

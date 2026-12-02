@@ -49,6 +49,23 @@ begin
   );
 end $$;
 
+-- Olivia's authenticator, for the step-up page: deleting a draft quote needs an
+-- `aal2` session (`supabaseMfa()` in src/policy.ts). The secret is the TOTP
+-- demo secret `JBSWY3DPEHPK3PXP`; add it to any authenticator app. Local only.
+do $$
+begin
+  if to_regclass('auth.mfa_factors') is null then
+    return;
+  end if;
+  insert into auth.mfa_factors (
+    id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret
+  ) values (
+    '00000000-0000-4000-8000-0000000000c9',
+    '00000000-0000-4000-8000-0000000000a1',
+    'Demo authenticator', 'totp', 'verified', now(), now(), 'JBSWY3DPEHPK3PXP'
+  );
+end $$;
+
 insert into public.organizations (id, slug, name) values
   ('00000000-0000-4000-8000-0000000000b1', 'acme', 'Acme'),
   ('00000000-0000-4000-8000-0000000000b2', 'globex', 'Globex');

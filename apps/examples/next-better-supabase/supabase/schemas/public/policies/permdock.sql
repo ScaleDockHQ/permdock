@@ -44,7 +44,7 @@ create policy "quotes_delete"
   as permissive
   for delete
   to authenticated
-  using (("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete')))) and ("status" = 'draft'));
+  using ((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete')))) and (select "permdock".permdock_assurance_met(array['aal2']::text[], null::text[], null::integer))) and ("status" = 'draft'));
 
 create policy "quotes_insert"
   on "public"."quotes"
