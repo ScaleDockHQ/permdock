@@ -28,7 +28,7 @@ export const permissions = definePermissions({
   }),
 });
 
-export const roles = defineRoles({ member: { on: "organization" } });
+const roles = defineRoles({ member: { on: "organization" } });
 
 export const policy = definePolicy(
   { permissions, roles },
