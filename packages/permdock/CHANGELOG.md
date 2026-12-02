@@ -1,5 +1,21 @@
 # permdock
 
+## 0.40.0
+
+### Minor Changes
+
+- [#412](https://github.com/ScaleDockHQ/permdock/pull/412) [`9866692`](https://github.com/ScaleDockHQ/permdock/commit/9866692afb23de4136c38f474d308a60c5d5d60e) Thanks [@martijn00](https://github.com/martijn00)! - `supabase.hook.staleTokens: 'refuse'` writes `refuse_stale_token()`, a PostgREST pre-request function that refuses a request whose token is behind the stored authorization or custom-role version. With it registered, `claimsFirst(source, { staleTokens: 'refused-by-database' })` lets a write take both versions from the token instead of reading them. Both options are off by default.
+
+- [#415](https://github.com/ScaleDockHQ/permdock/pull/415) [`0684268`](https://github.com/ScaleDockHQ/permdock/commit/06842681af07517ae3eda4c748af8ddb4160121b) Thanks [@martijn00](https://github.com/martijn00)! - `permdock doctor` adds PD140, which reports a PL/pgSQL function in an exposed schema that runs a text parameter as SQL and that `anon` or `authenticated` can execute, and `rls verify --advisors` prints Splinter's lints 0031 and 0032 with PD140. `permdock init` and `generatePreset(preset, { clientInfo })` pass `via=permdock/<version>` in `X-Client-Info` through supabase-js's `global.clientInfo` (2.120 and later) in the Supabase clients `session.ts` and `permdock.ts` create.
+
+- [#418](https://github.com/ScaleDockHQ/permdock/pull/418) [`5bbe8cb`](https://github.com/ScaleDockHQ/permdock/commit/5bbe8cb4bc3af7c48b21e1ff8e4783c773b60f2f) Thanks [@martijn00](https://github.com/martijn00)! - Supabase sessions now carry their MFA and passkey state into PermDock: `subjectFromSupabase` copies each `amr` method (`password`, `passkey`, `totp`, `mfa/webauthn` and the rest) into `principal.assurance.amr`, adds `mfa` at `aal2`, and sets `authTime` from the latest `amr` timestamp, so `assurance({ amr, maxAge })` works on Supabase. `supabaseMfa()` and `supabasePasskey()` from `permdock/supabase` build the grantees, and `rls generate` compiles them on the supabase dialect through a new `permdock_assurance_met()` helper, so the database refuses a write from a session without the step-up. A Supabase subject at `aal2` now has `amr: ["mfa", ...]` where it had none.
+
+### Patch Changes
+
+- [#412](https://github.com/ScaleDockHQ/permdock/pull/412) [`09f168e`](https://github.com/ScaleDockHQ/permdock/commit/09f168e02cb6454a2dbd738e113c6571b95f9787) Thanks [@martijn00](https://github.com/martijn00)! - With `rls.memo`, the generated `member_<scope>_ids()` keeps its answer for the statement like `permitted_<scope>_ids`, so a function whose policies call it many times reads the memberships once. Regenerate the helpers with `permdock generate --only rls` to get it.
+
+- [#412](https://github.com/ScaleDockHQ/permdock/pull/412) [`eb8fdaa`](https://github.com/ScaleDockHQ/permdock/commit/eb8fdaa12f80be96c6ebb6286a9d1429351083d7) Thanks [@martijn00](https://github.com/martijn00)! - `getPermDock` with `instances` now reads the user's authorization version and the tenant's custom-role version at the same time when it builds the cache key, so the PostgREST source sends them as one `authz_versions_for` call and a write pays one round trip instead of two.
+
 ## 0.39.0
 
 ### Minor Changes
