@@ -1,7 +1,7 @@
 import type { SubjectRecord } from "permdock";
 
 import { PGlite } from "@electric-sql/pglite";
-import { expandBootstrapPermissions } from "better-supabase/server";
+import { expandCurrentUserPermissions } from "better-supabase/server";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -321,7 +321,7 @@ describe("the hook's readers against Postgres", () => {
       B: expect.stringMatching(/^[A-Za-z0-9_-]+$/u),
     });
     expect(all["keys"]).not.toContainEqual(expect.stringContaining("#"));
-    const expanded = expandBootstrapPermissions(all);
+    const expanded = expandCurrentUserPermissions(all);
     expect(expanded?.tenants).toStrictEqual({
       T: [
         "asset.delete",
@@ -336,15 +336,15 @@ describe("the hook's readers against Postgres", () => {
     });
     expect(expanded?.platform).toStrictEqual([]);
     expect(
-      expandBootstrapPermissions(await wire(OWNER, "B"))?.tenants,
+      expandCurrentUserPermissions(await wire(OWNER, "B"))?.tenants,
     ).toStrictEqual({ B: ["asset.read", "invoice.read", "quote.read"] });
     for (const tenant of ["X", "nobody"]) {
       expect(
-        expandBootstrapPermissions(await wire(OWNER, tenant))?.tenants,
+        expandCurrentUserPermissions(await wire(OWNER, tenant))?.tenants,
       ).toStrictEqual({});
     }
     expect(
-      expandBootstrapPermissions(await wire(PLATFORM, null)),
+      expandCurrentUserPermissions(await wire(PLATFORM, null)),
     ).toStrictEqual({
       apiVersion: 1,
       tenants: {},
@@ -355,7 +355,7 @@ describe("the hook's readers against Postgres", () => {
       ],
     });
     expect(
-      expandBootstrapPermissions(await wire(null, null))?.tenants,
+      expandCurrentUserPermissions(await wire(null, null))?.tenants,
     ).toStrictEqual({});
   });
 });

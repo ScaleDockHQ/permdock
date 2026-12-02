@@ -12,9 +12,9 @@ catalog:
   "@modelcontextprotocol/client": 2.4.0
   "@modelcontextprotocol/server": 2.4.0
   "@openai/agents": 0.21.0
-  "@nestjs/common": 12.6.0
-  "@nestjs/core": 12.6.0
-  "@nestjs/platform-express": 12.6.0
+  "@nestjs/common": 12.6.3
+  "@nestjs/core": 12.6.3
+  "@nestjs/platform-express": 12.6.3
   "@nestjs/platform-fastify": 12.3.2
   "@fastify/multipart": 10.1.6
   "@hono/node-server": 2.1.5
@@ -47,7 +47,7 @@ catalog:
   "@orpc/contract": 2.0.0-beta.53
   "@orpc/openapi": 2.0.0-beta.53
   vue: 3.5.46
-  svelte: 5.59.1
+  svelte: 5.59.2
   "solid-js": 1.9.19
   "@base-ui/react": 1.9.0
   "@standard-schema/spec": 1.1.0
@@ -100,7 +100,7 @@ catalog:
   fumadocs-mdx: 15.4.7
   fumadocs-typescript: 5.5.2
   fumadocs-ui: npm:@fumadocs/base-ui@16.17.3
-  hono: 4.13.22
+  hono: 4.13.23
   jose: 6.2.14
   knip: 6.44.1
   lefthook: 2.2.1
@@ -109,7 +109,7 @@ catalog:
   next: 16.4.6
   next-themes: 0.4.6
   ajv: 8.20.0
-  oxc-parser: 0.159.0
+  oxc-parser: 0.160.0
   eslint-plugin-turbo: 2.11.11
   oxlint-plugin-react-doctor: 0.9.21
   "@shadcn/lint": 0.2.3
@@ -192,7 +192,7 @@ catalog:
   resend: 6.37.0
   workflow: 5.4.0
   "@solidjs/start": 2.2.3
-  "@sveltejs/kit": 3.4.0
+  "@sveltejs/kit": 3.4.1
   "@tanstack/react-start": 1.169.7
   astro: 7.4.13
   h3: 2.0.8

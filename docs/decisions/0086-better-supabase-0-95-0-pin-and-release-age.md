@@ -12,6 +12,7 @@ better-supabase 0.95.0 reached npm at 09:40 UTC on 2026-12-02 (`pnpm view better
 
 - The catalog pins better-supabase 0.95.0.
 - The peer floor stays `>=0.87.0` and `better-supabase-floor` keeps aliasing 0.87.0: nothing in `permdock/better-supabase` or `permdock/supabase` needs an API newer than 0.87.0; the assurance mapping reads the token only.
+- better-supabase 0.95.0 raises its peer floors, so the catalog follows: `hono` 4.13.23, `svelte` 5.59.2, `@sveltejs/kit` 3.4.1, and `@nestjs/common`, `@nestjs/core` and `@nestjs/platform-express` 12.6.3. `oxc-parser` moves to 0.160.0, the version better-supabase installs, so an app keeps one copy (`tests/package/parser-pins.test.ts`). Each of these is older than `minimumReleaseAge`.
 - `minimumReleaseAgeExclude` lists `better-supabase@0.95.0` instead of `better-supabase@0.92.0`, whose date has passed. `minimumReleaseAge` stays at 1440 and `trustPolicy` is unchanged.
 
 ## Consequences

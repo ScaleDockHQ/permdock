@@ -25,7 +25,7 @@ describe("CLI parser pins", () => {
     if (theirs !== undefined && !theirs.startsWith("catalog:")) {
       expect(own.version).toBe(theirs);
     }
-    expect(own.version).toBe("0.159.0");
+    expect(own.version).toBe("0.160.0");
   });
 
   it("pins the three parsers exactly in the catalog", () => {
