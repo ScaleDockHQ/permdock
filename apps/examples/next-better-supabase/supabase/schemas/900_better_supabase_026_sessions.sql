@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:84970d54c6abe809822a43de8adbcb3b5899de50689bed3f8e3ef427be84da46
+-- @bsb-hash sha256:7200e7c09107041b603c103b02fe993ba8ebb98f387716a2c5036226dafdb771
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,6 +10,10 @@
 -- Tokens without a session_id claim (signed by the app) and support tokens
 -- (with an act claim, whose session the support module ends) pass.
 -- authenticated can't read auth.sessions, so the check runs as the owner.
+-- The answer is kept for the rest of the transaction in bsb.session_active,
+-- keyed on the session and user ids, so every statement of one request
+-- (each nested statement of a SQL function, too) looks the session up once,
+-- and a token for another session or user in the same transaction reads again.
 create or replace function better_supabase.session_active()
 returns boolean
 language plpgsql
@@ -20,6 +24,9 @@ as $$
 declare
   claims jsonb := auth.jwt();
   session text := claims ->> 'session_id';
+  memo_key text;
+  memo text;
+  active boolean;
 begin
   if claims -> 'act' is not null or session is null then
     return true;
@@ -27,7 +34,15 @@ begin
   if session !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
     return false;
   end if;
-  return exists (
+  memo_key := session || ':' || coalesce(claims ->> 'sub', '');
+  memo := current_setting('bsb.session_active', true);
+  if memo = memo_key || ':t' then
+    return true;
+  end if;
+  if memo = memo_key || ':f' then
+    return false;
+  end if;
+  active := exists (
     select 1
     from auth.sessions s
     join auth.users u on u.id = s.user_id
@@ -37,6 +52,12 @@ begin
       and (u.banned_until is null or u.banned_until <= now())
       and u.deleted_at is null
   );
+  perform set_config(
+    'bsb.session_active',
+    memo_key || case when active then ':t' else ':f' end,
+    true
+  );
+  return active;
 end;
 $$;
 
@@ -205,7 +226,7 @@ $$;
 revoke execute on function better_supabase.caller_authz_version() from public, anon;
 grant execute on function better_supabase.caller_authz_version() to authenticated;
 
--- blocks['sessions'].options.bootstrap: bsb.bootstrap({ rpc }) calls these.
+-- blocks['sessions'].options.bootstrap: bsb.currentUser({ rpc }) calls these.
 -- Each checks the session and returns the caller's authorization version
 -- (the live one when the database keeps it, and the token's) with the app
 -- function's data, so a cache miss is one query.

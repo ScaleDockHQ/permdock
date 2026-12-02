@@ -1,6 +1,6 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:5b3c30c784bf4c0aa67bef52255acda95450487768d0c2c3bd25eb52e6c8a364
+-- @bsb-hash sha256:ce100d3d622934df038c4dc8d28174250c6119a170962d60936f59885a1d7e90
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -29,6 +29,7 @@ revoke all on "better_supabase"."share_links" from public, anon, authenticated;
 grant select on "better_supabase"."share_links" to authenticated;
 grant all on "better_supabase"."share_links" to service_role;
 create index "share_links_subject_idx" on "better_supabase"."share_links" ("tenant_id", "subject_type", "subject_id");
+create index "share_links_subject_lookup_idx" on "better_supabase"."share_links" ("subject_type", "subject_id");
 create table "better_supabase"."subject_views" (
   "id" uuid primary key default gen_random_uuid(),
   "tenant_id" uuid not null,
@@ -55,6 +56,7 @@ create table "better_supabase"."subject_user_state" (
   "last_opened_at" timestamptz,
   primary key ("subject_type", "subject_id", "user_id")
 );
+create index "subject_user_state_user_idx" on "better_supabase"."subject_user_state" ("user_id", "subject_type");
 alter table "better_supabase"."subject_user_state" enable row level security;
 revoke all on "better_supabase"."subject_user_state" from public, anon, authenticated;
 grant select on "better_supabase"."subject_user_state" to authenticated;

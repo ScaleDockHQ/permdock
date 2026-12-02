@@ -127,7 +127,7 @@ export async function removeMember(input: FormData) {
 
 ### Known version
 
-When the request has already read the user's authorization version, such as `authzVersion` from `bsb.bootstrap()`, pass it as `version` so a `read` instance skips the version read:
+When the request has already read the user's authorization version, such as `authzVersion` from `bsb.currentUser()`, pass it as `version` so a `read` instance skips the version read:
 
 ```ts title="src/lib/permdock.ts"
 export const { getPermDock, protectAction } = createPermDock(policy, {
@@ -137,7 +137,7 @@ export const { getPermDock, protectAction } = createPermDock(policy, {
 });
 ```
 
-`loadBootstrap` is the app's own `bsb.bootstrap(options)` call, the one its layout already awaits. `version` runs once per request through `React.cache`. `getPermDock({ version })`, `getSnapshot({ version })` and `requirePermission(…, { version })` override it for one call. Only `read` instances use it: `protectAction` and `getPermDock({ intent: "write" })` read the version live, so a known version never lets a revoked role write. A reader that throws or answers anything but a non-negative integer reads the version as usual. `tests/next/private-scopes.test.ts` pins both.
+`loadBootstrap` is the app's own `bsb.currentUser(options)` call (`bsb.bootstrap(options)` before better-supabase 0.94), the one its layout already awaits. `version` runs once per request through `React.cache`. `getPermDock({ version })`, `getSnapshot({ version })` and `requirePermission(…, { version })` override it for one call. Only `read` instances use it: `protectAction` and `getPermDock({ intent: "write" })` read the version live, so a known version never lets a revoked role write. A reader that throws or answers anything but a non-negative integer reads the version as usual. `tests/next/private-scopes.test.ts` pins both.
 
 ### PermissionBoundary
 

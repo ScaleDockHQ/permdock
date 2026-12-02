@@ -15,7 +15,7 @@ betterSupabase.registerTable(quote_overviewsTable);
  * permission filter; without `MEASURE_WITHOUT=shared-cache` the fill is `share:
  * "tenant"`.
  */
-export const quotesOverview = bsb.kept(
+export const quotesOverview = bsb.durableCached(
   async (ctx, organization: string) => {
     // The session token names no tenant, and has_active reads tenant_id.
     // A signed-out render has no execute grant; shareKey stores nothing for it.

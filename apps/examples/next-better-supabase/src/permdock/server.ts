@@ -47,6 +47,6 @@ export const {
   sink: memoryDecisionSink(),
   otel: (instance) => withOtel(instance),
   wrap: (instance) => wrapPermDock(instance, () => ({})),
-  version: async () => (await bsb.bootstrap({ rpc: "app" })).authzVersion,
+  version: async () => (await bsb.currentUser({ rpc: "app" })).authzVersion,
   endpoint: "/api/permdock",
 });
