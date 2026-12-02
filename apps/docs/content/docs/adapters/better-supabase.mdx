@@ -90,7 +90,7 @@ import {
 - `scopes` carry each scope's `idType`: `uuid`, `text`, `bigint` or `integer`, with `int8`, `int` and `int4` normalised. Any other id type is a problem.
 - `requires` lists each helper with the role that must execute it; `memberships`, `suspension` and `roleSources` come from `rls`; `tokenHook` names the hook function, the claims it owns and the `grantsCommand` that restores the hook's grants for the manifest's `hook.schemas`: `permdock supabase hook generate && supabase db schema declarative sync -f permdock_hook` under pg-delta, the `--grants-out` command under migra. A manifest written without `supabase.hook` (`rls.authorize: 'database'`) has no `hook` section, so `tokenHook` is absent. A manifest that cannot fill a field is recorded in `problems`, which better-supabase's doctor reports, and an invalid manifest throws a `TypeError`.
 - `authorizer({ policy, permdockFor?, subject?, operations?, memberships?, version?, versions?, instances?, intent?, store?, onError?, options? })` returns better-supabase's `Authorizer` (`apiVersion: 1`, `name: "PermDock"`) for its `authorizer` server option. It decides every `permission` a resource, action, route guard or MCP tool declares ([Authorizer](#authorizer)).
-- `permdockFor({ policy, subject?, memberships?, version?, versions?, instances?, subjects?, options? })` returns one resolver, `(input, query?, versions?) => Promise<PermDock<V>>` over the policy's vocabulary `V`, for a `bsb.getClaims()` snapshot, a `bsb.bootstrap()` or `bsb.getAccess()` result, a session or a `Subject`. Its `sources(versions?)` returns the frozen options to spread into `createPermDock` from `permdock/next`, `permdock/orpc` or `permdock/mcp` ([One instance per version](#one-instance-per-version)).
+- `permdockFor({ policy, subject?, memberships?, version?, versions?, instances?, subjects?, options? })` returns one resolver, `(input, query?, versions?) => Promise<PermDock<V>>` over the policy's vocabulary `V`, for a `bsb.getClaims()` snapshot, a `bsb.currentUser()` (`bsb.bootstrap()` before better-supabase 0.94) or `bsb.getAccess()` result, a session or a `Subject`. Its `sources(versions?)` returns the frozen options to spread into `createPermDock` from `permdock/next`, `permdock/orpc` or `permdock/mcp` ([One instance per version](#one-instance-per-version)).
 - `bucketPolicy(access, options)` and `topicPolicy(access, options)` return the `access` policy for `defineBucket` and `defineTopic`. `access` maps the operations (`read`, `list`, `write`, `delete` for a bucket; `receive`, `send` for a topic) to permissions, and `options` is `{ manifest, catalog, scope, segment? }` or `{ policy, schema?, scope, segment? }`. With `policy`, the `definePolicy` result the app already imports, nothing is read at runtime: the scopes, the permissions with row conditions and the scopes each permission is granted at come from the definitions, and `schema` names the helper schema (`rls.schema`, default `permdock`). The checks below are the same either way. They call `permitted_<scope>_ids_by_permission` and `permdock_has_permission`, which check role and scope only and subtract denies, so a permission the catalog marks `rowConditions: true` (or a conditioned grant in `policy`), or does not grant at `scope`, throws. `scope: "platform"` checks a permission granted globally.
 - `apiKeyVerifier({ keys, manifest?, serviceRoles?, allPermissions? })` is a `CredentialVerifier` over better-supabase's `createApiKeys()`, for [`subjectFromApiKey`](/docs/concepts/credentials#using-a-key). A personal key is a `user` credential acting as its user, a tenant key a `service` credential holding `serviceRoles` in its tenant, and the key's scopes are the credential's permissions. `serviceRoles` defaults to the manifest's `rls.apiKeys.serviceRoles`. A rotated key in its grace period verifies, and its credential's `expiresAt` is the end of the grace period when that comes before the key's own expiry. An invalid, revoked, expired or rate-limited key, and a failed lookup, verify to `null`.
 - `apiKeyClaimOptions(manifest)` returns the `claim` and `tenantClaim` options of better-supabase's `apiKeyClaims()` and `apiKeyResolver()`, from the manifest's `rls.apiKeys`, so a key's token carries the scopes ceiling, tenant and roles the helpers read. It throws when the manifest has no `rls.apiKeys`.
@@ -462,12 +462,12 @@ Here `sources` is the app's generated membership-source factory. `authorizer` wr
 
 When better-supabase passes `runtime.seed` (`{ userId, version, subject }`), the authorizer uses it only if `userId` equals the token's `sub`. It then seeds the subjects cache with the subject and passes `version: { known }`, so the instance reads no `subject_for`. A seed for another user is ignored, and so is one whose version differs from the live one. `PermDockForResult.subject` carries the record out of a bootstrap result. Supply the subject with `<helpers schema>.permdock_subject()` ([hook](/docs/adapters/supabase-hook)).
 
-`bsb.bootstrap()` reads `authz_ver` with the app's bootstrap data once per request and seeds `versions` through `AuthzVersionCache.seed`, which PermDock's `VersionCache` implements. A later read in the same process skips the version call, and `permdockFor` passes a bootstrap's version as `version: { known }`, so the request that read it skips it too.
+`bsb.currentUser()` (`bsb.bootstrap()` before better-supabase 0.94) reads `authz_ver` with the app's bootstrap data once per request and seeds `versions` through `AuthzVersionCache.seed`, which PermDock's `VersionCache` implements. A later read in the same process skips the version call, and `permdockFor` passes a bootstrap's version as `version: { known }`, so the request that read it skips it too.
 
 Pass the page's tenant to the bootstrap, so the wrapper returns `subject_for(user, tenant)` and that tenant's permissions only:
 
 ```ts title="src/lib/boot.ts"
-const boot = await bsb.bootstrap({
+const boot = await bsb.currentUser({
   rpc: "app",
   tenant: organization.id,
   kept: true,
@@ -480,11 +480,11 @@ A subject read for one tenant is seeded under that tenant, never as the user's a
 
 ### One tenant's snapshot
 
-`definePermDock(...).next()` returns `getSnapshot(source, { tenant, omitStatic? })` next to `authorization`, `authorizer` and `versions`. It builds the snapshot of one tenant for a session, a `bsb.bootstrap()` or `bsb.getAccess()` result, or a subject: that tenant's grants and the subject's whole membership list, so the client can show its other tenants. A bootstrap that read `permdock_subject(p_tenant)` (the provider's `subjectForTenant`) seeds the subject read:
+`definePermDock(...).next()` returns `getSnapshot(source, { tenant, omitStatic? })` next to `authorization`, `authorizer` and `versions`. It builds the snapshot of one tenant for a session, a `bsb.currentUser()` or `bsb.getAccess()` result, or a subject: that tenant's grants and the subject's whole membership list, so the client can show its other tenants. A bootstrap that read `permdock_subject(p_tenant)` (the provider's `subjectForTenant`) seeds the subject read:
 
 ```ts title="src/app/layout.tsx"
 const { getSnapshot } = permdock.next();
-const access = await bsb.bootstrap();
+const access = await bsb.currentUser();
 const snapshot = await getSnapshot(access, {
   tenant: access.tenant,
   omitStatic: true,
@@ -537,7 +537,7 @@ async function QuotesIsland({ orgId }: { orgId: string }) {
 | Input                                   | Subject                                                  | Version                                             |
 | --------------------------------------- | -------------------------------------------------------- | --------------------------------------------------- |
 | `bsb.getClaims()` snapshot or a session | `subjectFromBetterSupabase(input, subject)`              | The token's `authz_ver`, checked through `versions` |
-| `bsb.bootstrap()` result                | Its `session`; anonymous when `sessionActive` is `false` | `authzVersion` as `version.known`, no read          |
+| `bsb.currentUser()` result              | Its `session`; anonymous when `sessionActive` is `false` | `authzVersion` as `version.known`, no read          |
 | `bsb.getAccess()` result                | Its `session`, in its `tenant`                           | `authzVersion` as `version.known`, no read          |
 | `Subject`                               | As given                                                 | Through `versions`                                  |
 

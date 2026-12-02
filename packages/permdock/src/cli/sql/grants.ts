@@ -1,3 +1,4 @@
+import type { AssuranceGrantee } from "../../core/grantee.ts";
 import type { Condition, Grant, Grantee, Policy } from "../../index.ts";
 
 import {
@@ -62,6 +63,11 @@ export type RlsGrant = {
   readonly access: RlsAccess;
   /** `grant.where` and any relation grantee's row condition, ANDed. */
   readonly where?: Condition;
+  /**
+   * `assurance()` grantees the subject must meet as well, ANDed. Set only when
+   * `collectGrants` is called with `{ assurance: true }`.
+   */
+  readonly assurance?: readonly AssuranceGrantee[];
 };
 
 function granteeItems(to: Grant["to"]): readonly Grantee[] {
@@ -149,12 +155,18 @@ function accessOf(
 /**
  * Every grant RLS must enforce: role grants and top-level `definePolicy({
  * grants })` alike (`policy.grants` holds both). A grantee Postgres cannot see
- * (plan, actor, assurance) fails with the permission named.
+ * (plan, actor) fails with the permission named. An `assurance()` grantee on an
+ * allow is returned in `assurance` when the caller can compile it (`{
+ * assurance: true }`, the supabase table policies); otherwise it fails too.
  */
-export function collectGrants(policy: Policy): readonly RlsGrant[] {
+export function collectGrants(
+  policy: Policy,
+  options: { readonly assurance?: boolean } = {},
+): readonly RlsGrant[] {
   return policy.grants.map((grant) => {
     const items = granteeItems(grant.to);
     const roles: Extract<Grantee, { readonly kind: "role" }>[] = [];
+    const assurances: AssuranceGrantee[] = [];
     let anyone = true;
     let where = grant.where;
     let delegated: RlsAccess | undefined;
@@ -179,8 +191,16 @@ export function collectGrants(policy: Policy): readonly RlsGrant[] {
         case "actor":
           delegated = actorAccess(grant, item, items.length - 1);
           break;
-        case "plan":
         case "assurance":
+          if (options.assurance === true && grant.effect === "allow") {
+            anyone = false;
+            assurances.push(item);
+            break;
+          }
+          throw configError(
+            `PermDock CLI: grant ${grant.permission.key} is limited to an assurance grantee, which RLS compiles only on an allow in the supabase dialect's table policies; enforce it in the application`,
+          );
+        case "plan":
           throw configError(
             `PermDock CLI: grant ${grant.permission.key} is limited to a ${item.kind} grantee, which RLS cannot compile; enforce it in the application`,
           );
@@ -195,9 +215,13 @@ export function collectGrants(policy: Policy): readonly RlsGrant[] {
       access.kind === "role" || access.kind === "resource"
         ? access.role
         : access.kind;
-    return where === undefined
-      ? { grant, label, access }
-      : { grant, label, access, where };
+    return {
+      grant,
+      label,
+      access,
+      ...(where === undefined ? {} : { where }),
+      ...(assurances.length === 0 ? {} : { assurance: assurances }),
+    };
   });
 }
 
@@ -226,7 +250,7 @@ export function roleNames(policy: Policy): readonly string[] {
   for (const leaf of listRoles(policy.vocabulary.roles)) {
     names.add(leaf.key);
   }
-  for (const item of collectGrants(policy)) {
+  for (const item of collectGrants(policy, { assurance: true })) {
     if (item.access.kind === "role" || item.access.kind === "resource") {
       names.add(item.access.role);
     }

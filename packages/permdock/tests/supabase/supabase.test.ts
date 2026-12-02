@@ -46,7 +46,10 @@ describe(subjectFromSupabase, () => {
     expect(subject.principal?.memberships).toStrictEqual([
       { scope: "tenant", id: "org-1", roles: ["admin"] },
     ]);
-    expect(subject.principal?.assurance).toStrictEqual({ acr: "aal2" });
+    expect(subject.principal?.assurance).toStrictEqual({
+      acr: "aal2",
+      amr: ["mfa"],
+    });
     expect(subject.session).toBe("sess-1");
     expect(subject.principal?.claims).toMatchObject({ plan: "pro" });
     expect(subject.principal?.claims).not.toHaveProperty("role");

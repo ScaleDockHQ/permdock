@@ -19,6 +19,7 @@ import { freezeDeep } from "../core/freeze.ts";
 import { readMemberships } from "../core/read-memberships.ts";
 import { anonymousSubject } from "../core/subject.ts";
 import { validateRecord } from "../core/thenable.ts";
+import { supabaseAssurance } from "./assurance.ts";
 import { CUSTOM_ROLES_VERSION_CLAIM, supabaseTenantClaim } from "./budget.ts";
 import { IDENTITY_SCOPES } from "./identity-scopes.ts";
 
@@ -475,8 +476,7 @@ function mapClaims(
         ? rolesVersion
         : undefined,
     issuer: typeof claims["iss"] === "string" ? claims["iss"] : undefined,
-    assurance:
-      typeof claims["aal"] === "string" ? { acr: claims["aal"] } : undefined,
+    assurance: supabaseAssurance(claims),
     claims: Object.keys(extra).length === 0 ? undefined : extra,
     email:
       include.has("email") && typeof claims["email"] === "string"

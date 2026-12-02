@@ -297,7 +297,7 @@ A source is configuration, created once per process and shared by every request,
 
 #### Version cache
 
-`claimsFirst(source, { onStale: 'reread', versions })` reads `version` through a `VersionCache`, so instances share it across requests and cache scopes. `memoryVersionCache({ maxStaleMs, maxEntries?, now? })` is the in-process default: a bounded LRU keyed by principal id that shares reads in flight and keeps only resolved versions. `seed(id, version, at?)` stores a version read elsewhere, such as `bsb.bootstrap()`'s `authz_ver` (it is better-supabase's `AuthzVersionCache.seed`): a seed never lowers a cached version, and one dated after the cache's clock is ignored.
+`claimsFirst(source, { onStale: 'reread', versions })` reads `version` through a `VersionCache`, so instances share it across requests and cache scopes. `memoryVersionCache({ maxStaleMs, maxEntries?, now? })` is the in-process default: a bounded LRU keyed by principal id that shares reads in flight and keeps only resolved versions. `seed(id, version, at?)` stores a version read elsewhere, such as `bsb.currentUser()`'s `authz_ver` (it is better-supabase's `AuthzVersionCache.seed`): a seed never lowers a cached version, and one dated after the cache's clock is ignored.
 
 | Member       | Behaviour                                                                                                                         |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------- |

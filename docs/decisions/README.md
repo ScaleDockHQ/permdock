@@ -88,3 +88,5 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0082](./0082-example-vendored-ui-tsconfig.md)                    | The Supabase sample relaxes the tsconfig for vendored ReUI, amending 0006                                                            |
 | [0083](./0083-better-supabase-0-91-0-pin-and-release-age.md)      | better-supabase 0.91.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0080                           |
 | [0084](./0084-better-supabase-0-92-0-pin-and-release-age.md)      | better-supabase 0.92.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0083                           |
+| [0085](./0085-supabase-amr-and-assurance-in-rls.md)               | Supabase `amr` fills `principal.assurance`, and RLS compiles assurance grantees on Supabase                                          |
+| [0086](./0086-better-supabase-0-95-0-pin-and-release-age.md)      | better-supabase 0.95.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0084                           |

@@ -26,8 +26,10 @@ import { INDEXES_MARKER, SEEDS_MARKER } from "../sql/markers.ts";
 import { graphHelper, scopeTable } from "../sql/names.ts";
 import { quoteQualified } from "../sql/quote.ts";
 import {
+  ASSURANCE_HELPER,
   SESSION_LIVE_HELPER,
   USER_ID_HELPER,
+  assuranceHelperSql,
   sessionLiveHelperSql,
 } from "../sql/subject.ts";
 import { tableNames } from "../sql/tables.ts";
@@ -362,6 +364,11 @@ function preambleSql(
       (sql) => sql?.includes(SESSION_LIVE_HELPER) === true,
     ),
   );
+  const usesAssurance = compiled.branches.some((branch) =>
+    [branch.access, branch.using, branch.check].some(
+      (sql) => sql?.includes(ASSURANCE_HELPER) === true,
+    ),
+  );
   const shims =
     shimsConfig === undefined || rls?.migrate === undefined
       ? undefined
@@ -392,6 +399,7 @@ function preambleSql(
     nonEmptyOr(permissionHoldersSql(ctx), undefined),
     actorKinds === undefined ? undefined : actorMayWriteSql(ctx, actorKinds),
     usesLiveSession ? sessionLiveHelperSql(ctx) : undefined,
+    usesAssurance ? assuranceHelperSql(ctx) : undefined,
     ...sections,
     shims,
     rbac?.tail,

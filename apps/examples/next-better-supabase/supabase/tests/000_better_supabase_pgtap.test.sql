@@ -1,6 +1,6 @@
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:8c43bc6f38add472e2019a7272106424fa5a53d757dd9b307412be46c87ce844
+-- @bsb-hash sha256:4c1472323ad0305a19747a53cf440a980dde38f0a3b25956710c67587f4b553b
 -- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -317,20 +317,20 @@ set search_path = ''
 as $$
 declare
   v_id uuid := gen_random_uuid();
-  v_status text := case tests.import_run_fixture.state when 'stale' then 'running' else tests.import_run_fixture.state end;
+  v_status text := case import_run_fixture.state when 'stale' then 'running' else import_run_fixture.state end;
 begin
   if v_status not in ('pending', 'running', 'canceled', 'failed', 'completed') then
     raise exception 'state must be pending, running, stale, canceled, failed or completed' using errcode = '22023';
   end if;
-  insert into better_supabase.import_runs (id, tenant_id, source, status, plan, lease_expires_at, heartbeat_at)
+  insert into better_supabase."import_runs" ("id", "tenant_id", "source", "status", "plan", "lease_expires_at", "heartbeat_at")
   values (
     v_id,
     gen_random_uuid(),
-    source,
+    import_run_fixture.source,
     v_status,
-    entities,
-    case when tests.import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() + interval '30 seconds' end,
-    case when tests.import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() end
+    import_run_fixture.entities,
+    case when import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() + interval '30 seconds' end,
+    case when import_run_fixture.state = 'stale' then now() - interval '1 minute' else now() end
   );
   return v_id;
 end;
@@ -342,9 +342,9 @@ language plpgsql
 set search_path = ''
 as $$
 begin
-  update better_supabase.import_runs
-  set lease_expires_at = now() - age, heartbeat_at = now() - age
-  where id = run;
+  update better_supabase."import_runs" x
+  set "lease_expires_at" = now() - age_import_run.age, "heartbeat_at" = now() - age_import_run.age
+  where x."id" = age_import_run.run;
 end;
 $$;
 
@@ -358,14 +358,14 @@ declare
   v_count integer;
 begin
   with touched as (
-    select id from better_supabase.import_records
-    where entity = bulk_touch_subjects.entity
-    limit greatest(n, 0)
+    select x."id" as id from better_supabase."import_records" x
+    where x."entity" = bulk_touch_subjects.entity
+    limit greatest(bulk_touch_subjects.n, 0)
   )
-  update better_supabase.import_records r
-  set subject_imported_updated_at = now() - interval '1 day'
+  update better_supabase."import_records" r
+  set "subject_imported_updated_at" = now() - interval '1 day'
   from touched
-  where r.id = touched.id;
+  where r."id" = touched.id;
   get diagnostics v_count = row_count;
   return v_count;
 end;
