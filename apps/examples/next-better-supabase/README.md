@@ -36,6 +36,23 @@ Where things live:
 - `src/app/api/sign-in/route.ts` and the home page form call `bsb.signInWithPassword`. Supabase Auth runs the access-token hook, signs the session and sets the cookie. The password is `local-demo`, set in `supabase/seed.sql`.
 - `src/lib/supabase/generated-schema.ts` (the server's schema), `generated.ts` (`clientSchema`), the `tables/` and `blocks/` modules and the `generated.*` metadata: `pnpm gen` regenerates them from the migrations; `pnpm gen:check` fails on drift.
 
+## What each page demonstrates
+
+The example runs on Next.js 16.4 with the React Compiler, TypeScript 7, better-supabase 0.95.0 and permdock 0.40.
+
+| Feature                                                                                        | Where to look                                                                                                                                                                                                                                      |
+| ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cache Components, `"use cache: private"` with tags, `updateTag` after a write                  | `/en/acme/quotes` (`src/features/quote/quote-queries.ts`, `quote-actions.ts`)                                                                                                                                                                      |
+| Partial Prerendering shells, `loading.tsx` skeletons, `partialPrefetching`, instant navigation | Every staff and portal route; `src/app/[locale]/loading.tsx` and the `tests/instant` specs                                                                                                                                                         |
+| `authInterrupts`                                                                               | `forbidden.tsx` for a missing role; `unauthorized.tsx` for a signed-out caller or a missing step-up                                                                                                                                                |
+| `experimental.useOffline`                                                                      | `src/app/[locale]/offline-badge.tsx`                                                                                                                                                                                                               |
+| `supabaseMfa()` in the policy and in RLS                                                       | `src/policy.ts`: an owner deletes a draft quote only from an `aal2` session. `rls generate` compiles it into the `quotes_delete` policy as `permdock_assurance_met()`, and `supabase/tests/050_quote_status.test.sql` proves both sides            |
+| Step-up on `insufficient-user-authentication`                                                  | On `/en/acme/quotes/<id>`, Olivia's Delete button becomes Verify to delete; `/en/step-up` raises the session with better-supabase's `verifyMfa`. `onDenied` in `src/permdock/server.ts` answers a server-side step-up denial with `unauthorized()` |
+
+To try the step-up, sign in as Olivia, add the TOTP secret `JBSWY3DPEHPK3PXP` (the seeded demo authenticator, local only) to an authenticator app, open a draft quote and choose Verify to delete. `supabasePasskey()` works the same way for a passkey sign-in, which Supabase Auth has in beta; the example sticks to TOTP so it runs on the local stack.
+
+The 16.5 release candidates turn `durableUseCacheEntries` on by default. That flag does not keep an entry that reads environment variables by a computed name, which better-supabase and `@supabase/server` do, so on 16.5 the shared `"use cache"` reads fill again after a deploy ([vercel/next.js#102094](https://github.com/vercel/next.js/issues/102094)). The example stays on 16.4 until 16.5 is stable and past the release-age gate.
+
 ## Verify instant navigation
 
 ```bash

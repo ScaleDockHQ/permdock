@@ -3,6 +3,7 @@ import { deparse } from "pgsql-parser";
 import { beforeFirst } from "../shared/text.ts";
 import { SqlSyntaxError, parseSqlFile, readPolicy } from "./ast.ts";
 import { HELPERS } from "./shared.ts";
+import { ASSURANCE_HELPER } from "./subject.ts";
 
 /**
  * Tables whose policies other packages write by calling the SQL helpers
@@ -164,12 +165,15 @@ export function conditionShown(
     | {
         readonly equalities: readonly string[];
         readonly relations: readonly string[];
+        readonly assurance?: true;
       }
     | undefined,
 ): boolean {
   if (
     coverage === undefined ||
-    (coverage.equalities.length === 0 && coverage.relations.length === 0)
+    (coverage.equalities.length === 0 &&
+      coverage.relations.length === 0 &&
+      coverage.assurance !== true)
   ) {
     return false;
   }
@@ -179,7 +183,10 @@ export function conditionShown(
   const relations = coverage.relations.every((scope) =>
     expression.toLowerCase().includes(`member_${scope}_ids`),
   );
-  return equalities && relations;
+  const assurance =
+    coverage.assurance !== true ||
+    whereConjoined(expression, key, [`${ASSURANCE_HELPER}(`]);
+  return equalities && relations && assurance;
 }
 
 function whereConjoined(

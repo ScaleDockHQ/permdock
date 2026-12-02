@@ -1,6 +1,7 @@
 import type { Principal } from "permdock";
 
 import { actor, allow, definePolicy, plan, relation, role } from "permdock";
+import { supabaseMfa } from "permdock/supabase";
 
 import { permissions, roles } from "./permissions.ts";
 
@@ -45,8 +46,14 @@ const definition = {
           where: { status: "sent" },
           approval: "human",
         }),
-        // A draft is the only quote an owner may remove.
-        allow(permissions.quotes.delete, { where: { status: "draft" } }),
+        // A draft is the only quote an owner may remove, and only from a
+        // session that completed an MFA step (`aal2`). `rls generate` compiles
+        // the grantee into the delete policy (`permdock_assurance_met`), so
+        // the database refuses an `aal1` token too.
+        allow(permissions.quotes.delete, {
+          where: { status: "draft" },
+          to: [roles.owner, supabaseMfa()],
+        }),
       ],
       { on: "organization", min: 1 },
     ),

@@ -9,6 +9,7 @@ import { compileGrants } from "../../src/cli/sql/compile.ts";
 import { scopeList } from "../../src/core/scopes.ts";
 import {
   allow,
+  assurance,
   definePermissions,
   definePolicy,
   relation,
@@ -244,5 +245,29 @@ describe(rowConditionCoverage, () => {
       ],
     });
     expect(rowConditionCoverage(unnamed)).toStrictEqual({});
+  });
+
+  it("marks an assurance grantee as covered by permdock_assurance_met", () => {
+    const stepUp = definePolicy(permissions, {
+      subject: () => null,
+      scopes: { tenant: { key: "orgId" } },
+      roles: [
+        role(
+          "owner",
+          [
+            allow(permissions.quote.accept, {
+              where: { status: "sent" },
+              to: ["owner", assurance({ acr: ["aal2"] })],
+            }),
+          ],
+          { on: "tenant" },
+        ),
+      ],
+    });
+    expect(rowConditionCoverage(stepUp)["quote.accept"]).toStrictEqual({
+      equalities: ["status = 'sent'"],
+      relations: [],
+      assurance: true,
+    });
   });
 });

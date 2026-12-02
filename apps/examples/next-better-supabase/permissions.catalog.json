@@ -1,9 +1,9 @@
 {
   "$schema": "https://permdock.com/schemas/catalog-v2.json",
   "version": 2,
-  "generatedAt": "2026-11-26T11:21:36.919Z",
-  "generator": "permdock@0.33.0",
-  "fingerprint": "sha-256:M593lHf0ftevbsfKu2CkUl3B4SoeyQsVA44CfveAd0w",
+  "generatedAt": "2026-12-02T13:49:05.377Z",
+  "generator": "permdock@0.40.0",
+  "fingerprint": "sha-256:qW7VDdrSn9sW_p_Xekp0XcyJHBeOAyUP_COyHCigfU8",
   "resources": {
     "staff": {
       "id": "id",
@@ -347,7 +347,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 68,
+          "line": 75,
           "call": "reference"
         }
       ],
@@ -451,7 +451,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 122,
+          "line": 129,
           "call": "allow"
         }
       ],
@@ -513,7 +513,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 63,
+          "line": 70,
           "call": "reference"
         }
       ],
@@ -539,7 +539,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 62,
+          "line": 69,
           "call": "reference"
         }
       ],
@@ -634,17 +634,17 @@
       "usages": [
         {
           "file": "src/features/quote/components/quote-actions.tsx",
-          "line": 77,
+          "line": 83,
           "call": "reference"
         },
         {
           "file": "src/features/quote/quote-actions.ts",
-          "line": 76,
+          "line": 78,
           "call": "protectAction"
         },
         {
           "file": "src/policy.ts",
-          "line": 44,
+          "line": 45,
           "call": "allow"
         }
       ],
@@ -668,12 +668,12 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 61,
+          "line": 68,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 123,
+          "line": 130,
           "call": "allow"
         }
       ],
@@ -689,17 +689,17 @@
       "usages": [
         {
           "file": "src/features/quote/components/quote-actions.tsx",
-          "line": 100,
+          "line": 113,
           "call": "reference"
         },
         {
           "file": "src/features/quote/quote-actions.ts",
-          "line": 88,
+          "line": 90,
           "call": "protectAction"
         },
         {
           "file": "src/policy.ts",
-          "line": 49,
+          "line": 53,
           "call": "allow"
         }
       ],
@@ -715,7 +715,7 @@
       "usages": [
         {
           "file": "src/agent/tools.ts",
-          "line": 86,
+          "line": 89,
           "call": "tools"
         },
         {
@@ -770,22 +770,22 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 24,
+          "line": 25,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 59,
+          "line": 66,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 81,
+          "line": 88,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 103,
+          "line": 110,
           "call": "allow"
         },
         {
@@ -851,22 +851,22 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 23,
+          "line": 24,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 58,
+          "line": 65,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 81,
+          "line": 88,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 85,
+          "line": 92,
           "call": "allow"
         }
       ],
@@ -882,17 +882,17 @@
       "usages": [
         {
           "file": "src/features/quote/components/quote-actions.tsx",
-          "line": 57,
+          "line": 63,
           "call": "reference"
         },
         {
           "file": "src/features/quote/quote-actions.ts",
-          "line": 64,
+          "line": 66,
           "call": "protectAction"
         },
         {
           "file": "src/policy.ts",
-          "line": 43,
+          "line": 44,
           "call": "allow"
         }
       ],
@@ -908,12 +908,12 @@
       "usages": [
         {
           "file": "src/agent/tools.ts",
-          "line": 88,
+          "line": 91,
           "call": "tools"
         },
         {
           "file": "src/features/quote/components/quote-actions.tsx",
-          "line": 34,
+          "line": 40,
           "call": "reference"
         },
         {
@@ -933,12 +933,12 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 25,
+          "line": 26,
           "call": "reference"
         },
         {
           "file": "src/policy.ts",
-          "line": 60,
+          "line": 67,
           "call": "reference"
         }
       ],
@@ -1041,7 +1041,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 65,
+          "line": 72,
           "call": "reference"
         }
       ],
@@ -1057,7 +1057,7 @@
       "usages": [
         {
           "file": "src/policy.ts",
-          "line": 66,
+          "line": 73,
           "call": "reference"
         }
       ],
@@ -1098,7 +1098,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 75,
+          "line": 82,
           "call": "reference"
         }
       ],
@@ -1114,7 +1114,7 @@
       "usages": [
         {
           "file": "src/policy.ts",
-          "line": 75,
+          "line": 82,
           "call": "reference"
         }
       ],
@@ -1145,7 +1145,7 @@
         },
         {
           "file": "src/policy.ts",
-          "line": 78,
+          "line": 85,
           "call": "allow"
         }
       ],
@@ -1617,11 +1617,19 @@
       "permission": "quotes.delete",
       "effect": "allow",
       "role": "owner",
-      "to": {
-        "kind": "role",
-        "role": "owner",
-        "scope": "organization"
-      },
+      "to": [
+        {
+          "kind": "role",
+          "role": "owner",
+          "scope": "organization"
+        },
+        {
+          "kind": "assurance",
+          "acr": [
+            "aal2"
+          ]
+        }
+      ],
       "scope": "organization",
       "where": {
         "op": "eq",
