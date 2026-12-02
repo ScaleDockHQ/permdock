@@ -678,6 +678,46 @@ describe("diffMixed", () => {
     ]);
   });
 
+  it("accepts an assurance grantee when the policy ands permdock_assurance_met", () => {
+    const coverage = {
+      ...mixed,
+      seeds: [seed],
+      coverage: {
+        "quote.read": {
+          equalities: ["status = 'sent'"],
+          relations: [],
+          assurance: true as const,
+        },
+      },
+    };
+    const listed = (expression: string) =>
+      diffMixed(coverage, {
+        seeds: [seed],
+        policies: [
+          { table: "public.quote", name: "quotes_select", expression },
+        ],
+        rlsTables: ["public.quote"],
+      }).drift;
+    // How Postgres deparses the policy `rls generate` writes for supabaseMfa().
+    expect(
+      listed(
+        "(((organization_id = ANY (ARRAY( SELECT permdock.permitted_organization_ids('quote.read'::text) AS permitted_organization_ids))) AND ( SELECT permdock.permdock_assurance_met(ARRAY['aal2'::text], NULL::text[], NULL::integer) AS permdock_assurance_met)) AND (status = 'sent'::text))",
+      ),
+    ).toStrictEqual([]);
+    expect(
+      listed(
+        "((organization_id = ANY (ARRAY( SELECT permdock.permitted_organization_ids('quote.read'::text) AS permitted_organization_ids))) AND (status = 'sent'::text))",
+      ),
+    ).toStrictEqual([
+      "public.quote: policy quotes_select passes quote.read, whose grants carry row conditions the helpers do not check: the policy grants more than the application does",
+    ]);
+    expect(
+      listed(
+        "(((organization_id = ANY (ARRAY( SELECT permdock.permitted_organization_ids('quote.read'::text) AS permitted_organization_ids))) OR ( SELECT permdock.permdock_assurance_met(ARRAY['aal2'::text], NULL::text[], NULL::integer) AS permdock_assurance_met)) AND (status = 'sent'::text))",
+      ),
+    ).toHaveLength(1);
+  });
+
   it("accepts a scope relation when the policy calls member_<scope>_ids", () => {
     const coverage = {
       ...mixed,

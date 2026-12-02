@@ -21,6 +21,12 @@ export type RowConditionCoverage = {
   readonly equalities: readonly string[];
   /** Scope names whose `member_<scope>_ids()` the expression must call. */
   readonly relations: readonly string[];
+  /**
+   * An `assurance()` grantee: the expression must call
+   * `permdock_assurance_met()` joined to the key by `and`, as `rls generate`
+   * writes it on the supabase dialect.
+   */
+  readonly assurance?: true;
 };
 
 function granteesOf(to: Grant["to"]): readonly Grantee[] {
@@ -36,10 +42,7 @@ function granteesOf(to: Grant["to"]): readonly Grantee[] {
 export function rowConditionCoverage(
   policy: Policy,
 ): Readonly<Record<string, RowConditionCoverage>> {
-  const found = new Map<
-    string,
-    { equalities: string[]; relations: string[] }
-  >();
+  const found = new Map<string, CoverageParts>();
   const blocked = new Set<string>();
   for (const grant of [
     ...policy.grants,
@@ -48,9 +51,10 @@ export function rowConditionCoverage(
     if (grant.hosted !== undefined || !grantHasRowConditions(grant)) {
       continue;
     }
-    const parts: { equalities: string[]; relations: string[] } = {
+    const parts: CoverageParts = {
       equalities: [],
       relations: [],
+      assurance: false,
     };
     if (blocksCoverage(policy, grant, parts)) {
       blocked.add(grant.permission.key);
@@ -58,28 +62,51 @@ export function rowConditionCoverage(
       const list = found.get(grant.permission.key) ?? {
         equalities: [],
         relations: [],
+        assurance: false,
       };
       list.equalities.push(...parts.equalities);
       list.relations.push(...parts.relations);
       found.set(grant.permission.key, {
         equalities: [...new Set(list.equalities)],
         relations: [...new Set(list.relations)],
+        assurance: list.assurance || parts.assurance,
       });
     }
   }
   for (const key of blocked) {
     found.delete(key);
   }
-  return Object.fromEntries(found);
+  return Object.fromEntries(
+    [...found].map(([key, parts]) => [
+      key,
+      {
+        equalities: parts.equalities,
+        relations: parts.relations,
+        ...(parts.assurance ? { assurance: true as const } : {}),
+      },
+    ]),
+  );
 }
+
+type CoverageParts = {
+  equalities: string[];
+  relations: string[];
+  assurance: boolean;
+};
 
 function blocksCoverage(
   policy: Policy,
   grant: Grant,
-  out: { equalities: string[]; relations: string[] },
+  out: CoverageParts,
 ): boolean {
   for (const grantee of granteesOf(grant.to)) {
     if (!ROW_GRANTEES.has(grantee.kind)) {
+      continue;
+    }
+    // `rls generate` compiles an assurance grantee into a
+    // `permdock_assurance_met()` call next to the helper call (ADR 0085).
+    if (grantee.kind === "assurance") {
+      out.assurance = true;
       continue;
     }
     if (grantee.kind !== "relation") {
