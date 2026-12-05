@@ -340,6 +340,8 @@ const refreshOn = [supabaseRealtimeRefresh(supabase, { userId })];
 
 ## Client weight
 
+What a client component imports to name a permission counts too. The `definePermissions` module brings its row schemas and their validator library into the browser; `permdock gen --kind client` writes the same tree as plain handles that bring nothing ([permission handles](/docs/cli/gen#permission-handles-for-client-code)).
+
 `permdock/react` ships the snapshot evaluator in its entry, so a provider with a synchronous `snapshot` answers every check on the first render and in a server render: `tests/bundle` measures `PermDockProvider`, `Protected` and `usePermission` at 21,184 B gzip.
 
 `permdock/react/lazy` has the same exports and loads the evaluator as a separate chunk. The server writes a `typeLevel` table into the snapshot ([wire formats](/docs/concepts/wire-formats#snapshot)); `usePermission(permission)` and `<Protected permission>` answer from that table and return `{ allowed, status, outcome }`, and the chunk loads only when a hook needs a `Decision` or row data. The initial download measures 14,690 B gzip, and the chunk adds about 7.0 KB when it loads. Choose it for pages that gate nothing client-side in the shell.

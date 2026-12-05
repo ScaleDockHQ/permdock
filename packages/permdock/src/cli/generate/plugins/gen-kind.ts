@@ -36,6 +36,7 @@ const FILE: Readonly<Record<GenKind, string>> = {
   solid: "solid.ts",
   messages: "messages.json",
   bundle: "bundle.ts",
+  client: "client.ts",
 };
 
 const SCHEMA_KINDS: ReadonlySet<GenKind> = new Set([

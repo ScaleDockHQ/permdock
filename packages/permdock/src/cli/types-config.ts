@@ -156,7 +156,8 @@ export type GenKind =
   | "svelte"
   | "solid"
   | "messages"
-  | "bundle";
+  | "bundle"
+  | "client";
 
 /** `permdock gen` input. */
 export type GenConfig = {

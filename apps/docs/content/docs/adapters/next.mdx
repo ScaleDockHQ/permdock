@@ -361,6 +361,8 @@ PermDock ships no key for a cache shared between users. `grantFingerprint` in `p
 
 ### Ship less client JavaScript
 
+Import permissions in client components from the generated `client.ts`, never from the `definePermissions` module: the handles carry no schema, so the validator library and the definitions stay on the server ([permission handles](/docs/cli/gen#permission-handles-for-client-code)).
+
 `getPermission` and `requirePermission` resolve in a Server Component and send no PermDock code to the browser. A page that only gates server-side needs no `PermDockProvider`. Client components under `PermDockProvider` answer every check on the first render, including `Decision` and row data, because `permdock/next` ships the evaluator with the provider ([client weight](/docs/concepts/ui#client-weight)).
 
 ### Ship the role grants once

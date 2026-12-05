@@ -4,8 +4,11 @@ import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { RunResult } from "../../../src/cli/types.ts";
+import type { PermissionTree } from "../../../src/core/permission-types.ts";
+import type { Policy } from "../../../src/core/policy-types.ts";
 
 import { isRecord } from "../../../src/core/compact.ts";
+import { listPermissions } from "../../../src/core/permission-registry.ts";
 import { project, removeProjects } from "../doctor-kit.ts";
 import { typedGen } from "../rls-call.ts";
 
@@ -76,6 +79,7 @@ const KINDS = [
   "solid",
   "messages",
   "bundle",
+  "client",
 ] as const;
 
 const FILES = {
@@ -94,6 +98,7 @@ const FILES = {
   solid: "solid.ts",
   messages: "messages.json",
   bundle: "bundle.ts",
+  client: "client.ts",
 } as const;
 
 const ORG = "00000000-0000-4000-8000-0000000000aa";
@@ -259,6 +264,51 @@ describe("permdock gen", () => {
     const outcome = await generate(unknown, []);
     expect(outcome.code).not.toBe(0);
     expect(outcome.stderr).toContain("gen.kinds has 'yup'");
+  });
+
+  it("writes the permission tree as handles that import no schema or policy", async () => {
+    const dir = fixture();
+    const args = ["--kind", "client", "--out-dir", "gen"];
+    expect((await generate(dir, args)).code).toBe(0);
+    const file = path.join(dir, "gen", FILES.client);
+    const text = readFileSync(file, "utf8");
+    const imports = text
+      .split("\n")
+      .filter((line) => line.startsWith("import "));
+    expect(imports.every((line) => line.startsWith("import type "))).toBe(true);
+    expect(existsSync(path.join(dir, "gen", FILES.types))).toBe(true);
+
+    const handles = row((await load(file))["permissions"]);
+    const policy = row((await load(path.join(dir, "policy.ts")))["policy"]);
+    const leaves = listPermissions(
+      // SAFETY: the fixture's policy module exports a policy built by definePolicy.
+      (policy as unknown as Policy).permissions,
+    );
+    const flat = listPermissions(
+      // SAFETY: the generated tree nests the same groups around plain leaves.
+      handles as unknown as PermissionTree,
+    );
+    expect(
+      flat.map(({ key, resource, action, scope, kind }) => ({
+        key,
+        resource,
+        action,
+        scope,
+        kind,
+      })),
+    ).toStrictEqual(
+      leaves.map(({ key, resource, action, scope, kind }) => ({
+        key,
+        resource,
+        action,
+        scope,
+        kind,
+      })),
+    );
+    expect(flat.every((leaf) => Object.keys(leaf.meta).length === 0)).toBe(
+      true,
+    );
+    expect((await generate(dir, [...args, "--check"])).code).toBe(0);
   });
 
   it("writes a use client bundle module and flags a stale one", async () => {
