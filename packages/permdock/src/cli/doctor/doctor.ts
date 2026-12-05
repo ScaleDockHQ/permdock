@@ -565,7 +565,8 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   {
     code: "PD116",
     groups: ["next", "actions"],
-    run: (project) => pd116(project.sources()),
+    run: (project) =>
+      pd116(project.sources(), project.config.doctor?.actionGuards),
   },
   { code: "PD065", groups: ["react-native", "endpoint"], run: pd065 },
   {

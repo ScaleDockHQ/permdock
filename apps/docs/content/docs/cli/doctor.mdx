@@ -188,7 +188,7 @@ PD004 compares the catalog on disk with the one `collect` would write from `coll
 | `PD113` | Source reads the legacy shared JWT secret (`SUPABASE_JWT_SECRET`, `JWT_SECRET`) or lists `HS256` as the only verification algorithm                                                                                                                                                                                                                                                                                   | warning         |
 | `PD114` | `rls.authorize: "jwt"` with a token hook: the helpers read only the memberships the budget keeps; an error when a sample user's token is truncated, information in `database` mode                                                                                                                                                                                                                                    | warning         |
 | `PD115` | The newest migration with the generated helpers carries a different `sha-256:` digest from the schema file `rls generate` writes                                                                                                                                                                                                                                                                                      | warning         |
-| `PD116` | A module with a file-level `'use server'` exports a Server Action that calls no `protectAction`, `requirePermission`, `getPermission` or `assert`                                                                                                                                                                                                                                                                     |
+| `PD116` | A module with a file-level `'use server'` exports a Server Action that calls no `protectAction`, `requirePermission`, `getPermission`, `assert` or guard in `doctor.actionGuards`                                                                                                                                                                                                                                     |
 | `PD120` | `permdock.config` sets a key to the value its command uses when it is unset; `permdock codemod config --prune` removes it                                                                                                                                                                                                                                                                                             |
 | `PD121` | `rls.memberships` or `rls.suspension` disagrees with the membership sources, or restates what they derive                                                                                                                                                                                                                                                                                                             |
 | `PD122` | A granted verb has no `rls.actions` entry and infers no SQL command, so it compiles to `none` (information)                                                                                                                                                                                                                                                                                                           |
@@ -911,7 +911,21 @@ Under `rls.memo`, `permdock_has`, `permitted_<scope>_ids`, `permitted_<resource>
 
 ### PD116: unguarded Server Actions
 
-Every export of a module that starts with `'use server'` is a Server Action, which Next.js serves as a POST endpoint to anyone who can load a page that references it. PD116 reads each such module under `doctor.srcPath` and warns for an exported function whose body calls none of `protectAction`, `requirePermission`, `getPermission` or `.assert`. Wrap the handler with `protectAction(permission, { input })` ([Server Actions](/docs/adapters/next#server-actions)) or call `requirePermission` before the write. The check reads text: an action that checks through a helper of your own warns until the module calls one of the four names, and a `'use server'` directive inside a function body is not read. `--only actions` runs PD116.
+Every export of a module that starts with `'use server'` is a Server Action, which Next.js serves as a POST endpoint to anyone who can load a page that references it. PD116 reads each such module under `doctor.srcPath` and warns for an exported function whose body calls none of `protectAction`, `requirePermission`, `getPermission` or `.assert`. Wrap the handler with `protectAction(permission, { input })` ([Server Actions](/docs/adapters/next#server-actions)) or call `requirePermission` before the write. The check reads text, and a `'use server'` directive inside a function body is not read. `--only actions` runs PD116.
+
+An app that wraps its actions in a guard of its own names it in `doctor.actionGuards`, and PD116 passes an export that calls it, by name or as a member:
+
+```ts
+// permdock.config.ts
+export default defineConfig({ doctor: { actionGuards: ["tenantAction"] } });
+```
+
+```ts
+"use server";
+export const rename = tenantAction(Rename, async (input) => db.rename(input));
+```
+
+The doctor trusts the list and does not read what the function does, so list only functions that check a permission on every call. A name that is not an identifier is ignored.
 
 ## Side effects
 
