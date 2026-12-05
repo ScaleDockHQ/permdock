@@ -7,8 +7,7 @@ import { usePermission } from "permdock/react";
 
 import { Badge } from "@/components/ui/badge.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
-
-import { permissions } from "../../permissions.ts";
+import { permissions } from "@/permdock/client.ts";
 
 const checks: readonly {
   readonly label: string;

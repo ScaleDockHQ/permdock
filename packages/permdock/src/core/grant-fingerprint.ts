@@ -73,10 +73,16 @@ function decisive(terms: SnapshotGrantTerms): unknown {
 
 /**
  * A digest of what `permdock` grants for `permissions` in its tenant, or `null`
- * when two callers with the same digest could still be decided differently or
- * when it grants none of them. Callers with equal digests hold the same grants,
- * denials, conditions, approval floors and memberships for those permissions,
- * so a read that only those permissions filter returns the same rows to both.
+ * when it grants none of them or when the grants depend on state the digest
+ * cannot name. Callers with equal digests hold the same grants, denials,
+ * conditions, approval floors and memberships for those permissions.
+ *
+ * The digest describes the grants and never the caller. A condition that reads
+ * the principal, such as `where: { ownerId: principal.id }`, is the same grant
+ * for every holder and selects different rows for each, so equal digests mean
+ * equal rows only for a read whose filter does not read the principal. The
+ * better-supabase provider shares only tables it classes `tenant` for that
+ * reason.
  *
  * `null` for a delegated, simulated or tenant-less instance and for a grant
  * whose condition is `opaque`, a `sqlFunction`, a `liveSession` check or not

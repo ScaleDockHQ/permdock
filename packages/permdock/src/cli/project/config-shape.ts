@@ -140,6 +140,7 @@ const DOCTOR = {
   claims: STRING,
   srcPath: ARRAY,
   cacheHelpers: ARRAY,
+  actionGuards: ARRAY,
   baseline: STRING,
   failOn: STRING,
   policies: OBJECT,

@@ -144,7 +144,7 @@ const { allowed, status } = usePermission(permissions.post.update, post);
 
 The same hook names exist in React Native, Vue, Svelte and Solid. Read [building UI](https://permdock.com/docs/concepts/ui).
 
-### Next.js 16.3
+### Next.js 16.5
 
 ```ts
 // src/permdock/server.ts

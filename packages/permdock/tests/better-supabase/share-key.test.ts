@@ -11,6 +11,7 @@ import {
   definePolicy,
   defineRoles,
   getPermDock,
+  principal,
   resource,
   role,
 } from "../../src/index.ts";
@@ -208,5 +209,53 @@ describe("grant fingerprint", () => {
     expect(grantFingerprint(a, keys)).toBe(grantFingerprint(b, keys));
     expect(grantFingerprint(a, keys)).not.toBe(grantFingerprint(c, keys));
     expect(grantFingerprint(a, [])).toBeNull();
+  });
+
+  it("is one digest for two callers whose grant reads the principal, who read different rows", async () => {
+    const Note = z.object({
+      id: z.string(),
+      organization_id: z.string(),
+      owner_id: z.string(),
+    });
+    const tree = definePermissions({
+      note: resource(Note, {
+        id: "id",
+        actions: ["read"],
+        relations: {
+          organization: { field: "organization_id", memberOf: "organization" },
+        },
+      }),
+    });
+    const authors = defineRoles({ author: { on: "organization" } });
+    const owned = definePolicy(
+      { permissions: tree, roles: authors },
+      {
+        scopes: { organization: { key: "organization_id" } },
+        // SAFETY: the test passes a Subject, which this resolver returns unchanged.
+        subject: (subject: unknown) => subject as never,
+        roles: [
+          role(
+            authors.author,
+            [allow(tree.note.read, { where: { owner_id: principal.id } })],
+            { on: "organization" },
+          ),
+        ],
+      },
+    );
+    const make = (sub: string) =>
+      getPermDock(owned, {
+        id: sub,
+        kind: "user",
+        tenant: ORG,
+        memberships: [{ scope: "organization", id: ORG, roles: ["author"] }],
+      });
+    const [first, second] = await Promise.all([make("u1"), make("u2")]);
+    const row = { id: "n1", organization_id: ORG, owner_id: "u2" };
+
+    expect(grantFingerprint(first, [tree.note.read])).toBe(
+      grantFingerprint(second, [tree.note.read]),
+    );
+    expect(first.can(tree.note.read, row)).toBe(false);
+    expect(second.can(tree.note.read, row)).toBe(true);
   });
 });

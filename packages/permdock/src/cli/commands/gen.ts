@@ -24,6 +24,7 @@ const genFlags = {
       "solid",
       "messages",
       "bundle",
+      "client",
     ],
     repeatable: true,
     description:

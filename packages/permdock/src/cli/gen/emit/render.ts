@@ -1,9 +1,11 @@
+import type { PermissionTree } from "../../../core/permission-types.ts";
 import type { ClientBundle } from "../../../core/snapshot-types.ts";
 import type { GenKind } from "../../types.ts";
 import type { HeaderInfo } from "../header.ts";
 import type { GenModel } from "../model.ts";
 
 import { bundleDigest, bundleModule } from "../bundle.ts";
+import { clientModule } from "../client.ts";
 import { constantsModule, sqlModule } from "../constants.ts";
 import { factoriesModule } from "../factories.ts";
 import { generatedHeader } from "../header.ts";
@@ -38,6 +40,7 @@ export const FILE_NAMES: Readonly<Record<GenKind, string>> = {
   solid: "solid.ts",
   messages: "messages.json",
   bundle: "bundle.ts",
+  client: "client.ts",
 };
 
 export type RenderContext = {
@@ -62,6 +65,8 @@ export type RenderContext = {
   readonly header: HeaderInfo;
   /** Built only when the `bundle` kind is rendered. */
   readonly bundle?: ClientBundle;
+  /** The policy's permission tree, which the `client` kind renders. */
+  readonly permissions?: PermissionTree;
 };
 
 /** One file a kind writes: `name` is relative to the output directory. */
@@ -144,6 +149,14 @@ export function renderGen(
           }),
         ),
       );
+    }
+    case "client": {
+      if (context.permissions === undefined) {
+        throw new Error(
+          "PermDock CLI: the client kind needs the loaded policy",
+        );
+      }
+      return own(clientModule(context.permissions, model, header));
     }
     default: {
       const exhaustive: never = kind;

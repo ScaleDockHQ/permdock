@@ -9,6 +9,8 @@ description: Share one better-supabase cache entry between callers who hold the 
 
 `grantFingerprint(permdock, permissions)` from `permdock/better-supabase` returns `gf1:` and a SHA-256 digest of what the instance grants for `permissions` in its tenant. It leaves out the user id and the names of the roles, so an editor and an admin that grant `quote.read` under the same terms get the same digest.
 
+The digest describes the grants and never the caller. A grant such as `allow(permissions.note.read, { where: { ownerId: principal.id } })` is the same grant for every holder, so two authors get one digest and read different rows. Equal digests mean equal rows only for a read whose policy does not read the principal, which is why the provider shares `tenant` tables and keeps `row` and `form` tables per user ([provider tables](#provider-tables)). Never key a cache of row-filtered data on the digest alone.
+
 It returns `null`, and the entry stays per user, for:
 
 - a permission the policy does not declare, or an empty list;

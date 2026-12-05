@@ -3,6 +3,7 @@ import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
 import { nameOf, walk } from "../codemod/ast.ts";
 import { parseTree } from "../core/optional.ts";
+import { mayName } from "../source/program.ts";
 
 /** Options that give an instance its own cache or membership source. */
 const OWN_OPTIONS: ReadonlySet<string> = new Set([
@@ -27,6 +28,11 @@ function sitesOf(source: DoctorSource): {
   readonly usesFor: boolean;
   readonly builders: readonly Site[];
 } {
+  if (
+    !["permdockFor", ...BUILDERS].some((name) => mayName(source.text, name))
+  ) {
+    return { usesFor: false, builders: [] };
+  }
   const parsed = parseTree(source.file, source.text);
   const failed = parsed.errors.some((error) => {
     // `Severity` is an ambient const enum, which isolated modules cannot reference.

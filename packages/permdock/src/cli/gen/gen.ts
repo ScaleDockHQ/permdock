@@ -35,6 +35,7 @@ const GEN_KINDS = [
   "solid",
   "messages",
   "bundle",
+  "client",
 ] as const satisfies readonly GenKind[];
 
 const DEFAULT_GEN_OUT = "src/permdock";
@@ -45,6 +46,7 @@ const IMPORTS_TYPES: ReadonlySet<GenKind> = new Set([
   "zod",
   "valibot",
   "factories",
+  "client",
 ]);
 
 function withImports(kinds: readonly GenKind[]): readonly GenKind[] {
@@ -182,6 +184,7 @@ export async function renderKinds(
       previous: rel === STDOUT ? undefined : readIfExists(file),
       header,
       ...(bundle === undefined ? {} : { bundle }),
+      permissions: input.policy.permissions,
     });
     // `--out` names one file: the kind's own, without its siblings.
     const wanted = input.out === undefined ? rendered : rendered.slice(0, 1);

@@ -44,7 +44,7 @@ packages/permdock/    npm `permdock`, the only published package
   src/cli             the `permdock` bin and `permdock/cli`; commands load on demand
   schemas/ rulesets/ skills/   catalog and OpenAPI schemas, lint ruleset, consumer skills
 packages/{typescript-config,next-config,ui}   private presets, createNextConfig(), vendored UI
-apps/marketing/ apps/docs/   Next.js 16.4, Vercel Services at `/` and `/docs`
+apps/marketing/ apps/docs/   Next.js 16.5, Vercel Services at `/` and `/docs`
 apps/examples/<name>/        one app per adapter
 tests/{types,integration,runtimes,bundle}       TS 5.9/6/7, Postgres, Bun/Deno/workerd, size
 docs/agents/ docs/decisions/   corrections agents needed twice; exceptions to the repo standard

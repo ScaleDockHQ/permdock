@@ -339,6 +339,14 @@ tenant: 'org_id',
 });
 
 describe("PD041 HS256 capability tokens", () => {
+  it("reads a call whose name is spelled with an escape", () => {
+    expect(
+      pd041([
+        src("l.ts", String.raw`exchangeCap\u0061bility(s, { alg: "HS256" })`),
+      ]),
+    ).toHaveLength(1);
+  });
+
   it("warns on HS256 only", () => {
     expect(
       messages(

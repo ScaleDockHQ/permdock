@@ -22,6 +22,8 @@ export type {
   ActionResult,
   GetPermDockQuery,
   GetSnapshotQuery,
+  NavigationStage,
+  NextInterrupts,
   NextPermDock,
   NextPermDockOptions,
   PermDockHandler,

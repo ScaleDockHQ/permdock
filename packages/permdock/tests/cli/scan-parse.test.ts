@@ -4,11 +4,15 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 import { scanSources } from "../../src/cli/scan.ts";
 import { project, removeProjects } from "./doctor-kit.ts";
 
+const parses = vi.hoisted(() => new Map<string, number>());
+
 vi.mock(import("../../src/cli/core/optional.ts"), async (importOriginal) => {
   const actual = await importOriginal();
   return {
     ...actual,
     parseTree: (file: string, source: string) => {
+      const name = file.slice(file.lastIndexOf("/") + 1);
+      parses.set(name, (parses.get(name) ?? 0) + 1);
       if (file.endsWith("throws.ts")) {
         throw new Error("parser crashed");
       }
@@ -39,6 +43,46 @@ vi.mock(import("../../src/cli/core/optional.ts"), async (importOriginal) => {
 
 describe("scan parse", () => {
   afterAll(removeProjects);
+
+  describe("scanSources parses", () => {
+    it("parses every file once, also the one that defines the tree", () => {
+      const files = {
+        "a-usage.ts":
+          "import { tree } from './z-definition';\ncan(tree.post.read);",
+        "z-definition.ts":
+          "export const tree = definePermissions({ post: resource(Post, crud()) });",
+      };
+      const cwd = project(files);
+      parses.clear();
+      const result = scanSources(
+        cwd,
+        Object.keys(files).map((file) => path.join(cwd, file)),
+        new Set(["post.read"]),
+      );
+      expect(Object.keys(result.usages)).toStrictEqual(["post.read"]);
+      expect(Object.fromEntries(parses)).toStrictEqual({
+        "a-usage.ts": 1,
+        "z-definition.ts": 1,
+      });
+    });
+
+    it("reports syntax errors in file order when a defining file has one", () => {
+      const files = {
+        "a-broken.ts": "const = ;",
+        "b-definition.ts": "export const tree = definePermissions({ ;",
+      };
+      const cwd = project(files);
+      const result = scanSources(
+        cwd,
+        Object.keys(files).map((file) => path.join(cwd, file)),
+        new Set(),
+      );
+      expect(result.unparsed.map((item) => item.file)).toStrictEqual([
+        "a-broken.ts",
+        "b-definition.ts",
+      ]);
+    });
+  });
 
   describe("scanSources parse failures", () => {
     it("reports a file the parser throws on and keeps scanning the rest", () => {

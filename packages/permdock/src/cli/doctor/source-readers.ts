@@ -3,7 +3,7 @@ import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
 import { child, lineIndex, nameOf, nodes, walk } from "../codemod/ast.ts";
 import { propertyKey } from "../source/edits.ts";
-import { parseProgram } from "../source/program.ts";
+import { mayName, parseProgram } from "../source/program.ts";
 import { ADAPTER_SPECIFIERS, runtimeSpecifiers } from "./source.ts";
 
 const UNTRUSTED_CLAIMS: ReadonlySet<string> = new Set([
@@ -28,15 +28,29 @@ type Parsed = {
   readonly program: Estree;
 };
 
-function parsedSources(sources: readonly DoctorSource[]): readonly Parsed[] {
-  const out: Parsed[] = [];
+/**
+ * The sources `needs` accepts, parsed one at a time: a program is garbage as
+ * soon as its check has read it, so a run holds one tree and never the whole
+ * project's. `needs` is a condition on the text that the check's own condition
+ * on the tree implies.
+ */
+function* parsedSources(
+  sources: readonly DoctorSource[],
+  needs: (text: string) => boolean,
+): Generator<Parsed> {
   for (const source of sources) {
+    if (!needs(source.text)) {
+      continue;
+    }
     const program = parseProgram(source.file, source.text);
     if (program !== undefined) {
-      out.push({ file: source.file, text: source.text, program });
+      yield { file: source.file, text: source.text, program };
     }
   }
-  return out;
+}
+
+function naming(...words: readonly string[]): (text: string) => boolean {
+  return (text) => words.every((word) => mayName(text, word));
 }
 
 function unwrapped(node: Estree | null | undefined): Estree | undefined {
@@ -136,20 +150,28 @@ function callsTo(
 export function pd007(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
-  const parsed = parsedSources(sources);
-  const hasNever = parsed.some(({ program }) =>
-    properties(program).some(
+  let hasNever = false;
+  for (const { program } of parsedSources(
+    sources,
+    naming("validate", "never"),
+  )) {
+    hasNever = properties(program).some(
       (property) =>
         propertyKey(property) === "validate" &&
         stringOf(child(property, "value")) === "never",
-    ),
-  );
-  const hasAdapter = sources.some((source) =>
-    runtimeSpecifiers(source).some((specifier) =>
-      ADAPTER_SPECIFIERS.some((spec) => specifier === spec),
-    ),
-  );
-  if (hasNever && hasAdapter) {
+    );
+    if (hasNever) {
+      break;
+    }
+  }
+  const hasAdapter =
+    hasNever &&
+    sources.some((source) =>
+      runtimeSpecifiers(source).some((specifier) =>
+        ADAPTER_SPECIFIERS.some((spec) => specifier === spec),
+      ),
+    );
+  if (hasAdapter) {
     return [
       {
         code: "PD007",
@@ -200,7 +222,7 @@ export function pd008(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, program } of parsedSources(sources)) {
+  for (const { file, program } of parsedSources(sources, naming("permdock"))) {
     if (!importsPermDock(program)) {
       continue;
     }
@@ -253,7 +275,9 @@ export function pd010(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, program } of parsedSources(sources)) {
+  for (const { file, program } of parsedSources(sources, (text) =>
+    [...UNTRUSTED_CLAIMS].some((claim) => mayName(text, claim)),
+  )) {
     const { names, strings } = namesAndStrings(program);
     const keys = new Set([
       ...names,
@@ -282,7 +306,7 @@ export function pd011(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, program } of parsedSources(sources)) {
+  for (const { file, program } of parsedSources(sources, naming("tenant"))) {
     const hd = properties(program).some(
       (property) =>
         propertyKey(property) === "tenant" &&
@@ -311,7 +335,10 @@ export function pd013(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, program } of parsedSources(sources)) {
+  for (const { file, program } of parsedSources(
+    sources,
+    naming("algorithms"),
+  )) {
     const listed = new Set<string>();
     for (const property of properties(program)) {
       const value = unwrapped(child(property, "value"));
@@ -391,7 +418,10 @@ export function pd038(
   fallback: string,
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, text, program } of parsedSources(sources)) {
+  for (const { file, text, program } of parsedSources(
+    sources,
+    naming("subjectFromSupabase"),
+  )) {
     const lineAt = lineIndex(text);
     for (const { call } of callsTo(program, SUPABASE_SUBJECT)) {
       const read = tenantClaimOf(call, fallback);
@@ -418,7 +448,10 @@ export function pd057(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, text, program } of parsedSources(sources)) {
+  for (const { file, text, program } of parsedSources(
+    sources,
+    naming("subjectFromSupabase"),
+  )) {
     const lineAt = lineIndex(text);
     for (const { call } of callsTo(program, SUPABASE_SUBJECT)) {
       const options = optionsOf(call, 1);
@@ -448,7 +481,10 @@ export function pd041(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, text, program } of parsedSources(sources)) {
+  for (const { file, text, program } of parsedSources(
+    sources,
+    naming("exchangeCapability"),
+  )) {
     const lineAt = lineIndex(text);
     for (const { call } of callsTo(program, new Set(["exchangeCapability"]))) {
       const options = optionsOf(call, 1);
@@ -505,7 +541,10 @@ export function pd036(
   sources: readonly DoctorSource[],
 ): readonly DoctorFinding[] {
   const findings: DoctorFinding[] = [];
-  for (const { file, text, program } of parsedSources(sources)) {
+  for (const { file, text, program } of parsedSources(
+    sources,
+    naming("permdock", "protect"),
+  )) {
     if (!importsPermDock(program)) {
       continue;
     }

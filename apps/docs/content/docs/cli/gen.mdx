@@ -27,22 +27,23 @@ permdock gen --check                          # CI: exit 1 when a file differs; 
 
 Output is a directory, `src/permdock` by default, with one file per kind named after the kind. There is no barrel: a barrel would join `"use client"` and `server-only` modules under one import.
 
-| Kind                              | Files                                         | Exports                                                                                                                  |
-| --------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `constants`                       | `constants.ts`                                | `scopeNames`, `roleNames`, `permissionKeys`, `planNames`, `operationNames` and their unions; `<name>Topic`, `<name>Path` |
-| `types`                           | `types.ts`                                    | `<Resource>Row` types                                                                                                    |
-| `sql`                             | `sql.ts`                                      | One export per SQL helper                                                                                                |
-| `zod`                             | `zod.ts`                                      | `<resource>Row`, `<operation>Result`                                                                                     |
-| `valibot`                         | `valibot.ts`                                  | The same, as Valibot schemas                                                                                             |
-| `arktype`                         | `arktype.ts`                                  | The same, as ArkType types                                                                                               |
-| `standard-schema`                 | `standard-schema.ts`                          | The same, through `resourceSchemaFromJson` from `permdock/catalog`; no validator library                                 |
-| `json-schema`                     | `json-schema.json`                            | The row JSON Schemas under `resources`, `<operation>.results` as `$ref` arrays                                           |
-| `factories`                       | `factories.ts`                                | `<resource>Factory`, `subjectFactory`, `resetFactories`; imports `permdock/testing`                                      |
-| `react`, `vue`, `svelte`, `solid` | `react.ts`, `vue.ts`, `svelte.ts`, `solid.ts` | The adapter's exports by name, with the instance getter and roles reader bound to the policy                             |
-| `messages`                        | `messages.json`                               | Titles, denial reasons, permission and role labels                                                                       |
-| `bundle`                          | `bundle.ts`                                   | `clientBundle`: every declared role's grants, pinned by digest, in a `"use client"` module                               |
+| Kind                              | Files                                         | Exports                                                                                                                                                                           |
+| --------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `constants`                       | `constants.ts`                                | `scopeNames`, `roleNames`, `permissionKeys`, `planNames`, `operationNames` and their unions; `<name>Topic`, `<name>Path`                                                          |
+| `types`                           | `types.ts`                                    | `<Resource>Row` types                                                                                                                                                             |
+| `sql`                             | `sql.ts`                                      | One export per SQL helper                                                                                                                                                         |
+| `zod`                             | `zod.ts`                                      | `<resource>Row`, `<operation>Result`                                                                                                                                              |
+| `valibot`                         | `valibot.ts`                                  | The same, as Valibot schemas                                                                                                                                                      |
+| `arktype`                         | `arktype.ts`                                  | The same, as ArkType types                                                                                                                                                        |
+| `standard-schema`                 | `standard-schema.ts`                          | The same, through `resourceSchemaFromJson` from `permdock/catalog`; no validator library                                                                                          |
+| `json-schema`                     | `json-schema.json`                            | The row JSON Schemas under `resources`, `<operation>.results` as `$ref` arrays                                                                                                    |
+| `factories`                       | `factories.ts`                                | `<resource>Factory`, `subjectFactory`, `resetFactories`; imports `permdock/testing`                                                                                               |
+| `react`, `vue`, `svelte`, `solid` | `react.ts`, `vue.ts`, `svelte.ts`, `solid.ts` | The adapter's exports by name, with the instance getter and roles reader bound to the policy                                                                                      |
+| `messages`                        | `messages.json`                               | Titles, denial reasons, permission and role labels                                                                                                                                |
+| `bundle`                          | `bundle.ts`                                   | `clientBundle`: every declared role's grants, pinned by digest, in a `"use client"` module                                                                                        |
+| `client`                          | `client.ts`                                   | `permissions`: the permission tree as plain handles with `key`, `resource`, `action`, `scope` and `kind`, typed with the rows of `types.ts`; no schema, title, relation or policy |
 
-`gen` writes only the kinds you list. `zod`, `valibot` and `factories` import `./types.ts`, so they add `types`; the factory and hook files import `./constants.ts`, so list `constants` with them and keep them in one directory. `gen.fields: true` also writes `fields.ts` with `constants`. `--out <file>` writes one kind's own file and not its siblings.
+`gen` writes only the kinds you list. `zod`, `valibot`, `factories` and `client` import `./types.ts`, so they add `types`; the factory and hook files import `./constants.ts`, so list `constants` with them and keep them in one directory. `gen.fields: true` also writes `fields.ts` with `constants`. `--out <file>` writes one kind's own file and not its siblings.
 
 Every module starts with `// @generated by permdock generate <kind>@<version> from <policy> sha-256:<digest>; do not edit`. The digest is the model's, so a stale file shows without a cache.
 
@@ -159,3 +160,33 @@ What each command may change; [side effects](/docs/cli#side-effects) explains ea
 - [rls](/docs/cli/rls)
 - [catalog](/docs/cli/catalog)
 - [config](/docs/cli/config)
+
+## Permission handles for client code
+
+A client component that imports the `definePermissions` module ships everything that module evaluates: the row schemas and their validator library, titles, relations and whatever else the file imports. The browser reads five fields of a permission (`key`, `resource`, `action`, `scope`, `kind`), and identity is by key. `permdock gen --kind client` writes exactly those:
+
+```ts
+// src/permdock/client.ts (generated)
+export const permissions = Object.freeze({
+  quote: Object.freeze({
+    read: handle<"quote.read", QuoteRow, "instance">(/* ... */),
+    list: handle<"quote.list", QuoteRow, "collection">(/* ... */),
+  }),
+});
+```
+
+```tsx
+"use client";
+import { usePermission } from "permdock/react";
+import { permissions } from "@/permdock/client";
+
+const { allowed } = usePermission(permissions.quote.approve, quote);
+```
+
+- The tree has the shape of the one `definePermissions` returns, so a client file changes its import and nothing else. An unknown name is a type error, and `kind` keeps the instance and collection signatures apart.
+- Each handle is typed `Permission<Key, Row, Kind>` with the row type from `types.ts`, which is erased at build time. A check with row data takes a plain object of that type. The client evaluates the snapshot's portable conditions on the object as given; the resource schema validates on the server, where `protectAction` and RLS decide.
+- `meta` is empty, so `describe` names a permission by its key where the definition's `meta.title` would appear. Supply the text through the provider's `messages` functions, which receive the key.
+- `findPermission(permissions, "quote.read")` from `permdock` resolves a key to its handle when the key arrives as data.
+- Server code keeps importing the definitions: `getPermDock`, policies and `protectAction` need the schemas.
+
+In `apps/examples/next`, moving the two client components of the `/[org]` route to the handles took its first-load scripts from 279,443 to 245,695 bytes gzip (880,816 to 767,221 raw, 16 scripts to 14), and no chunk of the route contains Zod any more.

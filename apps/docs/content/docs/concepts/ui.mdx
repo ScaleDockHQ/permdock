@@ -270,6 +270,8 @@ The snapshot is state, not server data: it lives in the provider's external stor
 
 `refreshOn` takes a list of `(refresh) => unsubscribe` functions. The store starts them when its first subscriber arrives and stops them with the last one or on `dispose()`. Calls within 250 ms fold into one `refresh()`. None start during a server render, and none refetch after `clear()` until a snapshot hydrates again. A refresh re-fetches the signed snapshot, so a trigger can make the UI current but never grants anything.
 
+A trigger runs only while something subscribes. In Next.js, a route you navigate away from stays mounted and hidden, and its effects are cleaned up, so a trigger in it receives nothing and a missed event is not replayed. A refresh also changes the client store only: Server Components keep what they rendered. [`useAuthzSync`](/docs/adapters/next#sync-after-a-role-change) in `permdock/next/client` takes the same triggers, calls `router.refresh()` after the store refresh, and catches up when a hidden route is shown again.
+
 `eventSourceRefresh(url, { types })` listens to Server-Sent Events whose data is a structured [CloudEvent](/docs/concepts/wire-formats). It refreshes on `com.permdock.membership.*` and `com.permdock.catalog.*` unless `types` names others; a trailing `*` matches a prefix. Every UI adapter exports it, and every provider takes `refreshOn`.
 
 ```tsx
@@ -337,6 +339,8 @@ const refreshOn = [supabaseRealtimeRefresh(supabase, { userId })];
 `useRefreshOn(triggers)` from `permdock/react` adds triggers to the nearest provider while the component is mounted, folded and skipped like `refreshOn`. Use it below `permdock/next`'s `PermDockProvider`: a Server Component cannot pass functions to the client, so that provider forwards every React provider prop except `refreshOn`, `onSnapshot`, `onClear`, `fetch` and `verifier`. Keep the array at module scope; a new array resubscribes.
 
 ## Client weight
+
+What a client component imports to name a permission counts too. The `definePermissions` module brings its row schemas and their validator library into the browser; `permdock gen --kind client` writes the same tree as plain handles that bring nothing ([permission handles](/docs/cli/gen#permission-handles-for-client-code)).
 
 `permdock/react` ships the snapshot evaluator in its entry, so a provider with a synchronous `snapshot` answers every check on the first render and in a server render: `tests/bundle` measures `PermDockProvider`, `Protected` and `usePermission` at 21,184 B gzip.
 

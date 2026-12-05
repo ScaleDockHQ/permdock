@@ -47,6 +47,13 @@ export type DoctorConfig = {
    */
   readonly cacheHelpers?: readonly string[];
   /**
+   * Functions of the app that check a permission before a Server Action runs,
+   * such as a wrapper around `protectAction`. PD116 passes an export that calls
+   * one, by name or as a member, next to PermDock's own guards. The doctor
+   * trusts the list: it does not read what the function does.
+   */
+  readonly actionGuards?: readonly string[];
+  /**
    * A JSON file of accepted findings, relative to the project root, in
    * better-supabase's grouped form `[{ code, reason, targets }]`. Every entry
    * needs a reason, an entry that matches no finding is an error, and `permdock
@@ -149,7 +156,8 @@ export type GenKind =
   | "svelte"
   | "solid"
   | "messages"
-  | "bundle";
+  | "bundle"
+  | "client";
 
 /** `permdock gen` input. */
 export type GenConfig = {

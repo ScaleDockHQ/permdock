@@ -29,6 +29,14 @@ export type NextPermDockOptions<TUser = NextSubjectInput> = InstanceOptions & {
     | string
     | (() => string | undefined | Promise<string | undefined>);
   readonly onDenied?: (decision: Decision) => never | void;
+  /**
+   * What `requirePermission` throws for a denial. `'auth'` (default) calls
+   * `unauthorized()` for an anonymous subject and `forbidden()` otherwise; both
+   * need `experimental.authInterrupts` and throw a plain `Error` without it.
+   * `'not-found'` calls `notFound()` for both, which needs no flag and does not
+   * tell a caller that the page exists.
+   */
+  readonly interrupts?: NextInterrupts;
   readonly store?: ApprovalStore;
   /** `(permdock) => withOtel(permdock, options)` from `permdock/otel`. */
   readonly otel?: OtelWrap;
@@ -71,7 +79,20 @@ export type GetPermDockQuery = {
    * option. Read intent only.
    */
   readonly version?: number;
+  /**
+   * Awaits a navigation stage from `next/cache` before the subject is resolved:
+   * `'prefetch'` awaits `prefetch()`, which keeps the check out of the App
+   * Shell, and `'navigation'` awaits `navigation()`, which keeps it out of
+   * every prefetch. Both need Next.js 16.4 with Cache Components, and both
+   * throw inside `'use cache'`, `'use cache: private'`, `after()` and
+   * `generateStaticParams`; `getPermDock` and `requirePermission` then throw,
+   * and `getPermission` and `getPermissions` deny with `no-grant`.
+   */
+  readonly stage?: NavigationStage;
 };
+
+/** A navigation stage `getPermDock` waits for; see `GetPermDockQuery.stage`. */
+export type NavigationStage = "prefetch" | "navigation";
 
 export type GetSnapshotQuery = GetPermDockQuery & {
   readonly include?: readonly (
@@ -103,7 +124,12 @@ export type GetSnapshotQuery = GetPermDockQuery & {
   readonly cacheLife?: CacheLifeForOptions;
 };
 
+/** The Next.js interrupt `requirePermission` answers a denial with. */
+export type NextInterrupts = "auth" | "not-found";
+
 export type PermissionRequirementOptions = GetPermDockQuery & {
+  /** For this call, in place of the factory's `interrupts`. */
+  readonly interrupts?: NextInterrupts;
   /**
    * Runs before the default interrupts; throw or redirect to replace them.
    * Defaults to the factory's `onDenied`.
@@ -340,8 +366,9 @@ export type NextPermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
   /**
    * Resolves to the granted `Decision`. A denial first runs `onDenied` (the
    * call's, else the factory's), then calls `unauthorized()` for an anonymous
-   * subject and `forbidden()` otherwise (`experimental.authInterrupts`);
-   * approval-required and boundary validation throw as from `assert`.
+   * subject and `forbidden()` otherwise (`experimental.authInterrupts`), or
+   * `notFound()` for both with `interrupts: 'not-found'`; approval-required and
+   * boundary validation throw as from `assert`.
    */
   readonly requirePermission: {
     <D>(

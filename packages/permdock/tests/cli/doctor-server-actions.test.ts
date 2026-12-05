@@ -51,4 +51,36 @@ describe("PD116 unguarded Server Actions", () => {
       ]),
     ).toStrictEqual([]);
   });
+
+  it("passes an export that calls a guard named in doctor.actionGuards", () => {
+    const text = [
+      "'use server'",
+      "export const rename = tenantAction(Rename, async (input) => db.rename(input));",
+      "export const invite = guards.tenantAction<typeof Invite>(Invite, send);",
+      "export async function remove(id: string) {",
+      "  return db.remove(id);",
+      "}",
+      "",
+    ].join("\n");
+    const sources = [{ file: "app/actions.ts", text }];
+    expect(pd116(sources)).toHaveLength(3);
+    expect(
+      pd116(sources, ["tenantAction"]).map((finding) => finding.target),
+    ).toStrictEqual(["app/actions.ts:4"]);
+  });
+
+  it("matches a listed guard as a whole name only", () => {
+    const text =
+      "'use server'\nexport const save = untenantAction(Save, write);\nexport const load = tenantActions(Load, read);\n";
+    expect(
+      pd116([{ file: "app/actions.ts", text }], ["tenantAction"]),
+    ).toHaveLength(2);
+  });
+
+  it("ignores a listed name that is not an identifier", () => {
+    const text = "'use server'\nexport const save = anything(Save, write);\n";
+    expect(
+      pd116([{ file: "app/actions.ts", text }], [".*", "any|thing", ""]),
+    ).toHaveLength(1);
+  });
 });
