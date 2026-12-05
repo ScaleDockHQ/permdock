@@ -17,8 +17,7 @@ import { Protected } from "permdock/react";
 import { use } from "react";
 
 import { Skeleton } from "@/components/ui/skeleton.tsx";
-
-import { permissions } from "../../permissions.ts";
+import { permissions } from "@/permdock/client.ts";
 
 type NavPath = "" | "/quotes" | "/members" | "/settings";
 type NavHref = `/${string}${NavPath}`;

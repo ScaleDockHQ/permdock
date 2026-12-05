@@ -28,6 +28,7 @@ export default defineConfig({
     // `permdock openapi emit --check` compares bytes, so oxfmt must not rewrite the overlay.
     "apps/examples/next-better-supabase/openapi.overlay.json",
     "**/permdock/bundle.ts",
+    "apps/examples/next/src/permdock/{client,types}.ts",
     "packages/permdock/src/testing/fixtures/better-supabase.catalog.json",
     "packages/ui/src/**",
     "apps/marketing/components/blocks/**",
