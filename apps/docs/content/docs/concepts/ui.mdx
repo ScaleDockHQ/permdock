@@ -270,6 +270,8 @@ The snapshot is state, not server data: it lives in the provider's external stor
 
 `refreshOn` takes a list of `(refresh) => unsubscribe` functions. The store starts them when its first subscriber arrives and stops them with the last one or on `dispose()`. Calls within 250 ms fold into one `refresh()`. None start during a server render, and none refetch after `clear()` until a snapshot hydrates again. A refresh re-fetches the signed snapshot, so a trigger can make the UI current but never grants anything.
 
+A trigger runs only while something subscribes. In Next.js, a route you navigate away from stays mounted and hidden, and its effects are cleaned up, so a trigger in it receives nothing and a missed event is not replayed. A refresh also changes the client store only: Server Components keep what they rendered. [`useAuthzSync`](/docs/adapters/next#sync-after-a-role-change) in `permdock/next/client` takes the same triggers, calls `router.refresh()` after the store refresh, and catches up when a hidden route is shown again.
+
 `eventSourceRefresh(url, { types })` listens to Server-Sent Events whose data is a structured [CloudEvent](/docs/concepts/wire-formats). It refreshes on `com.permdock.membership.*` and `com.permdock.catalog.*` unless `types` names others; a trailing `*` matches a prefix. Every UI adapter exports it, and every provider takes `refreshOn`.
 
 ```tsx
