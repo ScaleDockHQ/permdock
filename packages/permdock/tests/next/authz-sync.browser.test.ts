@@ -51,14 +51,16 @@ function snapshot() {
 }
 
 function tree(mode: "visible" | "hidden") {
+  // `children` goes in the props: both components require it there.
+  const sync = createElement(Activity, { mode, children: createElement(Sync) });
   return createElement(
     StrictMode,
     null,
-    createElement(
-      PermDockProvider,
-      { snapshot: snapshot(), endpoint: false },
-      createElement(Activity, { mode }, createElement(Sync)),
-    ),
+    createElement(PermDockProvider, {
+      snapshot: snapshot(),
+      endpoint: false,
+      children: sync,
+    }),
   );
 }
 
