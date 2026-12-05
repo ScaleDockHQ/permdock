@@ -2,6 +2,11 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.40.1 (2026-12-05)
+
+- `permdock rls verify --introspect` no longer reports `condition-blind` for a policy that `rls generate` wrote for an `assurance()` grantee such as `supabaseMfa()`: the `permdock_assurance_met()` call joined to the helper call by `and` now counts as covering the grant, and a policy without it, or with it joined by `or`, is still reported.
+- `permdock.grantedPermissions()` builds the subject's grants once per instance, so listing the permissions of many tenants on one request no longer rebuilds every tenant's grants for each call.
+
 ## 0.40.0 (2026-12-02)
 
 - Supabase sessions now carry their MFA and passkey state into PermDock: `subjectFromSupabase` copies each `amr` method (`password`, `passkey`, `totp`, `mfa/webauthn` and the rest) into `principal.assurance.amr`, adds `mfa` at `aal2`, and sets `authTime` from the latest `amr` timestamp, so `assurance({ amr, maxAge })` works on Supabase. `supabaseMfa()` and `supabasePasskey()` from `permdock/supabase` build the grantees, and `rls generate` compiles them on the supabase dialect through a new `permdock_assurance_met()` helper, so the database refuses a write from a session without the step-up. A Supabase subject at `aal2` now has `amr: ["mfa", ...]` where it had none.

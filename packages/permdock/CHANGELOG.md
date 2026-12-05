@@ -1,5 +1,13 @@
 # permdock
 
+## 0.40.1
+
+### Patch Changes
+
+- [#421](https://github.com/ScaleDockHQ/permdock/pull/421) [`2eaf3f0`](https://github.com/ScaleDockHQ/permdock/commit/2eaf3f058511ed40ba337969224072133e6a36d0) Thanks [@martijn00](https://github.com/martijn00)! - `permdock.grantedPermissions()` builds the subject's grants once per instance, so listing the permissions of many tenants on one request no longer rebuilds every tenant's grants for each call.
+
+- [#420](https://github.com/ScaleDockHQ/permdock/pull/420) [`be07036`](https://github.com/ScaleDockHQ/permdock/commit/be07036072b93a9a1927e62af3c894fb5f93b3fd) Thanks [@martijn00](https://github.com/martijn00)! - `permdock rls verify --introspect` no longer reports `condition-blind` for a policy that `rls generate` wrote for an `assurance()` grantee such as `supabaseMfa()`: the `permdock_assurance_met()` call joined to the helper call by `and` now counts as covering the grant, and a policy without it, or with it joined by `or`, is still reported.
+
 ## 0.40.0
 
 ### Minor Changes
