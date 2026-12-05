@@ -35,6 +35,7 @@ import { pd064 } from "./assignments.ts";
 import { reported, settleBaseline } from "./baseline.ts";
 import { pd078, pd079, pd082, pd087, pd094, pd100 } from "./better-supabase.ts";
 import { pd132, pd133 } from "./budgets.ts";
+import { pd141, pd142, pd143, pd144 } from "./cache-scopes.ts";
 import { pd002, pd003, pd004, pd067, pd070 } from "./catalog.ts";
 import { pd077 } from "./config-names.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
@@ -567,6 +568,26 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["next", "actions"],
     run: (project) =>
       pd116(project.sources(), project.config.doctor?.actionGuards),
+  },
+  {
+    code: "PD141",
+    groups: ["next"],
+    run: (project) => pd141(project.sources()),
+  },
+  {
+    code: "PD142",
+    groups: ["next", "caching"],
+    run: (project) => pd142(project.sources()),
+  },
+  {
+    code: "PD143",
+    groups: ["next"],
+    run: (project) => pd143(project.sources()),
+  },
+  {
+    code: "PD144",
+    groups: ["next", "snapshot", "caching"],
+    run: (project) => pd144(project.sources()),
   },
   { code: "PD065", groups: ["react-native", "endpoint"], run: pd065 },
   {
