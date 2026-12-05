@@ -1,6 +1,6 @@
 # `@permdock/example-next-better-supabase`
 
-PermDock with [better-supabase](https://www.npmjs.com/package/better-supabase) on Next.js 16.4 with Cache Components, Partial Prefetching and instant navigation, in the CentraKit shape: `/[locale]/[orgSlug]/...` routes, staff roles per organization in `organization_memberships`, and customer-portal contacts through `contacts.user_id`.
+PermDock with [better-supabase](https://www.npmjs.com/package/better-supabase) on Next.js 16.5 with Cache Components, Partial Prefetching and instant navigation, in the CentraKit shape: `/[locale]/[orgSlug]/...` routes, staff roles per organization in `organization_memberships`, and customer-portal contacts through `contacts.user_id`.
 
 The example runs on better-supabase 0.95.0. Its `memberships` block runs over the app's `public.organization_memberships` table, which PermDock reads with `blockMembershipSource`.
 
@@ -38,7 +38,7 @@ Where things live:
 
 ## What each page demonstrates
 
-The example runs on Next.js 16.4 with the React Compiler, TypeScript 7, better-supabase 0.95.0 and permdock 0.40.
+The example runs on Next.js 16.5 with the React Compiler, TypeScript 7, better-supabase 0.95.0 and permdock 0.40.
 
 | Feature                                                                                        | Where to look                                                                                                                                                                                                                                      |
 | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -51,7 +51,7 @@ The example runs on Next.js 16.4 with the React Compiler, TypeScript 7, better-s
 
 To try the step-up, sign in as Olivia, add the TOTP secret `JBSWY3DPEHPK3PXP` (the seeded demo authenticator, local only) to an authenticator app, open a draft quote and choose Verify to delete. `supabasePasskey()` works the same way for a passkey sign-in, which Supabase Auth has in beta; the example sticks to TOTP so it runs on the local stack.
 
-The 16.5 release candidates turn `durableUseCacheEntries` on by default. That flag does not keep an entry that reads environment variables by a computed name, which better-supabase and `@supabase/server` do, so on 16.5 the shared `"use cache"` reads fill again after a deploy ([vercel/next.js#102094](https://github.com/vercel/next.js/issues/102094)). The example stays on 16.4 until 16.5 is stable and past the release-age gate.
+Next.js 16.5 turns `durableUseCacheEntries` on by default. That flag does not keep an entry that reads environment variables by a computed name, which better-supabase and `@supabase/server` do, so the shared `"use cache"` reads fill again after a deploy ([vercel/next.js#102094](https://github.com/vercel/next.js/issues/102094)).
 
 ## Verify instant navigation
 
