@@ -5,6 +5,7 @@ import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 import { breachText, budgetBreaches } from "../budgets/budgets.ts";
 import { nameOf, walk } from "../codemod/ast.ts";
 import { parseTree } from "../core/optional.ts";
+import { mayName } from "../source/program.ts";
 
 /** PD132: the policy is over a budget in `budgets`. */
 export async function pd132(
@@ -69,6 +70,9 @@ function jsxAttribute(
 }
 
 function passedBundles(source: DoctorSource): readonly number[] {
+  if (!mayName(source.text, "clientBundle")) {
+    return [];
+  }
   const parsed = parseTree(source.file, source.text);
   const failed = parsed.errors.some((error) => {
     // `Severity` is an ambient const enum, which isolated modules cannot reference.

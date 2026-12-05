@@ -13,3 +13,13 @@ export function parseProgram(file: string, text: string): Estree | undefined {
   // SAFETY: Estree is an all-optional view of the Oxc program, whose nodes all carry `start` and `end`.
   return failed ? undefined : (parsed.program as unknown as Estree);
 }
+
+/**
+ * Whether `text` can spell `word` as an identifier, a key or a string value.
+ * Source spells one literally or through an escape sequence, so a text with
+ * neither the word nor a backslash cannot, and a check that needs the name
+ * skips the parse.
+ */
+export function mayName(text: string, word: string): boolean {
+  return text.includes(word) || text.includes("\\");
+}

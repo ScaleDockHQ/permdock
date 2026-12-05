@@ -13,6 +13,7 @@ import type {
 import { CliError, describeError } from "./core/errors.ts";
 import { createVisitor, parseTree, visitorKeyTypes } from "./core/optional.ts";
 import { rel } from "./files.ts";
+import { mayName } from "./source/program.ts";
 
 /**
  * oxc reports recoverable problems as `Warning` or `Advice`; only `Error`
@@ -95,14 +96,9 @@ export function scanSources(
   const snapshots: SnapshotSite[] = [];
   const unparsed: UnparsedSource[] = [];
 
-  const parsed: {
-    readonly file: string;
-    readonly source: string;
-    readonly program: Program;
-  }[] = [];
-  for (const file of files) {
-    const source = readFileSync(file, "utf8");
-    const fileRel = rel(cwd, file);
+  // A program is read and dropped file by file: holding every tree of a large
+  // project costs gigabytes of heap.
+  const parse = (file: string, source: string): Program | undefined => {
     try {
       const result = parseTree(file, source);
       const error = result.errors.find((item) =>
@@ -110,22 +106,39 @@ export function scanSources(
       );
       if (error !== undefined) {
         unparsed.push({
-          file: fileRel,
+          file: rel(cwd, file),
           line: lineIndex(source)(error.labels[0]?.start ?? 0),
           message: error.message,
         });
       }
-      parsed.push({ file, source, program: result.program });
+      return result.program;
     } catch (error) {
       if (error instanceof CliError) {
         throw error;
       }
-      unparsed.push({ file: fileRel, line: 1, message: describeError(error) });
+      unparsed.push({
+        file: rel(cwd, file),
+        line: 1,
+        message: describeError(error),
+      });
+      return undefined;
     }
-  }
-  // Every `definePermissions` binding name, so an import of one resolves in any file.
+  };
+  // Every `definePermissions` binding name, so an import of one resolves in any
+  // file. Only a file that can spell the name is parsed for this pass, and it
+  // keeps its tree for the next one.
   const definitions = new Set<string>(["permissions"]);
-  for (const { program } of parsed) {
+  const defining = new Map<string, Program | undefined>();
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    if (!mayName(source, "definePermissions")) {
+      continue;
+    }
+    const program = parse(file, source);
+    defining.set(file, program);
+    if (program === undefined) {
+      continue;
+    }
     walk(program, (node) => {
       if (
         node.type === "VariableDeclarator" &&
@@ -138,7 +151,15 @@ export function scanSources(
     });
   }
 
-  for (const { file, source, program } of parsed) {
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    const program = defining.has(file)
+      ? defining.get(file)
+      : parse(file, source);
+    defining.delete(file);
+    if (program === undefined) {
+      continue;
+    }
     const fileRel = rel(cwd, file);
     const lineAt = lineIndex(source);
     const scopes = new WeakMap<Estree, ReadonlyMap<string, boolean>>();
@@ -195,6 +216,11 @@ export function scanSources(
       }
     });
   }
+
+  const order = new Map(files.map((file, index) => [rel(cwd, file), index]));
+  unparsed.sort(
+    (left, right) => (order.get(left.file) ?? 0) - (order.get(right.file) ?? 0),
+  );
 
   return {
     roots: [...roots].toSorted(),
