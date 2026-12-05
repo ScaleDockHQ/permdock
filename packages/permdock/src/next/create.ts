@@ -1,6 +1,12 @@
 import type { ReactElement } from "react";
 
-import { forbidden, unauthorized, unstable_rethrow } from "#next/navigation";
+import {
+  forbidden,
+  notFound,
+  unauthorized,
+  unstable_rethrow,
+} from "#next/navigation";
+import * as nextCache from "next/cache.js";
 import { cacheLife, cacheTag, io } from "next/cache.js";
 import { after } from "next/server.js";
 import * as React from "react";
@@ -17,6 +23,7 @@ import type { Principal, Subject } from "../core/subject.ts";
 import type {
   GetPermDockQuery,
   GetSnapshotQuery,
+  NavigationStage,
   NextPermDock,
   NextPermDockOptions,
   NextSubjectInput,
@@ -48,6 +55,34 @@ function assertServerOnly(): void {
   if (globals.document !== undefined) {
     throw new TypeError(
       "permdock/next is server-only. Import hooks and Protected from permdock/react.",
+    );
+  }
+}
+
+/**
+ * Awaits `prefetch()` or `navigation()` from `next/cache`. Next.js 16.3 has
+ * neither, so they are read from the namespace at call time and never imported
+ * by name.
+ */
+async function awaitStage(stage: NavigationStage): Promise<void> {
+  const name = stage === "navigation" ? "navigation" : "prefetch";
+  // SAFETY: the 16.5 types declare both functions; on Next.js 16.3 the namespace has neither.
+  const stages = nextCache as Partial<
+    Pick<typeof nextCache, "navigation" | "prefetch">
+  >;
+  const wait = stages[name];
+  if (wait === undefined) {
+    throw new TypeError(
+      `PermDock: stage: '${stage}' awaits ${name}() from next/cache, which Next.js 16.4 added.`,
+    );
+  }
+  try {
+    await wait();
+  } catch (error) {
+    unstable_rethrow(error);
+    throw new Error(
+      `PermDock: stage: '${stage}' awaits ${name}() from next/cache, which needs cacheComponents and throws inside 'use cache', 'use cache: private', after() and generateStaticParams. Drop the stage there, or call getPermDock outside the cached scope.`,
+      { cause: error },
     );
   }
 }
@@ -260,6 +295,9 @@ export function createPermDock<
   const getPermDock = async (
     query?: GetPermDockQuery,
   ): Promise<PermDock<V>> => {
+    if (query?.stage !== undefined) {
+      await awaitStage(query.stage);
+    }
     const tenant = query?.tenant ?? (await resolveFallbackTenant());
     const intent = query?.intent ?? "read";
     const known =
@@ -403,6 +441,7 @@ export function createPermDock<
         tenant: requirement.tenant,
         intent: requirement.intent,
         version: requirement.version,
+        stage: requirement.stage,
       }),
     );
     // SAFETY: assert's instance and collection overloads share one implementation that takes either kind.
@@ -420,6 +459,9 @@ export function createPermDock<
           decision.denials.some((denial) => denial.reason === "validation")
         ) {
           return;
+        }
+        if ((requirement.interrupts ?? options.interrupts) === "not-found") {
+          notFound();
         }
         if (permdock.subject.principal === null) {
           unauthorized();

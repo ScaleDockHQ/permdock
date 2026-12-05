@@ -218,6 +218,67 @@ describe("permdock/next", () => {
     expect(seen).toStrictEqual(["factory"]);
   });
 
+  it("answers a denial with notFound for interrupts not-found, signed in or not", async () => {
+    const member = createPermDock(policy, {
+      subject: () => memberUser,
+      interrupts: "not-found",
+    });
+    const anonymous = createPermDock(policy, {
+      subject: () => null,
+      interrupts: "not-found",
+    });
+
+    await expect(
+      member.requirePermission(permissions.post.update, otherPost),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    await expect(
+      anonymous.requirePermission(permissions.post.read),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    await expect(
+      member.requirePermission(permissions.post.update, ownPost),
+    ).resolves.toMatchObject({ outcome: "granted" });
+  });
+
+  it("lets one requirePermission call pick its interrupts over the factory's", async () => {
+    const auth = createPermDock(policy, { subject: () => memberUser });
+    const hidden = createPermDock(policy, {
+      subject: () => memberUser,
+      interrupts: "not-found",
+    });
+
+    await expect(
+      auth.requirePermission(permissions.post.update, otherPost, {
+        interrupts: "not-found",
+      }),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    await expect(
+      hidden.requirePermission(permissions.post.update, otherPost, {
+        interrupts: "auth",
+      }),
+    ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;403" });
+  });
+
+  it("interrupts with notFound where authInterrupts is off and forbidden only throws an Error", async () => {
+    vi.stubEnv("__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS", "");
+    try {
+      const auth = createPermDock(policy, { subject: () => memberUser });
+      const hidden = createPermDock(policy, {
+        subject: () => memberUser,
+        interrupts: "not-found",
+      });
+      const plain = await auth
+        .requirePermission(permissions.post.update, otherPost)
+        .catch((error: unknown) => error);
+      expect(plain).toBeInstanceOf(Error);
+      expect(plain).not.toHaveProperty("digest");
+      await expect(
+        hidden.requirePermission(permissions.post.update, otherPost),
+      ).rejects.toMatchObject({ digest: "NEXT_HTTP_ERROR_FALLBACK;404" });
+    } finally {
+      vi.stubEnv("__NEXT_EXPERIMENTAL_AUTH_INTERRUPTS", "true");
+    }
+  });
+
   it("runs the call's onDenied before the factory's, and lets it replace the interrupt", async () => {
     const member = recordingMember(() => "factory");
     const { seen } = member;
