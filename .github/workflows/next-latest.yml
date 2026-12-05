@@ -1,0 +1,73 @@
+name: next latest
+
+# The newest Next.js release old enough for minimumReleaseAge, against the
+# permdock/next tests, the example build and its instant navigation specs,
+# before Dependabot proposes it.
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - packages/permdock/src/next/**
+      - packages/permdock/src/react/**
+      - packages/permdock/src/client/**
+      - apps/examples/next/**
+      - .github/workflows/next-latest.yml
+
+permissions: {}
+
+concurrency:
+  group: next-latest-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CI: true
+  TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+
+jobs:
+  latest:
+    name: permdock/next on the latest Next.js
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+        with:
+          turbo-team: ${{ vars.TURBO_TEAM }}
+
+      # A range in place of the catalog pins: pnpm resolves the newest version minimumReleaseAge allows.
+      # `@next/playwright` releases with `next`, so both lines move together.
+      - name: Resolve the latest Next.js
+        run: |
+          sed -i -E 's/^  next: [0-9.]+$/  next: "*"/; s/^  "@next\/playwright": [0-9.]+$/  "@next\/playwright": "*"/' pnpm-workspace.yaml
+          pnpm install --no-frozen-lockfile
+          VERSION=$(node -p "require('./apps/examples/next/node_modules/next/package.json').version")
+          echo "next $VERSION" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build permdock
+        run: pnpm --filter permdock build
+
+      - name: Adapter tests
+        working-directory: packages/permdock
+        run: pnpm exec vitest run --coverage.enabled=false tests/next tests/react tests/client
+
+      - name: Type-check the example
+        working-directory: apps/examples/next
+        run: pnpm run typecheck
+
+      - name: Browser
+        working-directory: apps/examples/next
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The specs build the example with the testing API and start it themselves.
+      - name: Instant navigation specs
+        working-directory: apps/examples/next
+        run: pnpm run test:e2e
