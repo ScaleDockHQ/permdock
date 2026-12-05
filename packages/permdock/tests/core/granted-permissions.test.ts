@@ -136,6 +136,24 @@ describe("grantedPermissions", () => {
     expect(mechanic).not.toContain("quote.read");
   });
 
+  it("answers each tenant and filter alike when one instance lists them in turn", () => {
+    const calls = [
+      { tenant: "B", scope: "customer", id: "C" },
+      {},
+      { tenant: "B" },
+      { tenant: "Z" },
+      { tenant: "T" },
+    ] as const;
+    for (const persona of [personas.owner, personas.staffContact]) {
+      const reused = permdockFor(persona);
+      for (const options of calls) {
+        expect(keys(reused, options)).toStrictEqual(
+          keys(permdockFor(persona), options),
+        );
+      }
+    }
+  });
+
   it("narrows to one scope instance", () => {
     const staffContact = permdockFor(personas.staffContact);
     expect(

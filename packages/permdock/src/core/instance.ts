@@ -20,7 +20,7 @@ import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type { RelationCache } from "./relations.ts";
 import type { SimulatePreview } from "./simulate-preview.ts";
-import type { Snapshot } from "./snapshot-types.ts";
+import type { ExpandedSnapshot, Snapshot } from "./snapshot-types.ts";
 import type { Membership, Principal, Subject } from "./subject.ts";
 import type { Role } from "./vocabulary.ts";
 
@@ -86,6 +86,10 @@ export function buildInstance(
   const customGrants = customLookup.grants;
   const unknownLevels = customLookup.unknownLevels;
   const relationCache: RelationCache = envBase.relationCache ?? new Map();
+  // Every tenant's grants, built on the first `grantedPermissions()` call. The
+  // subject, custom grants and simulation flag are fixed for an instance and a
+  // snapshot carries no relations, so listing many tenants builds it once.
+  let grantedSnapshot: ExpandedSnapshot | undefined;
   const relations = relationReader(
     envBase.relations,
     relationCache,
@@ -604,19 +608,16 @@ export function buildInstance(
     grantedPermissions(
       options?: GrantedPermissionsOptions,
     ): readonly Permission[] {
-      return grantedPermissionsOfExpanded(
-        policy,
-        snapshotOf(policy, subject, {
-          customRoles: envBase.customRoles,
-          customGrants,
-          omitAssignable: true,
-          tenants: "all",
-          ...(envBase.simulated === undefined
-            ? {}
-            : { simulated: envBase.simulated }),
-        }),
-        options,
-      );
+      grantedSnapshot ??= snapshotOf(policy, subject, {
+        customRoles: envBase.customRoles,
+        customGrants,
+        omitAssignable: true,
+        tenants: "all",
+        ...(envBase.simulated === undefined
+          ? {}
+          : { simulated: envBase.simulated }),
+      });
+      return grantedPermissionsOfExpanded(policy, grantedSnapshot, options);
     },
     tenants(): readonly string[] {
       return tenantsOf(subject.principal, scopeList(policy.scopes));
