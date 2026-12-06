@@ -126,10 +126,10 @@ The schema files are read from the nearest Supabase project at or above the conf
 
 ## OpenAPI
 
-| 0.30                                               | 0.31                                                    |
-| -------------------------------------------------- | ------------------------------------------------------- |
-| `x-authorization: "handler"` names a key `handler` | marks an operation the handler checks                   |
-| a file header `@permission` on the first handler   | only the JSDoc block directly above each handler counts |
+| 0.30                                               | 0.31                                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `x-authorization: "handler"` names a key `handler` | marks an operation the handler checks (0.31 to 0.40; 0.41 reads `x-permdock-enforcement: handler`) |
+| a file header `@permission` on the first handler   | only the JSDoc block directly above each handler counts                                            |
 
 ## Session cookies
 

@@ -161,6 +161,8 @@ The generated file merges with hand-written definitions through `mergePermission
 
 ### Why
 
+One extension carries an operation's permission: `x-permdock-permissions`. Until 0.41 `annotate --write-spec` wrote `x-authorization`, a name outside the `x-permdock-` namespace the [OpenAPI registry page](/docs/standards/openapi-registry) reserves, and the importer read both, with `x-permdock-permissions` winning. Two names for one fact meant a document could say two things. A document that still carries `x-authorization` now has its operation left out, so a gate denies it rather than silently losing the permission.
+
 - **No policy needed.** Import is the first step of adopting PermDock on an existing API, when there is no definition to load yet.
 - **Validation first.** A document the official schema rejects produces keys from whatever happened to parse; failing early keeps the generated module honest. The schemas ship with the CLI, so validation needs no network.
 - **`--map` over flags per operation.** A committed mapping file is reviewable and survives regeneration; heuristics stay visible in `meta.inferredFrom` instead of being hidden in naming rules.
@@ -169,7 +171,7 @@ The generated file merges with hand-written definitions through `mergePermission
 
 `permdock openapi annotate --routes 'app/**/route.ts'` reads `@permission`, `@permissionCheck` and `@oauthScopes` on each exported handler and writes `src/operations.generated.ts`. A handler is an exported function, an exported `const`, or `export { handler as GET }`; it takes the JSDoc block directly above its declaration, so a file header comment applies to no handler. The path comes from the file: `app/orgs/[org]/posts/route.ts` is `POST /orgs/{org}/posts` when the handler is `POST`, `app/route.ts` is `/`, and an optional catch-all `[[...slug]]` is `{slug}`. `x-authorization` and `x-oauth-scopes` on an existing document are input only; `emit` and the runtime hooks still write `x-permdock-*` and `security`.
 
-`--write-spec openapi.yaml` writes the route comments into an existing JSON or YAML document instead of a module: `@permission` becomes `x-authorization` (an object with `check` when `@permissionCheck` is set) and `@oauthScopes` becomes `x-oauth-scopes` on the matching `paths[path][method]`. YAML comments are kept. A route with no operation in the document is an `operation-not-in-spec` warning, and the document gains no new operations.
+`--write-spec openapi.yaml` writes the route comments into an existing JSON or YAML document instead of a module: `@permission` becomes `x-permdock-permissions: [<key>]`, `@permissionCheck` becomes `x-permdock-enforcement`, and `@oauthScopes` becomes `x-oauth-scopes` on the matching `paths[path][method]`, the same names `emit` writes. An `x-authorization` on that operation is removed. YAML comments are kept. A route with no operation in the document is an `operation-not-in-spec` warning, and the document gains no new operations.
 
 The openapi plugin emits the same module when `routes` is set, through `permdock generate --only openapi`.
 
@@ -179,7 +181,7 @@ The openapi plugin emits the same module when `routes` is set, through `permdock
 permdock openapi annotate --doc openapi.yaml --permissions src/permissions.ts --tenant-path orgId
 ```
 
-`--doc` reads the operations from a local JSON or YAML file instead of route comments, and takes the same `x-permdock-permissions`, `x-authorization` and `x-oauth-scopes` as `emit`. It writes `src/operations.generated.ts` (or `--out`) with three exports:
+`--doc` reads the operations from a local JSON or YAML file instead of route comments, and takes the same `x-permdock-permissions`, `x-permdock-enforcement` and `x-oauth-scopes` as `emit`. It writes `src/operations.generated.ts` (or `--out`) with three exports:
 
 - `operations`: `operationPermissions({ … })` with each operation's `permission`, `operationId`, `oauthScopes` and `enforcement`, so a tool name or RPC name that is an `operationId` resolves to the same permission as the route.
 - `operationGroups`: the operation labels by group. The group is the operation's first tag, else its first static path segment, else `root`.
@@ -187,15 +189,16 @@ permdock openapi annotate --doc openapi.yaml --permissions src/permissions.ts --
 
 Every key is checked against `--permissions` (or `permissions` in the config). These findings exit `1` and write nothing:
 
-| Code                            | Cause                                                             |
-| ------------------------------- | ----------------------------------------------------------------- |
-| `operation-unknown-permission`  | The key is not in the vocabulary                                  |
-| `operation-several-permissions` | The operation names more than one key                             |
-| `operation-no-permission`       | No key, no OAuth scopes and no `security: []`                     |
-| `operation-invalid-extension`   | A malformed `x-permdock-*`, `x-authorization` or `x-oauth-scopes` |
-| `operation-id-duplicate`        | Two operations share an `operationId`                             |
+| Code                            | Cause                                                                                                                           |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `operation-unknown-permission`  | The key is not in the vocabulary                                                                                                |
+| `operation-several-permissions` | The operation names more than one key                                                                                           |
+| `operation-no-permission`       | No key, no OAuth scopes and no `security: []`                                                                                   |
+| `operation-invalid-extension`   | A malformed `x-permdock-*` or `x-oauth-scopes`                                                                                  |
+| `operation-removed-extension`   | An `x-authorization`, removed in 0.41; the operation is left out, so a gate denies it until it carries `x-permdock-permissions` |
+| `operation-id-duplicate`        | Two operations share an `operationId`                                                                                           |
 
-`operation-id-missing` and `operation-no-tenant` (an operation without the `--tenant-path` parameter) are warnings. An operation with `security: []` is public and is left out of the map. `x-authorization: "handler"` marks an operation the handler checks itself: with OAuth scopes it becomes a scope-only entry with `enforcement: "handler"`, without them it is left out with no finding. `--check` exits `1` when the file on disk differs from what the document produces. Without a vocabulary the command exits `2` with `input_required` and `data.missing: ["--permissions"]`.
+`operation-id-missing` and `operation-no-tenant` (an operation without the `--tenant-path` parameter) are warnings. An operation with `security: []` is public and is left out of the map. `x-permdock-enforcement: handler` with no `x-permdock-permissions` marks an operation the handler checks itself: with OAuth scopes it becomes a scope-only entry with `enforcement: "handler"`, without them it is left out with no finding. `--check` exits `1` when the file on disk differs from what the document produces. Without a vocabulary the command exits `2` with `input_required` and `data.missing: ["--permissions"]`.
 
 ## `--check` in CI
 

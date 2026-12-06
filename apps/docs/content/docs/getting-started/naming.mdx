@@ -651,6 +651,16 @@ PermDock's subject vocabulary is TypeScript, camelCase and typed; the specificat
 - Generated output is a directory, `src/permdock` by default, with one file per kind named after the kind (`constants.ts`, `types.ts`, `sql.ts`, `fields.ts`, `zod.ts`, `valibot.ts`, `arktype.ts`, `json-schema.json`, `standard-schema.ts`, `factories.ts`, `messages.json`, `react.ts`, `vue.ts`, `svelte.ts`, `solid.ts`, `client.ts`) and no barrel. Resources get one camel identifier in every file (`taskItemRow`, `taskItemFactory`, `taskItemTable`, `orgQuotesTopic`, `quoteFilesPath`) and one Pascal type (`TaskItemRow`). A vocabulary is a `<thing>Names` tuple, or `permissionKeys`, and a singular union (`scopeNames` and `ScopeName`, `roleNames` and `RoleName`, `permissionKeys` and `PermissionKey`, `planNames` and `PlanName`, `operationNames` and `OperationName`). Every module starts with a `@generated` header that names the plugin, its version, the policy and a model digest.
 - Extensions are of three kinds: adapters (runtime subpath entries), build hooks (`createPermDockPlugin`, `createPermDockUnplugin`, which only collect) and generate plugins (`plugins` in `permdock.config.ts`, under `permdock/cli/plugins/<group>`). A plugin's `name` is kebab (`json-schema`, `supabase-hook`), its config factory camel (`jsonSchema()`, `supabaseHook()`) and its file `<name>.<ext>`. A third-party plugin package is `permdock-plugin-<name>` with `name: "<name>"`.
 
+## Renamed in 0.41.0
+
+`x-authorization` is no longer read or written. An operation that still carries it is left out of `operationPermissionsFromOpenApi`, so a gate denies it ([openapi](/docs/cli/openapi#why)).
+
+| Old                                          | New                                                                     |
+| -------------------------------------------- | ----------------------------------------------------------------------- |
+| `x-authorization: <key>` (OpenAPI operation) | `x-permdock-permissions: [<key>]`                                       |
+| `x-authorization: { permission, check }`     | `x-permdock-permissions: [<key>]` and `x-permdock-enforcement: <check>` |
+| `x-authorization: handler`                   | `x-permdock-enforcement: handler`                                       |
+
 ## Renamed in 0.31.0
 
 `permdock codemod 0.31` moved the config keys below; it was removed in 0.41.

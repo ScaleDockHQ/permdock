@@ -94,60 +94,6 @@ export type OperationDeclaration = {
   readonly enforcement: OperationEnforcement;
 };
 
-/**
- * `x-authorization` is a permission key, a one-key list, or `{ permission,
- * check }`. `x-permdock-permissions` wins when both are set. `check` is
- * `kernel` or `handler`.
- */
-function authorizationOf(operation: Record<string, unknown>): {
-  readonly keys: unknown;
-  readonly mode: OperationEnforcement | undefined;
-  readonly invalid: boolean;
-} {
-  const permissions = operation["x-permdock-permissions"];
-  if (permissions === undefined) {
-    return authorizationValue(operation["x-authorization"]);
-  }
-  return { keys: permissions, mode: undefined, invalid: false };
-}
-
-function authorizationValue(raw: unknown): {
-  readonly keys: unknown;
-  readonly mode: OperationEnforcement | undefined;
-  readonly invalid: boolean;
-} {
-  if (raw === "handler") {
-    return { keys: undefined, mode: "handler", invalid: false };
-  }
-  if (typeof raw === "string") {
-    return { keys: [raw], mode: undefined, invalid: false };
-  }
-  if (isRecord(raw)) {
-    return authorizationRecord(raw);
-  }
-  return { keys: raw, mode: undefined, invalid: false };
-}
-
-function authorizationRecord(raw: Record<string, unknown>): {
-  readonly keys: unknown;
-  readonly mode: OperationEnforcement | undefined;
-  readonly invalid: boolean;
-} {
-  const permission = raw["permission"];
-  const check = raw["check"];
-  if (typeof permission !== "string") {
-    return { keys: raw, mode: undefined, invalid: false };
-  }
-  if (check !== undefined && check !== "kernel" && check !== "handler") {
-    return { keys: undefined, mode: undefined, invalid: true };
-  }
-  return {
-    keys: [permission],
-    mode: check === "kernel" || check === "handler" ? check : undefined,
-    invalid: false,
-  };
-}
-
 /** `x-oauth-scopes` when set; `invalid` when it is not a list of strings. */
 function oauthScopesExtension(
   operation: Record<string, unknown>,
@@ -404,16 +350,15 @@ export function operationPermissions(
 
 /**
  * The operation permissions an OpenAPI document declares: every operation whose
- * `x-permdock-permissions` or `x-authorization` names exactly one permission of
- * `tree`, keyed by its method, path and `operationId`, and every operation that
- * has OAuth scopes and names no permission (a scope-only entry). Scopes come
- * from `x-oauth-scopes` when set, else `operation.security`, else
- * `document.security`, for `oauth2` and `openIdConnect` schemes.
- * `x-permdock-enforcement`, or `x-authorization.check`, is `kernel` (the
+ * `x-permdock-permissions` names exactly one permission of `tree`, keyed by its
+ * method, path and `operationId`, and every operation that has OAuth scopes and
+ * names no permission (a scope-only entry). Scopes come from `x-oauth-scopes`
+ * when set, else `operation.security`, else `document.security`, for `oauth2`
+ * and `openIdConnect` schemes. `x-permdock-enforcement` is `kernel` (the
  * default) or `handler`. An operation naming several or an unknown key, an
- * invalid extension, or `security: []` is left out, so a gate denies it;
- * `onSkip` hears each one with its cause. Emission still writes `x-permdock-*`
- * and `security`.
+ * invalid extension, a removed `x-authorization`, or `security: []` is left
+ * out, so a gate denies it; `onSkip` hears each one with its cause. Emission
+ * still writes `x-permdock-*` and `security`.
  */
 export function operationPermissionsFromOpenApi(
   document: unknown,
@@ -447,12 +392,13 @@ export function operationPermissionsFromOpenApi(
         path,
         ...(typeof operationId === "string" ? { operationId } : {}),
       };
-      const declared = authorizationOf(operation);
-      if (declared.invalid) {
+      // x-authorization was removed in 0.41; an operation that still carries
+      // it is left out, so a gate denies it instead of losing its permission.
+      if (Object.hasOwn(operation, "x-authorization")) {
         options.onSkip?.(ref, "invalid-extension");
         continue;
       }
-      const enforcement = declared.mode ?? operation["x-permdock-enforcement"];
+      const enforcement = operation["x-permdock-enforcement"];
       if (
         enforcement !== undefined &&
         enforcement !== "kernel" &&
@@ -474,7 +420,7 @@ export function operationPermissionsFromOpenApi(
         continue;
       }
       const scopes = extensionScopes ?? oauthScopesOf(security, schemes);
-      const keys = declared.keys;
+      const keys = operation["x-permdock-permissions"];
       let permission: Permission | undefined;
       if (keys === undefined) {
         if (scopes.length === 0) {
