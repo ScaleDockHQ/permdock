@@ -573,6 +573,8 @@ export const test: OxlintConfig = defineConfig({
     "vitest/valid-title": "off",
     // Conformance runners assert inside shared helpers (14 findings).
     "vitest/expect-expect": "off",
+    // Test doubles cast partial objects to framework classes, each with a SAFETY note (7 findings).
+    "typescript/no-unsafe-class-instance-assignment": "off",
     // A describe block groups many cases (350 findings).
     "eslint/max-lines-per-function": "off",
     // Matrix suites are long by design (71 findings).

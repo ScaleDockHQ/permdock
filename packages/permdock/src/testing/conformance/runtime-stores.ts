@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 
+import type { SubmissionStore } from "../../core/submission-store.ts";
 import type {
   DecisionSink,
   InstanceCache,
@@ -335,5 +336,53 @@ export function testInstanceCache(cache: InstanceCache): void {
     cache.evict("u-instance-evict");
     await cache.instance(key("u-instance-evict"), [], build);
     expect(calls.count).toBe(2);
+  });
+}
+
+/**
+ * A `SubmissionStore` claims a key once, answers `running` until it settles,
+ * keeps the result, and frees the key on `release`.
+ */
+export function testSubmissionStore(store: SubmissionStore): void {
+  const done = { ok: true, value: { id: "inv_1" } } as const;
+
+  it("claims a new key once and answers running while it is held", async () => {
+    const key = `claim-${crypto.randomUUID()}`;
+    await expect(store.claim(key)).resolves.toStrictEqual({ status: "new" });
+    await expect(store.claim(key)).resolves.toStrictEqual({
+      status: "running",
+    });
+  });
+
+  it("gives two concurrent claims of one key one new", async () => {
+    const key = `race-${crypto.randomUUID()}`;
+    const claims = await Promise.all([store.claim(key), store.claim(key)]);
+    expect(claims.filter((claim) => claim.status === "new")).toHaveLength(1);
+  });
+
+  it("answers the settled result for a replayed key", async () => {
+    const key = `settle-${crypto.randomUUID()}`;
+    await store.claim(key);
+    await store.settle(key, done);
+    await expect(store.claim(key)).resolves.toStrictEqual({
+      status: "done",
+      result: done,
+    });
+  });
+
+  it("frees a released key for the next claim", async () => {
+    const key = `release-${crypto.randomUUID()}`;
+    await store.claim(key);
+    await store.release(key);
+    await expect(store.claim(key)).resolves.toStrictEqual({ status: "new" });
+  });
+
+  it("keeps keys apart", async () => {
+    const key = `apart-${crypto.randomUUID()}`;
+    await store.claim(key);
+    await store.settle(key, done);
+    await expect(store.claim(`${key}-other`)).resolves.toStrictEqual({
+      status: "new",
+    });
   });
 }

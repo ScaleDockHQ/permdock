@@ -9,7 +9,12 @@ import type {
 } from "../core/interfaces.ts";
 import type { Policy } from "../core/policy-types.ts";
 import type { SubjectCache, SubjectRecord } from "../core/subject-cache.ts";
-import type { CustomRole, Principal, Subject } from "../core/subject.ts";
+import type {
+  CustomRole,
+  Membership,
+  Principal,
+  Subject,
+} from "../core/subject.ts";
 
 import { withApp } from "../core/app.ts";
 import { compact, isRecord } from "../core/compact.ts";
@@ -637,7 +642,7 @@ export function postgrestSources(
   };
   return {
     memberships: {
-      async membershipsFor(principal, query) {
+      async membershipsFor(principal, query): Promise<Membership[]> {
         if (!tenantScoped) {
           return [
             ...((await live(principal.id, query.memo, undefined, query.reason))
@@ -652,10 +657,10 @@ export function postgrestSources(
             ?.memberships ?? []),
         ];
       },
-      customRolesVersion(query, context) {
+      customRolesVersion(query, context): Promise<number | undefined> {
         return rolesVersion(query.tenant, context?.memo, query.id);
       },
-      version(principal, context) {
+      version(principal, context): Promise<number | undefined> {
         return declared !== undefined &&
           principal.customRolesVersion === undefined &&
           !onlyDeclared([
@@ -670,7 +675,7 @@ export function postgrestSources(
           : version(principal.id, context?.memo, context?.intent);
       },
       list,
-      async globalRolesFor(principal, context) {
+      async globalRolesFor(principal, context): Promise<string[]> {
         // The one-tenant record carries the user's global roles too, so a
         // tenant-scoped source reuses the read `membershipsFor` makes.
         const scopeTo =
@@ -680,7 +685,7 @@ export function postgrestSources(
         ];
       },
     },
-    customRoles(principal) {
+    customRoles(principal): CustomRoleSource {
       const held = async (
         context: CustomRoleContext | undefined,
         keep: (role: CustomRole) => boolean,
@@ -709,7 +714,7 @@ export function postgrestSources(
         sharedRoles: (context) => held(context, (role) => role.shared === true),
       };
     },
-    async subject(userId) {
+    async subject(userId): Promise<Subject> {
       const found = await live(userId);
       if (found === undefined) {
         return { principal: null, context: {} };

@@ -118,7 +118,11 @@ function primeVersions(
   if (source.claimsFirst !== true) {
     return undefined;
   }
-  const context: VersionContext = { memo, intent: options.intent ?? "write" };
+  const context: VersionContext = compact({
+    memo,
+    intent: options.intent ?? "write",
+    signal: options.signal,
+  });
   const reads: unknown[] = [];
   try {
     reads.push(source.version?.(versionQuery(principal, issuedAt), context));
@@ -243,6 +247,7 @@ function assemblePrincipal(
         compact({
           tenant: options.tenant,
           memo,
+          signal: options.signal,
           reason:
             from.claimsFirst === true
               ? of.membershipsTruncated === true
@@ -273,7 +278,11 @@ function assemblePrincipal(
           source,
           principal,
           principal.tenant,
-          { memo, intent: options.intent ?? "write" },
+          compact({
+            memo,
+            intent: options.intent ?? "write",
+            signal: options.signal,
+          }),
           options.version?.customRoles,
         )
       : undefined;
@@ -300,7 +309,11 @@ function assemblePrincipal(
       source,
       principal,
       issuedAt,
-      { memo, intent: options.intent ?? "write" },
+      compact({
+        memo,
+        intent: options.intent ?? "write",
+        signal: options.signal,
+      }),
       () => read(source, principal),
       auth,
       source.globalRolesFor === undefined
@@ -308,7 +321,7 @@ function assemblePrincipal(
         : (): readonly string[] | Promise<readonly string[]> =>
             source.globalRolesFor?.(
               compact({ id: principal.id, kind: principal.kind }),
-              compact({ memo, tenant: options.tenant }),
+              compact({ memo, tenant: options.tenant, signal: options.signal }),
             ) ?? [],
       options.version?.known,
       forced,
@@ -611,7 +624,11 @@ function resolveAssembled(
       live: assembled.live,
       stale: assembled.stale,
       issuedAt: assembled.issuedAt,
-      context: { memo, intent: options.intent ?? "write" },
+      context: compact({
+        memo,
+        intent: options.intent ?? "write",
+        signal: options.signal,
+      }),
       known: options.version?.known,
     },
     auth,

@@ -144,7 +144,11 @@ async function cacheKey(
   const intent = options.intent ?? "write";
   // One memo for both reads, so a source that batches the reads of one tick
   // (the PostgREST source's `authz_versions_for`) sends them as one call.
-  const context: VersionContext = { intent, memo: sourceMemo() };
+  const context: VersionContext = compact({
+    intent,
+    memo: sourceMemo(),
+    signal: options.signal,
+  });
   const known = options.version?.known;
   // Both reads start before either is awaited: a write-intent request pays one
   // round trip, not two.
@@ -167,7 +171,7 @@ async function cacheKey(
     const value: unknown = Reflect.get(options, name);
     if (DATA_KEYS.has(name)) {
       data[name] = value;
-    } else if (name !== "version" && name !== "intent") {
+    } else if (name !== "version" && name !== "intent" && name !== "signal") {
       owners.push(value);
     }
   }

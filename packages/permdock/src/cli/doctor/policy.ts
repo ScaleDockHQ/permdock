@@ -286,8 +286,6 @@ export async function pd033(
         message: `activation role '${name}' is held standing by a fixture membership: an eligible-only role must never be held directly`,
         fix: `list '${name}' under eligible, never roles, and activate it with permdock.activate`,
       });
-    } else {
-      void eligible;
     }
   }
   return findings;

@@ -1,34 +1,19 @@
 /// <reference types="node" />
 
+import type { Rolldown } from "tsdown";
+
 import { readFileSync } from "node:fs";
 import { compile } from "svelte/compiler";
 import { defineConfig } from "tsdown";
 
 const SVELTE_SOURCES = ["Protected.svelte", "PermissionBoundary.svelte"];
 
-function sveltePlugin(): {
-  readonly name: string;
-  resolveId: (
-    source: string,
-    importer: string | undefined,
-  ) => { readonly id: string; readonly external: true } | null;
-  transform: (
-    code: string,
-    id: string,
-  ) => { readonly code: string; readonly map: unknown } | undefined;
-  generateBundle: (this: {
-    emitFile: (file: {
-      readonly type: "asset";
-      readonly fileName: string;
-      readonly source: string;
-    }) => string;
-  }) => void;
-} {
+function sveltePlugin(): Rolldown.Plugin {
   return {
     name: "svelte",
     // The `svelte` export condition ships the component as source, so the
     // app's compiler builds it for SSR or the client.
-    resolveId(source, importer) {
+    resolveId(source, importer): Rolldown.ResolveIdResult {
       if (
         SVELTE_SOURCES.some((name) => source === `./${name}`) &&
         importer?.endsWith("src/svelte/source.ts") === true
@@ -37,7 +22,7 @@ function sveltePlugin(): {
       }
       return null;
     },
-    generateBundle() {
+    generateBundle(): void {
       for (const name of SVELTE_SOURCES) {
         this.emitFile({
           type: "asset",
@@ -49,7 +34,7 @@ function sveltePlugin(): {
         });
       }
     },
-    transform(code, id) {
+    transform(code, id): Rolldown.TransformResult {
       if (!id.endsWith(".svelte")) {
         return undefined;
       }
@@ -66,18 +51,12 @@ function sveltePlugin(): {
   };
 }
 
-function clientReferencePlugin(): {
-  readonly name: string;
-  resolveId: (
-    source: string,
-    importer: string | undefined,
-  ) => { readonly id: string; readonly external: true } | null;
-} {
+function clientReferencePlugin(): Rolldown.Plugin {
   return {
     // The server entry imports the provider from the built
     // `react/provider-client.js` entry, so it stays a "use client" reference.
     name: "react-provider-reference",
-    resolveId(source, importer) {
+    resolveId(source, importer): Rolldown.ResolveIdResult {
       if (
         (source === "../react/provider-client.js" ||
           source === "../react/provider-client-lazy.js") &&

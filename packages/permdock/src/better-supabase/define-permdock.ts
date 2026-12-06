@@ -256,7 +256,7 @@ export function definePermDock<
         authorization: gate,
         authorizer: gate,
         versions: caches.versions,
-        getSnapshot: async (source, query) => {
+        getSnapshot: async (source, query): Promise<Snapshot> => {
           const permdock = await dock(source, { tenant: query.tenant });
           const built: SnapshotOptions & { readonly signer?: undefined } =
             compact({

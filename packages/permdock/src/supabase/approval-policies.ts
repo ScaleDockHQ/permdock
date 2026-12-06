@@ -45,7 +45,7 @@ export function tableApprovalPolicySource(
   );
   return {
     name: "table",
-    async approvalPoliciesFor(query) {
+    async approvalPoliciesFor(query): Promise<ApprovalPolicy[]> {
       const rows = rowsOf(
         await options.query(`select p.body from ${fn}($1::text[]) p(body)`, [
           [...query.tenants],

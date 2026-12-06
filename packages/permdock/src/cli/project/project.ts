@@ -14,6 +14,7 @@ import type { CliIo, PermDockConfig } from "../types.ts";
 import { runCollect } from "../collect.ts";
 import { describeError } from "../core/errors.ts";
 import { doctorSrcPath, listSourceFiles, rel } from "../files.ts";
+import { tryKeyReasons } from "../rls/key-reasons.ts";
 import { committedManifest, manifestTableReads } from "../rls/table-reads.ts";
 import { nodeFiles } from "../shared/doctor-files.ts";
 import { schemaTables } from "../sql/schema-tables.ts";
@@ -107,7 +108,16 @@ export function loadProject(input: {
         tableReads =
           manifest === undefined
             ? Promise.resolve([])
-            : manifestTableReads(cwd, config, manifest);
+            : policy().then((loaded) =>
+                manifestTableReads(
+                  cwd,
+                  config,
+                  manifest,
+                  loaded === undefined
+                    ? undefined
+                    : tryKeyReasons(config, loaded, cwd),
+                ),
+              );
       }
       return tableReads;
     },

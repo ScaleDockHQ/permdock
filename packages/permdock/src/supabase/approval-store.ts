@@ -99,7 +99,7 @@ export function supabaseApprovalStore(
     requestOf(await call("permdock_approval_get", { p_token: token }));
   return {
     ...(options.ttl === undefined ? {} : { ttl: options.ttl }),
-    async create(request) {
+    async create(request): Promise<void> {
       await options.beforeOpen?.(request);
       await call("permdock_approval_open", { p_request: request });
       if (options.onOpen !== undefined) {
@@ -113,7 +113,10 @@ export function supabaseApprovalStore(
       }
     },
     get,
-    async resolve(token: string, verdict: ApprovalVerdict) {
+    async resolve(
+      token: string,
+      verdict: ApprovalVerdict,
+    ): Promise<ApprovalRequest> {
       const current = await get(token);
       if (current === null) {
         throw new ApprovalError("approval-not-found", "approval was not found");
@@ -134,7 +137,7 @@ export function supabaseApprovalStore(
       }
       return written;
     },
-    async consume(token, now) {
+    async consume(token, now): Promise<ApprovalRequest | null> {
       return requestOf(
         await call("permdock_approval_consume", {
           p_token: token,
@@ -169,13 +172,16 @@ export function supabaseApprovalStore(
         ? { items, next: encodeApprovalCursor(last) }
         : { items };
     },
-    async expire(now) {
+    async expire(now): Promise<number> {
       const count = await call("permdock_approval_expire", {
         p_now: dateAt(now).toISOString(),
       });
       return typeof count === "number" ? count : 0;
     },
-    async cancel(filter: ApprovalListFilter, meta: ApprovalCancelMeta) {
+    async cancel(
+      filter: ApprovalListFilter,
+      meta: ApprovalCancelMeta,
+    ): Promise<number> {
       const count = await call("permdock_approval_cancel", {
         p_filter: filterOf(filter),
         p_by: meta.by,

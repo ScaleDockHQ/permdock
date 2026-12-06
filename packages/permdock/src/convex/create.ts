@@ -87,8 +87,7 @@ export function createPermDock<
     readonly include?: readonly Permission[];
   }): unknown => {
     const handler = withPermDock(
-      (ctx: ConvexPermDockContext<TCtx>, args: Record<string, never>) => {
-        void args;
+      (ctx: ConvexPermDockContext<TCtx>, _args: Record<string, never>) => {
         return Promise.resolve(
           ctx.permdock.snapshot(compact({ include: snapshotOptions?.include })),
         );

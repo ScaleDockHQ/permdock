@@ -55,7 +55,7 @@ function createRef(path: string): SubjectRef {
       assertSafeKey(property, "subject path");
       return createRef(`${path}.${property}`);
     },
-    getOwnPropertyDescriptor(object, property) {
+    getOwnPropertyDescriptor(object, property): PropertyDescriptor | undefined {
       if (property === "ref") {
         return Reflect.getOwnPropertyDescriptor(object, property);
       }

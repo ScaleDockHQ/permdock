@@ -108,6 +108,64 @@ describe("permitted_<resource>_rows", () => {
     );
   });
 
+  it("reads a root-scope permission's set through the caller's tenants and scans for the rest", () => {
+    const { sql } = generate("supabase", ["doc", "note"]);
+    const set = sql.slice(
+      sql.indexOf('"permdock".permitted_doc_rows(p_permission text)\n'),
+    );
+    const body = set.slice(set.indexOf("as $$"), set.indexOf("$$;"));
+    expect(body).toContain(
+      `select r from unnest(array(select "permdock".permitted_tenant_ids_by_permission(p_permission, true))) t(id) cross join lateral "permdock".permitted_doc_rows(p_permission, t.id) r
+  where p_permission in ('doc.create', 'doc.read')
+  union all
+  (with permdock_hoisted as materialized (`,
+    );
+    expect(body).toContain(
+      `from "app"."documents" as permdock_row, permdock_hoisted
+  where (p_permission in ('doc.create', 'doc.read')) is not true
+    and case p_permission`,
+    );
+    // The tenant form exists before the set's sql body names it.
+    expect(
+      sql.indexOf("permitted_doc_rows(p_permission text, p_tenant"),
+    ).toBeLessThan(sql.indexOf("permitted_doc_rows(p_permission text)\n"));
+    // note has no tenant column, so its set scans.
+    expect(sql).not.toContain("permitted_note_rows(p_permission, t.id)");
+  });
+
+  it("leads a permission also held through a global role only for a caller without one", () => {
+    const global = definePolicy(permissions, {
+      scopes: { tenant: { key: "orgId" } },
+      roles: [
+        role("member", [allow(doc.read)], { on: "tenant" }),
+        role("support", [allow(doc.read, { where: { locked: false } })]),
+      ],
+      subject: () => null,
+    });
+    const ctx = context("supabase");
+    const compiled = compileGrants(global, ctx, undefined, [], false, true);
+    const sql = rowHelpersSql(
+      ctx,
+      global,
+      [...compiled.branches, ...compiled.actionBranches],
+      ["doc"],
+      { doc: "app.documents" },
+      [],
+    );
+    const held = `exists (select 1 from "permdock".grant_keys(p_permission, 'global') g(k) where "permdock".permdock_has(g.k)) or exists (select 1 from "permdock".grant_keys(p_permission, 'global', 'conditioned-allow') g(k) where "permdock".permdock_has(g.k))`;
+    const led = `(p_permission in ('doc.read') and not (${held}))`;
+    expect(sql).toContain(
+      `cross join lateral "permdock".permitted_doc_rows(p_permission, t.id) r\n  where ${led}\n  union all`,
+    );
+    expect(sql).toContain(`where (${led}) is not true\n    and `);
+  });
+
+  it("scans the whole table without a root scope", () => {
+    const { sql } = generate("supabase", ["doc"], undefined, { scopes: [] });
+    expect(sql).not.toContain("_by_permission(p_permission, true)");
+    expect(sql).not.toContain("union all");
+  });
+
   it("writes nothing for an empty resource list", () => {
     expect(generate("supabase", []).sql).toBe("");
   });
@@ -348,82 +406,6 @@ describe("permitted_<resource>_rows", () => {
         "doc.read",
       ),
     ).toBe(`select r from "permdock".permitted_doc_rows('doc.read') r`);
-  });
-
-  it("leads the whole set with the caller's tenants for keys every tenant role reaches", () => {
-    const { sql } = generate("supabase", ["doc"]);
-    const set = sql.slice(
-      sql.indexOf('"permdock".permitted_doc_rows(p_permission text)\n'),
-      sql.indexOf('"permdock".permitted_doc_rows(p_permission text, p_ids'),
-    );
-    const led = `coalesce(case p_permission when 'doc.create' then true when 'doc.read' then true else false end, false)`;
-    expect(set).toContain(
-      `where ${led}\n    and permdock_row."orgId" = any(array(select "permdock".permitted_tenant_ids_by_permission(p_permission, true)))\n    and case p_permission\n    when 'doc.create' then `,
-    );
-    expect(set).toContain(`  union all\n`);
-    // the relation grants read the whole table in the second branch, with the match for the rest
-    const rest = set.slice(set.indexOf("union all"));
-    expect(rest).toContain(`where not ${led}`);
-    expect(rest).toContain("when 'doc.update' then ");
-    expect(rest).not.toContain("\n    when 'doc.read' then ");
-    expect(rest).toContain(
-      'else "permdock".permitted_doc_match(permdock_row, p_permission)',
-    );
-    // the tenant and id-list forms keep their single query
-    const tenantForm = sql.slice(
-      sql.indexOf('"permdock".permitted_doc_rows(p_permission text, p_tenant'),
-    );
-    expect(tenantForm.split("$$")[1]).not.toContain("union all");
-  });
-
-  it("leads a key a global role also reaches only for a caller who holds none of its global keys", () => {
-    const global = definePolicy(permissions, {
-      scopes: { tenant: { key: "orgId" } },
-      roles: [
-        role("member", [allow(doc.read)], { on: "tenant" }),
-        role("support", [allow(doc.read, { where: { locked: false } })]),
-      ],
-      subject: () => null,
-    });
-    const ctx = context("supabase");
-    const warnings: string[] = [];
-    const compiled = compileGrants(global, ctx, undefined, warnings, false);
-    const sql = rowHelpersSql(
-      ctx,
-      global,
-      compiled.branches,
-      ["doc"],
-      { doc: "app.documents" },
-      warnings,
-    );
-    const led = `coalesce(case p_permission when 'doc.read' then not coalesce((select "permdock".permdock_has('doc.read#2')), false) else false end, false)`;
-    expect(sql).toContain(`where ${led}\n    and permdock_row."orgId" = any(`);
-    // the caller who holds the global key reads the whole table through the same arm
-    const rest = sql.slice(sql.indexOf(`where not ${led}`));
-    expect(rest).toMatch(
-      /^where not [^\n]+\n {4}and case p_permission\n {4}when 'doc\.read' then /u,
-    );
-  });
-
-  it("keeps one query when no key is reached only through tenant roles", () => {
-    const owners = definePolicy(permissions, {
-      scopes: { tenant: { key: "orgId" } },
-      grants: [allow(doc.read, { to: relation(doc, "owner") })],
-      subject: () => null,
-    });
-    const ctx = context("supabase");
-    const warnings: string[] = [];
-    const compiled = compileGrants(owners, ctx, undefined, warnings, false);
-    const sql = rowHelpersSql(
-      ctx,
-      owners,
-      compiled.branches,
-      ["doc"],
-      { doc: "app.documents" },
-      warnings,
-    );
-    expect(sql).not.toContain("union all");
-    expect(sql).not.toContain("permitted_tenant_ids_by_permission");
   });
 
   it("sets the guc user and claims for a named user and restores them", () => {

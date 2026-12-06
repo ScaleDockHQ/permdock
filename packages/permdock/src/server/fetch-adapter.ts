@@ -309,7 +309,7 @@ export function fetchAdapter<
     getPermDock,
     getSnapshot,
     attach,
-    guard: (target, data, context, protectOptions) => {
+    guard: (target, data, context, protectOptions): Promise<AnyGuard<V>> => {
       const resolved = protectTarget(target, data);
       return guard(resolved.permission, resolved.data, context, protectOptions);
     },

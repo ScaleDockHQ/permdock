@@ -34,7 +34,7 @@ function errorChannel(queued: readonly unknown[]): {
   const errors = [...queued];
   const handlers = new Set<(payload: unknown) => void>();
   return {
-    report: (error) => {
+    report: (error): void => {
       errors.push(error);
       for (const handler of handlers) {
         deliver(handler, error);

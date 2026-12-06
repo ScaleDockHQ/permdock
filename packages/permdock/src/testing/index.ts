@@ -121,9 +121,14 @@ export {
   testPolicySource,
   testSnapshotSource,
   testSubjectCache,
+  testSubmissionStore,
   testVersionCache,
   testVersionStore,
 } from "./conformance/runtime-stores.ts";
+export { checkInstantGate } from "./instant-gate.ts";
+export type { InstantGateInput, InstantGateResult } from "./instant-gate.ts";
+export { roleChangeFixture } from "./role-change.ts";
+export type { RoleChangeFixture } from "./role-change.ts";
 export {
   testDecisionProvider,
   testSnapshotStorage,

@@ -124,7 +124,7 @@ export function guardStorage(storage: SnapshotStorage): GuardedStorage {
     }
   };
   return {
-    read(key) {
+    read(key): string | null | PromiseLike<string | null> {
       try {
         return storage.getItem(key);
       } catch (error) {
@@ -132,10 +132,10 @@ export function guardStorage(storage: SnapshotStorage): GuardedStorage {
         return null;
       }
     },
-    write(key, value) {
+    write(key, value): void {
       settle(() => storage.setItem(key, value));
     },
-    remove(key) {
+    remove(key): void {
       settle(() => storage.removeItem(key));
     },
     fail,

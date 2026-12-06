@@ -95,7 +95,7 @@ export function assertPortableTwin(condition: Condition, depth = 0): void {
     default: {
       const exhaustive: never = condition;
       /* v8 ignore next */
-      void exhaustive;
+      return exhaustive;
     }
   }
 }

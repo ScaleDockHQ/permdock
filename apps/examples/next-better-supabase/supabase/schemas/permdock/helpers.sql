@@ -4626,8 +4626,8 @@ end;
 $$;
 revoke execute on function "permdock".permitted_quotes_match("public"."quotes", text) from public, anon;
 grant execute on function "permdock".permitted_quotes_match("public"."quotes", text) to authenticated;
--- quotes: ids of the rows the caller may act on with p_permission, as the table's policies decide it
-create or replace function "permdock".permitted_quotes_rows(p_permission text)
+-- quotes: the same set within one organization, by the index on organization_id
+create or replace function "permdock".permitted_quotes_rows(p_permission text, p_tenant uuid)
 returns setof uuid
 language sql
 stable
@@ -4641,23 +4641,61 @@ as $$
     coalesce((((select auth.jwt()) -> 'api_key')) is null or (((select auth.jwt()) -> 'api_key')) = 'null'::jsonb, false) as key_unlimited
   )
   select "id"::uuid from "public"."quotes" as permdock_row, permdock_hoisted
-  where coalesce(case p_permission when 'quotes.create' then true when 'quotes.delete' then true when 'quotes.send' then true when 'quotes.update' then true else false end, false)
-    and permdock_row."organization_id" = any(array(select "permdock".permitted_organization_ids_by_permission(p_permission, true)))
+  where permdock_row."organization_id" = p_tenant
     and case p_permission
     when 'quotes.create' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.create')))), false)
     when 'quotes.delete' then coalesce(((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete')))) and (select "permdock".permdock_assurance_met(array['aal2']::text[], null::text[], null::integer))) and ("status" = 'draft')), false)
-    when 'quotes.send' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send')))) and ("status" = 'draft')), false)
-    when 'quotes.update' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update')))), false)
-    else false
-  end
-  union all
-  select "id"::uuid from "public"."quotes" as permdock_row, permdock_hoisted
-  where not coalesce(case p_permission when 'quotes.create' then true when 'quotes.delete' then true when 'quotes.send' then true when 'quotes.update' then true else false end, false)
-    and case p_permission
     when 'quotes.list' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.list')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.list')))) or ((permdock_hoisted.key_unlimited or (select "permdock".permdock_api_key_allows('quotes.list'))) and ("customer_id" = any(array(select "permdock".member_customer_ids()))))), false)
     when 'quotes.read' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.read')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.read'))))), false)
+    when 'quotes.send' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send')))) and ("status" = 'draft')), false)
+    when 'quotes.update' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update')))), false)
     else "permdock".permitted_quotes_match(permdock_row, p_permission)
   end
+$$;
+revoke execute on function "permdock".permitted_quotes_rows(text, uuid) from public, anon;
+grant execute on function "permdock".permitted_quotes_rows(text, uuid) to authenticated;
+-- quotes: how many of them the caller may act on, counted up to p_cap
+create or replace function "permdock".permitted_quotes_count(p_permission text, p_tenant uuid, p_cap integer)
+returns integer
+language sql
+stable
+security definer
+cost 1000
+parallel safe
+set search_path = ''
+as $$
+  select count(*)::integer from (select 1 from "permdock".permitted_quotes_rows(p_permission, p_tenant) limit greatest(p_cap, 0)) s
+$$;
+revoke execute on function "permdock".permitted_quotes_count(text, uuid, integer) from public, anon;
+grant execute on function "permdock".permitted_quotes_count(text, uuid, integer) to authenticated;
+-- quotes: ids of the rows the caller may act on with p_permission, as the table's policies decide it
+create or replace function "permdock".permitted_quotes_rows(p_permission text)
+returns setof uuid
+language sql
+stable
+security definer
+cost 1000
+parallel safe
+set search_path = ''
+as $$
+  select r from unnest(array(select "permdock".permitted_organization_ids_by_permission(p_permission, true))) t(id) cross join lateral "permdock".permitted_quotes_rows(p_permission, t.id) r
+  where p_permission in ('quotes.create', 'quotes.send', 'quotes.update')
+  union all
+  (with permdock_hoisted as materialized (
+    select
+    coalesce((((select auth.jwt()) -> 'api_key')) is null or (((select auth.jwt()) -> 'api_key')) = 'null'::jsonb, false) as key_unlimited
+  )
+  select "id"::uuid from "public"."quotes" as permdock_row, permdock_hoisted
+  where (p_permission in ('quotes.create', 'quotes.send', 'quotes.update')) is not true
+    and case p_permission
+    when 'quotes.create' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.create')))), false)
+    when 'quotes.delete' then coalesce(((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete')))) and (select "permdock".permdock_assurance_met(array['aal2']::text[], null::text[], null::integer))) and ("status" = 'draft')), false)
+    when 'quotes.list' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.list')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.list')))) or ((permdock_hoisted.key_unlimited or (select "permdock".permdock_api_key_allows('quotes.list'))) and ("customer_id" = any(array(select "permdock".member_customer_ids()))))), false)
+    when 'quotes.read' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.read')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.read'))))), false)
+    when 'quotes.send' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send')))) and ("status" = 'draft')), false)
+    when 'quotes.update' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update')))), false)
+    else "permdock".permitted_quotes_match(permdock_row, p_permission)
+  end)
 $$;
 revoke execute on function "permdock".permitted_quotes_rows(text) from public, anon;
 grant execute on function "permdock".permitted_quotes_rows(text) to authenticated;
@@ -4713,48 +4751,6 @@ $$;
 revoke execute on function "permdock".permitted_quotes_ids_in(text, uuid[]) from public, anon;
 grant execute on function "permdock".permitted_quotes_ids_in(text, uuid[]) to authenticated;
 
--- quotes: the same set within one organization, by the index on organization_id
-create or replace function "permdock".permitted_quotes_rows(p_permission text, p_tenant uuid)
-returns setof uuid
-language sql
-stable
-security definer
-cost 1000
-parallel safe
-set search_path = ''
-as $$
-  with permdock_hoisted as materialized (
-    select
-    coalesce((((select auth.jwt()) -> 'api_key')) is null or (((select auth.jwt()) -> 'api_key')) = 'null'::jsonb, false) as key_unlimited
-  )
-  select "id"::uuid from "public"."quotes" as permdock_row, permdock_hoisted
-  where permdock_row."organization_id" = p_tenant
-    and case p_permission
-    when 'quotes.create' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.create')))), false)
-    when 'quotes.delete' then coalesce(((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete')))) and (select "permdock".permdock_assurance_met(array['aal2']::text[], null::text[], null::integer))) and ("status" = 'draft')), false)
-    when 'quotes.list' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.list')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.list')))) or ((permdock_hoisted.key_unlimited or (select "permdock".permdock_api_key_allows('quotes.list'))) and ("customer_id" = any(array(select "permdock".member_customer_ids()))))), false)
-    when 'quotes.read' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.read')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.read'))))), false)
-    when 'quotes.send' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send')))) and ("status" = 'draft')), false)
-    when 'quotes.update' then coalesce(("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update')))), false)
-    else "permdock".permitted_quotes_match(permdock_row, p_permission)
-  end
-$$;
-revoke execute on function "permdock".permitted_quotes_rows(text, uuid) from public, anon;
-grant execute on function "permdock".permitted_quotes_rows(text, uuid) to authenticated;
--- quotes: how many of them the caller may act on, counted up to p_cap
-create or replace function "permdock".permitted_quotes_count(p_permission text, p_tenant uuid, p_cap integer)
-returns integer
-language sql
-stable
-security definer
-cost 1000
-parallel safe
-set search_path = ''
-as $$
-  select count(*)::integer from (select 1 from "permdock".permitted_quotes_rows(p_permission, p_tenant) limit greatest(p_cap, 0)) s
-$$;
-revoke execute on function "permdock".permitted_quotes_count(text, uuid, integer) from public, anon;
-grant execute on function "permdock".permitted_quotes_count(text, uuid, integer) to authenticated;
 create or replace function "permdock".can_quotes(p_row "public"."quotes", p_permission text)
 returns boolean
 language sql

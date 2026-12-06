@@ -52,7 +52,7 @@ export function cookieChunks(tokenLength: number): number {
  * The longest token whose `tokens-only` session cookie fits one chunk of
  * {@link COOKIE_CHUNK_CHARS}: 2,245 characters.
  */
-export const ONE_CHUNK_TOKEN_CHARS: number =
+const ONE_CHUNK_TOKEN_CHARS: number =
   Math.floor((COOKIE_CHUNK_CHARS - COOKIE_PREFIX_CHARS) / 4) * 3 -
   SESSION_FIELDS_BYTES;
 
@@ -66,7 +66,7 @@ const MIN_USEFUL_BUDGET = 128;
  * also counts the other claims the hook measures, so the value is on the safe
  * side.
  */
-export function oneChunkBudget(
+function oneChunkBudget(
   minted: unknown,
   length: number,
   budget: number,

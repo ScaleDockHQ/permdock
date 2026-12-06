@@ -58,7 +58,29 @@ function say(line: string): void {
   process.stdout.write(`${line}\n`);
 }
 
+// Tests import `permdock` by name, which resolves to dist/, so build it first the way
+// `turbo run test` does through `^build`. A cache hit makes this cheap.
+function build(): number {
+  const result = spawnSync(
+    "pnpm",
+    [
+      "exec",
+      "turbo",
+      "run",
+      "build",
+      "--filter=permdock",
+      "--output-logs=errors-only",
+    ],
+    { cwd: root, stdio: "inherit" },
+  );
+  return result.status ?? 1;
+}
+
 function run(config: SuiteConfig, files: readonly string[]): number {
+  const built = build();
+  if (built !== 0) {
+    return built;
+  }
   const args = ["exec", "vitest", "run", "--coverage.enabled=false"];
   if (config.project !== null) {
     args.push("--project", config.project);

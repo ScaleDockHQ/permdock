@@ -502,15 +502,15 @@ function countingSource(
   return {
     source: {
       name: "counting",
-      membershipsFor: () => {
+      membershipsFor: (): Row[] => {
         counts.membershipsFor += 1;
         return memberships.map((membership) => ({ ...membership }));
       },
-      version: () => {
+      version: (): number => {
         counts.version += 1;
         return version;
       },
-      customRolesVersion: () => {
+      customRolesVersion: (): number => {
         counts.customRolesVersion += 1;
         return 0;
       },

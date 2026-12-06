@@ -42,17 +42,17 @@ export function runtimeCacheVersionStore(
 ): VersionStore {
   const ttl = options.ttlSeconds ?? 60;
   return {
-    async get(id) {
+    async get(id): Promise<VersionStoreEntry | undefined> {
       return entryOf(await cache.get(`${KEY_PREFIX}${id}`));
     },
-    async set(id, version, at) {
+    async set(id, version, at): Promise<void> {
       await cache.set(
         `${KEY_PREFIX}${id}`,
         { version, at },
         { ttl, tags: [`${KEY_PREFIX}${id}`] },
       );
     },
-    async delete(id) {
+    async delete(id): Promise<void> {
       await cache.delete(`${KEY_PREFIX}${id}`);
     },
   };
@@ -83,14 +83,14 @@ export function postgresCacheVersionStore(
     );
   }
   return {
-    async get(id) {
+    async get(id): Promise<VersionStoreEntry | undefined> {
       const { rows } = await db.query(
         `select version::float8 as version, at::float8 as at from ${table} where user_id = $1`,
         [id],
       );
       return entryOf(rows[0]);
     },
-    async set(id, version, at) {
+    async set(id, version, at): Promise<void> {
       await db.query(
         `insert into ${table} (user_id, version, at) values ($1, $2, $3)
          on conflict (user_id) do update
@@ -99,7 +99,7 @@ export function postgresCacheVersionStore(
         [id, version, at],
       );
     },
-    async delete(id) {
+    async delete(id): Promise<void> {
       await db.query(`delete from ${table} where user_id = $1`, [id]);
     },
   };

@@ -207,7 +207,7 @@ export function webhookSigner(options: WebhookSignerOptions): WebhookSigner {
     pending.catch(() => undefined);
   }
   return {
-    async sign(message) {
+    async sign(message): Promise<WebhookHeaders> {
       if (!validId(message.id)) {
         throw new TypeError(
           "PermDock: a webhook id is 1 to 256 characters without whitespace",
@@ -427,7 +427,7 @@ export function webhookVerifier(
   }
 
   return {
-    async verify(input) {
+    async verify(input): Promise<VerifiedWebhookMessage> {
       const id = header(input, "webhook-id");
       const timestamp = header(input, "webhook-timestamp");
       const signature = header(input, "webhook-signature");

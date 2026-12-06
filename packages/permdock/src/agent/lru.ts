@@ -9,7 +9,7 @@ export type BoundedMap<K, V> = {
 export function boundedMap<K, V>(limit: number): BoundedMap<K, V> {
   const map = new Map<K, V>();
   return {
-    get: (key) => {
+    get: (key): V | undefined => {
       const value = map.get(key);
       if (value !== undefined) {
         map.delete(key);
@@ -17,7 +17,7 @@ export function boundedMap<K, V>(limit: number): BoundedMap<K, V> {
       }
       return value;
     },
-    set: (key, value) => {
+    set: (key, value): void => {
       map.delete(key);
       map.set(key, value);
       if (map.size > limit) {
@@ -27,7 +27,7 @@ export function boundedMap<K, V>(limit: number): BoundedMap<K, V> {
         }
       }
     },
-    delete: (key) => {
+    delete: (key): void => {
       map.delete(key);
     },
     size: () => map.size,
