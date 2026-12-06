@@ -158,6 +158,7 @@ describe("OpenAPI registries", () => {
       "x-permdock-conditions",
       "x-permdock-enforcement",
       "x-permdock-oauth2MetadataUrl",
+      "x-permdock-oauthScopes",
       "x-permdock-permissions",
       "x-permdock-securityProfile",
     ]);
