@@ -2,6 +2,52 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.41.0 (2026-12-06)
+
+- Breaking: removes old upgrade and compatibility paths, and moves the Supabase manifest to v2.
+
+  - **Release codemods removed.** `permdock codemod 0.17`, `0.26` and `0.31` (and its `0.32` alias) are gone, with the 0.5 CLI rename hints. `permdock codemod` keeps `config --prune`, `manager-chain`, `bsb-access-tags` and `bsb-action-keys`, and any other name is a usage error. Run a release codemod with permdock 0.40 before upgrading. Its positionals are now `<codemod> [dir...]`.
+  - **catalog-v1 is no longer read.** `codemod 0.26` was the only reader; rewrite a stored catalog-v1 document with 0.40 first.
+  - **Approval shapes are closed.** A stored approval in the catalog, a pushed policy or an approval request's `approvers` must match the approval schema, which now sets `additionalProperties: false`. A record with `mode: 'any' | 'all' | 'sequential'` or a boolean `distinct` still fails closed, now through that validation instead of a pre-0.17 special case.
+  - **Supabase manifest v2.** The manifest is wire format `version: 2` (`schemas/supabase-manifest-v2.json`). `hook.activeFrom`, `names`, `fixtureRoles`, `requires`, `rls.customRoles`, `rls.tableReads`, `rls.sharedFunctions`, `rls.tenantPureHelpers` (with `keyPosition`) and `rls.permissionFilters` are required, and the list fields are written as `[]` when empty. `parseSupabaseManifest` and `authorizationProvider` refuse a v1 manifest; run `permdock supabase inspect --out` to rewrite `permdock.manifest.json`. A v1 manifest the Cloud still holds fails to parse until it is pushed again.
+  - **One OpenAPI permission extension.** `permdock openapi annotate --routes --write-spec` writes `x-permdock-permissions` and `x-permdock-enforcement`, the names `emit` writes, and `x-permdock-oauthScopes` instead of `x-authorization` and `x-oauth-scopes`. `operationPermissionsFromOpenApi` and `openapi annotate --doc` no longer read either old name: an operation that still carries it is left out, so a gate denies it, and `--doc` reports `operation-removed-extension` with the replacement.
+  - **Preset choices.** The `retired` field of `Choice` is removed.
+
+  | Old                                                            | New                                                                        |
+  | -------------------------------------------------------------- | -------------------------------------------------------------------------- |
+  | `permdock codemod 0.17` / `0.26` / `0.31` / `0.32`             | none: run it with permdock 0.40                                            |
+  | `permdock codemod <version> [paths...]`                        | `permdock codemod <codemod> [dir...]`                                      |
+  | catalog-v1 read by `codemod 0.26`                              | none: rewrite with permdock 0.40                                           |
+  | `approvers: { mode: 'sequential', stages }`                    | `approvers: { combine: 'sequential', stages }`                             |
+  | `approvers: { distinct: true }`                                | `approvers: {}` (`mode` defaults to `'authorize'`)                         |
+  | `approvers: { distinct: false }`                               | `approvers: { mode: 'confirm' }`                                           |
+  | `"$schema": ".../supabase-manifest-v1.json"`, `"version": 1`   | `"$schema": ".../supabase-manifest-v2.json"`, `"version": 2`               |
+  | `x-authorization: post.create`                                 | `x-permdock-permissions: [post.create]`                                    |
+  | `x-authorization: { permission: post.create, check: handler }` | `x-permdock-permissions: [post.create]`, `x-permdock-enforcement: handler` |
+  | `x-oauth-scopes: [posts:write]`                                | `x-permdock-oauthScopes: [posts:write]`                                    |
+  | `x-authorization: handler`                                     | `x-permdock-enforcement: handler`                                          |
+  | `Choice.retired`                                               | none                                                                       |
+
+- `createPermDock` from `permdock/next` and `requirePermission` take `interrupts: 'not-found'`, which answers a denial with `notFound()` in place of `unauthorized()` and `forbidden()`. Use it when `experimental.authInterrupts` is off, or when a denied page must look like a missing one. The default is unchanged.
+- `getPermDock`, `getPermission`, `getPermissions` and `requirePermission` from `permdock/next` take `stage: 'prefetch' | 'navigation'`. The adapter awaits `prefetch()` or `navigation()` from `next/cache` before it resolves the subject, which keeps the check out of the App Shell or out of every prefetch. It needs Next.js 16.4 with Cache Components and throws inside a cached scope.
+- `permdock doctor` adds four Next.js checks. PD141 warns for `requirePermission` in a layout, PD142 for a permission read inside `'use cache'` or `'use cache: remote'` with no version or fingerprint parameter, and PD144 for a private snapshot loader that sets no `cacheTag`. PD143 is an `info` finding for a project that gates pages and never calls `useAuthzSync`.
+- `permdock doctor` and `permdock collect` parse a source file, read it and drop the tree before the next one, and a doctor check skips the parse of a file that cannot spell the name it looks for. On a project of 8,404 source files the doctor's peak memory fell from 9.15 GB to 2.5 GB, so it finishes at Node's default heap.
+- `permdock gen --kind client` writes `client.ts`: the permission tree as plain handles with `key`, `resource`, `action`, `scope` and `kind`, typed with the rows of `types.ts`. A client component that imports it in place of the `definePermissions` module ships no row schema, validator library or policy.
+- `permdock rls verify --introspect` no longer reports `condition-blind` for a policy that `rls generate` wrote for an `assurance()` grantee such as `supabaseMfa()`: the `permdock_assurance_met()` call joined to the helper call by `and` now counts as covering the grant, and a policy without it, or with it joined by `or`, is still reported.
+- `permdock.config.ts` takes `doctor.actionGuards`, a list of the app's own functions that check a permission before a Server Action runs. Doctor PD116 passes an export that calls one, so an app that wraps its actions in its own guard no longer gets one warning per action.
+- `permdock.grantedPermissions()` builds the subject's grants once per instance, so listing the permissions of many tenants on one request no longer rebuilds every tenant's grants for each call.
+- `permdock/jwt` adds `subjectFromVercelPassport`, which verifies a Vercel Passport token from the `x-vercel-oidc-passport-token` header (or a forwarded bearer token) into a `user` principal. It requires `typ: "passport"` and your `projectId` and `environment`, maps IdP `groups` to roles through `groupRoles`, and ends sessions early through `sessionEnded(sid)`.
+
+  Breaking: `subjectFromCiOidc` drops `provider: 'vercel'`; use `subjectFromVercelOidc(token, { audience, issuer? })`, which returns the same `workload` principal without `provider` and refuses a Passport token. `CiOidcPrincipal` loses `owner` and `project`.
+
+  | Before                                                          | After                                         |
+  | --------------------------------------------------------------- | --------------------------------------------- |
+  | `subjectFromCiOidc(token, { provider: 'vercel', audience })`    | `subjectFromVercelOidc(token, { audience })`  |
+  | `CiOidcPrincipal` with `provider: 'vercel'`, `owner`, `project` | `VercelOidcPrincipal` with `owner`, `project` |
+  | `on('auth')` source `ci-oidc` for a Vercel token                | source `vercel-oidc`                          |
+
+- `permdock/next/client` adds `useAuthzSync({ on, refresh, version })`. When a refresh trigger fires it refreshes the provider's store and then calls `router.refresh()` once inside a transition, so Server Components and the private snapshot follow a role change. It also catches up when Next.js shows a route it had kept hidden and when the tab becomes visible.
+
 ## 0.40.0 (2026-12-02)
 
 - Supabase sessions now carry their MFA and passkey state into PermDock: `subjectFromSupabase` copies each `amr` method (`password`, `passkey`, `totp`, `mfa/webauthn` and the rest) into `principal.assurance.amr`, adds `mfa` at `aal2`, and sets `authTime` from the latest `amr` timestamp, so `assurance({ amr, maxAge })` works on Supabase. `supabaseMfa()` and `supabasePasskey()` from `permdock/supabase` build the grantees, and `rls generate` compiles them on the supabase dialect through a new `permdock_assurance_met()` helper, so the database refuses a write from a session without the step-up. A Supabase subject at `aal2` now has `amr: ["mfa", ...]` where it had none.
