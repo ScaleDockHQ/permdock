@@ -90,8 +90,6 @@ catalog:
   express: 5.3.0
   kysely: 0.29.8
   launch-editor: 2.14.2
-  systeminformation: 5.33.19
-  follow-redirects: 1.16.2
   node-forge: 1.4.3
   multer: 2.5.0
   fastify: 5.12.8
@@ -268,10 +266,6 @@ catalogs:
 auditConfig:
   # No patched release yet; drop each entry once one ships.
   ignoreGhsas:
-    # node-forge <=1.4.0, through the Expo CLI dev server; no signature verification at runtime.
-    - GHSA-86w9-cpqp-85rv
-    # braces <=3.0.3, through micromatch in Expo's Metro file map; build-time globs only.
-    - GHSA-vfj7-8cjw-p6xm
     # decode-uri-component <=0.5.0, through query-string 7 under expo-router in the Expo example;
     # the fix ships only in the ESM-only 0.5.1, which query-string 7 cannot require.
     - GHSA-qr28-fpjm-wq7f
@@ -279,19 +273,6 @@ catalogMode: strict
 catalogPrune: true
 engineStrict: true
 minimumReleaseAge: 1440
-minimumReleaseAgeExclude:
-  # Adopted the day they shipped; drop each entry after its date (decisions 0070 and 0071).
-  # Drop after 2026-12-03 09:41 UTC (decision 0086).
-  - better-supabase@0.95.0
-  # Drop after 2026-11-12 18:38 UTC.
-  - turbo@2.11.11
-  - eslint-plugin-turbo@2.11.11
-  - "@turbo/darwin-64@2.11.11"
-  - "@turbo/darwin-arm64@2.11.11"
-  - "@turbo/linux-64@2.11.11"
-  - "@turbo/linux-arm64@2.11.11"
-  - "@turbo/windows-64@2.11.11"
-  - "@turbo/windows-arm64@2.11.11"
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
@@ -373,10 +354,6 @@ overrides:
   launch-editor: "catalog:"
   # GHSA-7589-6fvf-x4pw: effect <=3.22.0, through @prisma/config under prisma.
   effect: "catalog:"
-  # GHSA-3f7j-7jwc-fxfj: systeminformation <5.33.16, through @dotenvx/dotenvx under shadcn.
-  systeminformation: "catalog:"
-  # GHSA-mrwp-f3q8-3g9p: follow-redirects <=1.16.1, through axios under the Slack adapter in the chat-sdk example.
-  follow-redirects: "catalog:"
   # node-forge <=1.4.0 (PEM decoding ReDoS), through the Expo CLI.
   node-forge: "catalog:"
   # drizzle-orm also takes pg as an optional peer; @prisma/adapter-pg and @supabase/server pin an older patch.
@@ -394,8 +371,6 @@ overrides:
   "miniflare>sharp": 0.35.5
   mysql2: 3.24.5
   "@prisma/config>deepmerge-ts": 8.0.2
-  "@workflow/core>nanoid": 5.1.16
-  "@workflow/core>devalue": 5.9.4
   "@nestjs/platform-fastify>fastify": "catalog:"
   # Patched releases for advisories in transitive dependencies of Nuxt, Solid, Vue, Expo, React Native, Express, shadcn and the Claude Agent SDK; drop each once its parent resolves a fixed version.
   simple-git: 4.0.1
