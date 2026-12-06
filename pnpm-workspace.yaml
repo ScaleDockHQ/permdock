@@ -175,7 +175,7 @@ catalog:
   fastest-levenshtein: 1.0.16
   "@vercel/detect-agent": 1.2.7
   "@vercel/firewall": 1.2.6
-  botid: 1.5.12
+  botid: 1.5.14
   "@pgkit/client": 0.6.1
   "@pgkit/migra": 0.6.1
   "@supabase/pg-delta": 1.0.0-alpha.61
