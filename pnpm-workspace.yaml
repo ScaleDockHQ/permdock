@@ -110,7 +110,7 @@ catalog:
   oxc-parser: 0.160.0
   eslint-plugin-turbo: 2.11.11
   oxlint-plugin-react-doctor: 0.9.21
-  "@shadcn/lint": 0.2.3
+  "@shadcn/lint": 0.2.5
   oxfmt: 0.78.0
   oxlint: 1.93.0
   oxlint-tsgolint: 7.0.2006

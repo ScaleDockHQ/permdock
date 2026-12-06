@@ -315,8 +315,8 @@ catalogs:
       specifier: 11.10.0
       version: 11.10.0
     '@shadcn/lint':
-      specifier: 0.2.3
-      version: 0.2.3
+      specifier: 0.2.5
+      version: 0.2.5
     '@solidjs/router':
       specifier: 1.0.1
       version: 1.0.1
@@ -832,7 +832,7 @@ importers:
         version: link:packages/typescript-config
       '@shadcn/lint':
         specifier: 'catalog:'
-        version: 0.2.3
+        version: 0.2.5
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.6
@@ -8242,8 +8242,8 @@ packages:
     resolution: {integrity: sha512-JEtbdiYGjkBqJBEHyvzDEcsSdvJQuTxWnlitvPtBpquHRkk+DWqnJ3aSL6Dv8vMiw9nUpzBescYKLR7EJ/t4JA==}
     engines: {node: '>=20.19.0 <22.0.0 || >=22.12.0 <23.0.0 || >=23.2.0'}
 
-  '@shadcn/lint@0.2.3':
-    resolution: {integrity: sha512-N/eAXidyPYXpbUOzPCf6uX5UN/hhObMZbrURrHe71CLNvPio78agqBt4EW/V89KQyS1NTxXcqMsNfiLxsBh8sA==}
+  '@shadcn/lint@0.2.5':
+    resolution: {integrity: sha512-2ufiTztq5oz5vVLNg5lopa240S1iHdLnYL7hEu/7WhPhT8UEFZXK7+IlrGzhvdRXVnmMStYUCKdBPzmZwH1+8Q==}
     engines: {node: '>=20.19'}
     peerDependencies:
       '@typescript-eslint/parser': '>=8.40.0'
@@ -21386,7 +21386,7 @@ snapshots:
       '@sentry/core': 11.10.0
       '@sentry/server-utils': 11.10.0
 
-  '@shadcn/lint@0.2.3':
+  '@shadcn/lint@0.2.5':
     dependencies:
       '@eslint/core': 0.17.0
       cn: 0.4.0
