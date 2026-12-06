@@ -70,7 +70,7 @@ export function directoryMembershipSource(
   options: DirectoryMembershipSourceOptions = {},
 ): MembershipSource {
   return {
-    async membershipsFor(principal, query) {
+    async membershipsFor(principal, query): Promise<Membership[]> {
       const tenant = query.tenant;
       if (tenant === undefined || tenant === "") {
         return [];

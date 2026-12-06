@@ -1,5 +1,5 @@
 import type { LimitDetail, Obligation, Quota } from "./decision.ts";
-import type { LimitStore } from "./interfaces.ts";
+import type { LimitRemaining, LimitStore } from "./interfaces.ts";
 import type { GrantLimit } from "./policy-types.ts";
 
 import { durationOf, nowSeconds, rfc3339 } from "./time.ts";
@@ -73,7 +73,7 @@ export function memoryLimitStore(): LimitStore & {
     }
   };
   return {
-    remaining(input) {
+    remaining(input): LimitRemaining {
       const cap = input.count;
       const slot = locate(input);
       if (!Number.isFinite(cap) || cap <= 0 || slot === undefined) {
@@ -82,7 +82,7 @@ export function memoryLimitStore(): LimitStore & {
       const seen = used.get(slot.id)?.count ?? 0;
       return { remaining: cap - seen };
     },
-    consume(input) {
+    consume(input): LimitRemaining {
       const cap = input.count;
       const slot = locate(input);
       if (!Number.isFinite(cap) || cap <= 0 || slot === undefined) {
@@ -97,7 +97,7 @@ export function memoryLimitStore(): LimitStore & {
       earliest = Math.min(earliest, slot.until);
       return { remaining: cap - seen - 1 };
     },
-    size() {
+    size(): number {
       return used.size;
     },
   };

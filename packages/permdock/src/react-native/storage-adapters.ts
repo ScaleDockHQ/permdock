@@ -87,7 +87,7 @@ export function secureStoreStorage(
     }
   };
   return {
-    getItem: (key) => {
+    getItem: (key): string | null => {
       const count = chunkCount(store.getItem(key, options));
       if (count === undefined) {
         return null;
@@ -102,7 +102,7 @@ export function secureStoreStorage(
       }
       return value;
     },
-    setItem: async (key, value) => {
+    setItem: async (key, value): Promise<void> => {
       const before = chunkCount(store.getItem(key, options)) ?? 0;
       await store.deleteItemAsync(key, options);
       const parts = split(value, SECURE_STORE_CHUNK_BYTES);
@@ -112,7 +112,7 @@ export function secureStoreStorage(
       store.setItem(key, `${INDEX_PREFIX}${parts.length}`, options);
       await removeChunks(key, parts.length, before);
     },
-    removeItem: async (key) => {
+    removeItem: async (key): Promise<void> => {
       const before = chunkCount(store.getItem(key, options)) ?? 0;
       await store.deleteItemAsync(key, options);
       await removeChunks(key, 0, before);
@@ -127,10 +127,10 @@ export function secureStoreStorage(
 export function mmkvStorage(mmkv: MmkvInstance): SnapshotStorage {
   return {
     getItem: (key) => mmkv.getString(key) ?? null,
-    setItem: (key, value) => {
+    setItem: (key, value): void => {
       mmkv.set(key, value);
     },
-    removeItem: (key) => {
+    removeItem: (key): void => {
       if ("remove" in mmkv) {
         mmkv.remove(key);
       } else {

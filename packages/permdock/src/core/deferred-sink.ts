@@ -43,7 +43,7 @@ export function deferredSink(
     flush === undefined ? false : defer(flush),
   );
   return {
-    write(events) {
+    write(events): Promise<void> | void {
       const written = sink.write(events);
       if (written !== undefined) {
         defer(Promise.resolve(written).then(ignore, ignore));

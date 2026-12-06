@@ -1,4 +1,8 @@
-import type { RelationHolder, RelationSource } from "./interfaces.ts";
+import type {
+  RelationChain,
+  RelationHolder,
+  RelationSource,
+} from "./interfaces.ts";
 import type {
   EdgeRelation,
   PermissionTree,
@@ -188,10 +192,10 @@ export function memoryRelationSource(
   ): Readonly<Record<string, unknown>> | undefined =>
     byId.get(resource)?.get(id);
   return {
-    row({ resource, id }) {
+    row({ resource, id }): Readonly<Record<string, unknown>> | null {
       return rowOf(resource, id) ?? null;
     },
-    ancestors({ resource, id, depth, through }) {
+    ancestors({ resource, id, depth, through }): RelationChain {
       const node = registry.get(resource);
       const start = rowOf(resource, id);
       if (node === undefined || start === undefined) {
@@ -250,7 +254,7 @@ export function memoryRelationSource(
         ? chain
         : { ...chain, truncated: true };
     },
-    related({ resource, id, relation }) {
+    related({ resource, id, relation }): RelationHolder[] {
       const spec = registry.get(resource)?.relations[relation];
       if (spec === undefined || isComputedRelation(spec)) {
         return [];

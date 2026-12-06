@@ -20,7 +20,7 @@ export default defineConfig({
   },
   objectWrap: "collapse",
   ignorePatterns: [
-    ...(ultracite.ignorePatterns ?? []),
+    ...ultracite.ignorePatterns,
     "**/.agents/**",
     "**/.cursor/**",
     "**/.claude/**",

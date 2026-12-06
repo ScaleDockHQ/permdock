@@ -68,7 +68,7 @@ export function actionRunner<T>(
   };
   return {
     run: (input) => call(input, undefined),
-    retry: () => {
+    retry: (): Promise<ActionResult<T> | undefined> => {
       const token = approvalToken(result);
       return last === undefined || token === undefined
         ? Promise.resolve(undefined)

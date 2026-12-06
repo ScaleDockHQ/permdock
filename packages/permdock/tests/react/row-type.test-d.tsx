@@ -33,20 +33,20 @@ describe("React row types", () => {
       useProtectedAction(save, permissions.post.update, { published: "yes" });
       return null;
     }
-    void Typed;
-    void (
+    expectTypeOf(Typed).toBeFunction();
+    expectTypeOf(
       <Protected permission={permissions.post.update} data={{ authorId: "u1" }}>
         ok
-      </Protected>
-    );
-    void (
+      </Protected>,
+    ).toBeObject();
+    expectTypeOf(
       <Protected
         permission={permissions.post.update}
         // @ts-expect-error published is a boolean
         data={{ published: "yes" }}
       >
         ok
-      </Protected>
-    );
+      </Protected>,
+    ).toBeObject();
   });
 });

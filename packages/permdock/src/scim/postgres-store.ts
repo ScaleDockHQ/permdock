@@ -602,13 +602,13 @@ export function postgresDirectoryStore(
 
   return {
     name: "postgres",
-    async getUser(tenant, id) {
+    async getUser(tenant, id): Promise<DirectoryUser | null> {
       return (await readUser(tenant, id))?.resource ?? null;
     },
-    findUsers(tenant, filter, page) {
+    findUsers(tenant, filter, page): Promise<ScimPageResult<DirectoryUser>> {
       return find("user", tenant, filter, page, storedUser);
     },
-    async putUser(tenant, user) {
+    async putUser(tenant, user): Promise<DirectoryUser> {
       const id = user.id === "" ? randomId("u_") : user.id;
       try {
         const [row] = await rows(
@@ -625,7 +625,7 @@ export function postgresDirectoryStore(
         return uniqueness(error, "user");
       }
     },
-    patchUser(tenant, id, ops) {
+    patchUser(tenant, id, ops): Promise<DirectoryUser> {
       return patch(
         () => readUser(tenant, id),
         ops,
@@ -646,19 +646,19 @@ export function postgresDirectoryStore(
         `user ${id}`,
       );
     },
-    async deleteUser(tenant, id) {
+    async deleteUser(tenant, id): Promise<void> {
       const [row] = await rows(sql.deleteUser, [tenant, id, isoNow()]);
       if (Number(row?.["deleted"] ?? 0) === 0) {
         throw new DirectoryNotFoundError();
       }
     },
-    async getGroup(tenant, id) {
+    async getGroup(tenant, id): Promise<DirectoryGroup | null> {
       return (await readGroup(tenant, id))?.resource ?? null;
     },
-    findGroups(tenant, filter, page) {
+    findGroups(tenant, filter, page): Promise<ScimPageResult<DirectoryGroup>> {
       return find("group", tenant, filter, page, storedGroup);
     },
-    async putGroup(tenant, group) {
+    async putGroup(tenant, group): Promise<DirectoryGroup> {
       const id = group.id === "" ? randomId("g_") : group.id;
       try {
         const [row] = await rows(
@@ -675,7 +675,7 @@ export function postgresDirectoryStore(
         return uniqueness(error, "group");
       }
     },
-    patchGroup(tenant, id, ops) {
+    patchGroup(tenant, id, ops): Promise<DirectoryGroup> {
       return patch(
         () => readGroup(tenant, id),
         ops,
@@ -696,13 +696,13 @@ export function postgresDirectoryStore(
         `group ${id}`,
       );
     },
-    async deleteGroup(tenant, id) {
+    async deleteGroup(tenant, id): Promise<void> {
       const found = await rows(sql.deleteGroup, [tenant, id]);
       if (found.length === 0) {
         throw new DirectoryNotFoundError();
       }
     },
-    async groupsFor(tenant, userId) {
+    async groupsFor(tenant, userId): Promise<DirectoryGroup[]> {
       const found = await rows(sql.groupsFor, [tenant, userId]);
       return found.map((row) => storedGroup(row["resource"]).resource);
     },

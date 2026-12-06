@@ -32,7 +32,7 @@ catalog:
   "@vercel/analytics": 2.0.1
   "@vercel/speed-insights": 2.1.1
   valibot: 1.5.0
-  temporal-polyfill: 1.0.8
+  temporal-polyfill: 1.0.9
   "@changesets/assemble-release-plan": 7.1.0
   "@changesets/changelog-github": 2.0.0
   "@changesets/config": 4.1.0
@@ -111,13 +111,13 @@ catalog:
   ajv: 8.20.0
   oxc-parser: 0.160.0
   eslint-plugin-turbo: 2.11.14
-  oxlint-plugin-react-doctor: 0.9.21
+  oxlint-plugin-react-doctor: 0.9.23
   "@shadcn/lint": 0.2.5
   "@shadcn/react": 0.3.1
   oxfmt: 0.78.0
-  oxlint: 1.93.0
-  oxlint-tsgolint: 7.0.2006
-  ultracite: 8.1.0
+  oxlint: 1.95.0
+  oxlint-tsgolint: 7.0.2009
+  ultracite: 8.3.1
   pgsql-parser: 18.4.9
   libpg-query: 18.3.0
   pg: 8.23.1

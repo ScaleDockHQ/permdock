@@ -114,7 +114,7 @@ export function memoryIdempotencyStore(): IdempotencyStore {
     { readonly response: IdempotentResponse; readonly expiresAt: number }
   >();
   return {
-    get(key) {
+    get(key): IdempotentResponse | undefined {
       const entry = entries.get(key);
       if (entry === undefined) {
         return undefined;
@@ -125,7 +125,7 @@ export function memoryIdempotencyStore(): IdempotencyStore {
       }
       return entry.response;
     },
-    set(key, response, expiresAt) {
+    set(key, response, expiresAt): void {
       entries.set(key, { response, expiresAt });
     },
   };

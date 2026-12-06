@@ -2,7 +2,8 @@ import type { MembershipFilter } from "./membership-filter.ts";
 import type { PermDock } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
 import type { ExpandedSnapshot, SnapshotAssignable } from "./snapshot-types.ts";
-import type { Subject } from "./subject.ts";
+import type { Membership, Subject } from "./subject.ts";
+import type { Role } from "./vocabulary.ts";
 
 import { compact } from "./compact.ts";
 import { filterMemberships } from "./membership-filter.ts";
@@ -39,17 +40,17 @@ export function snapshotReads(
   | "assignableLevels"
 > {
   return {
-    memberships(filter?: MembershipFilter) {
+    memberships(filter?: MembershipFilter): readonly Membership[] {
       return filterMemberships(subject.principal?.memberships ?? [], filter);
     },
-    tenants() {
+    tenants(): readonly string[] {
       return snapshot.tenants;
     },
     heldRoles(query?: {
       readonly tenant?: string;
       readonly scope?: string;
       readonly id?: string;
-    }) {
+    }): readonly Role[] {
       const names = heldRoleNames(
         subject,
         query?.tenant ?? subject.principal?.tenant,
@@ -59,7 +60,7 @@ export function snapshotReads(
       const tree = snapshot.vocabulary?.roles;
       return names.map((name) => findRole(tree, name) ?? synthesiseRole(name));
     },
-    audiences() {
+    audiences(): readonly string[] {
       const tenant = subject.principal?.tenant;
       if (tenant === snapshot.subject.principal?.tenant) {
         return snapshot.audiences ?? [];
@@ -82,7 +83,7 @@ export function snapshotReads(
     assignableRoles(query?: {
       readonly tenant?: string;
       readonly scope?: "global";
-    }) {
+    }): readonly Role[] {
       if (query?.scope === "global") {
         return [];
       }
@@ -105,7 +106,7 @@ export function snapshotReads(
     assignablePermissions(query?: {
       readonly tenant?: string;
       readonly scope?: "global";
-    }) {
+    }): readonly Permission[] {
       if (query?.scope === "global") {
         return [];
       }
@@ -115,7 +116,7 @@ export function snapshotReads(
     assignableLevels(
       permission: Permission,
       query?: { readonly tenant?: string; readonly scope?: "global" },
-    ) {
+    ): readonly string[] {
       if (query?.scope === "global") {
         return [];
       }
