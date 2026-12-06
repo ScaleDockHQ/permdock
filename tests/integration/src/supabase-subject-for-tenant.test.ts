@@ -80,6 +80,8 @@ type Subject = {
     scope: string;
   }[];
   customRolesVersions?: Record<string, number>;
+  suspendedIn?: string[];
+  disabledIn?: string[];
   authzVersion?: number;
 };
 
@@ -166,10 +168,22 @@ insert into permdock.custom_role_permissions (tenant_id, scope, scope_id, role, 
         ([key]) => key === tenant,
       ),
     );
-    const { customRolesVersions: _drop, ...rest } = subject;
+    // `suspendedIn` and `disabledIn` keep only the tenant itself.
+    const only = (ids: readonly string[] | undefined) =>
+      ids?.includes(tenant) === true ? [tenant] : undefined;
+    const suspendedIn = only(subject.suspendedIn);
+    const disabledIn = only(subject.disabledIn);
+    const {
+      customRolesVersions: _drop,
+      suspendedIn: _suspended,
+      disabledIn: _disabled,
+      ...rest
+    } = subject;
     return {
       ...rest,
       memberships,
+      ...(suspendedIn === undefined ? {} : { suspendedIn }),
+      ...(disabledIn === undefined ? {} : { disabledIn }),
       customRoles,
       ...(Object.keys(versions).length === 0
         ? {}
