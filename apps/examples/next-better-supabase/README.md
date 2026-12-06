@@ -51,7 +51,7 @@ The example runs on Next.js 16.5 with the React Compiler, TypeScript 7, better-s
 
 To try the step-up, sign in as Olivia, add the TOTP secret `JBSWY3DPEHPK3PXP` (the seeded demo authenticator, local only) to an authenticator app, open a draft quote and choose Verify to delete. `supabasePasskey()` works the same way for a passkey sign-in, which Supabase Auth has in beta; the example sticks to TOTP so it runs on the local stack.
 
-Next.js 16.5 turns `durableUseCacheEntries` on by default. That flag does not keep an entry that reads environment variables by a computed name, which better-supabase and `@supabase/server` do, so the shared `"use cache"` reads fill again after a deploy ([vercel/next.js#102094](https://github.com/vercel/next.js/issues/102094)).
+Next.js 16.5 turns `durableUseCacheEntries` on by default. That flag does not keep an entry that reads environment variables by a computed name, which better-supabase and `@supabase/server` do, so the shared `"use cache"` reads fill again after a deploy ([vercel/next.js#102094](https://github.com/vercel/next.js/pull/102094)).
 
 ## Verify instant navigation
 

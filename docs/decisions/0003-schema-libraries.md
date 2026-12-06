@@ -10,7 +10,7 @@ The standard uses Valibot and bans Zod through `no-restricted-imports`. PermDock
 ## Decision
 
 - `packages/permdock`, `tests` and `apps/examples` may import Zod, ArkType and the agent SDKs, to test and demonstrate each supported schema library.
-- `apps/marketing` keeps `zod` only as the optional Zod 4 peer of `fumadocs-core`. The `shadcn` CLI depends on Zod 3, which would otherwise satisfy that peer with the wrong major.
+- `apps/marketing` keeps `zod` only as the optional Zod 4 peer of `fumadocs-core`, so that peer resolves to the catalog version. This record first gave the `shadcn` CLI's Zod 3 dependency as the reason; shadcn has depended on Zod 4 since 4.22.0 (shadcn-ui/ui#12298, corrected on 2026-12-06).
 - `apps/docs` keeps `zod` only as the required peer of `ai`. The docs code never imports it: the Ask AI tool schemas use `jsonSchema()` with Valibot validation.
 - Everywhere else the lint ban applies.
 

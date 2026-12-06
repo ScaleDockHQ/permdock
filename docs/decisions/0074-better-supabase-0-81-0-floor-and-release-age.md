@@ -19,7 +19,7 @@ eve 1.3.0, ai 7.0.179, `@ai-sdk/react` 4.0.183, `@ai-sdk/otel` 1.0.179 and `@ai-
 
 ## Consequences
 
-Remove the `@ai-sdk/*`, `ai` and `eve` excludes from 23:30 UTC on 2026-11-21 and the better-supabase exclude from 16:40 UTC on 2026-11-22. Retry `workflow` after 2026-12-13 23:55 UTC and then drop both `allowedVersions` rules. Adopters on better-supabase older than 0.81.0 must upgrade; the changeset marks the floor as breaking.
+Remove the `@ai-sdk/*`, `ai` and `eve` excludes from 23:30 UTC on 2026-11-21 and the better-supabase exclude from 16:40 UTC on 2026-11-22. Retry `workflow` after 2026-12-13 23:55 UTC and then drop both `allowedVersions` rules. Correction on 2026-12-06: `@workflow/core` 5.5.0 and later ask for `@vercel/functions ^3.11.1`, which resolves to 3.12.1, not 3.11.3. Vercel publishes `@vercel/functions` without provenance (vercel/vercel#17408, #17793), so `trustPolicyIgnoreAfter` lets 3.12.1 through only from 2027-01-02 01:00 UTC. An earlier retry needs exact `trustPolicyExclude` entries for `@vercel/functions` and the Vercel packages it pins. Adopters on better-supabase older than 0.81.0 must upgrade; the changeset marks the floor as breaking.
 
 ## Alternatives considered
 
