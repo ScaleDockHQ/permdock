@@ -13,14 +13,13 @@ import type {
   ApprovalVerdict,
 } from "./types.ts";
 
-import { approvalRequirementSchema } from "../core/approval-schema.ts";
 import { approverManagerKey, flattenApprovers } from "../core/approvers.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { matchGrantee } from "../core/grantee-match.ts";
-import { checkSchema } from "../core/json-schema.ts";
 import { rootMembershipId } from "../core/subject.ts";
 import { dateAt, durationOf } from "../core/time.ts";
+import { isApprovalRequirement } from "./approvers-shape.ts";
 import { ApprovalError } from "./errors.ts";
 import { pageApprovals } from "./page.ts";
 import { belongsToTenant } from "./tenancy.ts";
@@ -43,11 +42,9 @@ function storedApprovers(
   if (request.approvers === undefined) {
     return undefined;
   }
-  const issues: { message: string }[] = [];
-  checkSchema(approvalRequirementSchema, request.approvers, [], issues);
-  if (issues.length > 0) {
+  if (!isApprovalRequirement(request.approvers)) {
     throw new Error(
-      `PermDock: approval request ${request.id} has approvers that do not match approval-request-v1 (${issues.map((issue) => issue.message).join("; ")}); it fails closed`,
+      `PermDock: approval request ${request.id} has approvers that do not match approval-request-v1; it fails closed`,
     );
   }
   return request.approvers;

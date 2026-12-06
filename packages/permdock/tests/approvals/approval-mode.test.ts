@@ -3,12 +3,16 @@ import { describe, expect, it } from "vitest";
 import type { ApprovalRequest } from "../../src/approvals/index.ts";
 import type { Subject } from "../../src/core/subject.ts";
 
+import { isApprovalRequirement } from "../../src/approvals/approvers-shape.ts";
 import {
   memoryApprovalStore,
   resolveApproval,
 } from "../../src/approvals/index.ts";
 import { parseApprovalRequest } from "../../src/approvals/index.ts";
-import { approvalOptionSchema } from "../../src/core/approval-schema.ts";
+import {
+  approvalOptionSchema,
+  approvalRequirementSchema,
+} from "../../src/core/approval-schema.ts";
 import { checkSchema } from "../../src/core/json-schema.ts";
 
 const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
@@ -131,6 +135,31 @@ describe("pre-0.17 stored approvals", () => {
       issues,
     );
     expect(issues).toStrictEqual([]);
+  });
+
+  it("fail isApprovalRequirement exactly where they fail the schema", () => {
+    const shapes: unknown[] = [
+      ...PRE_017,
+      { combine: "all", mode: "confirm", stages: [{ by: {}, quorum: 2 }] },
+      { by: {}, quorum: 0 },
+      { by: {}, ttl: 1.5 },
+      { by: {}, escalation: { after: 60, to: {} } },
+      { by: {}, escalation: { after: 0, to: {} } },
+      { stages: [{ quorum: 1 }] },
+      { by: {}, fallback: "confirm", staleOn: "resource-change" },
+      { by: {}, fallback: "deny" },
+      "human",
+      null,
+      [],
+    ];
+    for (const shape of shapes) {
+      const issues: { message: string }[] = [];
+      checkSchema(approvalRequirementSchema, shape, [], issues);
+      expect({ shape, valid: isApprovalRequirement(shape) }).toStrictEqual({
+        shape,
+        valid: issues.length === 0,
+      });
+    }
   });
 
   it("are not read as an approval request", () => {
