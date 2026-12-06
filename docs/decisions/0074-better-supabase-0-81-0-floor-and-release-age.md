@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-21
 - Amends: 0071 (the floor), 0073 (the eve pin and the `better-supabase>eve` rule)
+- Amended by: [0087](./0087-workflow-5-9-0-and-vercel-trust-excludes.md) (the `workflow` hold, 2026-12-06)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0073. eve 1.2.0, ai 7.0.177 and chat 4.45.0 are peer floors; eve 1.2.0 skips the release age; workflow stays at 5.4.0
 
-- Status: accepted, amended by 0074
+- Status: accepted, amended by 0074 and 0087
 - Date: 2026-11-20
 - Amends: 0045 (the open-floor rule stays; these are new floors)
 
