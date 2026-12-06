@@ -117,7 +117,7 @@ describe("file plan", () => {
       expect(() =>
         refuseDirty({
           command: "codemod",
-          invocation: "codemod 0.5",
+          invocation: "codemod manager-chain",
           cwd,
           paths: ["a.ts"],
           force: false,
@@ -129,11 +129,11 @@ describe("file plan", () => {
           next: [
             {
               when: "to see the changes first",
-              command: "permdock codemod 0.5 --dry-run",
+              command: "permdock codemod manager-chain --dry-run",
             },
             {
               when: "to rewrite anyway",
-              command: "permdock codemod 0.5 --force",
+              command: "permdock codemod manager-chain --force",
             },
           ],
         }),
@@ -141,7 +141,7 @@ describe("file plan", () => {
       expect(() =>
         refuseDirty({
           command: "codemod",
-          invocation: "codemod 0.5",
+          invocation: "codemod manager-chain",
           cwd,
           paths: ["a.ts"],
           force: true,
@@ -197,16 +197,33 @@ describe("file plan", () => {
     it("refuses with exit 1 until --force", async () => {
       const cwd = repo();
       writeFileSync(
-        join(cwd, "a.ts"),
-        'export const sql = "permdock permitted_note_row(";\n',
+        join(cwd, "permdock.config.ts"),
+        `export default { rls: { approvals: { managers: { table: "public.employees", id: "id", reportsTo: "manager_employee_id", user: "user_id", tenant: "organization_id", active: { status: "status", inactive: ["ended"] } } } } };\n`,
       );
-      const refused = await run(["codemod", "0.26"], { cwd });
+      writeFileEnsuringDir(
+        join(cwd, "supabase/schemas/app.sql"),
+        `create function app.manages_employee(p_employee uuid) returns boolean language sql stable as $$
+  with recursive up as (
+    select e.manager_employee_id as id from public.employees e where e.id = p_employee
+    union all
+    select e.manager_employee_id from up join public.employees e on e.id = up.id
+  )
+  select exists (select 1 from up join public.employees b on b.id = up.id where b.user_id = auth.uid() and b.status <> 'ended')
+$$;
+create policy leave_read on public.leave for select using (app.manages_employee(employee_id));
+`,
+      );
+      const refused = await run(["codemod", "manager-chain"], { cwd });
       expect(refused.code).toBe(1);
       expect(refused.stderr).toContain(
-        "codemod rewrites files with uncommitted changes: a.ts",
+        "codemod rewrites files with uncommitted changes: supabase/schemas/app.sql",
       );
-      expect(refused.stderr).toContain("permdock codemod 0.26 --force");
-      const forced = await run(["codemod", "0.26", "--force"], { cwd });
+      expect(refused.stderr).toContain(
+        "permdock codemod manager-chain --force",
+      );
+      const forced = await run(["codemod", "manager-chain", "--force"], {
+        cwd,
+      });
       expect(forced.code).toBe(0);
     });
 

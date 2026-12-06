@@ -179,11 +179,11 @@ describe("doctor baseline", () => {
     ).toBe(0);
   });
 
-  it("refuses doctor.waivers and doctor.ignore and names the codemod", async () => {
+  it("refuses doctor.waivers and doctor.ignore and names the baseline file", async () => {
     for (const key of ["waivers", "ignore"]) {
       const { code, error } = await runDoctorWith(`${key}: []`);
       expect(code).toBe(2);
-      expect(error.message).toContain("permdock codemod 0.31");
+      expect(error.message).toContain("doctor.baseline file");
     }
   });
 

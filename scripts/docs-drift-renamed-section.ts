@@ -41,8 +41,8 @@ export function tableRows(
 }
 
 /**
- * The "Renamed in 0.5.0" section is history. The codemod no longer owns it, so
- * the check only requires the heading.
+ * The "Renamed in 0.5.0" section is history. The check only requires the
+ * heading.
  */
 export function renamedSectionDrift(namingPage: string): readonly string[] {
   const text = readFileSync(namingPage, "utf8");

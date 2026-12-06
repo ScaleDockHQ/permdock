@@ -3,7 +3,6 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
-import { renameMessage } from "../../src/cli/codemod/cli-renames-0.5.ts";
 import { didYouMean, parseFlags } from "../../src/cli/core/args.ts";
 import { defineLeaf } from "../../src/cli/core/command.ts";
 import { candidates } from "../../src/cli/core/completion.ts";
@@ -349,26 +348,6 @@ describe("core units", () => {
     });
   });
 
-  describe(renameMessage, () => {
-    it("names the replacement, or the hint when a person must choose", () => {
-      expect(
-        renameMessage("scan", {
-          commands: ["scan"],
-          from: "--old",
-          to: "--new",
-        }),
-      ).toBe("scan: --old is --new since 0.5.0.");
-      expect(
-        renameMessage("scan", {
-          commands: ["scan"],
-          from: "--old",
-          to: "--new",
-          hint: "--new or ENV",
-        }),
-      ).toBe("scan: --old is --new or ENV since 0.5.0.");
-    });
-  });
-
   describe(byCodeUnit, () => {
     it("orders by code unit, uppercase before lowercase", () => {
       expect(["b", "a", "B", "a"].toSorted(byCodeUnit)).toStrictEqual([
@@ -482,18 +461,19 @@ describe("core units", () => {
     });
 
     it("quotes an argument with a quote in the command consent asks for", async () => {
-      const result = await run(["codemod", "0.5", "it's", "--agent", "yes"], {
-        cwd: FIXTURE,
-      });
+      const result = await run(
+        ["codemod", "manager-chain", "it's", "--agent", "yes"],
+        { cwd: FIXTURE },
+      );
       expect(result.code).toBe(2);
       const [next] = JSON.parse(result.stderr).next;
       expect(next.command).toContain(
-        String.raw`permdock codemod 0.5 'it'\''s' --yes --effects-digest `,
+        String.raw`permdock codemod manager-chain 'it'\''s' --yes --effects-digest `,
       );
       expect(next.argv.slice(0, 4)).toStrictEqual([
         "permdock",
         "codemod",
-        "0.5",
+        "manager-chain",
         "it's",
       ]);
     });

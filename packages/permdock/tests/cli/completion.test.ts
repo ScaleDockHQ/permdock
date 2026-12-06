@@ -125,30 +125,21 @@ describe("completion candidates", () => {
     ).toStrictEqual(["cursor"]);
   });
 
-  it("offers codemod versions for the first positional only", async () => {
+  it("offers codemod names for the first positional only", async () => {
     expect(await candidates(["codemod", ""])).toStrictEqual([
-      "0.17",
-      "0.26",
-      "0.31",
       "config",
       "manager-chain",
       "bsb-access-tags",
       "bsb-action-keys",
     ]);
     expect(await candidates(["codemod", "--dry-run", ""])).toStrictEqual([
-      "0.17",
-      "0.26",
-      "0.31",
       "config",
       "manager-chain",
       "bsb-access-tags",
       "bsb-action-keys",
     ]);
-    expect(await candidates(["codemod", "0.26", ""])).toStrictEqual([]);
+    expect(await candidates(["codemod", "config", ""])).toStrictEqual([]);
     expect(await candidates(["codemod", "--cwd", "app", ""])).toStrictEqual([
-      "0.17",
-      "0.26",
-      "0.31",
       "config",
       "manager-chain",
       "bsb-access-tags",

@@ -172,7 +172,10 @@ export function dirtyFiles(
  */
 export function refuseDirty(input: {
   readonly command: string;
-  /** The command and its arguments, as `next` repeats them: `codemod 0.5 src`. */
+  /**
+   * The command and its arguments, as `next` repeats them: `codemod
+   * manager-chain supabase/schemas`.
+   */
   readonly invocation: string;
   readonly cwd: string;
   readonly paths: readonly string[];

@@ -23,8 +23,6 @@ const UNTESTED_STANDARDS = new Set(["index", "watch-list"]);
 const EXPORTS = join(ROOT, "tests", "bundle", "src", "exports.json");
 /** The page that lists the old names on purpose. */
 const NAMING_PAGE = join(DOCS, "getting-started", "naming.mdx");
-/** The codemod page imports the names before 0.5.0 on purpose. */
-const CODEMOD_PAGE = join(DOCS, "cli", "codemod.mdx");
 
 function walk(dir: string, keep: (file: string) => boolean): string[] {
   return globSync("**/*", { cwd: dir })
@@ -177,7 +175,7 @@ function unknownImports(): readonly string[] {
   const found = new Set<string>();
   const importPattern =
     /import\s+\{([^}]*)\}\s+from\s+["'](permdock(?:\/[\w/-]+)?)["']/gu;
-  for (const page of docPages.filter((path) => path !== CODEMOD_PAGE)) {
+  for (const page of docPages) {
     for (const [, names = "", specifier = ""] of read(page).matchAll(
       importPattern,
     )) {
@@ -245,7 +243,6 @@ const problems = [
     root: ROOT,
     docPages,
     namingPage: NAMING_PAGE,
-    codemodPage: CODEMOD_PAGE,
     exportsFile: EXPORTS,
   }),
   ...rewriteDrift(ROOT),
@@ -258,6 +255,6 @@ if (problems.length > 0) {
   process.exitCode = 1;
 } else {
   process.stdout.write(
-    "docs match the doctor checks, package entries, standards tests, names, exports and the 0.5 renames; dev rewrites match vercel.json; Cloud route tables match schemas/cloud-api-v1.json\n",
+    "docs match the doctor checks, package entries, standards tests, names, exports and no former name from the Naming page; dev rewrites match vercel.json; Cloud route tables match schemas/cloud-api-v1.json\n",
   );
 }
