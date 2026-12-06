@@ -13,6 +13,7 @@ export type {
   OperationEntry,
   OperationLookup,
   OperationPermissions,
+  OperationPermissionsOptions,
   OperationSkipCause,
 } from "./operations.ts";
 export { operationCoverage } from "./coverage.ts";

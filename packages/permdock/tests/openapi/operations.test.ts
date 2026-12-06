@@ -110,6 +110,60 @@ describe(operationPermissions, () => {
     ).toThrow(/oauthScopes/u);
   });
 
+  it("gives each operation the OAuth scopes of its method unless it sets its own", () => {
+    const scoped = operationPermissions(
+      {
+        "GET /posts": permissions.post.list,
+        "HEAD /posts/{id}": permissions.post.read,
+        "POST /posts": permissions.post.create,
+        "DELETE /posts/{id}": {
+          permission: permissions.post.delete,
+          operationId: "delete_post",
+          oauthScopes: ["api:admin"],
+        },
+        "PUT /posts/{id}": permissions.post.update,
+      },
+      {
+        base: "/api",
+        oauthScopes: {
+          get: ["api:read"],
+          POST: ["api:write"],
+          DELETE: ["api:write"],
+        },
+      },
+    );
+    expect(scoped.oauthScopesForRequest("GET", "/api/posts")).toStrictEqual([
+      "api:read",
+    ]);
+    expect(scoped.oauthScopesForRequest("HEAD", "/api/posts/p1")).toStrictEqual(
+      ["api:read"],
+    );
+    expect(scoped.oauthScopesForRequest("POST", "/api/posts")).toStrictEqual([
+      "api:write",
+    ]);
+    expect(scoped.oauthScopesForOperation("delete_post")).toStrictEqual([
+      "api:admin",
+    ]);
+    expect(
+      scoped.oauthScopesForRequest("PUT", "/api/posts/p1"),
+    ).toBeUndefined();
+    expect(
+      scoped.entries().find((entry) => entry.method === "POST")?.oauthScopes,
+    ).toStrictEqual(["api:write"]);
+    expect(() =>
+      operationPermissions(
+        { "GET /posts": permissions.post.list },
+        { oauthScopes: { FETCH: ["api:read"] } },
+      ),
+    ).toThrow(/FETCH/u);
+    expect(() =>
+      operationPermissions(
+        { "GET /posts": permissions.post.list },
+        { oauthScopes: { GET: [] } },
+      ),
+    ).toThrow(/oauthScopes/u);
+  });
+
   it("declares OAuth scopes for an operation without a permission", () => {
     const scoped = operationPermissions({
       "POST /chat": { oauthScopes: ["api:chat"], operationId: "chat" },
