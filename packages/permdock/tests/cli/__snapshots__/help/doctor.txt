@@ -4,7 +4,7 @@ Usage  permdock doctor [flags]
 
 Flags
   --only <code>              Check codes or groups to run (repeatable)
-  --ignore <id>              Finding ids to accept for this run, as code:target (repeatable)
+  --ignore <id>              Finding ids to accept for this run, as code:target, or a check code or group to skip (repeatable)
   --fix                      Apply safe fixes: install skills, regenerate the catalog
   --update-baseline          Rewrite doctor.baseline to accept this run's errors and warnings, keeping each reason
   --fail-on <error|warning>  Lowest finding severity that exits 1 (default doctor.failOn, else error)

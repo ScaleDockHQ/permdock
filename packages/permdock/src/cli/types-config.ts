@@ -63,11 +63,20 @@ export type DoctorConfig = {
   /** The lowest severity that exits 1; default `error`. `--fail-on` wins. */
   readonly failOn?: "error" | "warning";
   /**
+   * The severity of every finding of one check, by code: `'off'` skips the
+   * check, `'info'`, `'warning'` or `'error'` replaces the severity the check
+   * reports. A code no check has is a config error.
+   */
+  readonly severity?: Readonly<Record<string, DoctorSeverityOverride>>;
+  /**
    * PD131 reports a table with more than `max` policies for one command and
    * `authenticated`; default 4, better-supabase's `doctor.policies.max`.
    */
   readonly policies?: { readonly max?: number };
 };
+
+/** `doctor.severity` value: a finding severity, or `'off'` to skip the check. */
+export type DoctorSeverityOverride = "off" | "info" | "warning" | "error";
 
 /**
  * Byte budgets, in bytes of JSON. `permdock generate --check` and doctor PD132

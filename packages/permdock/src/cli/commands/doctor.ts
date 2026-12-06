@@ -26,7 +26,8 @@ export const doctor: Leaf = defineLeaf({
     ignore: {
       type: "string",
       repeatable: true,
-      description: "Finding ids to accept for this run, as code:target",
+      description:
+        "Finding ids to accept for this run, as code:target, or a check code or group to skip",
       valueHint: "id",
     },
     fix: {

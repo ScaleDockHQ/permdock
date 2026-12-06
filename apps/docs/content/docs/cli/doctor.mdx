@@ -52,6 +52,16 @@ doctor: { baseline: "doctor-baseline.json", failOn: "warning" }
 
 `doctor.failOn: "warning"` exits `1` on a warning as well as an error; `--fail-on` overrides it for one run. `--ignore <id>` (repeatable) accepts a finding for one run without a reason.
 
+### Change the severity of a check
+
+`doctor.severity` sets the severity of every finding of one check, by code. `'off'` skips the check, so its findings never appear and its baseline entries are not judged. `'info'`, `'warning'` and `'error'` replace the severity the check reports, before the baseline and `failOn` apply. A code no check has is a config error that names the nearest code.
+
+```ts title="permdock.config.ts"
+doctor: { severity: { PD116: "off", PD131: "info", PD071: "error" } }
+```
+
+`--ignore` with a code or a group and no `:` skips those checks for one run, the way `--only` selects them: `permdock doctor --ignore PD116 --ignore performance`. A value that names no code or group exits `2` with the nearest match. Use the baseline to accept one finding with a reason, and `doctor.severity` when every finding of a check should count differently.
+
 When better-supabase runs `permdock doctor --json` through its `authorization.doctor.command` (BS705), its own `tooling.doctor.baseline` accepts PermDock's findings as BS705 entries whose target starts with the PermDock code. Both files use the same format. `doctor.waivers` and `doctor.ignore` were removed in 0.31; `permdock codemod 0.31` moves both into the baseline file ([codemod](/docs/cli/codemod#rewrites-in-031)).
 
 ### Where doctor reads source files

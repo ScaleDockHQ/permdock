@@ -4,6 +4,7 @@ export type {
   CatalogConfig,
   CollectConfig,
   DoctorConfig,
+  DoctorSeverityOverride,
   GenConfig,
   GenKind,
   PermDockConfig,

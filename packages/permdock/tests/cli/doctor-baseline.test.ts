@@ -113,6 +113,33 @@ describe("doctor baseline", () => {
     expect(report.ignored).toMatchObject([{ reason: "--ignore" }]);
   });
 
+  it("replaces a check's severity, or skips it, from doctor.severity", async () => {
+    const raised = await runDoctorWith("severity: { PD017: 'error' }");
+    expect(raised.code).toBe(1);
+    expect(raised.report.findings).toMatchObject([
+      { code: "PD017", severity: "error" },
+    ]);
+    const off = await runDoctorWith(`severity: { PD017: 'off' }, ${BASELINE}`, {
+      baseline: [{ code: "PD017", reason: "drafts", targets: ["post.read"] }],
+    });
+    expect(off.code).toBe(0);
+    expect(off.report.findings).toStrictEqual([]);
+  });
+
+  it("refuses a doctor.severity code no check has", async () => {
+    const { error, code } = await runDoctorWith("severity: { PD9999: 'off' }");
+    expect(code).toBe(2);
+    expect(error).toMatchObject({ reason: "config_invalid" });
+  });
+
+  it("skips a check for one run with --ignore and a bare code", async () => {
+    const { report } = await runDoctorWith("", { args: ["--ignore", "PD017"] });
+    expect(report.findings).toStrictEqual([]);
+    expect(report.ignored).toStrictEqual([]);
+    const unknown = await runDoctorWith("", { args: ["--ignore", "PD9999"] });
+    expect(unknown.code).toBe(2);
+  });
+
   it("fails on an entry that matches no finding", async () => {
     const { report, code } = await runDoctorWith(BASELINE, {
       baseline: [{ code: "PD017", reason: "old", targets: ["post.read"] }],
