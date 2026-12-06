@@ -1,6 +1,6 @@
 # 0048. better-supabase 0.18.0 is the catalog pin and skips the one-day release age
 
-- Status: accepted; the catalog pin is superseded by 0050
+- Status: superseded by [0050](./0050-better-supabase-0-25-0-release-age.md)
 - Date: 2026-10-25
 - Supersedes: the catalog pin and exclude of 0047
 

@@ -1,6 +1,6 @@
 # 0038. better-supabase 0.9.0 skips the one-day release age
 
-- Status: accepted
+- Status: expired: the release-age exclude is gone from `pnpm-workspace.yaml`
 - Date: 2026-10-19
 
 ## Context

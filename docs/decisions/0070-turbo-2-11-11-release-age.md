@@ -1,6 +1,6 @@
 # 0070. turbo 2.11.11 skips the one-day release age
 
-- Status: accepted
+- Status: expired: turbo moved past 2.11.11 and the exclude is gone
 - Date: 2026-11-12
 
 ## Context

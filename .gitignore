@@ -92,3 +92,6 @@ apps/marketing/public/schemas/
 apps/marketing/public/.well-known/agent-skills/
 tests/bundle/tmp/
 
+
+# SWC plugin cache written by the workflow build
+.swc/

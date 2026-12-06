@@ -1,6 +1,6 @@
 # 0083. better-supabase 0.91.0 is the catalog pin and skips the release age; the floor stays 0.87.0
 
-- Status: accepted
+- Status: superseded by [0084](./0084-better-supabase-0-92-0-pin-and-release-age.md)
 - Date: 2026-11-27
 - Amends: [0080](./0080-better-supabase-0-87-0-floor-and-release-age.md)
 
