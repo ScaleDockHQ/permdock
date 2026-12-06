@@ -86,7 +86,7 @@ export function fromSnapshot(
  * The instance of one tenant and team over a snapshot that is already parsed
  * and expanded. The expanded grants are frozen and do not depend on the tenant
  * or team, so `tenant()` and `team()` share them and never expand the wire
- * snapshot again.
+ * snapshot again. `tenant()` returns the same instance for the same id.
  */
 function scopedInstance(
   wire: Snapshot,
@@ -184,6 +184,10 @@ function scopedInstance(
     }) as ExplainedDecision) as PermDock["explain"];
 
   let mayUseFor: ((permission: Permission) => boolean) | undefined;
+  // The instance of each tenant `tenant()` built, so a page that checks many
+  // permissions against one tenant builds its subject and reads once. Owned by
+  // this instance, which never changes, and dropped with it.
+  const tenantViews = new Map<string, PermDock>();
   const instance: PermDock = {
     ...snapshotReads(snapshot, subject),
     can,
@@ -312,7 +316,9 @@ function scopedInstance(
       return (): void => undefined;
     },
     tenant(id: string): PermDock {
-      return scopedInstance(
+      const known = tenantViews.get(id);
+      if (known !== undefined) return known;
+      const view = scopedInstance(
         wire,
         snapshot,
         compact({
@@ -322,6 +328,8 @@ function scopedInstance(
           customRoles: options.customRoles,
         }),
       );
+      tenantViews.set(id, view);
+      return view;
     },
     team(id: string): PermDock {
       return scopedInstance(
