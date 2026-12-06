@@ -9,7 +9,7 @@ description: Share one better-supabase cache entry between callers who hold the 
 
 `grantFingerprint(permdock, permissions)` from `permdock/better-supabase` returns `gf1:` and a SHA-256 digest of what the instance grants for `permissions` in its tenant. It leaves out the user id and the names of the roles, so an editor and an admin that grant `quote.read` under the same terms get the same digest.
 
-The digest describes the grants and never the caller. A grant such as `allow(permissions.note.read, { where: { ownerId: principal.id } })` is the same grant for every holder, so two authors get one digest and read different rows. Equal digests mean equal rows only for a read whose policy does not read the principal, which is why the provider shares `tenant` tables and keeps `row` and `form` tables per user ([provider tables](#provider-tables)). Never key a cache of row-filtered data on the digest alone.
+The digest describes the grants and never the caller. A grant such as `allow(permissions.note.read, { where: { ownerId: principal.id } })` is the same grant for every holder, so two authors get one digest and read different rows. Equal digests mean equal rows only for a read whose policy does not read the principal, which is why the provider shares `tenant` tables and keeps `row` tables per user ([provider tables](#provider-tables)). Never key a cache of row-filtered data on the digest alone; outside better-supabase, `sharedCacheKey` from `permdock/next` binds the caller where the grants read it ([checks inside cached scopes](/docs/adapters/next#checks-inside-cached-scopes)).
 
 It returns `null`, and the entry stays per user, for:
 
@@ -33,20 +33,20 @@ Doctor [PD138](/docs/cli/doctor#pd138-users-the-budget-truncates) counts the use
 When `permdock.manifest.json` has `rls.tableReads`, the provider answers from it instead, keyed by the qualified table (`public.orders`). `permdock supabase inspect` writes `rls.tableReads` from the select policies the schema files, migrations and `rls.out` leave defined, so hand-written policies count too. A table is `tenant` only when:
 
 - row level security is on and the table has no field view;
-- every permissive select policy for `authenticated` is `<column> in (select <schema>.permitted_<root>_ids_by_permission('<key>'))` on one column, written by hand or rendered from an `@bsb access` tag;
+- every permissive select policy for `authenticated` is `<column> in (select <schema>.permitted_<root>_ids_by_permission('<key>'))` on one column, written by hand or rendered from an `@bsb access` tag, or `<column> in (select <schema>.permitted_<root>_ids('<key>'))` for a swappable key: every grant of the key is an allow of that key with no condition and no deny, so the plain helper answers what the by-permission helper answers;
 - every restrictive select policy reads no column of the row, such as one that checks the session.
 
 Every other table is `row`, with the rules it breaks:
 
-| Rule                     | The table has                                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- |
-| `form`                   | a policy on the plain `permitted_<root>_ids(key)`; `permdock codemod bsb-access-tags` moves it to a tag |
-| `follows`, `via`, `walk` | a policy that calls a `follows`, `via` or walk helper                                                   |
-| `owner`                  | a policy that compares a column with `auth.uid()` or `permdock_user_id()`                               |
-| `condition`              | another select expression, or tenant policies on two columns                                            |
-| `restrictive`            | a restrictive select policy that reads a column                                                         |
-| `fields`                 | a field view                                                                                            |
-| `unknown`                | row level security off, or no permissive select policy                                                  |
+| Rule                     | The table has                                                                                                                                                            |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `form`                   | a policy on the plain `permitted_<root>_ids(key)` for a key that is not swappable, or next to an `@bsb access` tag; `permdock codemod bsb-access-tags` moves it to a tag |
+| `follows`, `via`, `walk` | a policy that calls a `follows`, `via` or walk helper                                                                                                                    |
+| `owner`                  | a policy that compares a column with `auth.uid()` or `permdock_user_id()`                                                                                                |
+| `condition`              | another select expression, or tenant policies on two columns                                                                                                             |
+| `restrictive`            | a restrictive select policy that reads a column                                                                                                                          |
+| `fields`                 | a field view                                                                                                                                                             |
+| `unknown`                | row level security off, or no permissive select policy                                                                                                                   |
 
 Tables in the helpers' schema, `better_supabase` and the platform schemas are left out. The manifest is read from the files on disk, so run `permdock supabase inspect --out` after `permdock generate` changes a select policy. [Doctor PD128](/docs/cli/doctor#pd128-a-tenant-table-that-reads-by-row) fails when the committed manifest marks a table `tenant` that the files now make `row`.
 
@@ -56,7 +56,7 @@ Of the 229 `row` tables in the CentraKit dry run, `permdock codemod bsb-access-t
 
 ## Make a `form` table tenant
 
-A `form` table has a select policy on `permitted_<root>_ids('<key>')`. `permdock codemod bsb-access-tags` moves it to a tag, and the table becomes `tenant`, when every grant of the key is an allow of that key with no condition and no deny. When it leaves the policy, `permdock codemod bsb-access-tags --check`, `permdock rls report` and `permdock rls explain` name the first grant that decides it, and `rls.tableReads[].reason` in the manifest holds the same sentence.
+A `form` table has a select policy on `permitted_<root>_ids('<key>')` for a key that is not swappable. A key is swappable when every grant of it is an allow of that key with no condition and no deny; `permdock supabase inspect` then reads the plain helper like the by-permission one and records the table as `tenant` without a change to the policy, because the rows depend on the caller's memberships alone, which the fingerprint covers. Doctor PD128 compares against the same key reasons, so a later conditioned grant or deny of the key turns the table back to `row` and fails the check until `inspect --out` runs again. `permdock codemod bsb-access-tags` still moves a swappable policy to a tag. When it leaves the policy, `permdock codemod bsb-access-tags --check`, `permdock rls report` and `permdock rls explain` name the first grant that decides it, and `rls.tableReads[].reason` in the manifest holds the same sentence.
 
 | Reason                                                      | What the app changes to make the table `tenant`                                                                                                                                       | When it must not                                                                                                  |
 | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |

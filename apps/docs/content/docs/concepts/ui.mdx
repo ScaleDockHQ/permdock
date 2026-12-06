@@ -101,6 +101,8 @@ Set what every `<Protected>` renders for a slot it leaves out, and the localised
 
 `<Protected approval>` renders for an `approval-required` decision and receives it, so the slot can offer a request-access button with the token. Resolution runs from the component's own prop to the provider default: `approval` falls back to the component's `denied`, then the provider's `approval`, then the provider's `denied`. A component that sets `denied={null}` therefore stays hidden whatever the provider sets. In Svelte the props are snippets, and the `children` snippet receives a `GrantedDecision`. In Vue the defaults are render functions that get the slot props. The [Next.js](/docs/adapters/next) server provider takes nodes and message records only, because a function cannot cross from a Server Component to the client.
 
+`<Protected deferred>` reads the decision through `useDeferredValue`, so a flip to granted renders in a transition and can animate inside `<ViewTransition>`. Only a flip to granted waits. A flip to denied, pending or approval shows at once, so a transition that suspends, such as granted content that loads data, never keeps granted content on screen after a revoke; until the transition commits, the gate keeps showing what it showed before. `deferred` skips the snapshot's quick path, because that path answers without a `Decision` to defer. Deferring every flip would let a suspended transition keep granted content on screen after the store learned of a revoke, for as long as the transition hangs; an action appearing is the case worth animating, and a revoke should never be smooth.
+
 ```tsx
 const explain = useDescribe();
 const why = explain(decision, { permission: permissions.post.publish });

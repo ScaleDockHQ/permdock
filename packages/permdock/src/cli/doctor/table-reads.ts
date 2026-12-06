@@ -1,8 +1,33 @@
+import type {
+  SupabaseManifest,
+  SupabaseManifestTableRead as TableRead,
+} from "../../supabase/manifest.ts";
 import type { DoctorFinding, DoctorInput } from "../shared/doctor-types.ts";
 
 import { MANIFEST_FILE } from "../manifest-json.ts";
+import { tryKeyReasons } from "../rls/key-reasons.ts";
 import { sharedFunctionsOf } from "../rls/shared-functions.ts";
 import { committedManifest, manifestTableReads } from "../rls/table-reads.ts";
+
+/**
+ * The table reads the files make now, with the key reasons `supabase inspect`
+ * writes the manifest with, so a swappable `form` table reads `tenant` in
+ * both.
+ */
+async function currentTableReads(
+  input: DoctorInput,
+  manifest: SupabaseManifest,
+): Promise<readonly TableRead[]> {
+  const policy = await input.policy?.();
+  return manifestTableReads(
+    input.cwd,
+    input.config,
+    manifest,
+    policy === undefined
+      ? undefined
+      : tryKeyReasons(input.config, policy, input.cwd),
+  );
+}
 
 /**
  * PD128: `permdock.manifest.json` marks a table `tenant` in `rls.tableReads`,
@@ -19,7 +44,7 @@ export async function pd128(
     return [];
   }
   const current = await (input.manifestTableReads?.() ??
-    manifestTableReads(input.cwd, input.config, manifest));
+    currentTableReads(input, manifest));
   const now = new Map(current.map((read) => [read.table, read]));
   return recorded.flatMap((read) => {
     if (read.share !== "tenant") {
@@ -78,7 +103,7 @@ export async function pd137(
     return twoArgument;
   }
   const reads = await (input.manifestTableReads?.() ??
-    manifestTableReads(input.cwd, input.config, manifest));
+    currentTableReads(input, manifest));
   const now = new Map(reads.map((read) => [read.table, read]));
   const valid = new Set(
     (

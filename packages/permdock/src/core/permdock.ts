@@ -605,6 +605,12 @@ export type DeriveOptions = Pick<
 
 export type PermDockOptions = {
   readonly tenant?: string;
+  /**
+   * Passed to the membership and version sources as `context.signal`, so a read
+   * the caller no longer waits for can stop. An aborted read rejects, and the
+   * instance treats it like any other failed read.
+   */
+  readonly signal?: AbortSignal;
   /** One source, or several composed with `composeMemberships`. */
   readonly memberships?: MembershipSource | readonly MembershipSource[];
   /**

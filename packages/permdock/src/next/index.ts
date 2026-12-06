@@ -10,6 +10,13 @@ export type {
   SnapshotHeadersOptions,
 } from "../core/snapshot-cache.ts";
 export { warm } from "../core/warm.ts";
+export { sharedCacheKey } from "../core/shared-cache-key.ts";
+export { memorySubmissionStore } from "../core/submission-store.ts";
+export type {
+  MemorySubmissionStoreOptions,
+  SubmissionClaim,
+  SubmissionStore,
+} from "../core/submission-store.ts";
 export type { WarmReport } from "../core/warm.ts";
 export { createPermDock } from "./create.ts";
 export { tenantFromPath } from "./tenant-from-path.ts";

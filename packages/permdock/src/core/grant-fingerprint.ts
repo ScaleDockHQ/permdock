@@ -71,27 +71,25 @@ function decisive(terms: SnapshotGrantTerms): unknown {
   };
 }
 
+/** The grants `grantFingerprint` digests, before the digest. */
+export type FingerprintParts = {
+  readonly tenant: string;
+  readonly grants: readonly {
+    readonly permission: string;
+    readonly terms: SnapshotGrantTerms;
+    readonly decisive: unknown;
+  }[];
+  readonly notEntitled: readonly string[];
+};
+
 /**
- * A digest of what `permdock` grants for `permissions` in its tenant, or `null`
- * when it grants none of them or when the grants depend on state the digest
- * cannot name. Callers with equal digests hold the same grants, denials,
- * conditions, approval floors and memberships for those permissions.
- *
- * The digest describes the grants and never the caller. A condition that reads
- * the principal, such as `where: { ownerId: principal.id }`, is the same grant
- * for every holder and selects different rows for each, so equal digests mean
- * equal rows only for a read whose filter does not read the principal. The
- * better-supabase provider shares only tables it classes `tenant` for that
- * reason.
- *
- * `null` for a delegated, simulated or tenant-less instance and for a grant
- * whose condition is `opaque`, a `sqlFunction`, a `liveSession` check or not
- * `portable`: those depend on state the digest cannot name.
+ * What `grantFingerprint` digests, or `null` in each case it returns `null`
+ * for.
  */
-export function grantFingerprint(
+export function fingerprintParts(
   permdock: PermDock,
   permissions: readonly (Permission | string)[],
-): string | null {
+): FingerprintParts | null {
   const principal = permdock.subject.principal;
   if (principal?.tenant === undefined) {
     return null;
@@ -140,19 +138,60 @@ export function grantFingerprint(
   if (!grants.some(({ terms }) => terms.effect === "allow")) {
     return null;
   }
-  const notEntitled = (snapshot.notEntitled ?? []).filter((entry) =>
-    keys.has(entry.permission),
-  );
+  const notEntitled = (snapshot.notEntitled ?? [])
+    .filter((entry) => keys.has(entry.permission))
+    .map(({ permission }) => permission)
+    .toSorted();
+  return { tenant: principal.tenant, grants, notEntitled };
+}
+
+/** The `gf1:` digest of `parts`, with `decisive` standing in for each grant. */
+export function digestParts(
+  parts: FingerprintParts,
+  decisiveOf: (grant: FingerprintParts["grants"][number]) => unknown = (
+    grant,
+  ) => grant.decisive,
+  extra: Readonly<Record<string, unknown>> = {},
+): string {
   const digest = sha256Digest(
     canonicalJson({
-      tenant: principal.tenant,
-      grants: grants
-        .map(({ permission, decisive: terms }) =>
-          canonicalJson({ permission, terms }),
+      tenant: parts.tenant,
+      grants: parts.grants
+        .map((grant) =>
+          canonicalJson({
+            permission: grant.permission,
+            terms: decisiveOf(grant),
+          }),
         )
         .toSorted(),
-      notEntitled: notEntitled.map(({ permission }) => permission).toSorted(),
+      notEntitled: parts.notEntitled,
+      ...extra,
     }),
   );
-  return `${PREFIX}${digest.slice("sha-256:".length)}`;
+  return digest.slice("sha-256:".length);
+}
+
+/**
+ * A digest of what `permdock` grants for `permissions` in its tenant, or `null`
+ * when it grants none of them or when the grants depend on state the digest
+ * cannot name. Callers with equal digests hold the same grants, denials,
+ * conditions, approval floors and memberships for those permissions.
+ *
+ * The digest describes the grants and never the caller. A condition that reads
+ * the principal, such as `where: { ownerId: principal.id }`, is the same grant
+ * for every holder and selects different rows for each, so equal digests mean
+ * equal rows only for a read whose filter does not read the principal. The
+ * better-supabase provider shares only tables it classes `tenant` for that
+ * reason.
+ *
+ * `null` for a delegated, simulated or tenant-less instance and for a grant
+ * whose condition is `opaque`, a `sqlFunction`, a `liveSession` check or not
+ * `portable`: those depend on state the digest cannot name.
+ */
+export function grantFingerprint(
+  permdock: PermDock,
+  permissions: readonly (Permission | string)[],
+): string | null {
+  const parts = fingerprintParts(permdock, permissions);
+  return parts === null ? null : `${PREFIX}${digestParts(parts)}`;
 }

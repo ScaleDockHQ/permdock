@@ -9,6 +9,10 @@ import type { DecideOptions, PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type {
+  SubmissionClaim,
+  SubmissionStore,
+} from "../core/submission-store.ts";
+import type {
   ProtectAction,
   ProtectActionHooks,
   ProtectActionOptions,
@@ -34,6 +38,12 @@ export type ActionDeps<V extends PolicyVocabulary> = {
   readonly store: ApprovalStore | undefined;
   /** `unstable_rethrow`: lets `redirect()`, `notFound()` and bailouts through. */
   readonly rethrow: (error: unknown) => void;
+  /** Where `submission` keys live; read on the first action that sets one. */
+  readonly submissions: () => SubmissionStore;
+  /** `updateTag` from `next/cache`. */
+  readonly updateTag: (tag: string) => void;
+  /** `refresh` from `next/cache`. */
+  readonly refresh: () => void;
 };
 
 function refused(problem: ProblemDetails): ActionResult<never> {
@@ -215,6 +225,41 @@ export function protectActionOf<V extends PolicyVocabulary>(
         );
       }
       const context = { permdock, decision, data, args };
+      const failed = (): ActionResult<never> =>
+        refused(statusProblem(500, `${permission.key}: the action failed`));
+      let key: string | undefined;
+      try {
+        key = submissionKey(
+          permdock,
+          permission,
+          options.submission?.(input, args),
+        );
+      } catch (error) {
+        deps.rethrow(error);
+        return failed();
+      }
+      const submissions = key === undefined ? undefined : deps.submissions();
+      if (key !== undefined && submissions !== undefined) {
+        let claim: SubmissionClaim;
+        try {
+          claim = await submissions.claim(key);
+        } catch (error) {
+          deps.rethrow(error);
+          return failed();
+        }
+        if (claim.status === "done") {
+          return claim.result;
+        }
+        if (claim.status === "running") {
+          return refused(
+            statusProblem(
+              409,
+              `${permission.key}: this submission is still running`,
+            ),
+          );
+        }
+      }
+      let outcome: ActionResult<unknown>;
       try {
         const result = await handler(input, context);
         await hooks?.after?.(decision, { ...context, result });
@@ -222,16 +267,54 @@ export function protectActionOf<V extends PolicyVocabulary>(
           hooks?.result === undefined
             ? result
             : await hooks.result(result, context);
-        return { ok: true, value };
+        outcome = { ok: true, value };
+      } catch (error) {
+        if (key !== undefined) {
+          await submissions?.release(key).catch(() => undefined);
+        }
+        deps.rethrow(error);
+        return failed();
+      }
+      try {
+        if (key !== undefined) {
+          await submissions?.settle(key, outcome);
+        }
+        for (const tag of options.updateTags?.(input, args) ?? []) {
+          deps.updateTag(tag);
+        }
+        if (options.refresh === true) {
+          deps.refresh();
+        }
       } catch (error) {
         deps.rethrow(error);
-        return refused(
-          statusProblem(500, `${permission.key}: the action failed`),
-        );
+        return failed();
       }
+      return outcome;
     };
   // SAFETY: see above.
   return protect as unknown as ProtectAction<V>;
+}
+
+/**
+ * The store key of a submission: the principal, the tenant, the permission and
+ * the caller's key, so a key never answers for another caller. `undefined` for
+ * an anonymous subject or an empty key, which run as usual.
+ */
+function submissionKey(
+  permdock: PermDock,
+  permission: Permission,
+  given: string | undefined,
+): string | undefined {
+  const principal = permdock.subject.principal;
+  if (given === undefined || given === "" || principal === null) {
+    return undefined;
+  }
+  return JSON.stringify([
+    principal.id,
+    principal.tenant ?? null,
+    permission.key,
+    given,
+  ]);
 }
 
 function approvalOf(call: unknown): string | undefined {
