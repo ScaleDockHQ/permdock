@@ -1,6 +1,6 @@
 import type { ContextType, ReactNode } from "react";
 
-import { Suspense, use, useMemo } from "react";
+import { Suspense, use, useDeferredValue, useMemo } from "react";
 
 import type { ApprovalRequiredDecision, Decision } from "../core/decision.ts";
 import type { Permission } from "../core/permission-types.ts";
@@ -34,7 +34,9 @@ function Guard(props: ProtectedProps): ReactNode {
   const { defaults } = use(PermDockUiContext);
   const store = storeOf(useSnapshotPermDock());
   const quick =
-    props.data === undefined && props.tenant === undefined
+    props.data === undefined &&
+    props.tenant === undefined &&
+    props.deferred !== true
       ? store.quick(props.permission)
       : undefined;
   if (quick !== undefined) {
@@ -85,7 +87,15 @@ function DecidedGuard(props: ProtectedProps): ReactNode {
     () => scopedTenant(root, props.tenant),
     [root, props.tenant],
   );
-  const view = protectedView(local, root, props.permission, props.data, scoped);
+  const current = useMemo(
+    () => protectedView(local, root, props.permission, props.data, scoped),
+    [local, root, props.permission, props.data, scoped],
+  );
+  // A constant without `deferred`, so other gates never render twice.
+  const lagging = useDeferredValue(props.deferred === true ? current : null);
+  // Fail-closed: only a grant waits for the transition; anything else shows now.
+  const view =
+    lagging !== null && current.slot === "default" ? lagging : current;
   switch (view.slot) {
     case "pending":
       return slotContent("pending", props, defaults) ?? null;
