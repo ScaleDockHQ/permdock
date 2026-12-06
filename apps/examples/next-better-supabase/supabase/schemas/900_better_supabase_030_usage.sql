@@ -1,6 +1,6 @@
 -- better-supabase module: usage
 -- @bsb-block usage@9 managed
--- @bsb-hash sha256:cc69f1edf9b19ad3241d21caad6d21a650c30c08ea6bc0251b14cb4e782ad895
+-- @bsb-hash sha256:d62dfb4956d3b6c40192c6c48a234aec0bc939e072367999c1e1b042bc66c283
 -- Usage counters per tenant, meter and day with idempotent increments, quotas per tenant or plan, within_quota() for policies and consume_quota(), which raises quota_exceeded. unreported_usage() feeds reportUsageToStripe.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -66,13 +66,6 @@ grant all on "better_supabase"."usage_quotas" to service_role;
 create policy bsb_usage_quotas_read on "better_supabase"."usage_quotas"
   for select to authenticated
   using ("tenant_id" is null or "tenant_id" in (select better_supabase.tenant_ids_with('usage.read')));
-
--- The bigint signatures and return types before quantities were numeric.
-
--- The signatures before usage carried a source, metadata and actor.
-
--- The signature before the report could skip meters and tenants.
-
 
 -- The quota that applies to each pair of tenants and meters that has one. It
 -- resolves each distinct tenant's plans once, then picks a quota per pair in
