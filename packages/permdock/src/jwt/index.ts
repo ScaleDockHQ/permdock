@@ -43,4 +43,16 @@ export type {
   JwtPrincipal,
   JwtSubjectOptions,
 } from "./types.ts";
+export {
+  subjectFromVercelOidc,
+  subjectFromVercelPassport,
+  VERCEL_PASSPORT_HEADER,
+} from "./vercel.ts";
+export type {
+  VercelOidcPrincipal,
+  VercelOidcSubjectOptions,
+  VercelPassportInput,
+  VercelPassportPrincipal,
+  VercelPassportSubjectOptions,
+} from "./vercel.ts";
 export { joseTokenVerifier } from "./verifier.ts";

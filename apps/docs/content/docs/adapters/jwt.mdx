@@ -147,6 +147,18 @@ The result is `{ principal: { id, kind: 'link', issuer, memberships: [{ on, role
 
 `RunTicketFailureCause` is `TokenFailureCause` plus `automation-unavailable`, `automation-changed` and `owner-unavailable`, emitted by `subjectFromRunTicket` in `permdock/server` with `source: 'run-ticket'` ([run tickets](/docs/adapters/server-kernel#run-tickets)).
 
+### Vercel deployments and Passport
+
+Vercel signs two kinds of token with one key set (`https://oidc.vercel.com/.well-known/jwks`): a deployment's own OIDC token and a visitor's [Passport](https://vercel.com/docs/passport) token. Each has its own resolver, and neither accepts the other.
+
+- `subjectFromVercelOidc(token, { audience, issuer? })` verifies `VERCEL_OIDC_TOKEN` or the `x-vercel-oidc-token` header and returns a `workload` principal: `id` from `sub`, `issuer`, and the team, project and environment as `owner`, `project` and `environment`. Grant on the `owner` and `project` ids, never on the slugs in `sub` or `aud`: a rename frees a slug for reuse. A payload with `typ: "passport"` is refused with `wrong-token-type`.
+- `subjectFromVercelPassport(input, { team, projectId, environment, ownerId?, audience?, groupRoles?, sessionEnded? })` takes the token, or a `Request` or `Headers` to read `x-vercel-oidc-passport-token` (`VERCEL_PASSPORT_HEADER`) from. Vercel strips that header from client requests and injects its own after the IdP sign-in. The issuer is `https://passport.vercel.com/<team>` unless `issuer` overrides it. The payload must say `typ: "passport"` and carry your `project_id` and `environment` (and `owner_id` when `ownerId` is set), so a preview session never opens production; anything else is `invalid-claims`.
+- The Passport principal is `{ id, kind: 'user', issuer, email?, name?, groups?, roles?, session? }`. `id` is Passport's `sub`, opaque and scoped to the Connect app: key stored users by `issuer` and `id`, never by `email` or `external_sub`. `email` is set only when `email_verified` is `true`. `groups` is the IdP's `groups` claim, forwarded only when the Connect app forwards it; `groupRoles` maps group names to roles, and an unmapped group adds none.
+- A forwarded token (`Authorization: Bearer` from the app to its own backend) is passed as a string with the source deployment's `projectId` and `environment`. A `Request` never yields the `Authorization` header, so a bearer token is a deliberate choice in code.
+- Passport keeps a session valid until it expires. `sessionEnded(sid)` ends one early: `true`, a throw, a rejection or a token without `sid` is anonymous.
+- Automation that uses Vercel's Protection Bypass secret has no Passport identity and must not get one: give cron and webhooks their own resolver ([run tickets](/docs/adapters/server-kernel#run-tickets), [API keys](/docs/concepts/credentials)).
+- Failures report `source: 'vercel-oidc'` or `source: 'vercel-passport'` on `on('auth')`, with the causes in the table below.
+
 ## Subject and ID tokens
 
 Two verifiers answer `{ ok: true, claims, header }` or `{ ok: false, cause }` for a service that checks a token itself instead of resolving a subject:
