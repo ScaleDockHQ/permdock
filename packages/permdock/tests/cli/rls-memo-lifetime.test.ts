@@ -19,7 +19,7 @@ function config(
         scopes: {
           tenant: {
             table: "public.organization_members",
-            tenant: "org_id",
+            columns: { tenant: "org_id" },
             user: "user_id",
             role: "role",
           },

@@ -44,6 +44,73 @@ export type RlsApprovalManagerEdges = {
    * tenant, so the table or view must expose it.
    */
   readonly tenant?: string;
+  /**
+   * The app's row table whose rows belong to the users of the edges, such as
+   * `employees`. With it the edge form writes the same four row helpers as the
+   * self-referencing form, walking the edges and answering in row ids.
+   */
+  readonly rows?: RlsApprovalManagerEdgeRows;
+};
+
+/** `rls.approvals.managers.rows`: the row table of the edge form. */
+export type RlsApprovalManagerEdgeRows = {
+  /** `table` or `schema.table`. */
+  readonly table: string;
+  /** The row's own id column. Default `id`. */
+  readonly id?: string;
+  /** The column holding the row's user id. */
+  readonly user: string;
+  /** The tenant column; required when the edges have `tenant`. */
+  readonly tenant?: string;
+};
+
+/**
+ * Who filed a request row: a column holding the user id, or a column pointing
+ * at a row of another table that holds it, such as `employee_id` into
+ * `employees`.
+ */
+export type RlsApprovalDeciderRequester =
+  | string
+  | {
+      /** The column of the request row that points at the other table. */
+      readonly column: string;
+      /** `table` or `schema.table`. */
+      readonly table: string;
+      /** The other table's id column. Default `id`. */
+      readonly id?: string;
+      /** The other table's user column. */
+      readonly user: string;
+    };
+
+/**
+ * One entry of `rls.approvals.deciders`: a request table whose rows a manager
+ * up the requester's chain decides. It writes `permdock_<name>_decides(p_id)
+ * returns boolean` and `permdock_<name>_decides_many(p_ids) returns <id
+ * type>[]`, the `decider` and `deciderMany` functions better-supabase's leave,
+ * expenses and time-entries blocks take.
+ */
+export type RlsApprovalDecider = {
+  /** `table` or `schema.table`. */
+  readonly table: string;
+  /** The request's id column. Default `id`. */
+  readonly id?: string;
+  /** The id column's Postgres type. Default `uuid`. */
+  readonly idType?: string;
+  /** Who filed the request. */
+  readonly requester: RlsApprovalDeciderRequester;
+  /**
+   * The request's tenant column. Required when `rls.approvals.managers` has
+   * `tenant`: the walk keeps only that tenant's edges.
+   */
+  readonly tenant?: string;
+  /**
+   * The resource a cover must list to count, passed as `p_resource` to
+   * `permdock_request_approver_ids`. Without it only covers for every resource
+   * count.
+   */
+  readonly resource?: string;
+  /** Only rows whose column equals the value, or one of the values. */
+  readonly match?: Readonly<Record<string, string | readonly string[]>>;
 };
 
 /**
@@ -115,6 +182,12 @@ export type RlsApprovalsAdopt = {
    * `permdock_is_approver` calls it. Off by default.
    */
   readonly managers?: RlsApprovalManagers;
+  /**
+   * Request tables decided by the requester's managers, keyed by a name in
+   * snake_case. Each writes a `permdock_<name>_decides` and
+   * `permdock_<name>_decides_many` pair. Needs `managers`.
+   */
+  readonly deciders?: Readonly<Record<string, RlsApprovalDecider>>;
   /** A text column unique per request. Default `token`. */
   readonly token?: string;
   /** A jsonb column holding the `ApprovalRequest`. Default `body`. */

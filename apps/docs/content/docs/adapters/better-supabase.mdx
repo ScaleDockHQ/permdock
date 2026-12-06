@@ -18,6 +18,7 @@ A better-supabase app imports `definePermDock` from `permdock/better-supabase`. 
 - The slot types come from `better-supabase/contract`, the types-only entry better-supabase versions with `ContractApiVersion`. The entry never imports a runtime entry such as `better-supabase/config` or `better-supabase/mcp` for a slot's type, so its runtime graph stays the same whichever better-supabase entries the app loads.
 - The token hook names one truncated marker. better-supabase reads `tokenHook.truncatedClaim` for its `permissions` readers and `budget.truncatedClaim` for doctor's budget check, and its conformance kit requires them to agree. PermDock's hook writes only `memberships_truncated`, so the provider names it in both: a token whose memberships were cut makes `permissionsOf` ask the database, which fails closed.
 - `definePermDock` here wraps the `permdock/app` definition and adds `client`, `server`, `authorizer`, `next` and `getPermissions`. Without it a better-supabase app built the authorizer, the `createNext` bag and the caches in three places, and the copies drifted. The version, instance and subject caches are created inside the call, so two definitions never share them; a cache passed in the options is kept. `client()` calls the `client` option once, on first use, and reuses the promise. `permdock/app` gains neither `.next` nor `.authorizer`, so an app without better-supabase never loads this peer ([apps](/docs/concepts/apps#why)).
+- The manager deciders are generated, not written per app. A hand-written `*_chain_decides` walk drifted from `permdock_request_approver_ids` on covers, tenants and ended managers. The single form calls that function, so it cannot drift. The set form walks down from the caller and the covers the caller holds instead of up from every request, which is one walk per call rather than one per id. An integration test holds it equal to the single form for every user. Both read the request rows as the function owner, so both check that the caller still belongs to the request's tenant, because an employee row can outlive a membership.
 - `permdock/supabase` stays plain Supabase. It names no better-supabase identifier, and an app on `@supabase/supabase-js` or `@supabase/server` alone never loads this entry.
 
 ## Who owns what
@@ -893,6 +894,100 @@ The walks join the table to itself through `reportsTo` and keep the rows `active
 | `permdock_accessible_row_ids(p_permission)` | The caller's own rows, the rows below them, and every row in a tenant where the caller holds `p_permission` |
 
 The caller's own rows are never in a managed set, so a self-decision stays refused. The two set helpers have distinct names and no overload, which `pg-topo` needs to order them. `permdock codemod manager-chain` replaces hand-written walks of the same table: it matches each function in `supabase/schemas` to a helper by signature, rewrites every call site, in policies and in function bodies, and deletes the definition with its grants. A walk whose status filter differs from `active` stays, and the report names the difference.
+
+#### Row helpers over an edge table
+
+An app that keeps its reporting lines as an edge table or view, such as one over `employees` that drops managers whose employment ended, names its row table in `rows`:
+
+```ts title="permdock.config.ts"
+export default {
+  rls: {
+    approvals: {
+      delegations: true,
+      managers: {
+        table: "public.approval_reporting_lines",
+        user: "user_id",
+        manager: "manager_id",
+        tenant: "organization_id",
+        rows: {
+          table: "public.employees",
+          user: "user_id",
+          tenant: "organization_id",
+        },
+      },
+    },
+  },
+};
+```
+
+`rows` takes `table`, `user`, an optional `id` (default `id`) and `tenant`, which is required when the edges have one. With it the edge form writes the same four row helpers as the self-referencing form, under the same names and signatures. A row is managed when its user is below the caller in the edges of the row's tenant. The walks keep each step's tenant, stop after 8 steps and never revisit a user, so a cycle in the edges ends them. The edge table decides who reports to whom, so `rows` has no `active`; filter ended employees in the view.
+
+#### Deciders for the leave, expense and time-entry blocks
+
+`rls.approvals.deciders` writes, per request table, the function pair those blocks take as `decider` and `deciderMany`. Each key is a snake_case name:
+
+```ts title="permdock.config.ts"
+const employee = {
+  column: "employee_id",
+  table: "public.employees",
+  user: "user_id",
+};
+
+export default {
+  rls: {
+    approvals: {
+      deciders: {
+        time_off: {
+          table: "public.time_off_requests",
+          requester: employee,
+          tenant: "organization_id",
+          resource: "leave",
+        },
+        expense_claim: {
+          table: "public.expenses",
+          requester: employee,
+          tenant: "organization_id",
+          resource: "expense",
+          match: { kind: "claim" },
+        },
+        timesheet: {
+          table: "public.timesheets",
+          requester: employee,
+          tenant: "organization_id",
+          resource: "time-entry",
+        },
+      },
+    },
+  },
+};
+```
+
+| Option      | Meaning                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `table`     | The request table                                                                                                          |
+| `id`        | Its id column, default `id`                                                                                                |
+| `idType`    | The id column's type, default `uuid`                                                                                       |
+| `requester` | The column holding the requester's user id, or `{ column, table, id?, user }` for a column pointing at a row that holds it |
+| `tenant`    | The request's tenant column; required when `managers` has `tenant`, refused when it has none                               |
+| `resource`  | The resource a cover must list to count; without it only covers for every resource count                                   |
+| `match`     | Only rows whose column equals the value, or one of the listed values                                                       |
+
+Each entry writes two functions, closed to `anon`:
+
+| Function                                                    | Answers                                            |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `permdock_<name>_decides(p_id uuid) returns boolean`        | Whether the caller decides the request             |
+| `permdock_<name>_decides_many(p_ids uuid[]) returns uuid[]` | The ids in `p_ids` the caller decides, in one walk |
+
+The single form passes the request's requester, tenant and `resource` to `permdock_request_approver_ids`. The set form walks down once from the caller and from each delegator whose active cover the caller holds for that tenant and resource, and returns what the single form returns for each id. Both refuse the requester and a caller who is no longer a member of the request's tenant. Set the pair on the block:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "leave", options: { decider: "permdock.permdock_time_off_decides", deciderMany: "permdock.permdock_time_off_decides_many" } },
+],
+```
+
+`deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view shaped like CentraKit's: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user.
 
 ## Approval delegation
 
