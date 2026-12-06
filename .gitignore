@@ -11,6 +11,9 @@ node_modules/
 # turbo
 .turbo/
 
+# SWC plugin cache that workflow builds write per platform and SWC version
+.swc/
+
 # build output
 dist/
 
