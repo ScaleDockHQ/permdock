@@ -165,31 +165,6 @@ function assertQuorum(
   }
 }
 
-const LEGACY_COMBINE: ReadonlySet<unknown> = new Set([
-  "any",
-  "all",
-  "sequential",
-]);
-
-/**
- * A stored approval in the current shape. A record from before 0.17, with the
- * combinator in `mode` or a boolean `distinct`, fails closed: it is not read as
- * `combine` or `mode: 'confirm'`. `permdock codemod 0.26` rewrites one.
- */
-export function readWireApproval<T>(value: T): T {
-  if (typeof value !== "object" || value === null) {
-    return value;
-  }
-  const mode: unknown = Reflect.get(value, "mode");
-  const distinct: unknown = Reflect.get(value, "distinct");
-  if (LEGACY_COMBINE.has(mode) || typeof distinct === "boolean") {
-    throw new Error(
-      "PermDock: a stored approval uses a pre-0.17 shape (mode any, all or sequential, or distinct). It fails closed. Run permdock codemod 0.26.",
-    );
-  }
-  return value;
-}
-
 /** `'authorize'` is the default, so it is stored as absent. */
 function approvalMode(
   mode: ApprovalMode | undefined,

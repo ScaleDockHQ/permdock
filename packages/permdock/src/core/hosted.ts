@@ -3,7 +3,6 @@ import type { Grantee } from "./grantee.ts";
 import type { ApprovalRequirement, Grant, Policy } from "./policy-types.ts";
 
 import { normalizeWhere } from "../conditions/normalize.ts";
-import { readWireApproval } from "./approval-normalize.ts";
 import { compact, isRecord } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
 import { allow, completeGrant, deny } from "./grant-builders.ts";
@@ -528,7 +527,7 @@ function buildGrant(
       return { ok: false, reason: "non-portable" };
     }
   }
-  const approval = readWireApproval(raw["approval"]);
+  const approval = raw["approval"];
   if (!approvalAcceptable(policy, approval, permission.resource)) {
     return { ok: false, reason: "invalid" };
   }

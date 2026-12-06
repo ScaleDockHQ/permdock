@@ -90,7 +90,69 @@
                 "const": "human"
               },
               {
-                "type": "object"
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "by": {},
+                  "combine": {
+                    "enum": ["any", "all", "sequential"]
+                  },
+                  "mode": {
+                    "description": "confirm or authorize.",
+                    "enum": ["confirm", "authorize"]
+                  },
+                  "stages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": ["by"],
+                      "properties": {
+                        "by": {},
+                        "quorum": {
+                          "type": "integer",
+                          "minimum": 1
+                        },
+                        "escalation": {
+                          "type": "object",
+                          "required": ["after", "to"],
+                          "properties": {
+                            "after": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "to": {}
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "fallback": {
+                    "description": "confirm lets the request's principal approve while no other eligible approver exists.",
+                    "const": "confirm"
+                  },
+                  "staleOn": {
+                    "const": "resource-change"
+                  },
+                  "quorum": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "ttl": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "escalation": {
+                    "type": "object",
+                    "required": ["after", "to"],
+                    "properties": {
+                      "after": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "to": {}
+                    }
+                  }
+                }
               }
             ]
           },

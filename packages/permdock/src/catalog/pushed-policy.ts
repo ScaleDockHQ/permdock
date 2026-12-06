@@ -15,6 +15,7 @@ import type {
 } from "../core/policy-types.ts";
 import type { SnapshotScope } from "../core/snapshot-types.ts";
 
+import { approvalOptionSchema } from "../core/approval-schema.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { snapshotScopes } from "../core/instance-snapshot.ts";
@@ -118,7 +119,7 @@ export const PUSHED_POLICY_SCHEMA: JsonSchemaNode = freezeDeep({
           to: { oneOf: [grantee, { type: "array", items: grantee }] },
           where: condition,
           check: condition,
-          approval: { oneOf: [{ const: "human" }, { type: "object" }] },
+          approval: approvalOptionSchema,
           scope: {
             oneOf: [
               { type: "string" },

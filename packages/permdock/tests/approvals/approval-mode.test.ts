@@ -7,7 +7,9 @@ import {
   memoryApprovalStore,
   resolveApproval,
 } from "../../src/approvals/index.ts";
-import { readWireApproval } from "../../src/core/approval-normalize.ts";
+import { parseApprovalRequest } from "../../src/approvals/index.ts";
+import { approvalOptionSchema } from "../../src/core/approval-schema.ts";
+import { checkSchema } from "../../src/core/json-schema.ts";
 
 const future = new Date(Date.now() + 60 * 60 * 1000).toISOString();
 
@@ -99,21 +101,63 @@ describe("approval mode with the principal's own agent", () => {
   });
 });
 
-describe(readWireApproval, () => {
-  it("fails closed on a pre-0.17 stored approval", () => {
-    expect(() =>
-      readWireApproval({
-        stages: [{ by: { kind: "authenticated" } }],
-        mode: "sequential",
-        distinct: false,
-      }),
-    ).toThrow(/pre-0\.17/u);
-    expect(() => readWireApproval({ by: "x", distinct: true })).toThrow(
-      /pre-0\.17/u,
+/**
+ * Approval shapes from before 0.17: the combinator in `mode`, or a boolean
+ * `distinct`.
+ */
+const PRE_017 = [
+  { stages: [{ by: { kind: "authenticated" } }], mode: "sequential" },
+  { stages: [{ by: { kind: "authenticated" } }], mode: "all" },
+  { by: { kind: "authenticated" }, mode: "any" },
+  { by: { kind: "authenticated" }, distinct: true },
+  { by: { kind: "authenticated" }, distinct: false },
+] as const;
+
+describe("pre-0.17 stored approvals", () => {
+  it("fail the approval schema the catalog, pushed policies and requests share", () => {
+    for (const shape of PRE_017) {
+      const issues: { message: string }[] = [];
+      checkSchema(approvalOptionSchema, shape, [], issues);
+      expect(issues.length, JSON.stringify(shape)).toBeGreaterThan(0);
+    }
+    const issues: { message: string }[] = [];
+    checkSchema(
+      approvalOptionSchema,
+      { combine: "all", mode: "confirm" },
+      [],
+      issues,
     );
-    const current = { combine: "all", mode: "confirm" } as const;
-    expect(readWireApproval(current)).toBe(current);
-    expect(readWireApproval("human")).toBe("human");
+    expect(issues).toStrictEqual([]);
+  });
+
+  it("are not read as an approval request", () => {
+    for (const shape of PRE_017) {
+      // SAFETY: a stored record from before 0.17, which the type no longer describes.
+      const approvers = shape as unknown as NonNullable<
+        ApprovalRequest["approvers"]
+      >;
+      expect(parseApprovalRequest(pending("pd1.old", approvers))).toBeNull();
+    }
+  });
+
+  it("deny every resolve from a store that kept one", async () => {
+    for (const [index, shape] of PRE_017.entries()) {
+      const store = memoryApprovalStore();
+      // SAFETY: a stored record from before 0.17, which the type no longer describes.
+      const approvers = shape as unknown as NonNullable<
+        ApprovalRequest["approvers"]
+      >;
+      await store.create(pending(`pd1.old${String(index)}`, approvers));
+      await expect(
+        resolveApproval(store, `pd1.old${String(index)}`, {
+          status: "approved",
+          by: { principal: { id: "u_b", roles: [] }, context: {} },
+        }),
+      ).rejects.toThrow(/fails closed/u);
+      expect((await store.get(`pd1.old${String(index)}`))?.status).toBe(
+        "pending",
+      );
+    }
   });
 
   it("fails closed when a stored request still uses mode sequential", async () => {
@@ -132,6 +176,6 @@ describe(readWireApproval, () => {
         status: "approved",
         by: { principal: { id: "u_b", roles: [] }, context: {} },
       }),
-    ).rejects.toThrow(/pre-0\.17/u);
+    ).rejects.toThrow(/fails closed/u);
   });
 });
