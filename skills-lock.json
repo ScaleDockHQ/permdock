@@ -1,1101 +1,1102 @@
 {
-  "version": 2,
   "skills": {
     "a2a": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/a2a/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "9cd3f79dd686a70a86c3c767df1d0bef1b775b89f2fb02e96c670fe2dcb72654",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/a2a/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "ag-ui": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/ag-ui/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "376ced5e935028d7d40b59ad09450786bdb13330ebb1185e3e8c6e0c300d8595",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/ag-ui/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "agent-browser": {
-      "source": "vercel-labs/agent-browser",
-      "sourceType": "github",
-      "skillPath": "skills/agent-browser/SKILL.md",
+      "commit": "4605d82cfc20dbd051f57a631b5b7130e32141a5",
       "computedHash": "a0dfac7503f69bcf529b2660fc79964064c4f179eb65695904ddc45fc0d99d20",
-      "commit": "4605d82cfc20dbd051f57a631b5b7130e32141a5"
+      "skillPath": "skills/agent-browser/SKILL.md",
+      "source": "vercel-labs/agent-browser",
+      "sourceType": "github"
     },
     "agent-skills": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/agent-skills/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "c577649d578f4350f2c7d08ad5b004cfb989c8824d99958bd3ced2456bffdda2",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/agent-skills/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "agents-md": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/agents-md/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "a3d0927d9160b1ccc19c979fabb45c66a3fb2f4f03d8ec0371b306fb3bbfd72b",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/agents-md/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "ai-gateway": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/ai-gateway/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "df3ee781f4f0f6c341b7d811e72a61991d20028c5f6a0cb3c87b0f3cc0504847",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/ai-gateway/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "ai-sdk": {
+      "commit": "768cd3ac4d4940cfe989a32d48dd3701d2ab835e",
+      "computedHash": "b335eedb778b7e58ac3387a2b2d852a0ae3f723352fbc25169da7eeea7ab06ed",
+      "skillPath": "skills/ai-sdk/SKILL.md",
       "source": "vercel/ai",
-      "sourceType": "github",
-      "skillPath": "skills/use-ai-sdk/SKILL.md",
-      "computedHash": "59cd2dc82c5458f2819992fc3d27204ed16edfc9170870c6f8f04c44bac17772"
+      "sourceType": "github"
     },
     "ap2": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/ap2/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "472b080faca4037f4dfccc5f90e0618ab8c0e087e94d7a694be873340a5b99ea",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/ap2/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "asyncapi": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/asyncapi/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "ceed78405a22f034e56ab1d0677ec361797cad71bb4dd5631ea2a31d18175dcb",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/asyncapi/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "authzen": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/authzen/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "464e8d12137c665484cdc257f34d59194c97575d7ef4579dc29ad38d1b93c1af",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/authzen/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "better-auth-best-practices": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "better-auth/best-practices/SKILL.md",
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "2773c3687f2cf96d659049ebf2d8c86058a33541b09360712df0dc6b1404c403",
-      "commit": "20c9e88a5c007461a703f1c213572b073196113e"
+      "skillPath": "better-auth/best-practices/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
     },
     "better-auth-security-best-practices": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "security/SKILL.md",
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "36e9710eaa13c61c00bec00a4902fdc6ed829e6de13127238ae57494e93c1d9d",
-      "commit": "20c9e88a5c007461a703f1c213572b073196113e"
+      "skillPath": "security/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
     },
     "better-supabase": {
-      "source": "ScaleDockHQ/better-supabase",
-      "sourceType": "github",
-      "skillPath": "packages/better-supabase/skills/better-supabase/SKILL.md",
+      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b",
       "computedHash": "2187e1dcb7a587d0748cfe5daf99ee1859f802c146eae0e7a5f86f43bab40924",
-      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b"
+      "skillPath": "packages/better-supabase/skills/better-supabase/SKILL.md",
+      "source": "ScaleDockHQ/better-supabase",
+      "sourceType": "github"
     },
     "better-supabase-api": {
-      "source": "ScaleDockHQ/better-supabase",
-      "sourceType": "github",
-      "skillPath": "packages/better-supabase/skills/better-supabase-api/SKILL.md",
+      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b",
       "computedHash": "c3621aecbe1a9041e5baf89e49f6edf431323c2ede94b9732e47f140a93ec7fb",
-      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b"
+      "skillPath": "packages/better-supabase/skills/better-supabase-api/SKILL.md",
+      "source": "ScaleDockHQ/better-supabase",
+      "sourceType": "github"
     },
     "better-supabase-auth": {
-      "source": "ScaleDockHQ/better-supabase",
-      "sourceType": "github",
-      "skillPath": "packages/better-supabase/skills/better-supabase-auth/SKILL.md",
+      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b",
       "computedHash": "1fd6f556085e54969ea3427c554d230b578da7ff8125a9f29ba8a4a03e67e1dc",
-      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b"
+      "skillPath": "packages/better-supabase/skills/better-supabase-auth/SKILL.md",
+      "source": "ScaleDockHQ/better-supabase",
+      "sourceType": "github"
     },
     "better-supabase-testing": {
-      "source": "ScaleDockHQ/better-supabase",
-      "sourceType": "github",
-      "skillPath": "packages/better-supabase/skills/better-supabase-testing/SKILL.md",
+      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b",
       "computedHash": "2c4c30d29a74d4ba7e4fc5d5fa16cfcb74cc37ebbc7e6db19f89a56e58cd2775",
-      "commit": "ae55710764565cf1944f38fd6e69a16c0edcea0b"
+      "skillPath": "packages/better-supabase/skills/better-supabase-testing/SKILL.md",
+      "source": "ScaleDockHQ/better-supabase",
+      "sourceType": "github"
     },
     "cedar": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/cedar/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "62537a921aed9568d3cd287928ac935a50bc14caa6017a2b33bc8491d72d6906",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/cedar/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "clerk-backend-api": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-backend-api/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "9ee9a2c33cc481b01e89b1b91b4b6d210b207927353d87d6858dc96f39a23527",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-backend-api/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-expo": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-expo/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "e028c2d8e9d9b1c2ad22f3337a09b486a66385294f12226387ed7e43a565d33b",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-expo/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-nextjs-patterns": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-nextjs-patterns/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "5775102acceae0b132c1818a51147623da645880aa27ee2d9e3aa2a6358af357",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-nextjs-patterns/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-orgs": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-orgs/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "a850fc9d7eae6d0a8d6e5f552604970991107ab514fbeed2195632bea7c3139c",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-orgs/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-react-patterns": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-react-patterns/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "773d347defdef5d7a5089b11d1853802db1f8e1f9922cf2c7ee6690eec571319",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-react-patterns/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-setup": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-setup/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "cd3941863d327bd9e7b577eb077606d66add94ea17737abcb08d55739f7027fe",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-setup/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-tanstack-patterns": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-tanstack-patterns/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "df0b3c20cab497c623feb854abbf3dd3436206b23e997a4428d2c6cfacb7b391",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-tanstack-patterns/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-testing": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-testing/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "f1eb34182c114b18d16f66117f8ad0eba9a1ed3c226b984c6a82ff09c8c02fef",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-testing/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "clerk-vue-patterns": {
-      "source": "clerk/skills",
-      "sourceType": "github",
-      "skillPath": "skills/clerk-vue-patterns/SKILL.md",
+      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8",
       "computedHash": "537b7719f81276fbf9ba6aed0aaa262434c94310d90e81a6a6b6d2185cfd680f",
-      "commit": "78092a74297dac3fb2c64efab3dbe86b581eaea8"
+      "skillPath": "skills/clerk-vue-patterns/SKILL.md",
+      "source": "clerk/skills",
+      "sourceType": "github"
     },
     "cloudevents": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/cloudevents/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "fbd532a25573df281245fd07a8776a8fd29e6f404f986799f1b947c6cf9832da",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/cloudevents/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "commonmark": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/commonmark/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "b05765ee090e3f600f02894ccc37fe0429f3ca3533edb2a088fc6a2fad939274",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/commonmark/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "content-security-policy": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/content-security-policy/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "aa48fc2ee66661b73030a9a2503ee3165e8dd44883d952fccab5de1df4971194",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/content-security-policy/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "conventional-commits": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/conventional-commits/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "ecfa8833a6b4221499cf64d11d688c7307e6942c913a340f5fdeed8b3d9fb7a0",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/conventional-commits/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "create-auth": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "better-auth/create-auth/SKILL.md",
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "6f68253a5ab812aa8c9b70c57609aca763093a594e3b07163142e0fa7d64904a",
-      "commit": "20c9e88a5c007461a703f1c213572b073196113e"
+      "skillPath": "better-auth/create-auth/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
     },
     "create-react-native-library": {
-      "source": "callstackincubator/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/create-react-native-library/SKILL.md",
+      "commit": "59e9d17446a248b21d86f078fcd0bd2d36db1ca4",
       "computedHash": "949f38c137d9bbaf8e7d6c8d0869c489e1d4a7e52edec7c9c74ac8631fdfe1a2",
-      "commit": "59e9d17446a248b21d86f078fcd0bd2d36db1ca4"
+      "skillPath": "skills/create-react-native-library/SKILL.md",
+      "source": "callstackincubator/agent-skills",
+      "sourceType": "github"
     },
     "cyclonedx": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/cyclonedx/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "be37ad20e826e1673f32061d85be6d163444250bfe9c67ef079fdd74e8c2ebe7",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/cyclonedx/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "deploy-to-vercel": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/deploy-to-vercel/SKILL.md",
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "computedHash": "66b99dfa063b1c405155e9bffd99c04ca3e312e81b168d540b757bb194b7400a",
-      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+      "skillPath": "skills/deploy-to-vercel/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "diataxis": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/diataxis/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "24e38befc26d2a909057468ff380c3ef4365429cc7d571a9a8b95988a7f3f3a0",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/diataxis/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "domain-modeling": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
       "computedHash": "b78689833404148c769077355e12dbe5ad996a158a1e21e58ddf169e439d9d8c",
-      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
+      "skillPath": "skills/engineering/domain-modeling/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "ecmascript-temporal": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/ecmascript-temporal/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "d1464f7185c3f22d5d10f2d6757f23db184f7befb6d3e9d128c65fa82ea8cdf1",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/ecmascript-temporal/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "editorconfig": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/editorconfig/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "4b73da40353d317d6787bfbb1bebc82f6b251c439c394b5ef9c5d3be3a39a3b4",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/editorconfig/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "email-and-password-best-practices": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "better-auth/emailAndPassword/SKILL.md",
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "407c1244202876daa748818ed41dc55afde1b3f7aec48ae3a1f1c8a7ee40465e",
-      "commit": "20c9e88a5c007461a703f1c213572b073196113e"
+      "skillPath": "better-auth/emailAndPassword/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
     },
     "emil-design-eng": {
-      "source": "emilkowalski/skills",
-      "sourceType": "github",
-      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c",
       "computedHash": "e1b377ccde1d32743d1d3f7d8626629deb8055c9114d180c184697928cc66cc6",
-      "commit": "64eb3deb9a5fbfa041faf783e0bc3fd635872e9c"
+      "skillPath": "skills/emil-design-eng/SKILL.md",
+      "source": "emilkowalski/skills",
+      "sourceType": "github"
     },
     "env-vars": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/env-vars/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "6ce018252d0ae993b0b6b7ce1945afb41a3df47379e16c8a84da86e6fabf389e",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/env-vars/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "eu-ai-act": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/eu-ai-act/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "46d88b7fcbd152aceeb75e6d0d8918addc866d1ed8c4ffa80a26581c6fb99ef4",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/eu-ai-act/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "eu-cra": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/eu-cra/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "c44270672decdffefc8bc433766ce331772893a064e0605f7d6565c583dbac96",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/eu-cra/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "eve": {
-      "source": "vercel/eve",
-      "sourceType": "github",
-      "skillPath": "skills/eve/SKILL.md",
+      "commit": "ef8980123ae4be0e602649100db0602fe2ad1804",
       "computedHash": "9c1eaa91f1aa5a1733b90937ee5186bc14f43e88ef6524a956750e535b0e2a60",
-      "commit": "ef8980123ae4be0e602649100db0602fe2ad1804"
+      "skillPath": "skills/eve/SKILL.md",
+      "source": "vercel/eve",
+      "sourceType": "github"
     },
     "expo-overview": {
-      "source": "expo/skills",
-      "sourceType": "github",
-      "skillPath": "plugins/expo/skills/expo-overview/SKILL.md",
+      "commit": "88d9bd79f3fa8452a778fbac65bae162c0b32ce4",
       "computedHash": "c59584f70706a6873c5c1f3ee1f9005fc00bdd40de731645c1b7091a1fd2397d",
-      "commit": "88d9bd79f3fa8452a778fbac65bae162c0b32ce4"
+      "skillPath": "plugins/expo/skills/expo-overview/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-project-structure": {
-      "source": "expo/skills",
-      "sourceType": "github",
-      "skillPath": "plugins/expo/skills/expo-project-structure/SKILL.md",
+      "commit": "88d9bd79f3fa8452a778fbac65bae162c0b32ce4",
       "computedHash": "1d8d0089c3f367cda801f2b675d8df6b773806b62ffb8d88b390bed9f10fa607",
-      "commit": "88d9bd79f3fa8452a778fbac65bae162c0b32ce4"
+      "skillPath": "plugins/expo/skills/expo-project-structure/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "expo-router": {
-      "source": "expo/skills",
-      "sourceType": "github",
-      "skillPath": "plugins/expo/skills/expo-router/SKILL.md",
+      "commit": "88d9bd79f3fa8452a778fbac65bae162c0b32ce4",
       "computedHash": "9c3a05a145ceec25ccca5c733b9403b03c7174c60c48c017009c2c5a1a68c8cb",
-      "commit": "88d9bd79f3fa8452a778fbac65bae162c0b32ce4"
+      "skillPath": "plugins/expo/skills/expo-router/SKILL.md",
+      "source": "expo/skills",
+      "sourceType": "github"
     },
     "fapi": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/fapi/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "e9165260310c0523ab028ce702052a4c262a19e2b5174e621fdaf1f191670c75",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/fapi/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "find-skills": {
-      "source": "vercel-labs/skills",
-      "sourceType": "github",
-      "skillPath": "skills/find-skills/SKILL.md",
+      "commit": "57217cf86ba38148a57af9e90d14a4c049558330",
       "computedHash": "7bc223e2aafbdbf6e50ea243ba6ef67fe432bb069ab439fea0390795dac0bf7f",
-      "commit": "57217cf86ba38148a57af9e90d14a4c049558330"
+      "skillPath": "skills/find-skills/SKILL.md",
+      "source": "vercel-labs/skills",
+      "sourceType": "github"
     },
     "flags-sdk": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/flags-sdk/upstream/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "a4ceb4114143c0a118df60b9a446ad5590dec109370fcff7734de6101b6b1d64",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/flags-sdk/upstream/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "gnap": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/gnap/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "3c72654e9a9992a5c1093628c4ea188770c56f7d140fd38639f6243234bf1ce5",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/gnap/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "http-cookies": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/http-cookies/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "dc3494d69f0df94aacd92ca72a5e390167dcf2914c705fe3b6ff0fb10554eac4",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/http-cookies/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "http-message-signatures": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/http-message-signatures/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "5d3f67b9f0f09f8ce663ba871f17121dc3ed0d2b8a9552cec4d9a52397875946",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/http-message-signatures/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "improve": {
-      "source": "shadcn/improve",
-      "sourceType": "github",
-      "skillPath": "skills/improve/SKILL.md",
+      "commit": "cac56e1ebd3c279aa9153616cfeac7b174ab90f9",
       "computedHash": "9e8fe9ea4f9a0e4155801d1624e38ca23798467bb88b447efaa5120f7b1fe802",
-      "commit": "cac56e1ebd3c279aa9153616cfeac7b174ab90f9"
+      "skillPath": "skills/improve/SKILL.md",
+      "source": "shadcn/improve",
+      "sourceType": "github"
     },
     "json-schema": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/json-schema/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "f6eb13e1f340e5661c4edc9bf61bcbe8242c483b6aa7f57e3c57fba0e28006e9",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/json-schema/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "jwt": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/jwt/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "77b46072f9b2f945eaf1528905156bd67e606546b80843d1ccd1c8f5ed62924d",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/jwt/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "knip": {
-      "source": "brianlovin/agent-config",
-      "sourceType": "github",
+      "computedHash": "851f6628f19f2b89c27df882f5da8d79b53c1196c2ab53ccca98f3092420dd43",
       "skillPath": "skills/knip/SKILL.md",
-      "computedHash": "851f6628f19f2b89c27df882f5da8d79b53c1196c2ab53ccca98f3092420dd43"
+      "source": "brianlovin/agent-config",
+      "sourceType": "github"
     },
     "llms-txt": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/llms-txt/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "411df7d36baab0a9d2a126887826049c41562a920fb914ba0ba7ee80ebd1a036",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/llms-txt/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "madr": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/madr/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "a31326e3f0b519debcc28ae25a5bc30222a335d846b3595f94dc59b253cca9c4",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/madr/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "mcp": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/mcp/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "75c7073d56995a53563b16baf24aca7ec546571f0accfab7fb967d3134ca4767",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/mcp/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "mcp-authorization": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/mcp-authorization/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "5a86c02aa82cd8f64860493310750705129ac6306c79f3e7722f1d2f10598535",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/mcp-authorization/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "mcp-builder": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
-      "skillPath": "skills/mcp-builder/SKILL.md",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
       "computedHash": "5a699fa929d99d7e6b1ebe10f13bf960d9ad452b70bd0733efd5d1de9524e285",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+      "skillPath": "skills/mcp-builder/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "neon-postgres": {
-      "source": "neondatabase/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/neon-postgres/SKILL.md",
+      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb",
       "computedHash": "0e1db49f25e9208cb24fa2084a542d52d60a85c09271b915acc3dad6901de6a0",
-      "commit": "d3601d9e1f9398b96a1ee25047bafba5f04199eb"
+      "skillPath": "skills/neon-postgres/SKILL.md",
+      "source": "neondatabase/agent-skills",
+      "sourceType": "github"
     },
     "next-bundle-optimizer": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-bundle-optimizer/SKILL.md",
+      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e",
       "computedHash": "2a2d38e9ba5476f6eef7a86cc1531801b454fdcd5ee8b96745973e01b5d25397",
-      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e"
+      "skillPath": "skills/next-bundle-optimizer/SKILL.md",
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-cache-components-adoption": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-cache-components-adoption/SKILL.md",
+      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e",
       "computedHash": "004440bc8cfbf30291fc9564e14ade7874c886189e2df3a4bcbb7c937ef58b07",
-      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e"
+      "skillPath": "skills/next-cache-components-adoption/SKILL.md",
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-cache-components-optimizer": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-cache-components-optimizer/SKILL.md",
+      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e",
       "computedHash": "97a5b125e85aff3ebe90626b887cf016f4de33c01b479a42758bd57fe233db4c",
-      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e"
+      "skillPath": "skills/next-cache-components-optimizer/SKILL.md",
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-dev-loop": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-dev-loop/SKILL.md",
+      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e",
       "computedHash": "78ebafaabaa8fd170da34957943f5845436f66c04daf85a93fc759f38a50a4ca",
-      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e"
+      "skillPath": "skills/next-dev-loop/SKILL.md",
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-partial-prefetching-adoption": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-partial-prefetching-adoption/SKILL.md",
+      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e",
       "computedHash": "846465406dbe131257bfeba359e9966973a63c19b732cc5551f630851a9435cc",
-      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e"
+      "skillPath": "skills/next-partial-prefetching-adoption/SKILL.md",
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "next-partial-prefetching-optimizer": {
-      "source": "vercel/next.js",
-      "sourceType": "github",
-      "skillPath": "skills/next-partial-prefetching-optimizer/SKILL.md",
+      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e",
       "computedHash": "c14905fe96b7cae2af2d359edbfa6f07cc1fae5ff94709ed58092834677dc24d",
-      "commit": "6ffff50557d2b7dd94cfa6a6c80b80085f20117e"
+      "skillPath": "skills/next-partial-prefetching-optimizer/SKILL.md",
+      "source": "vercel/next.js",
+      "sourceType": "github"
     },
     "nextjs-app-architecture": {
-      "source": "aurorascharff/nextjs-app-architecture-skill",
-      "sourceType": "github",
-      "skillPath": "SKILL.md",
+      "commit": "84842f3c66da70462f36753603db86a347dfb83c",
       "computedHash": "74dc522abd065c6cddee2923f9148a1d6edf7d309f743b9c4d02b5a7cc50af4f",
-      "commit": "84842f3c66da70462f36753603db86a347dfb83c"
+      "skillPath": "SKILL.md",
+      "source": "aurorascharff/nextjs-app-architecture-skill",
+      "sourceType": "github"
     },
     "nuqs": {
-      "source": "pproenca/dot-skills",
-      "sourceType": "github",
-      "skillPath": "skills/.curated/nuqs/SKILL.md",
+      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3",
       "computedHash": "90498be02d7f220cb80e00c0f91fb0ee4dbed2afb0f61bde20f5ec9003a6afc7",
-      "commit": "cf93c57cac89d6fc3e4194686000411567f5caf3"
+      "skillPath": "skills/.curated/nuqs/SKILL.md",
+      "source": "pproenca/dot-skills",
+      "sourceType": "github"
     },
     "oauth": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/oauth/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "3d2203e02baab0a3e65dc242398483817bfd4ccf436992ef08474b3a44b368ec",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/oauth/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "ocsf": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/ocsf/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "83be899ca74d9d1f7e83ebe370edb2e221d74927e0ef7ed89f441d532ae52bfe",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/ocsf/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openapi": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openapi/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "4004c3c9ecd969247d463124ccb0583ebd443baf47ac4639a3740a5d0cbeaf11",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openapi/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openapi-arazzo": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openapi-arazzo/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "8648bf5db68e106a162d129633ba5e7a464a501b8145757162785efcd74599bf",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openapi-arazzo/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openapi-overlay": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openapi-overlay/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "50c15d086eb361390aa19e1ad51e9bdd2c9b5fda3be54b5a5172b2a771c7a262",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openapi-overlay/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openfeature": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openfeature/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "590ec9c523fec86296e6f378e384358b106645c99ee0c13a2e1dc6c458f7e5c8",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openfeature/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openfga": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openfga/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "8e77111b9fe86a02d23154ba1fa5228cdbedc4ae346c8d60ac668d77d569fe00",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openfga/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openid": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openid/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "df13b94dd899db4c41077abf76c0274f7b90af32f5a1fcbb71f3e2b17c4c04a6",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openid/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openid-connect": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openid-connect/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "869845244b8d6ecb9507970922b3401a659afc49291de7c4fc5d3494c4bd1eaf",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openid-connect/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openid-federation": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openid-federation/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "5d6cd17b6b6b8d09218b873811e3a6f097a671c8d3790129e330c6d720a35fd2",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openid-federation/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openid4vc": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openid4vc/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "94154590470ed0c9ee1440adc54e8123d3e7488d6ec5060a64ba6fa6d7b7bd64",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openid4vc/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "openssf-baseline": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/openssf-baseline/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "af1a4da46d05867bff1d5f5b5ad76ba7686cfde6167e1d167f7a0cb2629101cf",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/openssf-baseline/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "opentelemetry": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/opentelemetry/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "6cabf27ab271b1dca81ed2d17132be8e21f325fbcd2006488338405431b021b2",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/opentelemetry/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "opentelemetry-genai": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/opentelemetry-genai/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "a98bf457084a90a81c6dffb937aafa68ba7649c92dd57838b1502657d46b998c",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/opentelemetry-genai/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "organization-best-practices": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "better-auth/organization/SKILL.md",
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "e5b1238c3b62c789918fe397ed52787742e50944343de33f459629f29b0fe922",
-      "commit": "20c9e88a5c007461a703f1c213572b073196113e"
+      "skillPath": "better-auth/organization/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
     },
     "orpc": {
-      "source": "middleapi/orpc",
-      "sourceType": "github",
-      "skillPath": "skills/orpc/SKILL.md",
+      "commit": "2d3fe87f960b6c87c02471da44924fe1fbd8a0be",
       "computedHash": "6f32b78ee7865fcdc62eb10cf8a013189f17991d255955cf9c1d399b28319aa2",
-      "commit": "2d3fe87f960b6c87c02471da44924fe1fbd8a0be"
+      "skillPath": "skills/orpc/SKILL.md",
+      "source": "middleapi/orpc",
+      "sourceType": "github"
     },
     "orpc-contract": {
-      "source": "middleapi/orpc",
-      "sourceType": "github",
-      "skillPath": "skills/orpc-contract/SKILL.md",
+      "commit": "2d3fe87f960b6c87c02471da44924fe1fbd8a0be",
       "computedHash": "2155106e4e74de121dad983c1a34cbde073f793ad6fe52a1fbc8bdd2f0c0ae91",
-      "commit": "2d3fe87f960b6c87c02471da44924fe1fbd8a0be"
+      "skillPath": "skills/orpc-contract/SKILL.md",
+      "source": "middleapi/orpc",
+      "sourceType": "github"
     },
     "orpc-openapi": {
-      "source": "middleapi/orpc",
-      "sourceType": "github",
-      "skillPath": "skills/orpc-openapi/SKILL.md",
+      "commit": "2d3fe87f960b6c87c02471da44924fe1fbd8a0be",
       "computedHash": "00079ed1cfb434625405c440467d4904bfb5840dd65d89bd730edde745930f9b",
-      "commit": "2d3fe87f960b6c87c02471da44924fe1fbd8a0be"
+      "skillPath": "skills/orpc-openapi/SKILL.md",
+      "source": "middleapi/orpc",
+      "sourceType": "github"
     },
     "owasp-agentic": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/owasp-agentic/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "8caef7deb930b8d6c3efd07d903d30e43c6a22974cc40251a4c0053ad5302e06",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/owasp-agentic/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "owasp-api-security": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/owasp-api-security/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "8426dbfd8fffca542494a8c2fb016134e9123c80ae73049aa972637aa034266b",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/owasp-api-security/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "owasp-llm": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/owasp-llm/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "0b035a3c705cf32bb7c8a8e7265cc6f70b6aa2a95a517bbf31858a3aa25b176d",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/owasp-llm/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "oxlint": {
-      "source": "delexw/claude-code-misc",
-      "sourceType": "github",
-      "skillPath": "skills/oxlint/SKILL.md",
+      "commit": "c729be07588f3b64a3878cc9f5e99c362388554c",
       "computedHash": "7e89f7fc1dc4639a61e1df0fcafe4260f2cf84525369975beac9a84e8b9bc61e",
-      "commit": "c729be07588f3b64a3878cc9f5e99c362388554c"
+      "skillPath": "skills/oxlint/SKILL.md",
+      "source": "delexw/claude-code-misc",
+      "sourceType": "github"
     },
     "playwright-best-practices": {
-      "source": "currents-dev/playwright-best-practices-skill",
-      "sourceType": "github",
-      "skillPath": "playwright-best-practices/SKILL.md",
+      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf",
       "computedHash": "111e9d3e9d63dea34814120fb6583c0b28ee45371662801d8e8d8bdf4b05dcb0",
-      "commit": "0b75b5835a87de1fdd202ba965f3bc5a27738fdf"
+      "skillPath": "playwright-best-practices/SKILL.md",
+      "source": "currents-dev/playwright-best-practices-skill",
+      "sourceType": "github"
     },
     "portless": {
-      "source": "vercel-labs/portless",
-      "sourceType": "github",
-      "skillPath": "skills/portless/SKILL.md",
+      "commit": "6784e585a786a23b557d1291dfc86647587c4ea6",
       "computedHash": "18a44b42b29741c704b877b9c6d3f66e2dcba1dcb834d8c8df4059e8fd42cbc4",
-      "commit": "6784e585a786a23b557d1291dfc86647587c4ea6"
+      "skillPath": "skills/portless/SKILL.md",
+      "source": "vercel-labs/portless",
+      "sourceType": "github"
     },
     "prisma-8": {
-      "source": "prisma/orm",
-      "sourceType": "github",
-      "skillPath": "skills/prisma-8/SKILL.md",
+      "commit": "bb5cace05e25c4e1aa453816e5da6beb47cbd440",
       "computedHash": "3f4f407769f44aa6e6a5c41fca4a27a173217d5da986825ba4f10d3aa5e54d3b",
-      "commit": "bb5cace05e25c4e1aa453816e5da6beb47cbd440"
+      "skillPath": "skills/prisma-8/SKILL.md",
+      "source": "prisma/orm",
+      "sourceType": "github"
     },
     "prisma-cli": {
-      "source": "prisma/skills",
-      "sourceType": "github",
-      "skillPath": "prisma-cli/SKILL.md",
+      "commit": "a6f192959cf43b08aa330fe1ffca090267215812",
       "computedHash": "5867232acad55272d7278be9144b2cb8dcadd500d5a60a89260a2332bf70bd62",
-      "commit": "a6f192959cf43b08aa330fe1ffca090267215812"
+      "skillPath": "prisma-cli/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
     },
     "prisma-client-api": {
-      "source": "prisma/skills",
-      "sourceType": "github",
-      "skillPath": "prisma-client-api/SKILL.md",
+      "commit": "a6f192959cf43b08aa330fe1ffca090267215812",
       "computedHash": "a4810158b4b436a69e782e6fab95a0ed5e5e0b2786c2ed00322051d29c4c2b64",
-      "commit": "a6f192959cf43b08aa330fe1ffca090267215812"
+      "skillPath": "prisma-client-api/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
     },
     "prisma-database-setup": {
-      "source": "prisma/skills",
-      "sourceType": "github",
-      "skillPath": "prisma-database-setup/SKILL.md",
+      "commit": "a6f192959cf43b08aa330fe1ffca090267215812",
       "computedHash": "79848d903a92d69c3ee173fe26e565381b7b8a2ca66f82da156093e981087ce5",
-      "commit": "a6f192959cf43b08aa330fe1ffca090267215812"
+      "skillPath": "prisma-database-setup/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
     },
     "prisma-driver-adapter-implementation": {
-      "source": "prisma/skills",
-      "sourceType": "github",
-      "skillPath": "prisma-driver-adapter-implementation/SKILL.md",
+      "commit": "a6f192959cf43b08aa330fe1ffca090267215812",
       "computedHash": "6786760df68cf983505e8ea085c2ffa5253a0aa70c7b9ed72031d5f106d7d44f",
-      "commit": "a6f192959cf43b08aa330fe1ffca090267215812"
+      "skillPath": "prisma-driver-adapter-implementation/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
     },
     "prisma-postgres": {
-      "source": "prisma/skills",
-      "sourceType": "github",
-      "skillPath": "prisma-postgres/SKILL.md",
+      "commit": "a6f192959cf43b08aa330fe1ffca090267215812",
       "computedHash": "bc15ea262db09a5372b2308d08d553d1437398b8eaf282d6c811db9b22524d85",
-      "commit": "a6f192959cf43b08aa330fe1ffca090267215812"
+      "skillPath": "prisma-postgres/SKILL.md",
+      "source": "prisma/skills",
+      "sourceType": "github"
     },
     "problem-details": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/problem-details/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "49934947682e2f7dffa37f591972259e18a3af4911c27f7a433a7ba1d201f5c2",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/problem-details/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "queues": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/queues/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "250260d5eaad98de3fc98d6b74c60ad0eabbad8691f67be21b1fffc7fec671ec",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/queues/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "ratelimit-headers": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/ratelimit-headers/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "ef1403a540f7d42d5849e5c818c83e11f6c3507e69a66146f0a08d3700c2d8a1",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/ratelimit-headers/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "react-native-best-practices": {
-      "source": "callstackincubator/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/react-native-best-practices/SKILL.md",
+      "commit": "59e9d17446a248b21d86f078fcd0bd2d36db1ca4",
       "computedHash": "03a527a04426ca72763396170997a51d6d07600100a549f09915a6b4e8dc10c1",
-      "commit": "59e9d17446a248b21d86f078fcd0bd2d36db1ca4"
+      "skillPath": "skills/react-native-best-practices/SKILL.md",
+      "source": "callstackincubator/agent-skills",
+      "sourceType": "github"
     },
     "routing-middleware": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/routing-middleware/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "f4e88d05aee8b308e1c825699dc8f0b3ff769de43b45f1068de8927e22ddd2e0",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/routing-middleware/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "scaledock-agent-permissions": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scaledock-agent-permissions/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "820f161c0a7edf027401f6b504ead95048ecf68a8d9380ae4b27af91836a2829",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scaledock-agent-permissions/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "scaledock-agent-ready-web": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scaledock-agent-ready-web/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "77eb2fb14ca7797409f3a64184aa77cb8a5608462495f16b3ce061affe811ae0",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scaledock-agent-ready-web/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "scaledock-enterprise-identity": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scaledock-enterprise-identity/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "1612236539e0efb8521d15821363d6bb831e43a37350ccb6299b588cf301970f",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scaledock-enterprise-identity/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "scaledock-http-api": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scaledock-http-api/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "57ec6b36b38a12fcba837dc70172d240aa9d1f3d77d9af9ac90d6536ddd81223",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scaledock-http-api/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "scaledock-mcp-server": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scaledock-mcp-server/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "c52aae2850c3dbbf0433955f3d0c8978dcb82c59bc97ee9503b6b95d1bdd321e",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scaledock-mcp-server/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "scaledock-repo-standard": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scaledock-repo-standard/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "8bc6d8dceabd3741277d8bb77c8e2bc1dc9fdc2ae734485571f4cd20df1d54ee",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scaledock-repo-standard/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "scim": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/scim/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "4261439c80e9db2b88600a1420ec88bff60e6a84134e7c6ffc7ced682c9a9000",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/scim/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "security-audit": {
-      "source": "cloudflare/security-audit-skill",
-      "sourceType": "github",
-      "skillPath": "skills/security-audit/SKILL.md",
+      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8",
       "computedHash": "8513eb3b2c39b8d05ef4f47b32ef4d18280b93a5efb91d8df6272f7435034af5",
-      "commit": "c1c8a8c1471069fb0e188eeaff69b8e8db6564a8"
+      "skillPath": "skills/security-audit/SKILL.md",
+      "source": "cloudflare/security-audit-skill",
+      "sourceType": "github"
     },
     "security-txt": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/security-txt/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "8d5c5ab8e361d25fc69cd9c7d546cc485d4bfe52043ef2a2788b3bbc90d8d549",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/security-txt/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "semver": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/semver/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "7d98386fe13717871ee72389791249a362b1eb05c5dd435beab6566f4386d550",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/semver/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "setup-ts-deep-modules": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "skillPath": "skills/in-progress/setup-ts-deep-modules/SKILL.md",
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
       "computedHash": "8a3136caaea8fa439521917a624496769eba40cf8c59f62b4113a0dc916288a3",
-      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
+      "skillPath": "skills/in-progress/setup-ts-deep-modules/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "shadcn": {
-      "source": "shadcn/ui",
-      "sourceType": "github",
-      "skillPath": "skills/shadcn/SKILL.md",
+      "commit": "45bbf9ba23c9c0f63d38887947e5fb06f59c7da3",
       "computedHash": "388962d16c7a4f13aaeee0d8f128e50a87df8553d42ef7988c39c0e1c74a40e8",
-      "commit": "45bbf9ba23c9c0f63d38887947e5fb06f59c7da3"
+      "skillPath": "skills/shadcn/SKILL.md",
+      "source": "shadcn/ui",
+      "sourceType": "github"
     },
     "shared-signals": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/shared-signals/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "fcd8ab43a4d1e11d54d29d6b6a7c2b3198cf7bd1cc67520bcb5b42342e7091a6",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/shared-signals/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "skill-creator": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
-      "skillPath": "skills/skill-creator/SKILL.md",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
       "computedHash": "2d7f889e6ae93c6c27d699856942c336b5b8644537496987d5571043d059b1dc",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+      "skillPath": "skills/skill-creator/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "slsa": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/slsa/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "4094fd051bad46a860278043af8ec568e593a6431232f352cab8bea7d1a9c7d3",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/slsa/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "spiffe": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/spiffe/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "3af5b022fb2e8839edd39524946c788b642df3b4793390e7546db8877de54909",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/spiffe/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "standard-schema": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/standard-schema/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "16f3442e1c1a6390846385050604308314d21bea7295b9bfab3a675a43ae459d",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/standard-schema/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "supabase": {
-      "source": "supabase/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/supabase/SKILL.md",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
       "computedHash": "2fbff32fd63b7d31585cacf0ed43e5bf8d05dd20d6c0c751d256cb967a00eec1",
-      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7"
+      "skillPath": "skills/supabase/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
     },
     "supabase-postgres-best-practices": {
-      "source": "supabase/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
+      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7",
       "computedHash": "3eb972c2d7c818e544e35cc33ea8d7147d4d78ae08142ef40037b0fbac7a2505",
-      "commit": "c9be0e931b7930f7d02126d04774d904c381e7d7"
+      "skillPath": "skills/supabase-postgres-best-practices/SKILL.md",
+      "source": "supabase/agent-skills",
+      "sourceType": "github"
     },
     "supabase-server": {
-      "source": "supabase/server",
-      "sourceType": "github",
-      "skillPath": "skills/supabase-server/SKILL.md",
+      "commit": "b0fcc4c266391a9549c4f1dbf16dfd336316c87b",
       "computedHash": "9a560aef83b25cbd6aa1c4f77dcdad7c771014d7ba30f64811b81516477ead12",
-      "commit": "b0fcc4c266391a9549c4f1dbf16dfd336316c87b"
+      "skillPath": "skills/supabase-server/SKILL.md",
+      "source": "supabase/server",
+      "sourceType": "github"
     },
     "svelte-code-writer": {
-      "source": "sveltejs/ai-tools",
-      "sourceType": "github",
-      "skillPath": "plugins/claude/svelte/skills/svelte-code-writer/SKILL.md",
+      "commit": "f9d22f2f7f7cd5e4596eef5d108a69ac8f0dd48d",
       "computedHash": "8eccb2e23091d482aeaca1c95db6c5aa34d055ac2d0c9797efbbecbe5a8e4fd0",
-      "commit": "f9d22f2f7f7cd5e4596eef5d108a69ac8f0dd48d"
+      "skillPath": "plugins/claude/svelte/skills/svelte-code-writer/SKILL.md",
+      "source": "sveltejs/ai-tools",
+      "sourceType": "github"
     },
     "svelte-core-bestpractices": {
-      "source": "sveltejs/ai-tools",
-      "sourceType": "github",
-      "skillPath": "plugins/claude/svelte/skills/svelte-core-bestpractices/SKILL.md",
+      "commit": "f9d22f2f7f7cd5e4596eef5d108a69ac8f0dd48d",
       "computedHash": "32070b91f54f92dba3f6e1739d82bf944c14e7a4a75cfe609a59bf1117c34338",
-      "commit": "f9d22f2f7f7cd5e4596eef5d108a69ac8f0dd48d"
+      "skillPath": "plugins/claude/svelte/skills/svelte-core-bestpractices/SKILL.md",
+      "source": "sveltejs/ai-tools",
+      "sourceType": "github"
     },
     "tdd": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
       "computedHash": "e3e0f78ff1c2d52ffefa0378baa1e80e129d359288cf9a56f4e59afcd2aac86c",
-      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
+      "skillPath": "skills/engineering/tdd/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "toml": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/toml/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "64a844ea04fd4392db3a024f455a2fd07dbc9025a33c5423cd96a418e858772b",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/toml/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "trusted-publishing": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/trusted-publishing/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "67057d4404a355470e2759ef90117647e6a410e9e4aaad3ab5836bd441c3bc69",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/trusted-publishing/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "turborepo": {
-      "source": "vercel/turborepo",
-      "sourceType": "github",
-      "skillPath": "skills/turborepo/SKILL.md",
+      "commit": "99233190d0dd77d9ae6ea897297a5adc20244ef6",
       "computedHash": "49bb6427015253ce5d93f15dfa6c9ade3f8528f0fbe54769b6da1e1458f058d4",
-      "commit": "99233190d0dd77d9ae6ea897297a5adc20244ef6"
+      "skillPath": "skills/turborepo/SKILL.md",
+      "source": "vercel/turborepo",
+      "sourceType": "github"
     },
     "two-factor-authentication-best-practices": {
-      "source": "better-auth/skills",
-      "sourceType": "github",
-      "skillPath": "better-auth/twoFactor/SKILL.md",
+      "commit": "20c9e88a5c007461a703f1c213572b073196113e",
       "computedHash": "89ca7fde92a69aec2cf7407d29058c5428e17d228e2578c79e0129d128524f38",
-      "commit": "20c9e88a5c007461a703f1c213572b073196113e"
+      "skillPath": "better-auth/twoFactor/SKILL.md",
+      "source": "better-auth/skills",
+      "sourceType": "github"
     },
     "typescript-advanced-types": {
-      "source": "wshobson/agents",
-      "sourceType": "github",
-      "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
+      "commit": "42203085cfc5736204bf0f6d436dff7e1da0bf3f",
       "computedHash": "34c5b3863fde1fc85981ac583ecaf0140471b374d0b7002ac5bc0bea2cf38b24",
-      "commit": "42203085cfc5736204bf0f6d436dff7e1da0bf3f"
+      "skillPath": "plugins/javascript-typescript/skills/typescript-advanced-types/SKILL.md",
+      "source": "wshobson/agents",
+      "sourceType": "github"
     },
     "typespec": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/typespec/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "c02b6378ec7a7269688d9b2c6c38c195c499a563d16908ffdbb09fc5ccd17628",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/typespec/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "valibot": {
-      "source": "open-circle/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/valibot/SKILL.md",
+      "commit": "ea150d8fc3a856801256308b3a83ed79cb3ff3a4",
       "computedHash": "5792dc3f1fe0d09b69be700a75b3ea643ce7ed97fba659082f5da2f7f024ea12",
-      "commit": "ea150d8fc3a856801256308b3a83ed79cb3ff3a4"
+      "skillPath": "skills/valibot/SKILL.md",
+      "source": "open-circle/agent-skills",
+      "sourceType": "github"
     },
     "vercel-cli": {
-      "source": "vercel/vercel",
-      "sourceType": "github",
-      "skillPath": "skills/vercel-cli/SKILL.md",
+      "commit": "155eacfa16840e68ae54bc50ee72fc8e16733857",
       "computedHash": "2adc0fa8dffa6b9867e47923aaa892727d6e8f073c6a7f87aa2ae59089dc422d",
-      "commit": "155eacfa16840e68ae54bc50ee72fc8e16733857"
+      "skillPath": "skills/vercel-cli/SKILL.md",
+      "source": "vercel/vercel",
+      "sourceType": "github"
     },
     "vercel-composition-patterns": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/composition-patterns/SKILL.md",
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "computedHash": "f711ed8b16162eaa712abbcdbbae6c926f86c57e60127735fecc3ad0dd85b3fa",
-      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+      "skillPath": "skills/composition-patterns/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "vercel-connect": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/vercel-connect/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "9ca2a0f8a880509c118d75b026a44d55ec255f7000185ca2e7c50facc6f13207",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/vercel-connect/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "vercel-functions": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/vercel-functions/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "6162f01394cef6c0646d905c073fbac57001b893707f9f87e609d060fcd7ce67",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/vercel-functions/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "vercel-react-best-practices": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/react-best-practices/SKILL.md",
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "computedHash": "7991ed4fbecdac23f47c1a40c243e00a212a9e7f3604db93959b3ae11dffe299",
-      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+      "skillPath": "skills/react-best-practices/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "vercel-react-native-skills": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/react-native-skills/SKILL.md",
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "computedHash": "4c160f1f4e623b989cadb71f42a0813be574d172acf5e32a6411c87f3e28c05a",
-      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+      "skillPath": "skills/react-native-skills/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "vercel-sandbox": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/vercel-sandbox/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "8e30f6f9b74cb892db7e1395ea3d7fb98b7cb804292d692d4dd11f966be78adc",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/vercel-sandbox/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "vercel-services": {
-      "source": "vercel/vercel-plugin",
-      "sourceType": "github",
-      "skillPath": "skills/vercel-services/SKILL.md",
+      "commit": "8bb46159108f0cd6a749959b20c1411257411090",
       "computedHash": "850a42013aa08e7b9e462fc2b174e4b5b137a2c486f2766acf60ccae3e235741",
-      "commit": "8bb46159108f0cd6a749959b20c1411257411090"
+      "skillPath": "skills/vercel-services/SKILL.md",
+      "source": "vercel/vercel-plugin",
+      "sourceType": "github"
     },
     "vue-best-practices": {
-      "source": "antfu/skills",
-      "sourceType": "github",
+      "computedHash": "e76b35f6c81958c866cce2ce9f51fa8577d9ded073a83312078c2503e88fd3c4",
       "skillPath": "skills/vue-best-practices/SKILL.md",
-      "computedHash": "e76b35f6c81958c866cce2ce9f51fa8577d9ded073a83312078c2503e88fd3c4"
+      "source": "antfu/skills",
+      "sourceType": "github"
     },
     "wai-aria": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/wai-aria/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "f4715cc7c19a0da801803f6e3c2c028aa6d035f868a734f3e29fc03a30ceb83f",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/wai-aria/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "wcag": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/wcag/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "48b0ef72840281b0c5f322dc9a2792fb3a6bb3481458c4688ef80dc2c94115fd",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/wcag/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "web-bot-auth": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/web-bot-auth/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "3957e6a4d1a1157ee7eaf52c289faa5b932b5921f35a9ba5928c7f5b8415f8be",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/web-bot-auth/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "web-design-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "computedHash": "4f68ae07187fb0d1fb78c88b503d089da4cf5a9d9625d1f2e425b1590bf96d92",
-      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+      "skillPath": "skills/web-design-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "webapp-testing": {
-      "source": "anthropics/skills",
-      "sourceType": "github",
-      "skillPath": "skills/webapp-testing/SKILL.md",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
       "computedHash": "48cd9a742a59250edec6db89cf081ef5465f365e2133f6d6c5e29c380b754b7d",
-      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba"
+      "skillPath": "skills/webapp-testing/SKILL.md",
+      "source": "anthropics/skills",
+      "sourceType": "github"
     },
     "webmcp": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/webmcp/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "fa5a8dd58a07895747dc451d497824a04d268e2d356d73022319731475bbf658",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/webmcp/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "well-known-uris": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/well-known-uris/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "61afcb6cf68860db0851f45ddac75fca8241a55db8cc2d1673df5af4d51413dc",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/well-known-uris/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "wimse": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/wimse/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "f18cd5dfe672777064b62f3ca00bcad1e1f28d69dd64467d6718439de244fe07",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/wimse/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     },
     "workflow": {
-      "source": "vercel/workflow",
-      "sourceType": "github",
-      "skillPath": "skills/workflow/SKILL.md",
+      "commit": "16c62b46e16023c66bc4e3c60b4605e43a31af62",
       "computedHash": "9b9e46751a41ff713a29c6b419d1ff251910bbc691ea584faeef4df612b0c6ac",
-      "commit": "16c62b46e16023c66bc4e3c60b4605e43a31af62"
+      "skillPath": "skills/workflow/SKILL.md",
+      "source": "vercel/workflow",
+      "sourceType": "github"
     },
     "writing-for-agents": {
-      "source": "mattpocock/skills",
-      "sourceType": "github",
-      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823",
       "computedHash": "e79a2476b2417b228922453478d9505a6b9af19f3a412e560728ce62ed3555ca",
-      "commit": "abeeaf95660ba9e8b7c753eb38f441ca707a8823"
+      "skillPath": "skills/productivity/writing-for-agents/SKILL.md",
+      "source": "mattpocock/skills",
+      "sourceType": "github"
     },
     "writing-guidelines": {
-      "source": "vercel-labs/agent-skills",
-      "sourceType": "github",
-      "skillPath": "skills/writing-guidelines/SKILL.md",
+      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62",
       "computedHash": "fe1390adbe2f7ba68d5fb85d3b14a1d55e71ce04cff5c175245c550d1c3a6f7e",
-      "commit": "1a2c79d4e6c4a2283dc2c614b6538cbe1ed5ca62"
+      "skillPath": "skills/writing-guidelines/SKILL.md",
+      "source": "vercel-labs/agent-skills",
+      "sourceType": "github"
     },
     "yaml": {
-      "source": "ScaleDockHQ/scaledock-skills",
-      "sourceType": "github",
-      "skillPath": "skills/yaml/SKILL.md",
+      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
       "computedHash": "661b39b49150aa0ec30a19d7a099da53ffdfbc4261b42ba973d74e9307b95a15",
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e"
+      "skillPath": "skills/yaml/SKILL.md",
+      "source": "ScaleDockHQ/scaledock-skills",
+      "sourceType": "github"
     }
-  }
+  },
+  "version": 2
 }
