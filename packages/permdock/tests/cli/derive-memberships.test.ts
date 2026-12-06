@@ -124,6 +124,51 @@ describe("PD121", () => {
     ]);
   });
 
+  it("compares each scope apart when another scope's source has no table form", () => {
+    const contacts = junctionMembershipSource({
+      table: "customer_contacts",
+      scope: "customer",
+      id: "customer_id",
+      roles: ["customer"],
+      user: {
+        column: "user_id",
+        on: { contact_profile_id: "id" },
+        through: "contact_profiles",
+      },
+      within: { organization: "organization_id" },
+    });
+    const sources = { memberships: [...hook.memberships, contacts] };
+    const organization = {
+      ...table,
+      table: "organization_users",
+      role: through,
+    };
+    expect(
+      pd121({
+        rls: { memberships: { scopes: { organization } } },
+        supabase: { hook: sources },
+      }),
+    ).toStrictEqual([]);
+    expect(
+      pd121({
+        rls: {
+          memberships: {
+            scopes: {
+              organization,
+              customer: {
+                table: "customer_contacts",
+                user: "user_id",
+                role: "role",
+                columns: { customer: "customer_id" },
+              },
+            },
+          },
+        },
+        supabase: { hook: sources },
+      }).map((finding) => finding.target),
+    ).toStrictEqual(["rls.memberships.scopes.customer"]);
+  });
+
   it("reports a restated table and suspension, which the prune removes", () => {
     const config: PermDockConfig = {
       rls: {

@@ -16,6 +16,11 @@ export type BsbAction = {
   readonly action: string;
   readonly key: string | null;
   readonly source: "config" | "provider" | "default";
+  /**
+   * The record type grants the action without a key: its entry names an `owner`
+   * column or a `check` function, or its team holds the action.
+   */
+  readonly keyless?: true;
 };
 
 export type BsbActions =
@@ -102,16 +107,48 @@ export async function bsbActions(
     return { kind: "old" };
   }
   let listed: unknown;
+  let config: unknown;
   try {
-    listed = list(await load(dirname(path), path));
+    config = await load(dirname(path), path);
+    listed = list(config);
   } catch (error) {
     return {
       kind: "invalid",
       message: error instanceof Error ? error.message : String(error),
     };
   }
+  const actions = Array.isArray(listed) ? listed.filter(isAction) : [];
   return {
     kind: "actions",
-    actions: Array.isArray(listed) ? listed.filter(isAction) : [],
+    actions: actions.map((action) =>
+      action.key === null && grantsWithoutKey(config, action)
+        ? { ...action, keyless: true }
+        : action,
+    ),
   };
+}
+
+/**
+ * Whether the record type of `action` grants it without a permission key: an
+ * entry with `owner` or `check` and no `key`, or an action its `team` lists.
+ */
+function grantsWithoutKey(config: unknown, action: BsbAction): boolean {
+  if (action.kind !== "recordType" || !isRecord(config)) {
+    return false;
+  }
+  const subjects = config["subjects"];
+  const subject = isRecord(subjects) ? subjects[action.name] : undefined;
+  if (!isRecord(subject)) {
+    return false;
+  }
+  const permissions = subject["permissions"];
+  const entry = isRecord(permissions) ? permissions[action.action] : undefined;
+  const team = subject["team"];
+  const teamActions = isRecord(team) ? team["actions"] : undefined;
+  return (
+    (isRecord(entry) &&
+      (typeof entry["owner"] === "string" ||
+        typeof entry["check"] === "string")) ||
+    (Array.isArray(teamActions) && teamActions.includes(action.action))
+  );
 }

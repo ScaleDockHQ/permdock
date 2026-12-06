@@ -210,6 +210,59 @@ describe("rls report", () => {
       ).toStrictEqual([]);
     });
 
+    it("follows policies a do block renames, as better-supabase's 0.15 upgrade does", async () => {
+      const policies = ["a", "b", "c", "d"].map(
+        (name) =>
+          `create policy ${name} on public.tasks for update to authenticated using (true);`,
+      );
+      const cwd = project({
+        [MIGRATION]: [
+          ...policies,
+          `create policy bs_session_active on public.tasks as restrictive for all to authenticated using (true);`,
+          `create policy bs_json_one on public.tasks as restrictive for update to authenticated using (true);`,
+          `create policy keep_me on public.tasks for select to authenticated using (true);`,
+          `alter policy keep_me on public.tasks rename to kept;`,
+        ].join("\n"),
+        "supabase/migrations/20260102000000_upgrade.sql": `do $bsb_rename$
+declare
+  v_names constant text[] := array['bs_actor', 'bs_session_active']::text[];
+  v_prefixes constant text[] := array['bs_json_']::text[];
+  r record;
+begin
+  for r in
+    select p.polname as name, p.polrelid::regclass::text as rel
+    from pg_policy p
+    where (p.polname = any (v_names) or exists (select 1 from unnest(v_prefixes) x where starts_with(p.polname, x)))
+      and not exists (select 1 from pg_policy q where q.polrelid = p.polrelid and q.polname = 'bsb_' || substr(p.polname, 4))
+  loop
+    execute format('alter policy %I on %s rename to %I', r.name, r.rel, 'bsb_' || substr(r.name, 4));
+  end loop;
+end
+$bsb_rename$;`,
+        "supabase/migrations/20260103000000_later.sql": [
+          `drop policy if exists bsb_session_active on public.tasks;`,
+          `create policy bsb_session_active on public.tasks as restrictive for all to authenticated using (true);`,
+        ].join("\n"),
+      });
+      const report = await rlsReport({ cwd, config: {} });
+      expect(
+        report.tables[0]?.policies.map((policy) => policy.name).toSorted(),
+      ).toStrictEqual([
+        "a",
+        "b",
+        "bsb_json_one",
+        "bsb_session_active",
+        "c",
+        "d",
+        "kept",
+      ]);
+      expect(
+        (await pd131({ cwd, config: {} })).map((finding) => finding.message),
+      ).toStrictEqual([
+        "public.tasks has 6 update policies for authenticated, more than doctor.policies.max (4): a (permissive, app), b (permissive, app), bsb_json_one (restrictive, library), bsb_session_active (restrictive, library), c (permissive, app), d (permissive, app)",
+      ]);
+    });
+
     it("leaves the count to BS641 when better-supabase's doctor runs PermDock's", async () => {
       const cwd = project({
         [MIGRATION]: many,

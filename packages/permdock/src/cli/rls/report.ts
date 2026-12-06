@@ -6,6 +6,7 @@ import type { CommandResult } from "../core/result.ts";
 import type { SqlConnect } from "../pg.ts";
 import type { SqlPolicy } from "../sql/ast.ts";
 import type { PermDockConfig } from "../types.ts";
+import type { PolicyRename } from "./policy-renames.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { outFiles } from "../core/output-files.ts";
@@ -22,6 +23,12 @@ import { taggedAccessPolicies } from "../sql/bsb-access.ts";
 import { callsHelper, helperCallKeys } from "../sql/helper-calls.ts";
 import { isStripeDataPipelineSchema } from "../sql/platform.ts";
 import { supabaseDir } from "../supabase-dir.ts";
+import {
+  doBlockRenames,
+  doBody,
+  renamedName,
+  renamedPolicy,
+} from "./policy-renames.ts";
 
 /** Who owns a policy, in better-supabase BS641's words. */
 export type PolicyOrigin = "library" | "provider" | "app";
@@ -233,6 +240,31 @@ export function droppedPolicy(
 }
 
 /**
+ * Moves each policy a rename names to its new key. A rename onto a name the
+ * table already has leaves the policy alone, as the renaming loops
+ * better-supabase writes skip it.
+ */
+function applyRenames(
+  byKey: Map<string, RawPolicy>,
+  renames: readonly PolicyRename[],
+): void {
+  for (const rename of renames) {
+    for (const [key, policy] of Array.from(byKey)) {
+      const to = renamedName(rename, policy.schema, policy.table, policy.name);
+      const next =
+        to === undefined
+          ? undefined
+          : policyKey(policy.schema, policy.table, to);
+      if (to === undefined || next === undefined || byKey.has(next)) {
+        continue;
+      }
+      byKey.delete(key);
+      byKey.set(next, { ...policy, name: to });
+    }
+  }
+}
+
+/**
  * The policies the schema files and migrations leave defined, with the policies
  * the `@bsb access` tags render. A file libpg_query rejects throws
  * `SqlSyntaxError` with its line.
@@ -262,6 +294,14 @@ async function policiesFromFiles(
         if (dropped !== undefined) {
           byKey.delete(policyKey(dropped.schema, dropped.table, dropped.name));
         }
+        continue;
+      }
+      if (node.kind === "RenameStmt" || node.kind === "DoStmt") {
+        const renamed = renamedPolicy(node.node);
+        applyRenames(
+          byKey,
+          renamed === undefined ? doBlockRenames(doBody(node.node)) : [renamed],
+        );
         continue;
       }
       const policy = readPolicy(node);
