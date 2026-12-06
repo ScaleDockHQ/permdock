@@ -1552,7 +1552,7 @@
                     "$ref": "https://permdock.com/schemas/pushed-policy-v1.json"
                   },
                   "manifest": {
-                    "$ref": "https://permdock.com/schemas/supabase-manifest-v1.json"
+                    "$ref": "https://permdock.com/schemas/supabase-manifest-v2.json"
                   },
                   "permdockVersion": {
                     "type": "string",
@@ -5469,7 +5469,7 @@
             "$ref": "https://permdock.com/schemas/catalog-v2.json"
           },
           "manifest": {
-            "$ref": "https://permdock.com/schemas/supabase-manifest-v1.json"
+            "$ref": "https://permdock.com/schemas/supabase-manifest-v2.json"
           },
           "policy": {
             "$ref": "https://permdock.com/schemas/pushed-policy-v1.json"

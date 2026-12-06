@@ -233,8 +233,7 @@ function heldKeys(
 
 /**
  * better-supabase's `fixtureRoles` for `personas: 'roles'`: one entry per role
- * the manifest's `fixtureRoles` names, or without that field per catalog role
- * at the tenant scope and global role. A tenant role's `setup` inserts a member
+ * the manifest's `fixtureRoles` names. A tenant role's `setup` inserts a member
  * of `{tenant}` into the first `rls.memberships` table of the tenant scope,
  * with the role's id when the table reads it through a roles table; a global
  * role goes into `rls.roles`. A role it can write no setup for is left out and
@@ -250,13 +249,8 @@ export function fixtureRolesOf(
     (entry) => !("value" in entry.scope) || entry.scope.value === tenantScope,
   );
   const catalogRoles = catalog.roles ?? [];
-  const keys =
-    manifest.fixtureRoles ??
-    catalogRoles
-      .filter((role) => role.on === tenantScope || role.on === undefined)
-      .map((role) => role.key);
   const roles: AuthorizationFixtureRole[] = [];
-  for (const key of keys) {
+  for (const key of manifest.fixtureRoles) {
     const role = catalogRoles.find((entry) => entry.key === key);
     if (role === undefined) {
       problems.push(`fixtureRoles: the catalog has no role ${key}.`);

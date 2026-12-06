@@ -252,9 +252,7 @@ function rowTemplatesOf(
   problems: string[],
 ): Partial<Record<RowTemplate, string>> {
   const rows: { readonly helper: string; readonly idType: string }[] = [];
-  for (const [resource, names] of Object.entries(
-    manifest.names?.resources ?? {},
-  )) {
+  for (const [resource, names] of Object.entries(manifest.names.resources)) {
     if (names.rows === undefined) {
       continue;
     }

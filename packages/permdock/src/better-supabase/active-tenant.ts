@@ -65,9 +65,8 @@ export function activeTenantMismatch(
  * Where the token hook reads the active tenant, as better-supabase names it in
  * `tokenHook.activeOrganizationFrom`: `"resolver"` with
  * `supabase.hook.activeTenant: "request"`, else the hook's `activeFrom`.
- * `undefined` when the manifest has no `activeFrom` or the hook reads an
- * `app_metadata` key other than the tenant claim, which has no better-supabase
- * name.
+ * `undefined` when the hook reads an `app_metadata` key other than the tenant
+ * claim, which has no better-supabase name.
  */
 export function activeOrganizationFrom(
   hook: SupabaseHookManifest["hook"],
@@ -77,9 +76,6 @@ export function activeOrganizationFrom(
     return "resolver";
   }
   const from = hook.activeFrom;
-  if (from === undefined) {
-    return undefined;
-  }
   if ("appMetadata" in from) {
     return from.appMetadata === tenantClaim ? "claim" : undefined;
   }

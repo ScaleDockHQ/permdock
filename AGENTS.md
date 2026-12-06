@@ -33,7 +33,7 @@ A new rule gets `description`, `globs` and `alwaysApply` (Cursor) frontmatter, p
 
 ## Status
 
-`permdock` is on npm; `packages/permdock/package.json` holds the version. Releases follow semver per `roadmap.mdx` Versioning: a breaking change to a name, default or wire format carries a changeset that says so; a breaking wire-format change bumps that format's major. Every wire format is `v1` except the snapshot, the catalog and the CLI result (`snapshot-v2.json`, `catalog-v2.json`, `cli-result-v2.json`). Node.js 26, pnpm 12.18.0 (`devEngines` downloads it), TypeScript 7.
+`permdock` is on npm; `packages/permdock/package.json` holds the version. Releases follow semver per `roadmap.mdx` Versioning: a breaking change to a name, default or wire format carries a changeset that says so; a breaking wire-format change bumps that format's major. Every wire format is `v1` except the snapshot, the catalog, the CLI result and the Supabase manifest (`snapshot-v2.json`, `catalog-v2.json`, `cli-result-v2.json`, `supabase-manifest-v2.json`). Node.js 26, pnpm 12.18.0 (`devEngines` downloads it), TypeScript 7.
 
 ## Repo layout
 

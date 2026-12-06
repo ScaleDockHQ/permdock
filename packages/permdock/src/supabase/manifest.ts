@@ -1,5 +1,6 @@
 import type { StandardSchemaV1 } from "@standard-schema/spec";
 
+import { isRecord } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { checkSchema, copyJson } from "../core/json-schema.ts";
 import { PermDockValidationError } from "../core/validation-error.ts";
@@ -10,7 +11,7 @@ import { supabaseManifestSchema } from "./manifest-schema.ts";
  * `permdock.manifest.json`: the contract between the generated hook and SQL
  * helpers and a package that writes policies or claims next to them. `version`
  * is the major of this shape; a field is only ever added within it.
- * `schemas/supabase-manifest-v1.json` is its JSON Schema.
+ * `schemas/supabase-manifest-v2.json` is its JSON Schema.
  */
 /** An `app_metadata` key, or a column of a table joined on `id`. */
 export type SupabaseManifestActiveFrom =
@@ -18,8 +19,8 @@ export type SupabaseManifestActiveFrom =
   | { readonly table: string; readonly column: string; readonly id: string };
 
 export type SupabaseHookManifest = {
-  readonly $schema: "https://permdock.com/schemas/supabase-manifest-v1.json";
-  readonly version: 1;
+  readonly $schema: "https://permdock.com/schemas/supabase-manifest-v2.json";
+  readonly version: 2;
   readonly hook: {
     readonly schema: string;
     readonly function: "custom_access_token_hook";
@@ -34,10 +35,9 @@ export type SupabaseHookManifest = {
     readonly before?: readonly string[];
     /**
      * Where the hook reads the active first-scope id
-     * (`supabase.hook.activeFrom`). Absent from a manifest written before
-     * 0.10.
+     * (`supabase.hook.activeFrom`).
      */
-    readonly activeFrom?: SupabaseManifestActiveFrom;
+    readonly activeFrom: SupabaseManifestActiveFrom;
     /**
      * `"request"` when the app resolves the active tenant per request
      * (`supabase.hook.activeTenant`), so better-supabase reads it as
@@ -93,19 +93,15 @@ export type SupabaseHookManifest = {
    * `subjectFromSupabase` depend on, as of the `matrix` release tag. A client
    * SDK that lacks one cannot serve this policy.
    */
-  readonly requires?: SupabaseManifestRequires;
-  /**
-   * The SQL names the generated RLS exposes, as `resolveNames` gives them.
-   * Absent from a manifest written before 0.8.
-   */
-  readonly names?: SupabaseManifestNames;
+  readonly requires: SupabaseManifestRequires;
+  /** The SQL names the generated RLS exposes, as `resolveNames` gives them. */
+  readonly names: SupabaseManifestNames;
   /**
    * The role keys the `defineSeeds` fixtures give a member, sorted; without
    * fixture memberships, every role at the root scope and every global role.
    * The better-supabase provider writes one `fixtureRoles` entry for each.
-   * Absent from a manifest written before 0.26.
    */
-  readonly fixtureRoles?: readonly string[];
+  readonly fixtureRoles: readonly string[];
 };
 
 /** The SQL helpers named after one scope, unqualified. */
@@ -308,7 +304,7 @@ export type SupabaseManifestRls = {
    * Whether custom roles live in the helpers' tables (`rls.customRoles` in
    * `database` mode).
    */
-  readonly customRoles?: boolean;
+  readonly customRoles: boolean;
   /**
    * `rls.customRoleWrites.roles.tenant`: the tenant column of the custom-role
    * table. A role source's `where` treats a non-null value as a custom role.
@@ -354,30 +350,28 @@ export type SupabaseManifestRls = {
   /**
    * Whether every holder of a table's select permissions in a tenant reads the
    * same rows, read from the select policies the schema files, migrations and
-   * `rls.out` leave defined. Absent from a manifest written before 0.31.
+   * `rls.out` leave defined; empty when they create no table.
    */
-  readonly tableReads?: readonly SupabaseManifestTableRead[];
+  readonly tableReads: readonly SupabaseManifestTableRead[];
   /**
    * The functions the schema files define that better-supabase's doctor BS430
    * accepts in a `share: "tenant"` fill: `language sql`, `security invoker`,
    * `stable` or `immutable`, no caller identity, reading `tenant` tables only.
-   * Absent from a manifest written before 0.31.
+   * Empty when `tableReads` is.
    */
-  readonly sharedFunctions?: readonly SupabaseManifestSharedFunction[];
+  readonly sharedFunctions: readonly SupabaseManifestSharedFunction[];
   /**
    * The generated helpers whose answer for one tenant and one key depends only
    * on the caller's grants of that key in that tenant, so two callers with an
-   * equal `grantFingerprint` for the key get the same answer. Absent from a
-   * manifest written before 0.31.
+   * equal `grantFingerprint` for the key get the same answer.
    */
-  readonly tenantPureHelpers?: readonly SupabaseManifestTenantHelper[];
+  readonly tenantPureHelpers: readonly SupabaseManifestTenantHelper[];
   /**
    * The one-argument helpers a shared function may call with a literal key.
    * Each reads the tenant from the token, so better-supabase's
    * `permissionFilters` (which checks the key argument only) can list them.
-   * Absent from a manifest written before 0.34.
    */
-  readonly permissionFilters?: readonly SupabaseManifestPermissionFilter[];
+  readonly permissionFilters: readonly SupabaseManifestPermissionFilter[];
   readonly apiKeys?: {
     readonly claim: string;
     readonly scopes: string;
@@ -405,9 +399,9 @@ export type SupabaseManifestTenantHelper = {
   readonly keyArgument: string;
   /**
    * The zero-based position of `keyArgument`, which better-supabase's
-   * `permissionFilters` names. Absent from a manifest written before 0.33.
+   * `permissionFilters` names.
    */
-  readonly keyPosition?: number;
+  readonly keyPosition: number;
   /** The argument that holds the tenant id; it must be the entry's tenant. */
   readonly tenantArgument: string;
 };
@@ -496,9 +490,10 @@ export function hasTokenHook(
 
 /**
  * Reads a `permdock.manifest.json` document (parsed, or the JSON text) and
- * validates it against `schemas/supabase-manifest-v1.json`. Returns a
+ * validates it against `schemas/supabase-manifest-v2.json`. Returns a
  * deep-frozen copy built from own keys; throws `PermDockValidationError` with
- * every issue, so a manifest of another major is refused.
+ * every issue. A manifest of another major, such as a v1 one, is refused on its
+ * `version` alone.
  */
 export function parseSupabaseManifest(json: unknown): SupabaseManifest {
   const issues: StandardSchemaV1.Issue[] = [];
@@ -516,6 +511,14 @@ export function parseSupabaseManifest(json: unknown): SupabaseManifest {
     }
   }
   const copy = copyJson(input, [], issues, new Set());
+  const version: unknown =
+    issues.length === 0 && isRecord(copy) ? copy["version"] : undefined;
+  if (typeof version === "number" && version !== 2) {
+    issues.push({
+      message: `Expected 2, got ${String(version)}: run permdock supabase inspect --out to write a v2 manifest`,
+      path: ["version"],
+    });
+  }
   if (issues.length === 0) {
     checkSchema(supabaseManifestSchema, copy, [], issues);
   }
