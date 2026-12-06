@@ -21,7 +21,9 @@ export function toRequest(
     req.method ?? "GET",
     headersFrom(req.headers),
     req.body,
-    stream === null ? undefined : () => incomingBody(stream),
+    stream === null
+      ? undefined
+      : (): ReadableStream<Uint8Array> => incomingBody(stream),
   );
 }
 

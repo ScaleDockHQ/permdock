@@ -304,19 +304,19 @@ export function operationPermissions(
         : route;
     };
     return {
-      forRequest(method, path) {
+      forRequest(method, path): Permission | undefined {
         return match(method, path)?.permission;
       },
-      forOperation(id) {
+      forOperation(id): Permission | undefined {
         return ids.get(id)?.permission;
       },
-      oauthScopesForRequest(method, path) {
+      oauthScopesForRequest(method, path): readonly string[] | undefined {
         return match(method, path)?.oauthScopes;
       },
-      oauthScopesForOperation(id) {
+      oauthScopesForOperation(id): readonly string[] | undefined {
         return ids.get(id)?.oauthScopes;
       },
-      entries() {
+      entries(): readonly OperationDeclaration[] {
         return subset.map((route) => ({
           method: route.method,
           path: route.path,

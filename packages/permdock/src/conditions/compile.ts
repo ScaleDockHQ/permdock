@@ -700,8 +700,7 @@ function compileNode(
     case "notIn":
       return compileCompare(condition, options);
     default: {
-      const exhaustive: never = condition;
-      void exhaustive;
+      condition satisfies never;
       throw nonPortable("unknown condition");
     }
   }

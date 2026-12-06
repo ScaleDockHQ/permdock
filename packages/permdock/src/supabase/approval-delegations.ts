@@ -99,7 +99,7 @@ export function tableApprovalDelegationSource(
   );
   return {
     name: "table",
-    async delegationsFor(query) {
+    async delegationsFor(query): Promise<ApprovalDelegation[]> {
       const values: unknown[] = [query.delegate, query.at];
       let tenant = "d.tenant is null";
       if (query.tenant !== undefined) {

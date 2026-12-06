@@ -39,7 +39,7 @@ export function stripeEntitlementSource(options: {
   ) => string | undefined | PromiseLike<string | undefined>;
 }): EntitlementSource {
   return {
-    async entitlementsFor(principal, query) {
+    async entitlementsFor(principal, query): Promise<string[]> {
       if (query.tenant === undefined) {
         return [];
       }

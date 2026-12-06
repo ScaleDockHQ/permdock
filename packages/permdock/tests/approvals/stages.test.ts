@@ -292,7 +292,6 @@ group("approval modes and approver kinds", () => {
   it("describes every stage's approvers", async () => {
     const permdock = getPermDockSync(policy, { id: "alice" });
     const decision = permdock.decide(permissions.expense.pay, rows.expense[0]);
-    // oxlint-disable-next-line vitest/prefer-importing-vitest-globals -- permdock's describe(), not Vitest's
     expect(describe(decision).detail).toBe(
       "expense.pay requires approval from manager and approver.",
     );

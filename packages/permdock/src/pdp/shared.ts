@@ -92,7 +92,7 @@ export type TtlCache<T> = {
 export function ttlCache<T>(ttl: number): TtlCache<T> {
   const entries = new Map<string, { readonly at: number; readonly value: T }>();
   return {
-    get(key) {
+    get(key): T | undefined {
       if (ttl <= 0) {
         return undefined;
       }
@@ -103,7 +103,7 @@ export function ttlCache<T>(ttl: number): TtlCache<T> {
       entries.delete(key);
       return undefined;
     },
-    set(key, value) {
+    set(key, value): void {
       if (ttl <= 0) {
         return;
       }

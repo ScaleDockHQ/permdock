@@ -1,4 +1,8 @@
-import type { OpenApiFactory } from "./types.ts";
+import type {
+  OpenApiDescribe,
+  OpenApiFactory,
+  OpenApiSecurityRequirement,
+} from "./types.ts";
 
 import {
   asList,
@@ -26,13 +30,13 @@ function extendOperation(
 
 export const createPermDock: OpenApiFactory = (policy, options) => {
   return {
-    securitySchemes() {
+    securitySchemes(): Readonly<Record<string, unknown>> {
       return securitySchemesOf(policy, options);
     },
-    security(permission, extra) {
+    security(permission, extra): readonly OpenApiSecurityRequirement[] {
       return securityOf(policy, options, asList(permission), extra?.anyOf);
     },
-    describe(permission, extra) {
+    describe(permission, extra): OpenApiDescribe {
       return describeOf(policy, options, asList(permission), extra?.anyOf);
     },
     spec(permission) {
@@ -42,13 +46,15 @@ export const createPermDock: OpenApiFactory = (policy, options) => {
           describeOf(policy, options, asList(permission)),
         );
     },
-    overlay(overlayOptions) {
+    overlay(overlayOptions): Record<string, unknown> {
       return overlayOf(policy, options, overlayOptions ?? {});
     },
-    securityProfileRequirements(scopeSets) {
+    securityProfileRequirements(
+      scopeSets,
+    ): Readonly<Record<string, unknown>> | undefined {
       return securityProfileRequirementsOf(policy, options, scopeSets);
     },
-    catalog() {
+    catalog(): Record<string, unknown> {
       return catalogOf(options);
     },
   };

@@ -57,7 +57,7 @@ describe("type helpers", () => {
       >();
       return null;
     }
-    void Component;
+    expectTypeOf(Component).toBeFunction();
   });
 
   it("names a map's operations with OperationNameOf", () => {

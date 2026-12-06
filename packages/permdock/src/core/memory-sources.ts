@@ -14,7 +14,7 @@ export function memoryEntitlementSource(
   entries: Readonly<Record<string, readonly string[]>>,
 ): EntitlementSource {
   return {
-    entitlementsFor(_principal, options) {
+    entitlementsFor(_principal, options): string[] {
       return options.tenant === undefined
         ? []
         : [...(entries[options.tenant] ?? [])];

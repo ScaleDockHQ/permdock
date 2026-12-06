@@ -9,10 +9,9 @@ import { createReceiver } from "./receiver.ts";
 import { memoryReplayStore } from "./replay.ts";
 
 export function createPermDock<TUser, TPrincipal extends Principal = Principal>(
-  policy: Policy<TUser, TPrincipal>,
+  _policy: Policy<TUser, TPrincipal>,
   options: SsfPermDockOptions,
 ): SsfPermDock {
-  void policy;
   if (typeof options.subject !== "function") {
     throw new TypeError("PermDock: permdock/ssf requires subject.");
   }

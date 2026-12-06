@@ -51,11 +51,11 @@ function dbIo(dbUrl: string): {
   readonly readStdin: () => Promise<string>;
 } {
   return {
-    stdout(text) {
-      void text;
+    stdout: () => {
+      // The CLI's report is not under test here.
     },
-    stderr(text) {
-      void text;
+    stderr: () => {
+      // The CLI's report is not under test here.
     },
     readStdin: () => Promise.resolve(dbUrl),
   };

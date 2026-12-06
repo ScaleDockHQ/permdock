@@ -57,7 +57,7 @@ export function createNextConfig(options: CreateNextConfigOptions): NextConfig {
           ? { exclude: ["error", "warn"] }
           : false,
     },
-    headers() {
+    headers(): ReturnType<NonNullable<NextConfig["headers"]>> {
       return Promise.resolve([
         { source: "/(.*)", headers: documentSecurityHeaders },
       ]);
