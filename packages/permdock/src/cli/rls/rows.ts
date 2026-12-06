@@ -468,6 +468,31 @@ function allowReach(
 }
 
 /**
+ * The rows of `permission` (a SQL text expression) in each tenant where the
+ * caller holds any of its grants, conditioned ones included, through the tenant
+ * form of the row helper.
+ */
+function tenantLedSql(
+  ctx: RlsSqlContext,
+  root: string,
+  rows: string,
+  permission: string,
+  column: string,
+): string {
+  const tenants = qualified(ctx, permittedByPermissionHelper(root));
+  return `select ${column} from unnest(array(select ${tenants}(${permission}, true))) t(id) cross join lateral ${rows}(${permission}, t.id) ${column}`;
+}
+
+/** The caller holds an allow of `permission` through a global role. */
+function heldGloballySql(ctx: RlsSqlContext, permission: string): string {
+  const keys = qualified(ctx, PERMISSION_HELPERS.grantKeys);
+  const has = qualified(ctx, HELPERS.has);
+  const held = (effect: string): string =>
+    `exists (select 1 from ${keys}(${permission}, 'global'${effect}) g(k) where ${has}(g.k))`;
+  return `${held("")} or ${held(", 'conditioned-allow'")}`;
+}
+
+/**
  * The ids of a resource's rows a permission reaches, as one uncorrelated
  * `select` for `<fk> = any(array(<select>))`, so a policy runs it once per
  * statement instead of a `can_<resource>` call per row. A permission held
@@ -498,16 +523,11 @@ export function rowSetSql(
       if (!tenantLed) {
         return `select r from ${rows}(${literal}) r`;
       }
-      const tenants = qualified(ctx, permittedByPermissionHelper(root));
-      const led = `select r from unnest(array(select ${tenants}(${literal}, true))) t(id) cross join lateral ${rows}(${literal}, t.id) r`;
+      const led = tenantLedSql(ctx, root, rows, literal, "r");
       if (reach === "root") {
         return led;
       }
-      const keys = qualified(ctx, PERMISSION_HELPERS.grantKeys);
-      const has = qualified(ctx, HELPERS.has);
-      const held = (effect: string): string =>
-        `exists (select 1 from ${keys}(${literal}, 'global'${effect}) g(k) where ${has}(g.k))`;
-      return `${led} union all select r from ${rows}(${literal}) r where ${held("")} or ${held(", 'conditioned-allow'")}`;
+      return `${led} union all select r from ${rows}(${literal}) r where ${heldGloballySql(ctx, literal)}`;
     }
     default: {
       const exhaustive: never = reach;
@@ -677,8 +697,66 @@ grant execute on function ${count}(text, ${tenantType}, integer) to authenticate
 `;
 }
 
+/** `p_permission` is one of `keys`. */
+function permissionAmong(keys: readonly string[]): string {
+  return `p_permission in (${keys.map(quoteLiteral).join(", ")})`;
+}
+
+/**
+ * The query of `permitted_<resource>_rows(p_permission)`. A permission whose
+ * allows all reach the caller through roles at the root scope only matches rows
+ * in tenants where the caller holds one of its grants, so it reads those
+ * tenants' rows through the tenant column's index instead of every tenant's;
+ * one also held through global roles does so unless the caller holds such a
+ * grant. Every other permission scans the table. Both sides test only
+ * `p_permission` and the caller, so the planner runs one of them.
+ */
+function wholeSetQuery(
+  ctx: RlsSqlContext,
+  policy: Policy,
+  node: ResourceNode,
+  rows: string,
+  table: string,
+  idType: string,
+  branches: ReadonlyMap<string, readonly CompiledBranch[]>,
+): string {
+  const scan = (where: string): string =>
+    rowsQuery(
+      `select ${quoteIdent(node.id)}::${idType}`,
+      table,
+      where,
+      rowsCaseSql(ctx, node, branches),
+    );
+  const root = rootScope(ctx.scopes);
+  if (root === undefined || tenantColumnOf(ctx, node) === undefined) {
+    return scan("");
+  }
+  const keys = [...branches.keys()].toSorted();
+  const reachOf = (reach: ReturnType<typeof allowReach>): readonly string[] =>
+    keys.filter((key) => allowReach(ctx, policy, key) === reach);
+  const rootOnly = reachOf("root");
+  const orGlobal = reachOf("root-or-global");
+  const leads = [
+    ...(rootOnly.length === 0 ? [] : [permissionAmong(rootOnly)]),
+    ...(orGlobal.length === 0
+      ? []
+      : [
+          `(${permissionAmong(orGlobal)} and not (${heldGloballySql(ctx, "p_permission")}))`,
+        ]),
+  ];
+  if (leads.length === 0) {
+    return scan("");
+  }
+  const led = leads.join(" or ");
+  return `${tenantLedSql(ctx, root, rows, "p_permission", "r")}
+  where ${led}
+  union all
+  (${scan(`(${led}) is not true\n    and `)})`;
+}
+
 function resourceSql(
   ctx: RlsSqlContext,
+  policy: Policy,
   node: ResourceNode,
   branches: ReadonlyMap<string, readonly CompiledBranch[]>,
   narrowed: ReadonlyMap<string, readonly CompiledBranch[]>,
@@ -691,22 +769,17 @@ function resourceSql(
   const match = qualified(ctx, matchHelper(node.name));
   const rows = `-- ${node.name}: one predicate, called by the set, the id list and both row forms
 ${matchSql(ctx, node, table, narrowed)}
--- ${node.name}: ids of the rows the caller may act on with p_permission, as the table's policies decide it
+${tenantRowsSql(ctx, node, fn, table, idType, branches)}-- ${node.name}: ids of the rows the caller may act on with p_permission, as the table's policies decide it
 ${rowSetFunctionSql(ctx, {
   fn,
   node,
   params: [["p_permission", "text"]],
   idType,
-  query: rowsQuery(
-    `select ${quoteIdent(node.id)}::${idType}`,
-    table,
-    "",
-    rowsCaseSql(ctx, node, branches),
-  ),
+  query: wholeSetQuery(ctx, policy, node, fn, table, idType, branches),
 })}
 ${candidatesSql(fn, table, quoteIdent(node.id), idType, match)}
 ${idsInSql(ctx, node, fn, idType)}
-${tenantRowsSql(ctx, node, fn, table, idType, branches)}${rowSql(ctx, node, table)}
+${rowSql(ctx, node, table)}
 ${rowByIdSql(ctx, node, table, idType)}`;
   if (ctx.dialect === "neon") {
     return rows;
@@ -768,6 +841,7 @@ export function rowHelpersSql(
     chunks.push(
       resourceSql(
         ctx,
+        policy,
         node,
         rowBranchesOf(branches, name),
         rowBranchesOf(narrowed, name),
