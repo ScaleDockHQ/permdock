@@ -19,16 +19,15 @@
   },
   "dependencies": {
     "@base-ui/react": "catalog:",
+    "@shadcn/react": "catalog:",
     "@streamdown/cjk": "catalog:",
     "@streamdown/code": "catalog:",
     "@streamdown/math": "catalog:",
-    "ai": "catalog:",
     "class-variance-authority": "catalog:",
     "cn": "catalog:",
     "lucide-react": "catalog:",
     "shiki": "catalog:",
-    "streamdown": "catalog:",
-    "use-stick-to-bottom": "catalog:"
+    "streamdown": "catalog:"
   },
   "devDependencies": {
     "@permdock/typescript-config": "workspace:*",

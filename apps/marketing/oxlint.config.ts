@@ -24,7 +24,8 @@ export default defineConfig({
     "eslint/no-undefined": "off",
     // Node built-ins are imported by name (3 findings).
     "unicorn/import-style": "off",
-    // Loaders resolve repo paths from `import.meta.url`, which Next.js bundling rewrites (3 findings).
+    // Loaders resolve repo paths from `import.meta.url`, which Next.js bundling rewrites, and Turbopack
+    // leaves `import.meta.dirname` undefined (vercel/next.js#60879; 3 findings).
     "unicorn/prefer-import-meta-properties": "off",
     // Changelog and count loaders narrow regex groups and parsed JSON (4 findings).
     "typescript/no-unsafe-type-assertion": "off",

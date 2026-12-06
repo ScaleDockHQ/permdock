@@ -39,7 +39,7 @@ Inter is `--font-sans` and Geist Mono is `--font-mono`, both loaded with `next/f
 
 ## Components
 
-- `packages/ui/src/components` holds shadcn/ui (`base-vega`, Base UI primitives) and the AI Elements. `packages/ui/src/reui` holds ReUI. Import each file on its own path (`@permdock/ui/components/button`); there is no barrel.
+- `packages/ui/src/components` holds shadcn/ui (`base-vega`, Base UI primitives), including `message`, `bubble` and `message-scroller` for chat. `components/ai-elements` holds thin wrappers that follow the shadcn/ui AI Elements patterns (`ui.shadcn.com/docs/ai-elements/base/<name>`); refresh them from those pages, not from the deprecated `vercel/ai-elements` registry. `packages/ui/src/reui` holds ReUI. Import each file on its own path (`@permdock/ui/components/button`); there is no barrel.
 - Add a primitive with the shadcn CLI from `packages/ui`, and keep the vendored file as published. Changes go in a wrapper in the app.
 - A link that looks like a button is `ButtonLink` (`apps/marketing/components/site/button-link.tsx`): a server-rendered `SiteLink` with `buttonVariants`. `Button` is for actions; `Button render={<SiteLink />}` ships Base UI's button to the client for a plain link.
 - `apps/marketing/components/blocks` and `components/examples` are ReUI blocks, installed with the shadcn CLI and adapted in data, copy and props only; structure and classes stay as published. `components/sections` composes them into pages; `components/site` is the chrome.

@@ -20,7 +20,7 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0012](./0012-cross-zone-links.md)                                | Cross-zone links are plain anchors                                                                                                   |
 | [0013](./0013-no-fumadocs-openapi.md)                             | No `fumadocs-openapi` pages                                                                                                          |
 | [0014](./0014-no-fumadocs-twoslash.md)                            | Withdrawn: no page uses Twoslash, which the standard now allows                                                                      |
-| [0015](./0015-ask-ai-input.md)                                    | Ask AI input built from `InputGroup`                                                                                                 |
+| [0015](./0015-ask-ai-input.md)                                    | Withdrawn: the shadcn/ui AI Elements Prompt Input is built from `InputGroup`                                                         |
 | [0016](./0016-portless-names.md)                                  | Portless names under `permdock.localhost`                                                                                            |
 | [0017](./0017-permdock-skill-prefix.md)                           | Consumer skills are named `permdock` or `permdock-<topic>`                                                                           |
 | [0018](./0018-blocked-majors.md)                                  | Majors that stay on the previous line until a blocker clears                                                                         |
@@ -90,3 +90,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0084](./0084-better-supabase-0-92-0-pin-and-release-age.md)      | better-supabase 0.92.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0083                           |
 | [0085](./0085-supabase-amr-and-assurance-in-rls.md)               | Supabase `amr` fills `principal.assurance`, and RLS compiles assurance grantees on Supabase                                          |
 | [0086](./0086-better-supabase-0-95-0-pin-and-release-age.md)      | better-supabase 0.95.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0084                           |
+| [0087](./0087-workflow-5-9-0-and-vercel-trust-excludes.md)        | workflow 5.9.0 is the catalog pin, with exact trust excludes for four Vercel packages, amending 0073 and 0074                        |

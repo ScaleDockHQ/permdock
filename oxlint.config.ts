@@ -39,7 +39,8 @@ const runtimeOnlyEnv = [
 ];
 
 // eslint-plugin-turbo reads only the legacy `globalEnv` keys, not the
-// `futureFlags.globalConfiguration` block, so it gets turbo.json's lists here.
+// `futureFlags.globalConfiguration` block, so it gets turbo.json's lists here
+// (vercel/turborepo#15221).
 // SAFETY: turbo.json is the repository's own file and its schema is checked by turbo.
 const turbo = JSON.parse(
   readFileSync(new URL("turbo.json", import.meta.url), "utf-8"),

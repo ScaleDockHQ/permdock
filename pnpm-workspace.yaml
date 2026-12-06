@@ -30,7 +30,7 @@ catalog:
   "@sentry/nextjs": 11.10.0
   "@t3-oss/env-nextjs": 0.13.11
   "@vercel/analytics": 2.0.1
-  "@vercel/speed-insights": 2.0.0
+  "@vercel/speed-insights": 2.1.1
   valibot: 1.5.0
   temporal-polyfill: 1.0.8
   "@changesets/assemble-release-plan": 7.0.0
@@ -80,7 +80,7 @@ catalog:
   "@prisma/adapter-pg": 7.10.1
   "@prisma/client": 7.10.1
   prisma: 7.10.0
-  eve: 1.6.0
+  eve: 1.9.0
   expo: 58.0.23
   expo-constants: 58.0.16
   expo-linking: 58.0.16
@@ -90,8 +90,6 @@ catalog:
   express: 5.3.0
   kysely: 0.29.8
   launch-editor: 2.14.2
-  systeminformation: 5.33.19
-  follow-redirects: 1.16.2
   node-forge: 1.4.3
   multer: 2.5.0
   fastify: 5.12.8
@@ -112,7 +110,8 @@ catalog:
   oxc-parser: 0.160.0
   eslint-plugin-turbo: 2.11.11
   oxlint-plugin-react-doctor: 0.9.21
-  "@shadcn/lint": 0.2.3
+  "@shadcn/lint": 0.2.5
+  "@shadcn/react": 0.3.1
   oxfmt: 0.78.0
   oxlint: 1.93.0
   oxlint-tsgolint: 7.0.2006
@@ -125,8 +124,8 @@ catalog:
   reflect-metadata: 0.2.2
   rxjs: 7.8.2
   react: 19.3.1
-  shadcn: 4.23.0
-  shiki: 4.5.0
+  shadcn: 4.24.1
+  shiki: 4.6.0
   happy-dom: 21.0.4
   react-dom: 19.3.1
   react-router: 8.5.3
@@ -154,14 +153,13 @@ catalog:
   zod: 4.6.7
   motion: 14.9.0
   sonner: 2.0.8
-  "@streamdown/cjk": 1.0.4
-  "@streamdown/code": 2.0.0
-  "@streamdown/math": 1.0.3
-  streamdown: 2.7.1
-  use-stick-to-bottom: 1.1.6
+  "@streamdown/cjk": 1.0.5
+  "@streamdown/code": 2.0.1
+  "@streamdown/math": 1.0.4
+  streamdown: 2.8.1
   "@ai-sdk/otel": 1.0.179
   dotenv-cli: 11.1.0
-  portless: 0.17.0
+  portless: 0.19.0
   better-supabase: 0.95.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.8.1
@@ -177,7 +175,7 @@ catalog:
   fastest-levenshtein: 1.0.16
   "@vercel/detect-agent": 1.2.7
   "@vercel/firewall": 1.2.6
-  botid: 1.5.12
+  botid: 1.5.14
   "@pgkit/client": 0.6.1
   "@pgkit/migra": 0.6.1
   "@supabase/pg-delta": 1.0.0-alpha.61
@@ -190,7 +188,7 @@ catalog:
   "@babel/core": 8.0.10
   chat: 4.45.0
   resend: 6.37.0
-  workflow: 5.4.0
+  workflow: 5.9.0
   "@solidjs/start": 2.2.3
   "@sveltejs/kit": 3.4.1
   "@tanstack/react-start": 1.169.7
@@ -268,10 +266,6 @@ catalogs:
 auditConfig:
   # No patched release yet; drop each entry once one ships.
   ignoreGhsas:
-    # node-forge <=1.4.0, through the Expo CLI dev server; no signature verification at runtime.
-    - GHSA-86w9-cpqp-85rv
-    # braces <=3.0.3, through micromatch in Expo's Metro file map; build-time globs only.
-    - GHSA-vfj7-8cjw-p6xm
     # decode-uri-component <=0.5.0, through query-string 7 under expo-router in the Expo example;
     # the fix ships only in the ESM-only 0.5.1, which query-string 7 cannot require.
     - GHSA-qr28-fpjm-wq7f
@@ -279,19 +273,6 @@ catalogMode: strict
 catalogPrune: true
 engineStrict: true
 minimumReleaseAge: 1440
-minimumReleaseAgeExclude:
-  # Adopted the day they shipped; drop each entry after its date (decisions 0070 and 0071).
-  # Drop after 2026-12-03 09:41 UTC (decision 0086).
-  - better-supabase@0.95.0
-  # Drop after 2026-11-12 18:38 UTC.
-  - turbo@2.11.11
-  - eslint-plugin-turbo@2.11.11
-  - "@turbo/darwin-64@2.11.11"
-  - "@turbo/darwin-arm64@2.11.11"
-  - "@turbo/linux-64@2.11.11"
-  - "@turbo/linux-arm64@2.11.11"
-  - "@turbo/windows-64@2.11.11"
-  - "@turbo/windows-arm64@2.11.11"
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
@@ -309,6 +290,14 @@ trustPolicyExclude:
   # Reaches react-native-web through fbjs; its 1.0.x releases carry weaker trust
   # evidence than an earlier release, which `no-downgrade` rejects.
   - ua-parser-js
+  # workflow 5.9.0 reaches these through `@workflow/core` and `@workflow/world-vercel`. Vercel publishes them through a trusted
+  # publisher from a private repository, so they carry no provenance, which `no-downgrade` rejects (vercel/vercel#17408, #17793;
+  # decision 0074). These versions only; drop each once it is 30 days old: cli-config after 2026-12-12 16:01 UTC, the others
+  # after 2027-01-02 00:56 UTC.
+  - "@vercel/cli-config@0.4.0"
+  - "@vercel/cli-exec@1.1.0"
+  - "@vercel/functions@3.12.1"
+  - "@vercel/oidc@5.0.1"
 trustPolicyExcludePrune: true
 
 peerDependencyRules:
@@ -317,15 +306,11 @@ peerDependencyRules:
     "react-native-reanimated>react-native": "0.88"
     # Only its optional Nest integration needs the peer; tests/integration runs Nest 12.
     "@supabase/server>@nestjs/common": "12"
-    # Reached only through `workflow`'s Nest integration, which no workspace loads; @supabase/server picks Nest 11 beside it.
-    "@nestjs/core>@nestjs/common": "11"
     # typegen 0.6.0 pins oxfmt 0.66.0 exactly; the example's `better-supabase gen` formats with the repo's oxfmt.
     "@supabase/postgrest-typegen>oxfmt": "0.78"
     # The optional typescript peer of SvelteKit 3 reads only its public types; the repository builds with TypeScript 7.
     "@sveltejs/kit>typescript": "7"
-    # workflow stays 5.4.0: 5.7.1 fails trustPolicy (`@vercel/functions@3.11.3` lacks provenance, decision 0074). better-supabase 0.87.0 asks for >=5.8.0; the rule stays until that pin is retried.
-    "better-supabase>workflow": "5"
-    # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1.
+    # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1. Drop once vercel/eve#6462 ships.
     "eve>solid-js": "1"
 
 # The VS Code TypeScript native preview looks for `@typescript/typescript-<platform>`
@@ -346,25 +331,12 @@ packageExtensions:
         optional: true
       "@typescript-eslint/parser":
         optional: true
-  # `workflow` always installs its Nest integration; only `workflow/nest` loads these peers.
-  "@workflow/nest":
-    peerDependenciesMeta:
-      "@nestjs/common":
-        optional: true
-      "@nestjs/core":
-        optional: true
-      "@swc/cli":
-        optional: true
-      "@swc/core":
-        optional: true
 
 # No `typescript: 'catalog:'` override: tests/types pins TypeScript 5.9 and 6
 # through `catalog:ts59` and `catalog:ts6`, and an override would force them to 7.
 overrides:
   # tsdown's optional attw peer is unused (no `attw` option) and pins TypeScript 5.6.1-rc exactly.
   "@arethetypeswrong/core": "-"
-  # `@workflow/nest` peers on the SWC CLI, which only `workflow/nest` loads and no workspace does; `@swc/core` stays for `@workflow/builders`.
-  "@swc/cli": "-"
   # `better-supabase`, `@vercel/analytics` and `@vercel/speed-insights` take Nuxt as an optional peer; no workspace uses it, and auto-installed peers pulled in about 200 packages.
   nuxt: "-"
   # drizzle-orm takes kysely as an optional peer; one kysely keeps one drizzle-orm variant, so its `SQL` type matches between permdock and the examples.
@@ -373,10 +345,6 @@ overrides:
   launch-editor: "catalog:"
   # GHSA-7589-6fvf-x4pw: effect <=3.22.0, through @prisma/config under prisma.
   effect: "catalog:"
-  # GHSA-3f7j-7jwc-fxfj: systeminformation <5.33.16, through @dotenvx/dotenvx under shadcn.
-  systeminformation: "catalog:"
-  # GHSA-mrwp-f3q8-3g9p: follow-redirects <=1.16.1, through axios under the Slack adapter in the chat-sdk example.
-  follow-redirects: "catalog:"
   # node-forge <=1.4.0 (PEM decoding ReDoS), through the Expo CLI.
   node-forge: "catalog:"
   # drizzle-orm also takes pg as an optional peer; @prisma/adapter-pg and @supabase/server pin an older patch.
@@ -385,7 +353,7 @@ overrides:
   next: "catalog:"
   react: "catalog:"
   react-dom: "catalog:"
-  # `@ai-sdk/react` and `@ai-sdk/otel` depend on the `ai` they shipped with. The catalog is newer, and two copies give the chat example two incompatible `chat` types.
+  # `@ai-sdk/react` and `@ai-sdk/otel` depend on the `ai` they shipped with (vercel/ai#25333). The catalog is newer, and two copies give the chat example two incompatible `chat` types.
   ai: "catalog:"
   # Expo SDK 57 packages ask for their own copies; one version keeps the Expo example on one Metro and worklets runtime.
   "@react-native/metro-config": "catalog:"
@@ -394,8 +362,6 @@ overrides:
   "miniflare>sharp": 0.35.5
   mysql2: 3.24.5
   "@prisma/config>deepmerge-ts": 8.0.2
-  "@workflow/core>nanoid": 5.1.16
-  "@workflow/core>devalue": 5.9.4
   "@nestjs/platform-fastify>fastify": "catalog:"
   # Patched releases for advisories in transitive dependencies of Nuxt, Solid, Vue, Expo, React Native, Express, shadcn and the Claude Agent SDK; drop each once its parent resolves a fixed version.
   simple-git: 4.0.1
@@ -439,6 +405,6 @@ allowBuilds:
   lefthook: true
   # The Supabase CLI binary for the next-better-supabase stack, pgTAP and declarative sync.
   supabase: true
-  # Reached through `workflow`'s Nest integration and Vercel world, which no workspace runs.
+  # Reached through `@workflow/builders` under `workflow`; the platform binary comes from an optional dependency, so the postinstall fallback is not needed.
   "@swc/core": false
   cbor-extract: false
