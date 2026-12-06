@@ -37,8 +37,9 @@ type DocOperation = {
 function skipFinding(
   operation: OpenApiOperationRef,
   cause: OperationSkipCause,
-  keys: string,
+  node: Record<string, unknown>,
 ): Finding | undefined {
+  const keys = declaredKeys(node);
   const label = `${operation.method} ${operation.path}`;
   const base = { severity: "error", docs: DOCS } as const;
   switch (cause) {
@@ -67,10 +68,26 @@ function skipFinding(
         fix: "Use a key from the permissions module, or add the permission",
       };
     case "invalid-extension":
+      if (Object.hasOwn(node, "x-authorization")) {
+        return {
+          ...base,
+          code: "operation-removed-extension",
+          message: `${label} uses x-authorization, which was removed in 0.41; the operation is left out`,
+          fix: "Replace it with x-permdock-permissions: [<key>], plus x-permdock-enforcement: handler where it said check: handler or was the string handler",
+        };
+      }
+      if (Object.hasOwn(node, "x-oauth-scopes")) {
+        return {
+          ...base,
+          code: "operation-removed-extension",
+          message: `${label} uses x-oauth-scopes, which was removed in 0.41; the operation is left out`,
+          fix: "Rename it to x-permdock-oauthScopes",
+        };
+      }
       return {
         ...base,
         code: "operation-invalid-extension",
-        message: `${label} has a malformed x-permdock-permissions, x-authorization, x-oauth-scopes or enforcement value`,
+        message: `${label} has a malformed x-permdock-permissions, x-permdock-enforcement or x-permdock-oauthScopes value`,
       };
     default: {
       const never: never = cause;
@@ -80,12 +97,8 @@ function skipFinding(
 }
 
 function declaredKeys(node: Record<string, unknown>): string {
-  const raw = node["x-permdock-permissions"] ?? node["x-authorization"];
-  const list = Array.isArray(raw)
-    ? raw
-    : isRecord(raw)
-      ? [raw["permission"]]
-      : [raw];
+  const raw = node["x-permdock-permissions"];
+  const list = Array.isArray(raw) ? raw : [raw];
   return list.filter((key) => typeof key === "string").join(", ");
 }
 
@@ -238,7 +251,7 @@ export async function runAnnotateDocument(input: {
       const label = `${operation.method} ${operation.path}`;
       skipped.add(label);
       const node = byLabel.get(label)?.node ?? {};
-      const finding = skipFinding(operation, cause, declaredKeys(node));
+      const finding = skipFinding(operation, cause, node);
       if (finding !== undefined) {
         findings.push(finding);
       }

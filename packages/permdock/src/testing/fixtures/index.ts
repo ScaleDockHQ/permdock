@@ -14,7 +14,7 @@ import manifest from "./better-supabase.manifest.json" with { type: "json" };
 export const betterSupabaseCatalog: CatalogDocument = parseCatalog(catalog);
 
 /**
- * The `permdock.manifest.json` of the same app, a `supabase-manifest-v1`
+ * The `permdock.manifest.json` of the same app, a `supabase-manifest-v2`
  * document.
  */
 export const betterSupabaseManifest: SupabaseManifest =

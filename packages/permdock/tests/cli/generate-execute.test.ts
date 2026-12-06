@@ -15,8 +15,6 @@ import type { EmitSource } from "../../src/cli/generate/plugin.ts";
 import type { GenKind, PermDockConfig } from "../../src/cli/types.ts";
 import type { Policy } from "../../src/core/policy-types.ts";
 
-import { rewriteStoredCatalog } from "../../src/cli/codemod/catalog-0.26.ts";
-import { rewrite026 } from "../../src/cli/codemod/rewrite-0.26.ts";
 import { run } from "../../src/cli/core/run.ts";
 import { projectContext } from "../../src/cli/generate/context.ts";
 import { dialectsFor } from "../../src/cli/generate/dialects.ts";
@@ -897,44 +895,5 @@ describe("watch reply parser", () => {
         inputs: [],
       }),
     ).toMatchObject({ ok: false });
-  });
-});
-
-describe("catalog v1 rewrite", () => {
-  it("leaves text that is not a stored catalog and rewrites a v1 approval", () => {
-    expect(rewriteStoredCatalog("not json")).toBeUndefined();
-    expect(rewriteStoredCatalog("{}")).toBeUndefined();
-    const source = {
-      $schema: "https://permdock.com/schemas/catalog-v1.json",
-      version: 1,
-      resources: {},
-      permissions: [],
-      fingerprint: "sha-256:old",
-      approvals: [{ mode: "any", distinct: false }],
-    };
-    const rewritten = rewriteStoredCatalog(`${JSON.stringify(source)}\n`);
-    expect(rewritten?.from).toBe("catalog-v1");
-    expect(rewritten?.to).toBe("catalog-v2");
-    expect(rewritten?.text).toContain("catalog-v2.json");
-    expect(rewritten?.text).toContain('"combine": "any"');
-    expect(rewritten?.text).toContain('"mode": "confirm"');
-    expect(rewritten?.text.endsWith("\n")).toBe(true);
-    const bare = rewriteStoredCatalog(JSON.stringify(source));
-    expect(bare?.text.endsWith("\n")).toBe(false);
-  });
-
-  it("moves tableOf onto the owner's also list", () => {
-    const owned = rewrite026(
-      "permdock.config.ts",
-      `export default {\n  invoice: "public.invoices",\n  line: { tableOf: "invoice" },\n};\n`,
-    );
-    expect(owned.source).toContain('also: ["line"]');
-    expect(owned.source).not.toContain("tableOf");
-    const listed = rewrite026(
-      "permdock.config.ts",
-      `export default {\n  invoice: { table: "public.invoices", also: ["tax"] },\n  line: { tableOf: "invoice" },\n};\n`,
-    );
-    expect(listed.source).toContain("tax");
-    expect(listed.source).toContain("line");
   });
 });

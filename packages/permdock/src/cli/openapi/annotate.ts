@@ -29,8 +29,10 @@ export function operationsFile(
 }
 
 /**
- * `spec` with `x-authorization` and `x-oauth-scopes` set on each operation a
- * route declares, YAML comments kept; a route the spec lacks is a finding.
+ * `spec` with `x-permdock-permissions`, `x-permdock-enforcement` and
+ * `x-permdock-oauthScopes` set on each operation a route declares, YAML
+ * comments kept; a route the spec lacks is a finding. The removed
+ * `x-authorization` and `x-oauth-scopes` are dropped.
  */
 function specWithRoutes(
   text: string,
@@ -56,20 +58,20 @@ function specWithRoutes(
       });
       continue;
     }
+    document.deleteIn([...at, "x-authorization"]);
+    document.deleteIn([...at, "x-oauth-scopes"]);
     if (route.permission !== undefined) {
       document.setIn(
-        [...at, "x-authorization"],
-        route.check === undefined
-          ? route.permission
-          : document.createNode({
-              permission: route.permission,
-              check: route.check,
-            }),
+        [...at, "x-permdock-permissions"],
+        document.createNode([route.permission]),
       );
+    }
+    if (route.check !== undefined) {
+      document.setIn([...at, "x-permdock-enforcement"], route.check);
     }
     if (route.oauthScopes !== undefined) {
       document.setIn(
-        [...at, "x-oauth-scopes"],
+        [...at, "x-permdock-oauthScopes"],
         document.createNode([...route.oauthScopes]),
       );
     }
@@ -105,7 +107,7 @@ export function runAnnotate(input: {
           (finding) =>
             `${finding.severity}  ${finding.code}  ${finding.message}`,
         ),
-        `wrote x-authorization and x-oauth-scopes for ${String(found.length)} operations into ${rel(input.cwd, path)}`,
+        `wrote x-permdock-permissions and x-permdock-oauthScopes for ${String(found.length)} operations into ${rel(input.cwd, path)}`,
       ].join("\n"),
       findings: written.findings,
     };

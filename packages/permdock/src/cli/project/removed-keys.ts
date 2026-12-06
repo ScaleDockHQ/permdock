@@ -5,9 +5,9 @@
  */
 const REMOVED_KEYS: Readonly<Record<string, string>> = Object.freeze({
   "doctor.waivers":
-    "doctor.waivers moved into the doctor.baseline file in 0.31; run permdock codemod 0.31",
+    "doctor.waivers moved into the doctor.baseline file in 0.31; list the findings to accept there",
   "doctor.ignore":
-    "doctor.ignore moved into the doctor.baseline file in 0.31; run permdock codemod 0.31",
+    "doctor.ignore moved into the doctor.baseline file in 0.31; list the findings to accept there",
 });
 
 /** The message for a removed key at `path`, such as `doctor.waivers`. */

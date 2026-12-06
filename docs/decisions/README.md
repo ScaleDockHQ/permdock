@@ -61,12 +61,12 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0053](./0053-better-supabase-0-33-0-floor-and-release-age.md)    | Superseded by 0054: better-supabase 0.33.0 is the peer floor and catalog pin, and skips the release age                              |
 | [0054](./0054-better-supabase-0-39-0-floor-and-release-age.md)    | Superseded by 0059: better-supabase 0.39.0 is the peer floor and catalog pin, and skips the release age                              |
 | [0055](./0055-turbo-global-block-and-narrow-inputs.md)            | `turbo.json` keeps the `global` block, narrows `global.inputs` and hashes type declarations for lint and typecheck                   |
-| [0056](./0056-define-permdock-entry.md)                           | `permdock/app` is a server-only entry and `definePermDock` replaces `defineApp`                                                      |
+| 0056                                                              | Moved: a product decision, now in the `Why` section of `concepts/apps.mdx`                                                           |
 | [0057](./0057-optional-cli-peers.md)                              | `oxc-parser` and `jiti` are optional peers of the CLI, loaded on first use                                                           |
 | [0058](./0058-react-evaluator-split.md)                           | `permdock/react` loads its evaluator on demand                                                                                       |
 | [0059](./0059-better-supabase-0-53-0-floor-and-release-age.md)    | Superseded by 0067: better-supabase 0.53.0 is the peer floor and catalog pin, and skips the release age                              |
 | [0060](./0060-no-recursive-scopes.md)                             | Scopes are flat tenancy; hierarchies are self-parented resources                                                                     |
-| [0061](./0061-better-supabase-define-permdock.md)                 | `definePermDock` for better-supabase owns `.next` and `.authorizer`                                                                  |
+| 0061                                                              | Moved: a product decision, now in the `Why` section of `adapters/better-supabase.mdx`                                                |
 | [0062](./0062-next-baseline-file-lint-suppressions.md)            | File-level lint suppressions in `scripts/next-baseline.ts`                                                                           |
 | [0063](./0063-perf-gates-machine-and-docker.md)                   | The runtime and `rls-bench` gates: timings on one machine, Docker in the perf job                                                    |
 | [0064](./0064-authorizer-claims-key-per-scope.md)                 | The better-supabase authorizer serialises a claims object once per request scope                                                     |

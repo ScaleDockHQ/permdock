@@ -13,6 +13,9 @@ import { pgConnector } from "./pg.ts";
 import { MIGRATION_DIRS } from "./shared/constants.ts";
 import { resolveSchemas } from "./supabase-schemas.ts";
 
+/** What the PD039 checks read from a manifest. */
+type HelperManifest = Pick<SupabaseHookManifest, "hook" | "helpers">;
+
 const HELPER_NAME =
   /^(?:permdock_has|permitted_[a-z][a-z0-9_]*_ids|member_[a-z][a-z0-9_]*_ids(?:_for|_of)?)$/u;
 
@@ -85,7 +88,7 @@ function helperSources(
 export function missingHelpersInFiles(
   cwd: string,
   config: PermDockConfig,
-  manifest: SupabaseHookManifest,
+  manifest: HelperManifest,
 ): readonly string[] {
   const found = new Set<string>();
   for (const file of helperSources(
@@ -106,7 +109,7 @@ export function missingHelpersInFiles(
 
 export async function missingHelpersInDb(
   db: string,
-  manifest: SupabaseHookManifest,
+  manifest: HelperManifest,
   connect: SqlConnect = pgConnector(
     "permdock supabase hook generate --db-url-stdin",
   ),
@@ -126,7 +129,7 @@ where n.nspname = $1 and p.proname = any($2::text[])`,
 }
 
 export function missingHelpersMessage(
-  manifest: SupabaseHookManifest,
+  manifest: HelperManifest,
   missing: readonly string[],
 ): string {
   return `PD039 schema ${manifest.helpers.schema} has no ${missing.join(", ")}: the hook's claims are read by these helpers; run permdock rls generate and apply its migration`;

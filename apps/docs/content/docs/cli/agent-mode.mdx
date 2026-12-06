@@ -12,7 +12,7 @@ permdock doctor                     # JSON result when an agent runs it
 permdock doctor --format text       # text even in agent mode
 permdock doctor --agent no          # turn agent mode off for this run
 PERMDOCK_AGENT=1 permdock collect   # turn it on, as in a test harness
-permdock codemod 0.5 --yes --effects-digest 6f3a9c0e41b27d58   # run again after the person agreed
+permdock codemod manager-chain --yes --effects-digest 6f3a9c0e41b27d58   # run again after the person agreed
 ```
 
 ## Detection
@@ -64,11 +64,11 @@ The first run exits `2` with `confirmation_required`. Its `data.effects` says wh
   "type": "https://permdock.com/docs/cli/errors#confirmation_required",
   "next": [
     {
-      "command": "permdock codemod 0.5 --yes --effects-digest 6f3a9c0e41b27d58",
+      "command": "permdock codemod manager-chain --yes --effects-digest 6f3a9c0e41b27d58",
       "argv": [
         "permdock",
         "codemod",
-        "0.5",
+        "manager-chain",
         "--yes",
         "--effects-digest",
         "6f3a9c0e41b27d58"

@@ -298,6 +298,7 @@
                 },
                 {
                   "type": "object",
+                  "additionalProperties": false,
                   "properties": {
                     "by": {},
                     "combine": {
@@ -317,6 +318,17 @@
                           "quorum": {
                             "type": "integer",
                             "minimum": 1
+                          },
+                          "escalation": {
+                            "type": "object",
+                            "required": ["after", "to"],
+                            "properties": {
+                              "after": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "to": {}
+                            }
                           }
                         }
                       }
@@ -434,6 +446,7 @@
               },
               {
                 "type": "object",
+                "additionalProperties": false,
                 "properties": {
                   "by": {},
                   "combine": {
@@ -453,6 +466,17 @@
                         "quorum": {
                           "type": "integer",
                           "minimum": 1
+                        },
+                        "escalation": {
+                          "type": "object",
+                          "required": ["after", "to"],
+                          "properties": {
+                            "after": {
+                              "type": "integer",
+                              "minimum": 1
+                            },
+                            "to": {}
+                          }
                         }
                       }
                     }

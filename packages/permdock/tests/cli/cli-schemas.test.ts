@@ -76,9 +76,10 @@ describe("schemas/cli-result-v2.json", () => {
   });
 
   it("validates an action_required error with next steps", async () => {
-    const { code, stderr } = await run(["codemod", "0.5", "--agent", "yes"], {
-      cwd: FIXTURE,
-    });
+    const { code, stderr } = await run(
+      ["codemod", "manager-chain", "--agent", "yes"],
+      { cwd: FIXTURE },
+    );
     expect(code).toBe(2);
     expect(expectDocument(stderr)).toMatchObject({
       status: "action_required",

@@ -39,9 +39,7 @@ describe("init parity", () => {
         }
         expect({ key, options: spec.options }).toStrictEqual({
           key,
-          options: choices
-            .filter((choice) => choice.retired !== true)
-            .map((choice) => choice.id),
+          options: choices.map((choice) => choice.id),
         });
         expect({ key, repeatable: spec.repeatable === true }).toStrictEqual({
           key,

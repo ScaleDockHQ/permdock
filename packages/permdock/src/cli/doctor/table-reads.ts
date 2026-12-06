@@ -57,24 +57,22 @@ export async function pd137(
 ): Promise<readonly DoctorFinding[]> {
   const manifest = committedManifest(input.cwd);
   if (manifest === undefined) return [];
-  const twoArgument = (manifest.rls.permissionFilters ?? []).flatMap(
-    (filter) => {
-      const takesTenant = (manifest.rls.tenantPureHelpers ?? []).some(
-        (helper) => helper.name === filter.name,
-      );
-      return takesTenant
-        ? [
-            {
-              code: "PD137" as const,
-              severity: "error" as const,
-              target: `${MANIFEST_FILE}:rls.permissionFilters:${filter.name}`,
-              message: `${MANIFEST_FILE} lists ${filter.name} in rls.permissionFilters, but it takes a tenant argument, so the share key would not cover another tenant`,
-              fix: "list the one-argument helper that reads the tenant from the token, or run permdock supabase inspect --out",
-            },
-          ]
-        : [];
-    },
-  );
+  const twoArgument = manifest.rls.permissionFilters.flatMap((filter) => {
+    const takesTenant = manifest.rls.tenantPureHelpers.some(
+      (helper) => helper.name === filter.name,
+    );
+    return takesTenant
+      ? [
+          {
+            code: "PD137" as const,
+            severity: "error" as const,
+            target: `${MANIFEST_FILE}:rls.permissionFilters:${filter.name}`,
+            message: `${MANIFEST_FILE} lists ${filter.name} in rls.permissionFilters, but it takes a tenant argument, so the share key would not cover another tenant`,
+            fix: "list the one-argument helper that reads the tenant from the token, or run permdock supabase inspect --out",
+          },
+        ]
+      : [];
+  });
   const recorded = manifest.rls.sharedFunctions;
   if (recorded === undefined || recorded.length === 0) {
     return twoArgument;

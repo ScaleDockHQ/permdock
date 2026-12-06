@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 
 import type {
-  SupabaseManifest,
   SupabaseManifestPermissionFilter,
+  SupabaseManifestRls,
   SupabaseManifestSharedFunction,
   SupabaseManifestTableRead,
   SupabaseManifestTenantHelper,
@@ -526,9 +526,9 @@ function rowReason(
  * whenever it has an `rls` block.
  */
 export function tenantPureHelpersOf(
-  manifest: SupabaseManifest,
+  rls: Pick<SupabaseManifestRls, "schema" | "scopes">,
 ): readonly SupabaseManifestTenantHelper[] {
-  const root = manifest.rls.scopes[0]?.name;
+  const root = rls.scopes[0]?.name;
   if (root === undefined) {
     return [];
   }
@@ -549,7 +549,7 @@ export function tenantPureHelpersOf(
   ];
   return candidates.map((candidate) => ({
     ...candidate,
-    name: `${manifest.rls.schema}.${candidate.name}`,
+    name: `${rls.schema}.${candidate.name}`,
   }));
 }
 
@@ -561,13 +561,13 @@ export function tenantPureHelpersOf(
  * better-supabase 0.87 checks the key argument only.
  */
 export function permissionFiltersOf(
-  manifest: SupabaseManifest,
+  rls: Pick<SupabaseManifestRls, "schema" | "scopes">,
 ): readonly SupabaseManifestPermissionFilter[] {
-  const root = manifest.rls.scopes[0]?.name;
+  const root = rls.scopes[0]?.name;
   if (root === undefined) {
     return [];
   }
-  const schema = manifest.rls.schema;
+  const schema = rls.schema;
   return [
     { name: `${schema}.permdock_${root}_has_active`, keyPosition: 0 },
     {

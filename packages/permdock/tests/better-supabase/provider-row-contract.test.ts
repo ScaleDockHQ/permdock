@@ -160,7 +160,7 @@ describe("the better-supabase row templates match the generated row helpers", ()
       },
     };
     const provider = authorizationProvider({
-      manifest: supabaseHookManifest(scopes, config),
+      manifest: supabaseHookManifest(scopes, config, {}, policy),
     });
     const ctx: RlsSqlContext = {
       dialect: "supabase",

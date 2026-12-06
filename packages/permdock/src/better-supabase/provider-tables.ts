@@ -16,9 +16,10 @@ const SELECT_ACTIONS: ReadonlySet<string> = new Set(["read", "list", "get"]);
  * least one grant; a table whose rows pass through a restriction, a field mask
  * or a parent table is `row`, and so is one with no select permission.
  *
- * A manifest with `rls.tableReads` answers from it instead, keyed by the
- * qualified table: those entries come from the parsed select policies, which
- * also covers hand-written ones.
+ * A manifest whose `rls.tableReads` lists a table answers from it instead,
+ * keyed by the qualified table: those entries come from the parsed select
+ * policies, which also covers hand-written ones. The list is empty when the
+ * schema files create no table.
  *
  * With `widened`, a `row` table that has `tenantFor` is listed as `tenant`
  * under those keys: only for an app whose `shareKey` answers `null` for a
@@ -35,7 +36,7 @@ export function tablesOf(
   widened = false,
 ): Tables {
   const reads = manifest.rls.tableReads;
-  if (reads !== undefined) {
+  if (reads.length > 0) {
     return Object.fromEntries(
       reads.map((read) => [
         read.table,
@@ -45,7 +46,7 @@ export function tablesOf(
       ]),
     );
   }
-  const resources = manifest.names?.resources ?? {};
+  const resources = manifest.names.resources;
   const tables: Record<string, Tables[string]> = {};
   for (const [resource, names] of Object.entries(resources)) {
     const { table } = names;
@@ -84,7 +85,7 @@ export function tablesOf(
 export function widenedKeys(manifest: SupabaseManifest): readonly string[] {
   return [
     ...new Set(
-      (manifest.rls.tableReads ?? []).flatMap((read) =>
+      manifest.rls.tableReads.flatMap((read) =>
         read.share === "row" ? (read.tenantFor ?? []) : [],
       ),
     ),

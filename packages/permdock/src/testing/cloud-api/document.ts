@@ -498,7 +498,7 @@ const RUNTIME: Readonly<Record<string, Node>> = {
             catalog: { type: "object" },
             policy: { $ref: PUSHED_POLICY },
             manifest: {
-              $ref: "https://permdock.com/schemas/supabase-manifest-v1.json",
+              $ref: "https://permdock.com/schemas/supabase-manifest-v2.json",
             },
             permdockVersion: {
               type: "string",

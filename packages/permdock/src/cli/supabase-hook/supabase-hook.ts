@@ -10,6 +10,7 @@ import type {
 import type { OutputFile } from "../core/output-files.ts";
 import type { CommandResult } from "../core/result.ts";
 import type { CliIo, PermDockConfig, SupabaseSchemas } from "../types.ts";
+import type { SupabaseHookManifestDraft } from "./manifest.ts";
 import type { HookOverrides } from "./sql.ts";
 
 import { isRecord } from "../../core/compact.ts";
@@ -125,7 +126,7 @@ export function hookOut(
 
 function markerDrift(
   onDisk: string,
-  expected: SupabaseHookManifest,
+  expected: SupabaseHookManifestDraft,
   outRel: string,
 ): string {
   const found = hookMarkerFields(onDisk);

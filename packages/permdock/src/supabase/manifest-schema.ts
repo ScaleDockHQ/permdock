@@ -3,15 +3,15 @@ import type { JsonSchemaNode } from "../core/json-schema.ts";
 import { freezeDeep } from "../core/freeze.ts";
 
 /**
- * `schemas/supabase-manifest-v1.json`, which `parseSupabaseManifest` checks
+ * `schemas/supabase-manifest-v2.json`, which `parseSupabaseManifest` checks
  * against; a test keeps the two equal.
  */
 export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
   $schema: "https://json-schema.org/draft/2020-12/schema",
-  $id: "https://permdock.com/schemas/supabase-manifest-v1.json",
-  title: "PermDock Supabase hook manifest v1",
+  $id: "https://permdock.com/schemas/supabase-manifest-v2.json",
+  title: "PermDock Supabase hook manifest v2",
   description:
-    "What `permdock supabase inspect --json` prints and `--out` writes: the generated hook, the SQL helpers, the claims, the membership sources and the columns that decide them. Fields are only added within v1.",
+    "What `permdock supabase inspect --json` prints and `--out` writes: the generated hook, the SQL helpers, the claims, the membership sources and the columns that decide them. Fields are only added within v2.",
   type: "object",
   required: [
     "$schema",
@@ -21,15 +21,18 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
     "rls",
     "decidingColumns",
     "markers",
+    "requires",
+    "names",
+    "fixtureRoles",
   ],
   properties: {
     $schema: {
-      const: "https://permdock.com/schemas/supabase-manifest-v1.json",
+      const: "https://permdock.com/schemas/supabase-manifest-v2.json",
     },
-    version: { const: 1 },
+    version: { const: 2 },
     hook: {
       type: "object",
-      required: ["schema", "function", "out"],
+      required: ["schema", "function", "out", "activeFrom"],
       properties: {
         schema: { $ref: "#/$defs/identifier" },
         function: { const: "custom_access_token_hook" },
@@ -48,7 +51,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
         },
         activeFrom: {
           description:
-            "Where the hook reads the active first-scope id (supabase.hook.activeFrom): an app_metadata key, or a column of a table joined on id. Absent from a manifest written before 0.10.",
+            "Where the hook reads the active first-scope id (supabase.hook.activeFrom): an app_metadata key, or a column of a table joined on id.",
           oneOf: [
             {
               type: "object",
@@ -148,6 +151,11 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
         "scopes",
         "helpers",
         "memberships",
+        "customRoles",
+        "tableReads",
+        "sharedFunctions",
+        "tenantPureHelpers",
+        "permissionFilters",
       ],
       properties: {
         schema: { $ref: "#/$defs/identifier" },
@@ -244,7 +252,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
         tokenScopes: { type: "boolean" },
         tableReads: {
           description:
-            "Whether every holder of a table's select permissions in a tenant reads the same rows, from the select policies the schema files, migrations and rls.out leave defined. Absent from a manifest written before 0.31.",
+            "Whether every holder of a table's select permissions in a tenant reads the same rows, from the select policies the schema files, migrations and rls.out leave defined; empty when they create no table.",
           type: "array",
           items: {
             type: "object",
@@ -278,7 +286,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
         },
         sharedFunctions: {
           description:
-            "Functions better-supabase doctor BS430 accepts in a tenant fill: language sql, security invoker, stable or immutable, no caller identity, reading tenant tables only. Absent from a manifest written before 0.31.",
+            "Functions better-supabase doctor BS430 accepts in a tenant fill: language sql, security invoker, stable or immutable, no caller identity, reading tenant tables only. Empty when tableReads is.",
           type: "array",
           items: {
             type: "object",
@@ -293,7 +301,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
         },
         permissionFilters: {
           description:
-            "One-argument helpers a shared function may call with a literal key. Each reads the tenant from the token. Absent from a manifest written before 0.34.",
+            "One-argument helpers a shared function may call with a literal key. Each reads the tenant from the token.",
           type: "array",
           items: {
             type: "object",
@@ -307,11 +315,11 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
         },
         tenantPureHelpers: {
           description:
-            "Generated helpers whose answer for one tenant and key depends only on the caller's grants of that key in the tenant. Absent from a manifest written before 0.31.",
+            "Generated helpers whose answer for one tenant and key depends only on the caller's grants of that key in the tenant.",
           type: "array",
           items: {
             type: "object",
-            required: ["name", "keyArgument", "tenantArgument"],
+            required: ["name", "keyArgument", "keyPosition", "tenantArgument"],
             additionalProperties: false,
             properties: {
               name: { type: "string" },
@@ -350,7 +358,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
     },
     names: {
       description:
-        "The SQL names the generated RLS exposes to application SQL, unqualified, in `schema`: per scope and per resource, as `resolveNames` gives them. Absent from a manifest written before 0.8.",
+        "The SQL names the generated RLS exposes to application SQL, unqualified, in `schema`: per scope and per resource, as `resolveNames` gives them.",
       type: "object",
       required: ["schema", "gucPrefix", "claims", "scopes", "resources"],
       properties: {

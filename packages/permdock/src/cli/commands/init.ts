@@ -7,9 +7,7 @@ import { defineLeaf } from "../core/command.ts";
 import { dryRunFlag, forceFlag, given } from "../core/flags.ts";
 
 function optionsOf(key: keyof Preset): string[] {
-  return PRESET_FLAGS[key].choices
-    .filter((item) => item.retired !== true)
-    .map((item) => item.id);
+  return PRESET_FLAGS[key].choices.map((item) => item.id);
 }
 
 function one(

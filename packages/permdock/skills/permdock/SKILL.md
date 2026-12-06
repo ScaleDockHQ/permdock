@@ -55,8 +55,8 @@ PermDock is typed permissions for TypeScript apps, APIs, databases and AI agents
    ✓ The cause is a named grant, condition or missing input, not a guess.
 5. **Check the project.** Run `pnpm exec permdock doctor`. Each finding has a stable `PD0xx` code and a one-line fix ([doctor](https://permdock.com/docs/cli/doctor)); the topic skills name the codes for their area. When an agent runs it, every `permdock` command prints one JSON result on stdout with the report in `data`, or one error line on stderr. An error with `userActionRequired: true` (exit `2`, `reason` `input_required`, `auth_required` or `confirmation_required`) needs input, a login or the person's confirmation: show the person `message`, and after they agree run the command `next` gives, with its `--yes --effects-digest`. Never add `--effects-digest` or `--force` on your own ([agent mode](https://permdock.com/docs/cli/agent-mode)).
    ✓ `permdock doctor` reports no error.
-6. **Upgrade across a rename release.** After raising `permdock` to 0.5, run `pnpm exec permdock codemod 0.5 --dry-run`, then without `--dry-run`. It renames imported identifiers and lists each call site whose shape changed, and each option or method key to edit by hand, as `file:line:column` ([codemod](https://permdock.com/docs/cli/codemod)). Work through that list, then run `tsc` and the step 5 check.
-   ✓ The codemod's second run reports no changes, and every follow-up it listed is edited.
+6. **Upgrade across a breaking release.** Read the release's changeset: each break has an old-to-new table. Apply each row, then run `tsc` and the step 5 check. When `permdock doctor` or the changeset names a codemod (`config --prune`, `manager-chain`, `bsb-access-tags`, `bsb-action-keys`), run it with `--dry-run` first ([codemod](https://permdock.com/docs/cli/codemod)).
+   ✓ `tsc` passes and every old name in the table is gone.
 
 ## Verify before done
 

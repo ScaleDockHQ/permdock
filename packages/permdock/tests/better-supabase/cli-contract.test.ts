@@ -77,7 +77,7 @@ describe("the CLI contract shared with better-supabase", () => {
     [["--json"], 2, "error"],
     [["rls", "--json"], 2, "error"],
     [["preset", "decode", "--json"], 2, "action_required"],
-    [["codemod", "0.5", "--agent", "yes"], 2, "action_required"],
+    [["codemod", "manager-chain", "--agent", "yes"], 2, "action_required"],
   ])(
     "prints %j as one stderr line better-supabase's v2 schema accepts",
     async (argv, exit, status) => {

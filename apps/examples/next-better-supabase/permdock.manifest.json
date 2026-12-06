@@ -1,6 +1,6 @@
 {
-  "$schema": "https://permdock.com/schemas/supabase-manifest-v1.json",
-  "version": 1,
+  "$schema": "https://permdock.com/schemas/supabase-manifest-v2.json",
+  "version": 2,
   "hook": {
     "schema": "permdock",
     "function": "custom_access_token_hook",

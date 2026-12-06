@@ -5,6 +5,10 @@ import type {
   SupabaseHookManifest,
 } from "../../../supabase/manifest.ts";
 import type { PermDockConfig, SupabaseSchemas } from "../../types.ts";
+import type {
+  SupabaseDatabaseManifestDraft,
+  SupabaseHookManifestDraft,
+} from "../manifest.ts";
 import type { HookOverrides } from "../sql.ts";
 
 import { STDOUT } from "../../core/output-files.ts";
@@ -25,10 +29,11 @@ import {
 import { attrsGuardSql } from "../claims.ts";
 import { globalRolesSql, membershipEntriesSql } from "../entries.ts";
 import {
-  databaseManifestOf,
   defaultOut,
+  draftManifestOf,
   hookMarker,
   manifestOf,
+  withoutHook,
 } from "../manifest.ts";
 import {
   configToml,
@@ -48,27 +53,39 @@ export function hooklessDatabase(config: PermDockConfig): boolean {
   );
 }
 
+type ManifestOverrides = HookOverrides & {
+  readonly out?: string;
+  readonly schemas?: SupabaseSchemas;
+};
+
 /**
- * The manifest `supabase inspect` prints. With `policy`, `rls.helpers` also
- * lists the assignment checks `rls generate` writes for roles that declare
- * `assigns`.
+ * The manifest `supabase inspect` prints. Without `policy` it has no `names`,
+ * `fixtureRoles` or assignment checks in `rls.helpers`, so it is a draft that
+ * is never written.
  */
 export function supabaseHookManifest(
   scopes: readonly Scope[],
   config: PermDockConfig,
-  overrides: HookOverrides & {
-    readonly out?: string;
-    readonly schemas?: SupabaseSchemas;
-  } = {},
+  overrides: ManifestOverrides,
+  policy: Policy,
+): SupabaseHookManifest;
+export function supabaseHookManifest(
+  scopes: readonly Scope[],
+  config: PermDockConfig,
+  overrides?: ManifestOverrides,
+): SupabaseHookManifestDraft;
+export function supabaseHookManifest(
+  scopes: readonly Scope[],
+  config: PermDockConfig,
+  overrides: ManifestOverrides = {},
   policy?: Policy,
-): SupabaseHookManifest {
+): SupabaseHookManifestDraft {
   const parts = hookParts(scopes, config, overrides);
-  const manifest = manifestOf(
-    parts,
-    overrides.out ?? defaultOut(config),
-    config,
-    policy,
-  );
+  const out = overrides.out ?? defaultOut(config);
+  const manifest =
+    policy === undefined
+      ? draftManifestOf(parts, out, config)
+      : manifestOf(parts, out, config, policy);
   return overrides.schemas === undefined
     ? manifest
     : { ...manifest, hook: { ...manifest.hook, schemas: overrides.schemas } };
@@ -82,9 +99,20 @@ export function supabaseHookManifest(
 export function supabaseDatabaseManifest(
   scopes: readonly Scope[],
   config: PermDockConfig,
+  overrides: HookOverrides & { readonly out?: string },
+  policy: Policy,
+): SupabaseDatabaseManifest;
+export function supabaseDatabaseManifest(
+  scopes: readonly Scope[],
+  config: PermDockConfig,
+  overrides?: HookOverrides & { readonly out?: string },
+): SupabaseDatabaseManifestDraft;
+export function supabaseDatabaseManifest(
+  scopes: readonly Scope[],
+  config: PermDockConfig,
   overrides: HookOverrides & { readonly out?: string } = {},
   policy?: Policy,
-): SupabaseDatabaseManifest {
+): SupabaseDatabaseManifestDraft {
   const parts = hookParts(
     scopes,
     {
@@ -99,11 +127,11 @@ export function supabaseDatabaseManifest(
     },
     overrides,
   );
-  return databaseManifestOf(
-    parts,
-    overrides.out ?? defaultOut(config),
-    config,
-    policy,
+  const out = overrides.out ?? defaultOut(config);
+  return withoutHook(
+    policy === undefined
+      ? draftManifestOf(parts, out, config)
+      : manifestOf(parts, out, config, policy),
   );
 }
 
@@ -119,10 +147,10 @@ export function supabaseHookSql(
 ): {
   readonly sql: string;
   readonly grants: string;
-  readonly manifest: SupabaseHookManifest;
+  readonly manifest: SupabaseHookManifestDraft;
 } {
   const parts = hookParts(scopes, config, overrides);
-  const manifest = manifestOf(parts, defaultOut(config), config);
+  const manifest = draftManifestOf(parts, defaultOut(config), config);
   const toml = configToml(parts.schema, parts.jwtExpiry)
     .split("\n")
     .map((line) => (line === "" ? "--" : `--   ${line}`))
