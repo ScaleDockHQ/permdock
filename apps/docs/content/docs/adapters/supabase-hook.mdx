@@ -626,6 +626,7 @@ A seat belongs to one membership, not the tenant: a Dev Mode seat in one organiz
 | `rls.helpers` (`_for` and assignment forms)                           | The `_for` helpers trusted SQL calls for a stored user, and `permdock_can_assign_any` with the other assignment checks when a role declares `assigns`        |
 | `rls.customRoles`, `rls.roles`, `rls.suspension`, `rls.assignments`   | Whether custom roles live in tables, the global-roles table, the suspension tables, and the tables the assignment triggers guard                             |
 | `managementApi`                                                       | The Management API fields a hosted project needs for Auth to call the hook: `hook_custom_access_token_enabled`, `hook_custom_access_token_uri` and `jwt_exp` |
+| `project`                                                             | The folder of `permdock.config.ts` relative to the directory that holds `supabase/`, as `{ dir }`, when the two differ                                       |
 | `decidingColumns`                                                     | Every `schema.table.column` a membership or an `attrs` claim is computed from, which clients must not be able to write                                       |
 | `names`                                                               | Every SQL helper, view and claim name the generated RLS gives application SQL, per scope and per resource                                                    |
 

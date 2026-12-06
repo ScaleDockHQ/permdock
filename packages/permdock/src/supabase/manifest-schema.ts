@@ -112,6 +112,14 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
       },
     },
     authzVersion: { type: "boolean" },
+    project: {
+      description:
+        "Where `permdock.config.ts` sits, relative to the directory that holds `supabase/`, such as `packages/identity`. `permdock supabase inspect` adds it when the two differ.",
+      type: "object",
+      required: ["dir"],
+      additionalProperties: false,
+      properties: { dir: { type: "string", minLength: 1 } },
+    },
     managementApi: {
       description:
         "The Management API fields that make a hosted project call the generated hook, as `permdock supabase inspect` prints and `--out` writes them.",

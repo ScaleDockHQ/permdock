@@ -160,9 +160,12 @@ export type AuthorizationProviderOptions<P = undefined> = {
   /**
    * `doctor.timeoutMs` for the `permdock doctor --format findings` run
    * better-supabase's doctor makes (BS705); better-supabase stops it after
-   * 60,000 ms by default.
+   * 60,000 ms by default. `doctor.cwd` is the folder of `permdock.config.ts`,
+   * relative to the better-supabase project, passed as `--cwd`; it defaults to
+   * the manifest's `project.dir`, which `permdock supabase inspect` writes when
+   * the config sits in another folder, such as `packages/identity`.
    */
-  readonly doctor?: { readonly timeoutMs?: number };
+  readonly doctor?: { readonly timeoutMs?: number; readonly cwd?: string };
   /**
    * The permission tree the catalog was generated from. It types the provider's
    * keys; the catalog still supplies the entries.
@@ -202,19 +205,44 @@ const ID_TYPES: Readonly<Record<string, string>> = {
 /** The command better-supabase's doctor runs, its findings joining BS705. */
 const DOCTOR_COMMAND = ["permdock", "doctor", "--format", "findings"] as const;
 
+/** A `doctor.cwd` that names a folder of the project: relative and not empty. */
+function projectFolder(cwd: string): boolean {
+  return (
+    cwd.trim() !== "" &&
+    !cwd.startsWith("/") &&
+    !cwd.startsWith("\\") &&
+    !/^[A-Za-z]:/u.test(cwd)
+  );
+}
+
+function doctorCommand(cwd: string | undefined): readonly string[] {
+  return cwd === undefined || cwd === "."
+    ? DOCTOR_COMMAND
+    : [...DOCTOR_COMMAND, "--cwd", cwd];
+}
+
 function doctorOf(
   options: AuthorizationProviderOptions["doctor"],
+  project: string | undefined,
   problems: string[],
 ): NonNullable<AuthorizationProvider["doctor"]> {
+  let cwd = options?.cwd ?? project;
+  if (cwd !== undefined && !projectFolder(cwd)) {
+    problems.push(
+      `doctor.cwd is "${cwd}"; pass the folder of permdock.config.ts relative to the better-supabase project, such as "packages/identity".`,
+    );
+    cwd = undefined;
+  }
+  const command = doctorCommand(cwd);
   const timeoutMs = options?.timeoutMs;
-  if (timeoutMs === undefined) return { command: DOCTOR_COMMAND };
+  if (timeoutMs === undefined) return { command };
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
     problems.push(
       `doctor.timeoutMs is ${String(timeoutMs)}; pass a positive whole number of milliseconds.`,
     );
-    return { command: DOCTOR_COMMAND };
+    return { command };
   }
-  return { command: DOCTOR_COMMAND, timeoutMs };
+  return { command, timeoutMs };
 }
 
 function tenantScopeOf(
@@ -541,7 +569,7 @@ export function authorizationProvider<P = undefined>(
     ...(hasTokenHook(manifest)
       ? { tokenHook: tokenHookOf(manifest, options.activeTenant) }
       : {}),
-    doctor: doctorOf(options.doctor, problems),
+    doctor: doctorOf(options.doctor, manifest.project?.dir, problems),
     ...(problems.length > 0 ? { problems } : {}),
   }) as AuthorizationProvider<ProviderKey<P>>;
 }

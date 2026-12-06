@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 
 import type { Policy } from "../../core/policy-types.ts";
 import type { Scope } from "../../core/scopes.ts";
@@ -34,6 +34,7 @@ import { declarativeSql } from "../sql/declarative.ts";
 import { HOOK_MARKER, hookMarkerFields } from "../sql/markers.ts";
 import { withSchemaDefaults } from "../sql/schema-tables.ts";
 import { supabaseConfig } from "../supabase-config.ts";
+import { supabaseDir } from "../supabase-dir.ts";
 import {
   isSupabaseSchemas,
   resolveSchemas,
@@ -202,6 +203,20 @@ function fixtureRolesLine(
  * Writes the manifest to `rel`, or with `check` compares it as JSON, so a
  * formatter that reflows the file is not drift.
  */
+/**
+ * Adds `project.dir`, the config's folder relative to the directory that holds
+ * `supabase/`, when the two differ.
+ */
+function withProject<T extends SupabaseDatabaseManifest | SupabaseHookManifest>(
+  cwd: string,
+  manifest: T,
+): T {
+  const root = dirname(resolve(cwd, supabaseDir(cwd)));
+  const dir = relative(root, resolve(cwd)).replaceAll("\\", "/");
+  if (dir === "" || dir.startsWith("..")) return manifest;
+  return { ...manifest, project: { dir } };
+}
+
 function manifestFile(
   cwd: string,
   rel: string,
@@ -290,16 +305,19 @@ export async function runSupabase(input: {
     const config = await withSchemaDefaults(input.cwd, input.config, policy);
     const reasons = tryKeyReasons(input.config, policy, input.cwd);
     if (hooklessDatabase(input.config)) {
-      const bare = await withTableReads(
+      const bare = withProject(
         input.cwd,
-        input.config,
-        supabaseDatabaseManifest(
-          scopeList(policy.scopes),
-          config,
-          overrides,
-          policy,
+        await withTableReads(
+          input.cwd,
+          input.config,
+          supabaseDatabaseManifest(
+            scopeList(policy.scopes),
+            config,
+            overrides,
+            policy,
+          ),
+          reasons,
         ),
-        reasons,
       );
       if (input.out !== undefined || input.check) {
         return manifestFile(
@@ -317,20 +335,23 @@ export async function runSupabase(input: {
             : databaseInspectText(bare),
       };
     }
-    const manifest = await withTableReads(
+    const manifest = withProject(
       input.cwd,
-      input.config,
-      supabaseHookManifest(
-        scopeList(policy.scopes),
-        config,
-        {
-          ...overrides,
-          out: hookOut(input.cwd, input.config, input.schema, flag),
-          schemas: schemas.mode,
-        },
-        policy,
+      await withTableReads(
+        input.cwd,
+        input.config,
+        supabaseHookManifest(
+          scopeList(policy.scopes),
+          config,
+          {
+            ...overrides,
+            out: hookOut(input.cwd, input.config, input.schema, flag),
+            schemas: schemas.mode,
+          },
+          policy,
+        ),
+        reasons,
       ),
-      reasons,
     );
     const api = managementApi(input.cwd, manifest);
     if (input.out !== undefined || input.check) {

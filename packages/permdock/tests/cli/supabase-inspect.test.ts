@@ -706,6 +706,26 @@ describe("supabase inspect", () => {
       expect(notObject.stdout).toContain("permdock.manifest.json differs in ");
     });
 
+    it("writes project.dir when the config sits below the Supabase project", async () => {
+      const { cwd } = await generate(`{ memberships: [${SOURCES}] }`);
+      const nested = join(cwd, "app/packages/identity");
+      mkdirSync(nested, { recursive: true });
+      mkdirSync(join(cwd, "app/supabase"), { recursive: true });
+      writeFileSync(join(cwd, "app/supabase/config.toml"), "[auth]\n");
+      writeFileSync(
+        join(nested, "permdock.config.ts"),
+        readFileSync(join(cwd, "permdock.config.ts"), "utf8"),
+      );
+      const below = await run(["supabase", "inspect", "--json"], {
+        cwd: nested,
+      });
+      expect(jsonData(below.stdout)).toMatchObject({
+        project: { dir: "packages/identity" },
+      });
+      const beside = await run(["supabase", "inspect", "--json"], { cwd });
+      expect(jsonData(beside.stdout)).not.toHaveProperty("project");
+    });
+
     it("prints the manifest for --out - and refuses it for hook generate", async () => {
       const { cwd } = await generate(`{ memberships: [${SOURCES}] }`);
       const printed = await run(["supabase", "inspect", "--out", "-"], { cwd });

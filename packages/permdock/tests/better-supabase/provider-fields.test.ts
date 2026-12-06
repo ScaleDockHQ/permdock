@@ -240,4 +240,59 @@ describe("doctor", () => {
       "doctor.timeoutMs is -1; pass a positive whole number of milliseconds.",
     );
   });
+
+  it("runs permdock from the manifest's project.dir", () => {
+    expect(
+      authorizationProvider({
+        manifest: {
+          ...supabaseHookManifestFixture,
+          project: { dir: "packages/identity" },
+        },
+      }).doctor,
+    ).toStrictEqual({
+      command: [
+        "permdock",
+        "doctor",
+        "--format",
+        "findings",
+        "--cwd",
+        "packages/identity",
+      ],
+    });
+  });
+
+  it("prefers doctor.cwd over the manifest's project.dir", () => {
+    expect(
+      authorizationProvider({
+        manifest: {
+          ...supabaseHookManifestFixture,
+          project: { dir: "packages/identity" },
+        },
+        doctor: { cwd: "packages/auth", timeoutMs: 90_000 },
+      }).doctor,
+    ).toStrictEqual({
+      command: [
+        "permdock",
+        "doctor",
+        "--format",
+        "findings",
+        "--cwd",
+        "packages/auth",
+      ],
+      timeoutMs: 90_000,
+    });
+  });
+
+  it("reports an absolute doctor.cwd and runs from the project", () => {
+    const provider = authorizationProvider({
+      manifest: supabaseHookManifestFixture,
+      doctor: { cwd: "/home/me/app/packages/identity" },
+    });
+    expect(provider.doctor).toStrictEqual({
+      command: ["permdock", "doctor", "--format", "findings"],
+    });
+    expect(provider.problems).toContainEqual(
+      'doctor.cwd is "/home/me/app/packages/identity"; pass the folder of permdock.config.ts relative to the better-supabase project, such as "packages/identity".',
+    );
+  });
 });

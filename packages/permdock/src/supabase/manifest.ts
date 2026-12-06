@@ -78,6 +78,13 @@ export type SupabaseHookManifest = {
     readonly hook_custom_access_token_uri: string;
     readonly jwt_exp: number;
   };
+  /**
+   * Where `permdock.config.ts` sits, relative to the directory that holds
+   * `supabase/`, such as `packages/identity`. `permdock supabase inspect` adds
+   * it when the two differ, so a tool that runs from the Supabase project, such
+   * as better-supabase's doctor, can run `permdock` from the config's folder.
+   */
+  readonly project?: { readonly dir: string };
   /** The `supabase.hook.memberships` sources, in the order the hook reads them. */
   readonly memberships: readonly SupabaseManifestMembership[];
   readonly rls: SupabaseManifestRls;
