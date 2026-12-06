@@ -296,11 +296,25 @@ export function checkSources(parts: {
   }
 }
 
-export function entriesSql(parts: Parts): string {
+/**
+ * The entries of every source, one `select` per source joined by `union all`.
+ * `suspended` reads each source's `selectSuspended` instead, adding the
+ * `disabled` column: the rows a suspended tenant or a disabled membership row
+ * voids stay, for `suspended_in_for` and `disabled_in_for`.
+ */
+export function entriesSql(parts: Parts, suspended = false): string {
   const tenant = `case when s.scope = ${quoteLiteral(parts.root)} then s.id else s.within ->> ${quoteLiteral(parts.root)} end`;
+  const read = (source: SqlMembershipSource, user: string): string => {
+    const open = suspended ? source.sql.selectSuspended : undefined;
+    return open === undefined ? source.sql.select(user) : open(user);
+  };
+  const disabled = (source: SqlMembershipSource): string =>
+    suspended
+      ? `,\n  ${source.sql.selectSuspended === undefined ? "false" : "s.disabled"} as disabled`
+      : "";
   const selects = parts.sources.map(
     (source, index) => `select ${String(index)} as ord,
-  (${tenant}) as tenant,
+  (${tenant}) as tenant${disabled(source)},
   jsonb_strip_nulls(jsonb_build_object(
     'scope', s.scope, 'id', s.id, 'within', s.within, 'roles', s.roles, 'via', s.via,
     'expires_at', s.expires_at, 'granted_by', s.granted_by, 'reason', s.reason,
@@ -308,7 +322,7 @@ export function entriesSql(parts: Parts): string {
     'managed_by', s.managed_by, 'entitlements', s.seats${source.sql.keeps ? ", 'keep', s.keep" : ""}
   )) as entry
 from (
-${source.sql.select(`v_user_${String(index)}`).replaceAll(/^/gmu, "  ")}
+${read(source, `v_user_${String(index)}`).replaceAll(/^/gmu, "  ")}
 ) s`,
   );
   return selects.join("\nunion all\n");

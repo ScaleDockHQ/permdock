@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { PlannedFile } from "../core/files.ts";
 import type { CommandResult } from "../core/result.ts";
 import type { SqlNode } from "../sql/ast.ts";
-import type { RlsApprovalManagerRows } from "../types.ts";
+import type { RlsApprovalManagerRows, RlsApprovalManagers } from "../types.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { CliError } from "../core/errors.ts";
@@ -19,6 +19,7 @@ import {
   REQUEST_APPROVER_IDS,
 } from "../rls/approval-chain.ts";
 import { checkedManagers, isManagerRows } from "../rls/approval-managers.ts";
+import { MANAGED_USER_IDS } from "../rls/approval-sets.ts";
 import { charIndex, parseSqlFile, removeStatements } from "../sql/ast.ts";
 import { supabaseDir } from "../supabase-dir.ts";
 
@@ -120,52 +121,112 @@ function definitionOf(file: string, node: SqlNode): Definition | undefined {
 }
 
 /**
- * The generated helper a hand-written walk of the manager table matches, by its
- * signature, or the reason it matches none.
+ * What a hand-written walk of `rls.approvals.managers` names: the table and the
+ * column it follows up, and for the self-referencing form the status filter.
+ * The edge form names the edge table and its manager column; its row helpers
+ * exist only with `rows`.
  */
-function helperFor(
-  definition: Definition,
-  managers: RlsApprovalManagerRows,
-): { readonly helper: string } | { readonly reason: string } {
-  const lower = definition.body.toLowerCase();
-  const table = managers.table.split(".").at(-1)?.toLowerCase() ?? "";
-  if (
-    !/\bwith\s+recursive\b/u.test(lower) ||
-    !lower.includes(table) ||
-    !lower.includes(managers.reportsTo.toLowerCase())
-  ) {
-    return { reason: "does not walk the manager table" };
+type Walk = {
+  readonly table: string;
+  readonly column: string;
+  readonly active?: RlsApprovalManagerRows["active"];
+  readonly edge: boolean;
+  readonly rows?: string;
+};
+
+function short(table: string): string {
+  return table.split(".").at(-1)?.toLowerCase() ?? "";
+}
+
+function walkOf(managers: RlsApprovalManagers): Walk {
+  if (isManagerRows(managers)) {
+    return {
+      table: short(managers.table),
+      column: managers.reportsTo.toLowerCase(),
+      edge: false,
+      ...(managers.active === undefined ? {} : { active: managers.active }),
+    };
   }
-  const statuses = [
-    ...lower.matchAll(/\bstatus\b\s*(<>|!=|=|not\s+in|in)\s*\(?\s*'([^']*)'/gu),
-  ].map((match) => ({
+  return {
+    table: short(managers.table),
+    column: managers.manager.toLowerCase(),
+    edge: true,
+    ...(managers.rows === undefined
+      ? {}
+      : { rows: short(managers.rows.table) }),
+  };
+}
+
+const STATUS = /\bstatus\b\s*(<>|!=|=|not\s+in|in)\s*\(?\s*'([^']*)'/gu;
+
+/** The reason the walk's status filter differs from `active`, if it does. */
+function statusDiffers(lower: string, walk: Walk): string | undefined {
+  const statuses = [...lower.matchAll(STATUS)].map((match) => ({
     negated: /<>|!=|not/u.test(match[1] ?? ""),
     value: match[2] ?? "",
   }));
-  const active = managers.active;
+  if (walk.edge) {
+    const first = statuses[0];
+    return first === undefined
+      ? undefined
+      : `filters status ${first.negated ? "<>" : "="} '${first.value}', and with the edge form the edge table decides who reports to whom`;
+  }
+  const active = walk.active;
   for (const status of statuses) {
     const listed = status.negated ? active?.inactive : active?.active;
     if (listed?.includes(status.value) !== true) {
-      return {
-        reason: `filters status ${status.negated ? "<>" : "="} '${status.value}', which rls.approvals.managers.active does not state`,
-      };
+      return `filters status ${status.negated ? "<>" : "="} '${status.value}', which rls.approvals.managers.active does not state`;
     }
   }
   if (
     (active?.active?.length ?? 0) + (active?.inactive?.length ?? 0) > 0 &&
     statuses.length === 0
   ) {
-    return {
-      reason:
-        "has no status filter, and rls.approvals.managers.active sets one",
-    };
+    return "has no status filter, and rls.approvals.managers.active sets one";
+  }
+  return undefined;
+}
+
+/**
+ * The generated helper a hand-written walk of the manager table matches, by its
+ * signature, or the reason it matches none.
+ */
+function helperFor(
+  definition: Definition,
+  walk: Walk,
+): { readonly helper: string } | { readonly reason: string } {
+  const lower = definition.body.toLowerCase();
+  if (
+    !/\bwith\s+recursive\b/u.test(lower) ||
+    !lower.includes(walk.table) ||
+    !lower.includes(walk.column)
+  ) {
+    return { reason: "does not walk the manager table" };
+  }
+  const differs = statusDiffers(lower, walk);
+  if (differs !== undefined) {
+    return { reason: differs };
   }
   const args = definition.args;
+  // The edge form answers in rows only with `rows`, and only a walk that reads
+  // that table answers in its ids.
+  const rows =
+    !walk.edge || (walk.rows !== undefined && lower.includes(walk.rows));
   if (!definition.setof && definition.returns === "bool" && args.length === 1) {
-    return { helper: MANAGES_ROW };
+    return rows
+      ? { helper: MANAGES_ROW }
+      : { reason: "answers for a row, and rls.approvals.managers has no rows" };
   }
   if (!definition.setof) {
     return { reason: "returns neither a boolean nor a set" };
+  }
+  if (args.length === 2 && definition.returns === "uuid") {
+    return { helper: REQUEST_APPROVER_IDS };
+  }
+  if (!rows) {
+    return args.length === 1 && !/permission/u.test(args[0] ?? "")
+      ? { helper: MANAGED_USER_IDS }
+      : { reason: "answers in rows, and rls.approvals.managers has no rows" };
   }
   if (args.length === 0) {
     return { helper: MANAGED_ROW_IDS };
@@ -175,9 +236,6 @@ function helperFor(
   }
   if (args.length === 1) {
     return { helper: MANAGED_ROW_IDS_IN };
-  }
-  if (args.length === 2 && definition.returns === "uuid") {
-    return { helper: REQUEST_APPROVER_IDS };
   }
   return { reason: "its signature matches no generated helper" };
 }
@@ -318,7 +376,10 @@ function namesFunction(node: SqlNode, names: ReadonlySet<string>): boolean {
  * `supabase/schemas` that walk `rls.approvals.managers`, matches each to a
  * generated helper by signature, rewrites every call site to the helper and
  * deletes the definition with its grants. A walk whose status filter differs
- * from `active` stays, and the report names the difference.
+ * from `active` stays, and the report names the difference. With the edge form
+ * it matches walks of the edge table; a walk answering in rows matches only
+ * with `rows`, and a walk with its own status filter stays, because the edge
+ * table decides who reports to whom.
  */
 export async function runManagerChain(options: {
   readonly cwd: string;
@@ -337,14 +398,7 @@ export async function runManagerChain(options: {
       { code: "invalid_value" },
     );
   }
-  const managers = checkedManagers(raw, { scopes: [] });
-  if (!isManagerRows(managers)) {
-    throw new CliError(
-      "usage",
-      "codemod manager-chain needs the self-referencing form of rls.approvals.managers: { table, id, reportsTo, user }",
-      { code: "invalid_value" },
-    );
-  }
+  const walk = walkOf(checkedManagers(raw, { scopes: [] }));
   const schema = config.rls?.schema ?? "permdock";
   const dir = join(
     options.cwd,
@@ -373,7 +427,7 @@ export async function runManagerChain(options: {
   const kept: { name: string; reason: string }[] = [];
   const renames = new Map<string, string>();
   for (const definition of definitions) {
-    const match = helperFor(definition, managers);
+    const match = helperFor(definition, walk);
     if ("helper" in match) {
       renames.set(definition.name, `${schema}.${match.helper}`);
       replaced.push({ from: definition.name, to: `${schema}.${match.helper}` });

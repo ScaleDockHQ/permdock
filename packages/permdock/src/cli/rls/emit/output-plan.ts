@@ -21,7 +21,10 @@ import {
   grantsLabel,
   supabaseHookSql,
 } from "../../supabase-hook/emit/hook-sql.ts";
-import { asideAuthzReceive } from "../../supabase-hook/version.ts";
+import {
+  asideAuthzReceive,
+  keepsAuthzReceive,
+} from "../../supabase-hook/version.ts";
 import { resolveSchemas } from "../../supabase-schemas.ts";
 import { withHelperTables } from "../generate-policies.ts";
 import {
@@ -318,7 +321,7 @@ export function outputFiles(plan: {
         const rel = at(part, hook.manifest.hook.schema);
         const aside =
           pgDelta !== undefined && underSchemaDir(rel, pgDelta.schemaDir)
-            ? asideAuthzReceive(hook.sql)
+            ? asideAuthzReceive(hook.sql, keepsAuthzReceive(input.config))
             : { sql: hook.sql, receive: undefined };
         files.push({ part, rel, text: aside.sql });
         if (aside.receive !== undefined && pgDelta !== undefined) {

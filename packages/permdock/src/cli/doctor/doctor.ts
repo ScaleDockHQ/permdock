@@ -7,13 +7,19 @@ import type {
   DoctorSeverity,
   ReportedFinding,
 } from "../shared/doctor-types.ts";
-import type { CliIo, PermDockConfig } from "../types.ts";
+import type {
+  CliIo,
+  DoctorSeverityOverride,
+  PermDockConfig,
+} from "../types.ts";
 import type { IgnoredFinding } from "./baseline.ts";
 
+import { isRecord } from "../../core/compact.ts";
 import { scopeList } from "../../core/scopes.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
 import { runCollect } from "../collect.ts";
 import { didYouMean } from "../core/args.ts";
+import { configError } from "../core/errors.ts";
 import { DOCS_BASE } from "../core/manifest.ts";
 import { findingOf } from "../core/output.ts";
 import { createStyle } from "../core/style.ts";
@@ -116,6 +122,7 @@ import {
 } from "./sql.ts";
 import { pd098, pd099 } from "./supabase-checklist.ts";
 import { pd113 } from "./supabase-jwt.ts";
+import { pd145 } from "./suspended-in.ts";
 import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
 import { pd138 } from "./truncated-users.ts";
@@ -139,6 +146,7 @@ const SQL_CHECKS = [
   ["PD090", pd090],
   ["PD093", pd093],
   ["PD140", pd140],
+  ["PD145", pd145],
 ] as const;
 
 export type DoctorReport = {
@@ -685,10 +693,19 @@ export async function runDoctor(input: {
           },
         }),
   });
+  const overrides = severityOverrides(input.config.doctor?.severity);
+  const [skipped, accepted] = splitSkips(input.ignore ?? []);
+  const unknownSkip = unknownCheck(skipped, "--ignore");
+  if (unknownSkip !== undefined) {
+    return { code: 2, output: unknownSkip };
+  }
   const selected = (check: DoctorCheck): boolean =>
-    wanted.size === 0 ||
-    wanted.has(check.code.toLowerCase()) ||
-    check.groups.some((group) => wanted.has(group));
+    overrides.get(check.code) !== "off" &&
+    !skipped.has(check.code.toLowerCase()) &&
+    !check.groups.some((group) => skipped.has(group)) &&
+    (wanted.size === 0 ||
+      wanted.has(check.code.toLowerCase()) ||
+      check.groups.some((group) => wanted.has(group)));
 
   const collected: DoctorFinding[] = [];
   const judged = new Set<string>();
@@ -700,7 +717,13 @@ export async function runDoctor(input: {
       if (check.database === undefined || input.db !== undefined) {
         judged.add(check.code);
       }
-      collected.push(...dedupe(await check.run(project)));
+      const level = overrides.get(check.code);
+      const found = dedupe(await check.run(project));
+      collected.push(
+        ...(level === undefined || level === "off"
+          ? found
+          : found.map((finding) => ({ ...finding, severity: level }))),
+      );
     }
   }
   const { findings, ignored, wrote } = settleBaseline({
@@ -708,7 +731,7 @@ export async function runDoctor(input: {
     config: input.config,
     findings: collected.map(reported),
     judged: (code) => judged.has(code),
-    ignore: input.ignore ?? [],
+    ignore: accepted,
     update: input.updateBaseline === true,
   });
   if (wrote !== undefined) {
@@ -779,6 +802,10 @@ async function pd060(project: Project): Promise<readonly DoctorFinding[]> {
  * group.
  */
 function unknownOnly(wanted: ReadonlySet<string>): string | undefined {
+  return unknownCheck(wanted, "--only");
+}
+
+function knownChecks(): ReadonlySet<string> {
   const known = new Set<string>();
   for (const check of DOCTOR_CHECKS) {
     known.add(check.code.toLowerCase());
@@ -786,13 +813,83 @@ function unknownOnly(wanted: ReadonlySet<string>): string | undefined {
       known.add(group);
     }
   }
+  return known;
+}
+
+function unknownCheck(
+  wanted: ReadonlySet<string>,
+  flag: string,
+): string | undefined {
+  const known = knownChecks();
   for (const item of wanted) {
     if (!known.has(item)) {
       const suggestion = didYouMean(item, [...known]);
-      return `doctor: --only ${item} names no check code or group${suggestion === undefined ? "" : `. Did you mean ${suggestion}?`}`;
+      return `doctor: ${flag} ${item} names no check code or group${suggestion === undefined ? "" : `. Did you mean ${suggestion}?`}`;
     }
   }
   return undefined;
+}
+
+/**
+ * `--ignore` values split into the checks to skip (a code or group, with no
+ * `:`) and the finding ids to accept (`code:target`).
+ */
+function splitSkips(
+  ignore: readonly string[],
+): readonly [ReadonlySet<string>, readonly string[]] {
+  const skipped = new Set<string>();
+  const accepted: string[] = [];
+  for (const item of ignore) {
+    if (item.includes(":")) {
+      accepted.push(item);
+    } else {
+      skipped.add(item.toLowerCase());
+    }
+  }
+  return [skipped, accepted];
+}
+
+const OVERRIDES: ReadonlySet<unknown> = new Set([
+  "off",
+  "info",
+  "warning",
+  "error",
+]);
+
+function isOverride(value: unknown): value is DoctorSeverityOverride {
+  return OVERRIDES.has(value);
+}
+
+/** `doctor.severity` checked against the check codes, keyed by code. */
+function severityOverrides(
+  raw: unknown,
+): ReadonlyMap<string, DoctorSeverityOverride> {
+  if (raw === undefined) {
+    return new Map();
+  }
+  if (!isRecord(raw)) {
+    throw configError(
+      "PermDock CLI: doctor.severity must map check codes to 'off', 'info', 'warning' or 'error'",
+    );
+  }
+  const codes = new Set<string>(DOCTOR_CHECKS.map(({ code }) => code));
+  const out = new Map<string, DoctorSeverityOverride>();
+  for (const [code, level] of Object.entries(raw)) {
+    const upper = code.toUpperCase();
+    if (!codes.has(upper)) {
+      const suggestion = didYouMean(upper, [...codes]);
+      throw configError(
+        `PermDock CLI: doctor.severity.${code} names no check code${suggestion === undefined ? "" : `. Did you mean ${suggestion}?`}`,
+      );
+    }
+    if (!isOverride(level)) {
+      throw configError(
+        `PermDock CLI: doctor.severity.${code} must be 'off', 'info', 'warning' or 'error', not ${JSON.stringify(level)}`,
+      );
+    }
+    out.set(upper, level);
+  }
+  return out;
 }
 
 function formatDoctor(report: DoctorReport, color: boolean): string {

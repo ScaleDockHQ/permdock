@@ -36,6 +36,7 @@ import {
   validateSql,
 } from "./claims.ts";
 import {
+  DISABLED_IN_FOR,
   MEMBERSHIPS_FOR,
   SUSPENDED_IN_FOR,
   entriesGrantsSql,
@@ -141,18 +142,27 @@ export function hookSql(parts: Parts): string {
   end if;`,
     )
     .join("");
-  const dropSuspendedIn =
-    parts.tenants === undefined ? "" : " - 'suspended_in'";
+  const dropSuspendedIn = `${parts.tenants === undefined ? "" : " - 'suspended_in'"}${parts.disabledIn ? " - 'disabled_in'" : ""}`;
+  const r = parts.refreshReuse;
+  const disabledIn = parts.disabledIn
+    ? `
+  -- outside the memberships budget: the tenants where every membership row of the user is disabled
+${r ? "  if not fast then\n    " : "  "}claims := claims - 'disabled_in';
+${r ? "    " : "  "}suspended := ${quoteIdent(parts.schema)}.${DISABLED_IN_FOR}(uid);
+${r ? "    " : "  "}if suspended <> '[]'::jsonb then
+${r ? "      " : "    "}claims := jsonb_set(claims, '{disabled_in}', suspended);
+${r ? "    " : "  "}end if;${r ? "\n  end if;" : ""}`
+    : "";
   const suspendedIn =
     parts.tenants === undefined
-      ? ""
+      ? disabledIn
       : `
   -- outside the memberships budget: the tenants the user is a member of while the tenant is suspended; a token refresh that reuses its claims keeps the claim it holds
 ${parts.refreshReuse ? "  if not fast then\n    " : "  "}claims := claims - 'suspended_in';
 ${parts.refreshReuse ? "    " : "  "}suspended := ${quoteIdent(parts.schema)}.${SUSPENDED_IN_FOR}(uid);
 ${parts.refreshReuse ? "    " : "  "}if suspended <> '[]'::jsonb then
 ${parts.refreshReuse ? "      " : "    "}claims := jsonb_set(claims, '{suspended_in}', suspended);
-${parts.refreshReuse ? "    " : "  "}end if;${parts.refreshReuse ? "\n  end if;" : ""}`;
+${parts.refreshReuse ? "    " : "  "}end if;${parts.refreshReuse ? "\n  end if;" : ""}${disabledIn}`;
   const dropTeams =
     parts.hook.teams === undefined
       ? ""
@@ -365,7 +375,7 @@ declare
   truncated boolean := false;
   in_active boolean := false;
   budget integer := ${String(parts.budget)};
-  used integer := 0;${teamsConfig === undefined ? "" : "\n  team_ids jsonb := '[]'::jsonb;\n  team_truncated boolean := false;"}${parts.tenants === undefined ? "" : "\n  suspended jsonb;"}${typedUsers(parts)}${plan === undefined ? "" : "\n  attrs jsonb;"}${parts.extra.length === 0 ? "" : "\n  extra jsonb;"}${parts.version ? "\n  ver bigint;" : ""}${parts.refreshReuse ? "\n  fast boolean := false;" : ""}${parts.before.length === 0 ? "" : "\n  checked jsonb;"}
+  used integer := 0;${teamsConfig === undefined ? "" : "\n  team_ids jsonb := '[]'::jsonb;\n  team_truncated boolean := false;"}${parts.tenants === undefined && !parts.disabledIn ? "" : "\n  suspended jsonb;"}${typedUsers(parts)}${plan === undefined ? "" : "\n  attrs jsonb;"}${parts.extra.length === 0 ? "" : "\n  extra jsonb;"}${parts.version ? "\n  ver bigint;" : ""}${parts.refreshReuse ? "\n  fast boolean := false;" : ""}${parts.before.length === 0 ? "" : "\n  checked jsonb;"}
 begin${beforeSql(parts.before)}${suspended}${slim}
   claims := claims - 'attrs'${dropTeams}${dropCustom}${dropExtra}${dropIssued};
   active := ${parts.active.sql};${attrs}
@@ -663,6 +673,11 @@ export function hookParts(
         : undefined,
     users: suspension?.users,
     tenants,
+    disabledIn: sources.some(
+      (source) =>
+        source.sql.disables === true &&
+        source.sql.selectSuspended !== undefined,
+    ),
     tenantType: sqlType(firstScopeType(config.rls?.scopeTypes, scopes)),
     hook,
     roles:

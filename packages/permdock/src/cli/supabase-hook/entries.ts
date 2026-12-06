@@ -13,6 +13,7 @@ import { entriesSql, typedSourceUsers } from "./memberships.ts";
 
 export const MEMBERSHIPS_FOR = "memberships_for";
 export const SUSPENDED_IN_FOR = "suspended_in_for";
+export const DISABLED_IN_FOR = "disabled_in_for";
 /** The `suspended_in` claim holds at most this many tenant ids. */
 const SUSPENDED_IN_LIMIT = 16;
 const GLOBAL_ROLES_FOR = "global_roles_for";
@@ -36,7 +37,8 @@ export function membershipEntriesSql(parts: Parts): string {
     parts.tenants === undefined
       ? ""
       : `\n\n${suspendedInSql(parts, parts.tenants)}`;
-  return `${entriesFunction(parts, false)}\n\n${entriesFunction(parts, true)}${suspended}`;
+  const disabled = parts.disabledIn ? `\n\n${disabledInSql(parts)}` : "";
+  return `${entriesFunction(parts, false)}\n\n${entriesFunction(parts, true)}${suspended}${disabled}`;
 }
 
 /**
@@ -44,9 +46,11 @@ export function membershipEntriesSql(parts: Parts): string {
  * `p_user` holds a membership entry while the tenant is suspended
  * (`rls.suspension.scopes.<root>`) and the entry keeps nothing, as a sorted
  * array of at most 16 ids; `[]` for none. It reads the entries that
- * `memberships_for` drops, so a membership the source itself filters out is no
- * suspension. A suspended user answers `[]`. `security definer`; execute
- * belongs to `supabase_auth_admin` only.
+ * `memberships_for` drops: each source's rows without its own tenant suspension
+ * filter, so a source that declares the suspension itself still reports it. A
+ * disabled membership row is no tenant suspension (`disabled_in_for` reports
+ * it). A suspended user answers `[]`. `security definer`; execute belongs to
+ * `supabase_auth_admin` only.
  */
 function suspendedInSql(
   parts: Parts,
@@ -76,11 +80,63 @@ begin${suspended}
   from (
     select distinct x.tenant
     from (
-${entriesSql(parts).replaceAll(/^/gmu, "      ")}
+${entriesSql(parts, true).replaceAll(/^/gmu, "      ")}
     ) x
-    where x.tenant is not null
+    where x.tenant is not null${parts.disabledIn ? "\n      and not x.disabled" : ""}
       and not (x.entry ? 'keep')
       and not ${activeTenantSql(tenants, "x.tenant")}
+    order by x.tenant
+    limit ${String(SUSPENDED_IN_LIMIT)}
+  ) t;
+  return ids;
+end;
+$$;
+revoke execute on function ${fn}(uuid) from public, anon, authenticated;`;
+}
+
+/**
+ * `disabled_in_for(p_user uuid) returns jsonb`: the ids of the tenants where
+ * `p_user` holds a disabled membership row and no membership entry, as a sorted
+ * array of at most 16 ids; `[]` for none. A tenant that is itself suspended is
+ * left to `suspended_in_for`. A suspended user answers `[]`. `security
+ * definer`; execute belongs to `supabase_auth_admin` only.
+ */
+function disabledInSql(parts: Parts): string {
+  const fn = qualified(parts, DISABLED_IN_FOR);
+  const suspended =
+    parts.users === undefined
+      ? ""
+      : `
+  if not ${activeRowSql(parts.users, "p_user")} then
+    return '[]'::jsonb;
+  end if;`;
+  const tenantActive =
+    parts.tenants === undefined
+      ? ""
+      : `\n      and ${activeTenantSql(parts.tenants, "x.tenant")}`;
+  return `-- the tenants where p_user holds only disabled membership rows, so a reader tells a disabled membership from a missing one; no client role may execute it
+create or replace function ${fn}(p_user uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare${typedSourceUsers(parts)}
+  ids jsonb;
+begin${suspended}
+  select coalesce(jsonb_agg(t.tenant order by t.tenant), '[]'::jsonb) into ids
+  from (
+    select distinct x.tenant
+    from (
+${entriesSql(parts, true).replaceAll(/^/gmu, "      ")}
+    ) x
+    where x.tenant is not null
+      and x.disabled${tenantActive}
+      and not exists (
+        select 1 from ${qualified(parts, MEMBERSHIPS_FOR)}(p_user, x.tenant) e
+      )
     order by x.tenant
     limit ${String(SUSPENDED_IN_LIMIT)}
   ) t;
@@ -201,6 +257,7 @@ export function entriesGrantsSql(parts: Parts): string {
     MEMBERSHIPS_FOR,
     ...(parts.roles === undefined ? [] : [GLOBAL_ROLES_FOR]),
     ...(parts.tenants === undefined ? [] : [SUSPENDED_IN_FOR]),
+    ...(parts.disabledIn ? [DISABLED_IN_FOR] : []),
   ];
   return names
     .map(

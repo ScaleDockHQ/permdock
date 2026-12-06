@@ -467,6 +467,7 @@ function mapClaims(
     membershipsTruncated:
       claimAt(claims, "memberships_truncated") === true ? true : undefined,
     suspendedIn: suspendedClaim(claimAt(claims, "suspended_in")),
+    disabledIn: suspendedClaim(claimAt(claims, "disabled_in")),
     authzVersion:
       typeof version === "number" && Number.isInteger(version)
         ? version

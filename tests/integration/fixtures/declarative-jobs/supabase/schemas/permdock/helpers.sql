@@ -2858,7 +2858,16 @@ as $$
     case when p_permission in ('jobs.read') then (select "permdock".permdock_user_id()) end as h1
   )
   select "id"::uuid from "public"."jobs" as permdock_row, permdock_hoisted
-  where case p_permission
+  where coalesce(case p_permission when 'jobs.read' then not coalesce((select "permdock".permdock_has('jobs.read')) or (select "permdock".permdock_has('jobs.read@own')) or (select "permdock".permdock_has('jobs.read@team')) or (select "permdock".permdock_has('jobs.read@all')), false) else false end, false)
+    and permdock_row."organization_id" = any(array(select "permdock".permitted_tenant_ids_by_permission(p_permission, true)))
+    and case p_permission
+    when 'jobs.read' then coalesce((("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read')))) or (select "permdock".permdock_has('jobs.read')) or (("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read@own')))) and ("owner_id" = permdock_hoisted.h1)) or (("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read@team')))) and ("private"."is_team_member"("owner_id", "team_id"))) or ("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read@all')))) or ((select "permdock".permdock_has('jobs.read@own')) and ("owner_id" = permdock_hoisted.h1)) or ((select "permdock".permdock_has('jobs.read@team')) and ("private"."is_team_member"("owner_id", "team_id"))) or (select "permdock".permdock_has('jobs.read@all'))), false)
+    else false
+  end
+  union all
+  select "id"::uuid from "public"."jobs" as permdock_row, permdock_hoisted
+  where not coalesce(case p_permission when 'jobs.read' then not coalesce((select "permdock".permdock_has('jobs.read')) or (select "permdock".permdock_has('jobs.read@own')) or (select "permdock".permdock_has('jobs.read@team')) or (select "permdock".permdock_has('jobs.read@all')), false) else false end, false)
+    and case p_permission
     when 'jobs.read' then coalesce((("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read')))) or (select "permdock".permdock_has('jobs.read')) or (("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read@own')))) and ("owner_id" = permdock_hoisted.h1)) or (("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read@team')))) and ("private"."is_team_member"("owner_id", "team_id"))) or ("organization_id" = any(array(select "permdock".permitted_tenant_ids('jobs.read@all')))) or ((select "permdock".permdock_has('jobs.read@own')) and ("owner_id" = permdock_hoisted.h1)) or ((select "permdock".permdock_has('jobs.read@team')) and ("private"."is_team_member"("owner_id", "team_id"))) or (select "permdock".permdock_has('jobs.read@all'))), false)
     else "permdock".permitted_jobs_match(permdock_row, p_permission)
   end

@@ -4,6 +4,7 @@ export type {
   CatalogConfig,
   CollectConfig,
   DoctorConfig,
+  DoctorSeverityOverride,
   GenConfig,
   GenKind,
   PermDockConfig,
@@ -15,6 +16,10 @@ export type {
 } from "./types-powersync.ts";
 export type {
   RlsApiKeys,
+  RlsApprovalDecider,
+  RlsApprovalDeciderRequester,
+  RlsApprovalManagerEdgeRows,
+  RlsApprovalManagerEdges,
   RlsApprovalManagerRows,
   RlsApprovalManagers,
   RlsApprovalPolicies,

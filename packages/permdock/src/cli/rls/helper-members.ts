@@ -223,6 +223,7 @@ export function memberIdsBody(
       user: memoUserSql(ctx, subjectIdSql(ctx)),
       key: MEMBER_MEMO_KEY,
       ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+      ...(ctx.memoSpan === undefined ? {} : { span: ctx.memoSpan }),
     },
   };
 }

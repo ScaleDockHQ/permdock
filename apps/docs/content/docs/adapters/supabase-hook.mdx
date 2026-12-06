@@ -368,9 +368,24 @@ A user whose tenant is suspended (`rls.suspension.scopes.<root>`, without `keep`
 - `permdock_subject()` and `permdock_subject(p_tenant)` return it as `suspendedIn`. For a tenant, a user with no membership who is suspended there gets the record with `memberships: []` and `suspendedIn: [tenant]` instead of `null`; a user who was never a member still gets `null`.
 - `suspended_in_for(p_user uuid) returns jsonb` is the reader behind both, granted to `supabase_auth_admin` only.
 - RLS is unchanged: the user holds no membership there, so every policy denies. `suspendedIn` only lets the application show "your organisation is suspended" instead of "not a member".
-- A membership the source itself drops because of its own `suspension` option is invisible to the function. Put the suspension in `rls.suspension.scopes.<root>` and leave it off the source.
+- A source that declares the tenant suspension in its own `suspension` option is read without that filter, so its suspended tenants are listed too. PermDock 0.40 and earlier wrote a reader that always answered `[]` for such a source; doctor `PD145` names a migration that still holds it.
 - A token refresh that reuses its claims keeps the `suspended_in` it holds until `authz_ver` moves.
 - A tenant beyond the 16th says nothing: `suspendedIn` is not a proof of absence.
+
+## Disabled memberships
+
+A membership row whose `disabledAt` column is set has no entry in `memberships`, the same as a session that ended. When a hook source names `disabledAt` (and `rls.suspension.memberships` keeps nothing for it), the hook also writes `disabled_in`: the ids of the tenants where the user holds a disabled membership row and no live entry, sorted, at most 16, outside the `memberships` budget. A tenant that is itself suspended is listed in `suspended_in` instead. The claim is absent when there are none.
+
+| Claim          | `Subject` field | The user's state in the tenant           |
+| -------------- | --------------- | ---------------------------------------- |
+| `suspended_in` | `suspendedIn`   | A member, and the tenant is suspended    |
+| `disabled_in`  | `disabledIn`    | Every membership row there is disabled   |
+| neither        | neither         | No membership, or a tenant past the 16th |
+
+- `subjectFromSupabase` reads it as `principal.disabledIn`, and `permdock_subject()` and `permdock_subject(p_tenant)` return it as `disabledIn`. For a tenant, a user whose rows there are all disabled gets the record with `memberships: []` and `disabledIn: [tenant]` instead of `null`.
+- `disabled_in_for(p_user uuid) returns jsonb` is the reader behind both, granted to `supabase_auth_admin` only.
+- A live membership in the same tenant, on any source, keeps the tenant out: the user is still a member there.
+- RLS is unchanged. `disabledIn` only lets the application show "your access to this organisation was disabled" instead of "signed out".
 
 ## Claims other packages own
 
@@ -386,7 +401,7 @@ supabase: {
 ```
 
 - Each value is a schema-qualified function `(user_id uuid) returns jsonb`; the hook runs with `search_path = ''`, so an unqualified name is refused. The hook sets the claim to the result, and a `null` result leaves the claim out.
-- A name PermDock or Supabase Auth writes is refused: `roles`, `user_role`, `memberships`, `memberships_truncated`, `suspended_in`, `attrs`, `authz_ver`, the tenant claim, and `sub`, `aud`, `role`, `exp`, `iat`, `iss`, `aal`, `amr`, `session_id`, `is_anonymous`, `email`, `phone`, `app_metadata`, `user_metadata`.
+- A name PermDock or Supabase Auth writes is refused: `roles`, `user_role`, `memberships`, `memberships_truncated`, `suspended_in`, `disabled_in`, `attrs`, `authz_ver`, the tenant claim, and `sub`, `aud`, `role`, `exp`, `iat`, `iss`, `aal`, `amr`, `session_id`, `is_anonymous`, `email`, `phone`, `app_metadata`, `user_metadata`.
 - The hook drops each named claim from the incoming claims before it calls the function, so the value is always the function's.
 - The claims sit outside the size budget: the budget decides which memberships a token keeps, and a claim the hook cannot size must not push memberships out. Keep each one small; the function owns its size.
 - A suspended user gets none of them, and the function is not called. A user with no memberships still gets them.
@@ -559,7 +574,7 @@ Every row written to `permdock_authz_version` is broadcast through Supabase Real
 | `permdock:authz`, or `better_supabase:authz` with better-supabase | A secret-key server client that evicts its `VersionCache`; no user |
 | `authz:<uid>`                                                     | The signed-in user, to refresh the browser snapshot                |
 
-The hook also writes the `permdock_authz_version_receive` policy on `realtime.messages`, which lets a user receive only their own `authz:<uid>`. better-supabase's `blocks.sessions.authzVersions` writes the same policy, so in a project with it on the policy is left out; doctor PD082 asks to turn that option off. `supabase.hook.broadcast` sets `topic` and `receivePolicy`, and `broadcast: false` sends nothing. The hook broadcasts on `better_supabase:authz` when better-supabase is found: a `better-supabase.config.*` from `permdock.config.ts` up to the workspace root, the file `betterSupabase.config` names, or a `better-supabase` dependency in the nearest `package.json` or a workspace package. With only the dependency, `activeFrom` and the receive policy keep their defaults, and doctor PD087 asks for `betterSupabase.config`. `AUTHZ_TOPIC`, `AUTHZ_EVENT` and `authzUserTopic(uid)` in `permdock/supabase` name the topics for a subscriber. The trigger skips the send where `realtime.send` does not exist, such as in a shadow database.
+The hook also writes the `permdock_authz_version_receive` policy on `realtime.messages`, which lets a user receive only their own `authz:<uid>`. better-supabase's `blocks.sessions.authzVersions` writes the same policy, so in a project with it on the policy is left out; doctor PD082 asks to turn that option off. `supabase.hook.broadcast` sets `topic` and `receivePolicy`, and `broadcast: false` sends nothing. Under pg-delta the policy goes to `supabase/service/realtime/authz.sql`, outside the declarative schemas, because pg-delta's shadow database has no `realtime.messages`. `receivePolicy: "declarative"` keeps it in the hook file as a plain `create policy`, for a project whose declarative sync includes Realtime, so the schema files declare it and pg-delta does not plan to drop it. The hook broadcasts on `better_supabase:authz` when better-supabase is found: a `better-supabase.config.*` from `permdock.config.ts` up to the workspace root, the file `betterSupabase.config` names, or a `better-supabase` dependency in the nearest `package.json` or a workspace package. With only the dependency, `activeFrom` and the receive policy keep their defaults, and doctor PD087 asks for `betterSupabase.config`. `AUTHZ_TOPIC`, `AUTHZ_EVENT` and `authzUserTopic(uid)` in `permdock/supabase` name the topics for a subscriber. The trigger skips the send where `realtime.send` does not exist, such as in a shadow database.
 
 ## Refresh and OAuth tokens
 
@@ -611,6 +626,7 @@ A seat belongs to one membership, not the tenant: a Dev Mode seat in one organiz
 | `rls.helpers` (`_for` and assignment forms)                           | The `_for` helpers trusted SQL calls for a stored user, and `permdock_can_assign_any` with the other assignment checks when a role declares `assigns`        |
 | `rls.customRoles`, `rls.roles`, `rls.suspension`, `rls.assignments`   | Whether custom roles live in tables, the global-roles table, the suspension tables, and the tables the assignment triggers guard                             |
 | `managementApi`                                                       | The Management API fields a hosted project needs for Auth to call the hook: `hook_custom_access_token_enabled`, `hook_custom_access_token_uri` and `jwt_exp` |
+| `project`                                                             | The folder of `permdock.config.ts` relative to the directory that holds `supabase/`, as `{ dir }`, when the two differ                                       |
 | `decidingColumns`                                                     | Every `schema.table.column` a membership or an `attrs` claim is computed from, which clients must not be able to write                                       |
 | `names`                                                               | Every SQL helper, view and claim name the generated RLS gives application SQL, per scope and per resource                                                    |
 

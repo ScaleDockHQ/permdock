@@ -106,6 +106,7 @@ const RESERVED_CLAIMS: ReadonlySet<string> = new Set([
   "memberships",
   "memberships_truncated",
   "suspended_in",
+  "disabled_in",
   "team_ids",
   "team_ids_truncated",
   "attrs",
@@ -208,6 +209,7 @@ export function validateSql(parts: Parts): string {
     "memberships",
     "memberships_truncated",
     ...(parts.tenants === undefined ? [] : ["suspended_in"]),
+    ...(parts.disabledIn ? ["disabled_in"] : []),
     ...(parts.hook.teams === undefined
       ? []
       : ["team_ids", "team_ids_truncated"]),
@@ -281,6 +283,7 @@ export function hookClaims(parts: Parts): readonly SupabaseHookClaim[] {
     permdockClaim("memberships", true),
     permdockClaim("memberships_truncated"),
     ...(parts.tenants === undefined ? [] : [permdockClaim("suspended_in")]),
+    ...(parts.disabledIn ? [permdockClaim("disabled_in")] : []),
     permdockClaim(parts.tenantClaim),
     ...(parts.hook.teams === undefined
       ? []

@@ -70,6 +70,31 @@ describe("PD123", () => {
     expect(await pd123({ cwd, config })).toStrictEqual([]);
   });
 
+  it("leaves out a record type action granted to the owner column without a key", async () => {
+    const cwd = policyProject(
+      { policy: "roles: []," },
+      {
+        "permissions.catalog.json": catalog([]),
+        "better-supabase.config.mjs": bsbConfig({
+          recordTypes: {
+            chat_thread: {
+              table: "public.chat_threads",
+              idType: "uuid",
+              permissions: {
+                share: { owner: "owner_user_id" },
+                archive: { also: "chat.archive" },
+              },
+            },
+          },
+        }),
+      },
+    );
+    const findings = await pd123({ cwd, config });
+    expect(findings.map((finding) => finding.target)).toStrictEqual([
+      "recordTypes.chat_thread.archive",
+    ]);
+  });
+
   it("stays silent without a catalog or a better-supabase config", async () => {
     const bare = policyProject(
       { policy: "roles: []," },

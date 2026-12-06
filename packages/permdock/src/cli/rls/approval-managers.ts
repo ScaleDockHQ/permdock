@@ -1,5 +1,9 @@
 import type { RlsSqlContext } from "../sql/context.ts";
-import type { RlsApprovalManagerRows, RlsApprovalManagers } from "../types.ts";
+import type {
+  RlsApprovalManagerEdgeRows,
+  RlsApprovalManagerRows,
+  RlsApprovalManagers,
+} from "../types.ts";
 
 import { MAX_MANAGER_LEVELS } from "../../core/approvers.ts";
 import { configError } from "../core/errors.ts";
@@ -137,11 +141,50 @@ export function checkedManagers(
       "PermDock CLI: rls.approvals.managers needs { table, user, manager }",
     );
   }
+  const rowTable = edgeRows(
+    "rows" in managers ? managers.rows : undefined,
+    tenant,
+  );
   return {
     table: managers.table,
     user: managers.user,
     manager: managers.manager,
     ...withTenant,
+    ...(rowTable === undefined ? {} : { rows: rowTable }),
+  };
+}
+
+/** Validates `rls.approvals.managers.rows` of the edge form. */
+function edgeRows(
+  rows: unknown,
+  tenant: unknown,
+): RlsApprovalManagerEdgeRows | undefined {
+  if (rows === undefined) {
+    return undefined;
+  }
+  if (
+    typeof rows !== "object" ||
+    rows === null ||
+    !("table" in rows && named(rows.table)) ||
+    !("user" in rows && named(rows.user)) ||
+    ("id" in rows && rows.id !== undefined && !named(rows.id)) ||
+    ("tenant" in rows && rows.tenant !== undefined && !named(rows.tenant))
+  ) {
+    throw configError(
+      "PermDock CLI: rls.approvals.managers.rows needs { table, user }, with optional `id` and `tenant` column names",
+    );
+  }
+  const rowTenant = "tenant" in rows && named(rows.tenant) ? rows.tenant : "";
+  if (tenant !== undefined && rowTenant === "") {
+    throw configError(
+      "PermDock CLI: rls.approvals.managers.rows needs `tenant` when the edges have one, so a row is managed only through the edges of its own tenant",
+    );
+  }
+  return {
+    table: rows.table,
+    user: rows.user,
+    ...("id" in rows && named(rows.id) ? { id: rows.id } : {}),
+    ...(rowTenant === "" ? {} : { tenant: rowTenant }),
   };
 }
 

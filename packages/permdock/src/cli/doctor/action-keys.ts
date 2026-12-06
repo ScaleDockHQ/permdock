@@ -24,9 +24,10 @@ function catalogKeys(input: DoctorInput): ReadonlySet<string> | undefined {
  * PD123: an action better-supabase checks with the key its block derives,
  * because neither the config nor the provider's `actionKeys` names one, while
  * the catalog lacks that key. No role holds it, so the action is denied for
- * everyone. The actions come from `listActions` in the project's
- * `better-supabase/sql`; a project without better-supabase, a catalog or a
- * config has nothing to check.
+ * everyone. A record type action granted without a key (an `owner` column, a
+ * `check` function or its team) is not reported. The actions come from
+ * `listActions` in the project's `better-supabase/sql`; a project without
+ * better-supabase, a catalog or a config has nothing to check.
  */
 export async function pd123(
   input: DoctorInput,
@@ -74,6 +75,7 @@ export async function pd123(
         .filter(
           (action) =>
             action.source === "default" &&
+            action.keyless !== true &&
             (action.key === null || !declared.has(action.key)),
         )
         .map((action): DoctorFinding => {

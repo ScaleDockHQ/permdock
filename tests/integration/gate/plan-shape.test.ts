@@ -222,6 +222,46 @@ describe("rls-bench plan shapes, 1k tier", () => {
     },
   );
 
+  // A permission every tenant role reaches leads the whole set with the
+  // caller's tenants, so the helper reads the tenant column's index and returns
+  // exactly the rows the table policy shows.
+  it.each(["item.read", "item.update"])(
+    "permitted_item_rows('%s') reads item through the tenant index and matches the policy",
+    async (permission) => {
+      const { scans, ids, visible } = await asCaller(async (client) => {
+        await client.query("set local enable_seqscan = off");
+        const counters = async () => {
+          const reads = await client.query<{ seq: string; idx: string }>(
+            `select coalesce(sum(seq_scan), 0) as seq, coalesce(sum(idx_scan), 0) as idx from pg_stat_xact_user_tables where relname = 'item'`,
+          );
+          return {
+            seq: Number(reads.rows[0]?.seq ?? 0),
+            idx: Number(reads.rows[0]?.idx ?? 0),
+          };
+        };
+        const before = await counters();
+        const rows = await client.query<{ id: string }>(
+          `select id from permdock.permitted_item_rows('${permission}') id order by id`,
+        );
+        const after = await counters();
+        const policy = await client.query<{ id: string }>(
+          `select id from public.item order by id`,
+        );
+        return {
+          scans: { seq: after.seq - before.seq, idx: after.idx - before.idx },
+          ids: rows.rows.map((row) => row.id),
+          visible: policy.rows.map((row) => row.id),
+        };
+      });
+      expect(scans.seq).toBe(0);
+      if (permission === "item.read") {
+        expect(scans.idx).toBeGreaterThan(0);
+        expect(ids.length).toBeGreaterThan(0);
+        expect(ids).toStrictEqual(visible);
+      }
+    },
+  );
+
   // `_by_permission` reads the caller's memberships once for all its grant
   // keys, so it never calls `permitted_<scope>_ids` once per key.
   it.each(["item.read", "item.update"])(

@@ -512,6 +512,55 @@ create policy permdock_follow_parts_select on public.parts for select
       expect(findings[0]?.fix).toContain("membershipsClaim");
     });
 
+    it("suggests the supabase.hook.budget that fits the cookie in one chunk", async () => {
+      const membership = (index: number) => ({
+        s: "o",
+        id: `00000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
+        r: ["member"],
+      });
+      const all = Array.from({ length: 30 }, (_, index) => membership(index));
+      const claims = { memberships: all, memberships_truncated: false };
+      const findings = await pd110(
+        {
+          cwd: "/",
+          config: { supabase: { hook: { budget: 4096 } } },
+          files: nodeFiles,
+          database: {
+            url: "postgres://x",
+            connect: () =>
+              Promise.resolve({
+                query: (sql: string) =>
+                  Promise.resolve({
+                    rows: sql.includes("custom_access_token_hook")
+                      ? [{ claims }]
+                      : [],
+                  }),
+                end: () => Promise.resolve(),
+              }),
+          },
+        },
+        [{ label: "a member", event: { user_id: "u" } }],
+      );
+      expect(cookieChunks(tokenChars(claims))).toBe(2);
+      const fix = findings[0]?.fix ?? "";
+      const suggested = Number(
+        /supabase\.hook\.budget to (\d+)/u.exec(fix)?.[1],
+      );
+      expect(suggested).toBeGreaterThan(0);
+      expect(suggested).toBeLessThan(4096);
+      const kept = all.filter(
+        (_, index) =>
+          Buffer.byteLength(JSON.stringify(all.slice(0, index + 1))) <=
+          suggested,
+      );
+      expect(kept.length).toBeGreaterThan(0);
+      expect(
+        cookieChunks(
+          tokenChars({ memberships: kept, memberships_truncated: true }),
+        ),
+      ).toBe(1);
+    });
+
     it("flags a hook sample whose token is over the budget", async () => {
       const big = { memberships: [{ id: "x".repeat(3_000) }] };
       const queries: string[] = [];

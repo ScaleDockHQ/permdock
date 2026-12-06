@@ -133,6 +133,7 @@ begin
     from (
       select 0 as ord,
         (case when s.scope = 'organization' then s.id else s.within ->> 'organization' end) as tenant,
+        s.disabled as disabled,
         jsonb_strip_nulls(jsonb_build_object(
           'scope', s.scope, 'id', s.id, 'within', s.within, 'roles', s.roles, 'via', s.via,
           'expires_at', s.expires_at, 'granted_by', s.granted_by, 'reason', s.reason,
@@ -140,7 +141,7 @@ begin
           'managed_by', s.managed_by, 'entitlements', s.seats
         )) as entry
       from (
-        select m."scope"::text as scope, m."scope_id"::text as id, null::jsonb as within, jsonb_agg(distinct m."role"::text order by m."role"::text) filter (where m."role"::text is not null) as roles, null::text as via, null::bigint as expires_at, null::text as granted_by, null::text as reason, null::text as member_group, null::text as managed_by, null::jsonb as seats
+        select m."scope"::text as scope, m."scope_id"::text as id, null::jsonb as within, jsonb_agg(distinct m."role"::text order by m."role"::text) filter (where m."role"::text is not null) as roles, null::text as via, null::bigint as expires_at, null::text as granted_by, null::text as reason, null::text as member_group, null::text as managed_by, null::jsonb as seats, false as disabled
         from "public"."memberships" m
         where m."user_id" = v_user_0
         group by m."scope"::text, m."scope_id"::text

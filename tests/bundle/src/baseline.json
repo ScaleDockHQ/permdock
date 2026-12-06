@@ -67,7 +67,7 @@
   "./testing/saas/permissions": 167045,
   "./cli": 1057341,
   "./cli/plugins/rls": 1050099,
-  "./cli/plugins/supabase-hook": 477056,
+  "./cli/plugins/supabase-hook": 484405,
   "./cli/plugins/powersync": 1048093,
   "./cli/plugins/supabase": 1050953,
   "./cli/plugins/better-supabase": 4566,

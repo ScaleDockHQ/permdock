@@ -107,7 +107,7 @@ export function accessSql(
   }
   const fn = qualified(ctx, helper ?? permittedIdsHelper(scope));
   if (ctx.reuseMemo === true && memoizes(ctx)) {
-    return `${quoteIdent(column)} in (${memoHitList(scope, key, `${fn}(${key})`, `${memoUserSql(ctx, subjectIdSql(ctx))}::text`, ctx.memo, scopeTypeOf(ctx, scope))})`;
+    return `${quoteIdent(column)} in (${memoHitList(scope, key, `${fn}(${key})`, `${memoUserSql(ctx, subjectIdSql(ctx))}::text`, ctx.memo, scopeTypeOf(ctx, scope), ctx.memoSpan)})`;
   }
   return `${quoteIdent(column)} = any(array(select ${fn}(${key})))`;
 }
@@ -622,6 +622,7 @@ function memoBody(
           ? memoGlobalUserSql(ctx, subjectIdSql(ctx))
           : memoUserSql(ctx, subjectIdSql(ctx)),
       ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+      ...(ctx.memoSpan === undefined ? {} : { span: ctx.memoSpan }),
     },
   };
 }

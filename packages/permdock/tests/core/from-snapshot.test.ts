@@ -54,6 +54,20 @@ describe(fromSnapshot, () => {
     expect(client.where(permissions.post.update).partial).toBe(false);
   });
 
+  it("returns the same instance for each tenant() of one instance", () => {
+    const snapshot = getPermDockSync(policy, memberUser).snapshot();
+    if (snapshot instanceof Promise) {
+      throw new TypeError("expected JSON snapshot");
+    }
+    const client = fromSnapshot(snapshot);
+    const first = client.tenant("t1");
+    expect(client.tenant("t1")).toBe(first);
+    expect(client.tenant("t2")).not.toBe(first);
+    expect(first.tenant("t1")).toBe(first.tenant("t1"));
+    expect(fromSnapshot(snapshot).tenant("t1")).not.toBe(first);
+    expect(client.team("a").tenant("t1")).not.toBe(first);
+  });
+
   it("keeps deny-overrides-allow for admin publish", async () => {
     const server = getPermDockSync(policy, adminUser);
     const snapshot = server.snapshot();

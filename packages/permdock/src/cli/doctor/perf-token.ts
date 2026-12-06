@@ -5,6 +5,7 @@ import type { HookEvent } from "./hook-role.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { readMemberships } from "../../core/read-memberships.ts";
+import { supabaseMembershipsBudget } from "../../supabase/budget.ts";
 import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
 import { describeError } from "../core/errors.ts";
 import { quoteIdent } from "../sql/quote.ts";
@@ -45,6 +46,39 @@ export function sessionCookieChars(tokenLength: number): number {
 /** The cookie chunks a token of `tokenLength` characters needs. */
 export function cookieChunks(tokenLength: number): number {
   return Math.ceil(sessionCookieChars(tokenLength) / COOKIE_CHUNK_CHARS);
+}
+
+/**
+ * The longest token whose `tokens-only` session cookie fits one chunk of
+ * {@link COOKIE_CHUNK_CHARS}: 2,245 characters.
+ */
+const ONE_CHUNK_TOKEN_CHARS: number =
+  Math.floor((COOKIE_CHUNK_CHARS - COOKIE_PREFIX_CHARS) / 4) * 3 -
+  SESSION_FIELDS_BYTES;
+
+/** Below this, a budget holds no membership worth keeping in the token. */
+const MIN_USEFUL_BUDGET = 128;
+
+/**
+ * The `supabase.hook.budget` that brings a token of `length` characters into
+ * one cookie chunk by cutting its `memberships` claim, rounded down to 64
+ * bytes, or `undefined` when cutting memberships cannot get there. The budget
+ * also counts the other claims the hook measures, so the value is on the safe
+ * side.
+ */
+function oneChunkBudget(
+  minted: unknown,
+  length: number,
+  budget: number,
+): number | undefined {
+  const memberships = isRecord(minted) ? minted["memberships"] : undefined;
+  if (!Array.isArray(memberships) || memberships.length === 0) {
+    return undefined;
+  }
+  const held = Buffer.byteLength(JSON.stringify(memberships));
+  const excess = Math.ceil(((length - ONE_CHUNK_TOKEN_CHARS) * 3) / 4) + 3;
+  const suggested = Math.floor((Math.min(budget, held) - excess) / 64) * 64;
+  return suggested >= MIN_USEFUL_BUDGET ? suggested : undefined;
 }
 
 /**
@@ -215,13 +249,25 @@ export async function pd110(
         }
         const length = tokenChars(minted);
         const chunks = cookieChunks(length);
+        const fitBudget =
+          chunks > 1
+            ? oneChunkBudget(
+                minted,
+                length,
+                hook.budget ?? supabaseMembershipsBudget,
+              )
+            : undefined;
+        const budgetFix =
+          fitBudget === undefined
+            ? ""
+            : `set supabase.hook.budget to ${String(fitBudget)} so the session cookie fits one chunk (the token keeps fewer memberships and the helpers read the rest from the tables with rls.authorize 'database'); or `;
         if (length > TOKEN_CHARS_BUDGET) {
           findings.push({
             code: "PD110",
             severity: "warning",
             target: label,
             message: `the access token for ${label} is ${String(length)} characters, over ${String(TOKEN_CHARS_BUDGET)}, and its session cookie needs ${String(chunks)} chunks`,
-            fix: "lower supabase.hook.budget, drop hook.claims entries, or hold fewer custom roles; the active tenant stays in the token",
+            fix: `${budgetFix}lower supabase.hook.budget, drop hook.claims entries, or hold fewer custom roles; the active tenant stays in the token`,
           });
         } else if (chunks > 1) {
           findings.push({
@@ -229,7 +275,7 @@ export async function pd110(
             severity: "warning",
             target: label,
             message: `the session cookie for ${label} is ${String(sessionCookieChars(length))} characters with tokens-only cookies, so @supabase/ssr splits it into ${String(chunks)} chunks of ${String(COOKIE_CHUNK_CHARS)}: the claims are base64-encoded twice, once in the ${String(length)}-character token and again in the cookie`,
-            fix: "set supabase.hook.membershipsClaim to false and seed the subject from a bootstrap, or lower supabase.hook.budget and drop hook.claims entries until the token is under about 2,240 characters",
+            fix: `${budgetFix}set supabase.hook.membershipsClaim to false and seed the subject from a bootstrap, or lower supabase.hook.budget and drop hook.claims entries until the token is under ${String(ONE_CHUNK_TOKEN_CHARS)} characters`,
           });
         }
       } catch (error) {

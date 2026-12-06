@@ -96,6 +96,7 @@ const RLS = {
   actions: OBJECT,
   helpersOnly: BOOLEAN,
   memo: STRING,
+  memoLifetime: STRING,
   rowHelpers: BOOLEAN_OR_ARRAY,
   seeds: STRING,
   staticGrants: STRING,
@@ -143,6 +144,7 @@ const DOCTOR = {
   actionGuards: ARRAY,
   baseline: STRING,
   failOn: STRING,
+  severity: OBJECT,
   policies: OBJECT,
 } as const satisfies Record<keyof DoctorConfig, KeyShape>;
 

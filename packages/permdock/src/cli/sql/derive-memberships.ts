@@ -111,17 +111,38 @@ export function membershipsFromSources(
   config: PermDockConfig,
 ): RlsMemberships | undefined {
   const scopes: Record<string, RlsMembershipTable> = {};
-  for (const source of membershipSourcesOf(config)) {
-    const found = tableOf(
-      source.sql.manifest,
-      source.sql.stream?.guard !== undefined,
-    );
-    if (found === undefined || Object.hasOwn(scopes, found.scope)) {
+  for (const [scope, table] of tablesByScope(config)) {
+    if (table === undefined) {
       return undefined;
     }
-    scopes[found.scope] = found.table;
+    scopes[scope] = table;
   }
   return Object.keys(scopes).length === 0 ? undefined : { scopes };
+}
+
+/**
+ * The table each scope's membership sources describe, keyed by the scope a
+ * source names; `undefined` for a scope whose source the table form cannot say,
+ * or that two sources share. A source that names no scope maps to the key `''`
+ * with `undefined`.
+ */
+function tablesByScope(
+  config: PermDockConfig,
+): ReadonlyMap<string, RlsMembershipTable | undefined> {
+  const scopes = new Map<string, RlsMembershipTable | undefined>();
+  for (const source of membershipSourcesOf(config)) {
+    const manifest = source.sql.manifest;
+    const named =
+      "value" in manifest.scope && typeof manifest.scope.value === "string"
+        ? manifest.scope.value
+        : "";
+    const found = tableOf(manifest, source.sql.stream?.guard !== undefined);
+    scopes.set(
+      named,
+      found === undefined || scopes.has(named) ? undefined : found.table,
+    );
+  }
+  return scopes;
 }
 
 function normalisedRole(role: MappedRole): MappedRole {
@@ -153,9 +174,10 @@ export type MembershipDisagreement = {
 };
 
 /**
- * The scopes `rls.memberships` maps differently from the membership sources. A
- * scope the sources leave out, or describe in a form the table cannot, is a
- * disagreement only when a source names that scope.
+ * The scopes `rls.memberships` maps differently from the membership sources,
+ * compared one scope at a time: a source of another scope that the table form
+ * cannot say does not make this one a disagreement. A scope the sources leave
+ * out is no disagreement; one they describe in a form the table cannot is.
  */
 export function membershipDisagreements(
   config: PermDockConfig,
@@ -172,12 +194,12 @@ export function membershipDisagreements(
         : [];
     }),
   );
-  const derived = membershipsFromSources(config)?.scopes ?? {};
+  const derived = tablesByScope(config);
   return Object.entries(written).flatMap(([scope, table]) => {
     if (!sourced.has(scope)) {
       return [];
     }
-    const from = derived[scope];
+    const from = derived.get(scope);
     return from !== undefined &&
       isDeepStrictEqual(normalisedTable(table), normalisedTable(from))
       ? []

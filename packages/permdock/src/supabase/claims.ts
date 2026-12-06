@@ -58,6 +58,11 @@ export type SupabasePermDockClaims<TenantClaim extends string = "tenant_id"> = {
    */
   readonly suspended_in?: readonly string[];
   /**
+   * The ids of the tenants where every membership row of the user is disabled,
+   * outside the memberships budget and cut at 16.
+   */
+  readonly disabled_in?: readonly string[];
+  /**
    * Allow-listed server-owned attributes, read as
    * `principal.claims.attrs.<key>`.
    */
@@ -124,6 +129,7 @@ const KNOWN: ReadonlySet<string> = new Set([
   "memberships",
   "memberships_truncated",
   "suspended_in",
+  "disabled_in",
   "team_ids",
   "attrs",
   "authz_ver",
@@ -279,6 +285,14 @@ function checkPermDockClaims(
   optional(
     record,
     "suspended_in",
+    path,
+    issues,
+    isStrings,
+    "an array of strings",
+  );
+  optional(
+    record,
+    "disabled_in",
     path,
     issues,
     isStrings,

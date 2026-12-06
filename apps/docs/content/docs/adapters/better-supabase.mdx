@@ -18,6 +18,7 @@ A better-supabase app imports `definePermDock` from `permdock/better-supabase`. 
 - The slot types come from `better-supabase/contract`, the types-only entry better-supabase versions with `ContractApiVersion`. The entry never imports a runtime entry such as `better-supabase/config` or `better-supabase/mcp` for a slot's type, so its runtime graph stays the same whichever better-supabase entries the app loads.
 - The token hook names one truncated marker. better-supabase reads `tokenHook.truncatedClaim` for its `permissions` readers and `budget.truncatedClaim` for doctor's budget check, and its conformance kit requires them to agree. PermDock's hook writes only `memberships_truncated`, so the provider names it in both: a token whose memberships were cut makes `permissionsOf` ask the database, which fails closed.
 - `definePermDock` here wraps the `permdock/app` definition and adds `client`, `server`, `authorizer`, `next` and `getPermissions`. Without it a better-supabase app built the authorizer, the `createNext` bag and the caches in three places, and the copies drifted. The version, instance and subject caches are created inside the call, so two definitions never share them; a cache passed in the options is kept. `client()` calls the `client` option once, on first use, and reuses the promise. `permdock/app` gains neither `.next` nor `.authorizer`, so an app without better-supabase never loads this peer ([apps](/docs/concepts/apps#why)).
+- The manager deciders are generated, not written per app. A hand-written `*_chain_decides` walk drifted from `permdock_request_approver_ids` on covers, tenants and ended managers. The single form calls that function, so it cannot drift. The set form walks down from the caller and the covers the caller holds instead of up from every request, which is one walk per call rather than one per id. An integration test holds it equal to the single form for every user. Both read the request rows as the function owner, so both check that the caller still belongs to the request's tenant, because an employee row can outlive a membership.
 - `permdock/supabase` stays plain Supabase. It names no better-supabase identifier, and an app on `@supabase/supabase-js` or `@supabase/server` alone never loads this entry.
 
 ## Who owns what
@@ -86,7 +87,7 @@ import {
 - `portalParties` comes from a scope directly within the tenant scope whose memberships all name `via`, such as customer contacts: each `(tenant, '<scope>', id)` among `member_<scope>_ids()`, with the tenant read from the membership row's `within` column. `portalParties: false` leaves it out.
 - `portalSubjects: true` fills `portalSubjects` from the same scope: the ids that `permitted_<scope>_ids_by_permission('<scope>.' || {action})` also returns, so a guest reaches a `read`, `comment` or `upload` only through a `<scope>.<action>` grant. It is off by default because better-supabase reads it for every record-attached comment, note and attachment: a contact's `customer.read` would read every comment and internal note on their customer, unless the `inbox` block hides notes. A guest source with no tenant column in `within` is left out and named in `problems`, as is a missing `permitted_<scope>_ids` helper. better-supabase's `guests` block adds its own grants.
 - `versions` is `<hook schema>.authz_version_for` when the hook keeps the authorization version (`supabase.hook.version`, default on), so better-supabase's `sessions` block reads PermDock's version instead of keeping its own. It answers `null` for an unknown or suspended user. The provider does not check `supabase.hook.broadcast`; with `broadcast: false`, no `authz:<uid>` message reaches better-supabase's clients.
-- `doctor.command` is `["permdock", "doctor", "--format", "findings"]`, so one `better-supabase doctor` run also runs PermDock's checks and reports their findings as BS705, under one baseline. `doctor: { timeoutMs }` passes through as `doctor.timeoutMs`; better-supabase stops the run after 60,000 ms by default. A `timeoutMs` that is not a positive whole number is left out and named in `problems`. The `permdock` bin must resolve from the project root.
+- `doctor.command` is `["permdock", "doctor", "--format", "findings"]`, so one `better-supabase doctor` run also runs PermDock's checks and reports their findings as BS705, under one baseline. `doctor: { timeoutMs }` passes through as `doctor.timeoutMs`; better-supabase stops the run after 60,000 ms by default. A `timeoutMs` that is not a positive whole number is left out and named in `problems`. The `permdock` bin must resolve from the project root. When `permdock.config.ts` sits in another folder than the one that holds `supabase/`, such as `packages/identity`, `permdock supabase inspect` writes that folder as the manifest's `project.dir`, and the command adds `--cwd packages/identity` so the checks read that config. `doctor: { cwd }` sets the folder by hand and wins over `project.dir`; an absolute or empty `cwd` is left out and named in `problems`.
 - `wildcards` is `'none'` with a catalog whose keys hold no `*`: PermDock grants name exact keys, so better-supabase's `permission_matches` treats a stray `*` row as the literal key.
 - `scopes` carry each scope's `idType`: `uuid`, `text`, `bigint` or `integer`, with `int8`, `int` and `int4` normalised. Any other id type is a problem.
 - `requires` lists each helper with the role that must execute it; `memberships`, `suspension` and `roleSources` come from `rls`; `tokenHook` names the hook function, the claims it owns and the `grantsCommand` that restores the hook's grants for the manifest's `hook.schemas`: `permdock supabase hook generate && supabase db schema declarative sync -f permdock_hook` under pg-delta, the `--grants-out` command under migra. A manifest written without `supabase.hook` (`rls.authorize: 'database'`) has no `hook` section, so `tokenHook` is absent. A manifest that cannot fill a field is recorded in `problems`, which better-supabase's doctor reports, and an invalid manifest throws a `TypeError`.
@@ -894,6 +895,100 @@ The walks join the table to itself through `reportsTo` and keep the rows `active
 
 The caller's own rows are never in a managed set, so a self-decision stays refused. The two set helpers have distinct names and no overload, which `pg-topo` needs to order them. `permdock codemod manager-chain` replaces hand-written walks of the same table: it matches each function in `supabase/schemas` to a helper by signature, rewrites every call site, in policies and in function bodies, and deletes the definition with its grants. A walk whose status filter differs from `active` stays, and the report names the difference.
 
+#### Row helpers over an edge table
+
+An app that keeps its reporting lines as an edge table or view, such as one over `employees` that drops managers whose employment ended, names its row table in `rows`:
+
+```ts title="permdock.config.ts"
+export default {
+  rls: {
+    approvals: {
+      delegations: true,
+      managers: {
+        table: "public.approval_reporting_lines",
+        user: "user_id",
+        manager: "manager_id",
+        tenant: "organization_id",
+        rows: {
+          table: "public.employees",
+          user: "user_id",
+          tenant: "organization_id",
+        },
+      },
+    },
+  },
+};
+```
+
+`rows` takes `table`, `user`, an optional `id` (default `id`) and `tenant`, which is required when the edges have one. With it the edge form writes the same four row helpers as the self-referencing form, under the same names and signatures. A row is managed when its user is below the caller in the edges of the row's tenant. The walks keep each step's tenant, stop after 8 steps and never revisit a user, so a cycle in the edges ends them. The edge table decides who reports to whom, so `rows` has no `active`; filter ended employees in the view.
+
+#### Deciders for the leave, expense and time-entry blocks
+
+`rls.approvals.deciders` writes, per request table, the function pair those blocks take as `decider` and `deciderMany`. Each key is a snake_case name:
+
+```ts title="permdock.config.ts"
+const employee = {
+  column: "employee_id",
+  table: "public.employees",
+  user: "user_id",
+};
+
+export default {
+  rls: {
+    approvals: {
+      deciders: {
+        time_off: {
+          table: "public.time_off_requests",
+          requester: employee,
+          tenant: "organization_id",
+          resource: "leave",
+        },
+        expense_claim: {
+          table: "public.expenses",
+          requester: employee,
+          tenant: "organization_id",
+          resource: "expense",
+          match: { kind: "claim" },
+        },
+        timesheet: {
+          table: "public.timesheets",
+          requester: employee,
+          tenant: "organization_id",
+          resource: "time-entry",
+        },
+      },
+    },
+  },
+};
+```
+
+| Option      | Meaning                                                                                                                    |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `table`     | The request table                                                                                                          |
+| `id`        | Its id column, default `id`                                                                                                |
+| `idType`    | The id column's type, default `uuid`                                                                                       |
+| `requester` | The column holding the requester's user id, or `{ column, table, id?, user }` for a column pointing at a row that holds it |
+| `tenant`    | The request's tenant column; required when `managers` has `tenant`, refused when it has none                               |
+| `resource`  | The resource a cover must list to count; without it only covers for every resource count                                   |
+| `match`     | Only rows whose column equals the value, or one of the listed values                                                       |
+
+Each entry writes two functions, closed to `anon`:
+
+| Function                                                    | Answers                                            |
+| ----------------------------------------------------------- | -------------------------------------------------- |
+| `permdock_<name>_decides(p_id uuid) returns boolean`        | Whether the caller decides the request             |
+| `permdock_<name>_decides_many(p_ids uuid[]) returns uuid[]` | The ids in `p_ids` the caller decides, in one walk |
+
+The single form passes the request's requester, tenant and `resource` to `permdock_request_approver_ids`. The set form walks down once from the caller and from each delegator whose active cover the caller holds for that tenant and resource, and returns what the single form returns for each id. Both refuse the requester and a caller who is no longer a member of the request's tenant. Set the pair on the block:
+
+```ts title="better-supabase.config.ts"
+blocks: [
+  { block: "leave", options: { decider: "permdock.permdock_time_off_decides", deciderMany: "permdock.permdock_time_off_decides_many" } },
+],
+```
+
+`deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view shaped like CentraKit's: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user.
+
 ## Approval delegation
 
 When both libraries are installed, PermDock owns approval delegation. Configure out-of-office covers once, in PermDock, and leave better-supabase's own delegation unused:
@@ -1249,7 +1344,7 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 | `versions`                                                         | 0.31.0     | 0.84.0          | The hook's `authz_version_for` when `authzVersion` is on.                                                                                                |
 | `wildcards`                                                        | 0.31.0     | 0.84.0          | `'none'` with a catalog whose keys hold no `*`.                                                                                                          |
 | `operations[].approval`                                            | 0.31.0     | 0.84.0          | `<resource>:<action>` floors from the catalog's `approvals`.                                                                                             |
-| `doctor`                                                           | 0.31.0     | 0.84.0          | `permdock doctor --format findings`, with `timeoutMs` from the `doctor` option.                                                                          |
+| `doctor`                                                           | 0.31.0     | 0.84.0          | `permdock doctor --format findings`, with `timeoutMs` and `cwd` from the `doctor` option.                                                                |
 | `actionKeys`                                                       | 0.31.0     | 0.84.0          | Filled from the catalog's `answers`.                                                                                                                     |
 
 `definePermDock(...).next().getSnapshot` arrives in 0.26.0 ([one tenant's snapshot](#one-tenants-snapshot)). Pin both packages to the pair a release lists, and update the table in the same pull request as a provider change.

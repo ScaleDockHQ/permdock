@@ -224,15 +224,57 @@ function scopesOf(
   return Object.freeze([...entry.oauthScopes]);
 }
 
+/** The options of `operationPermissions`. */
+export type OperationPermissionsOptions = {
+  /** A prefix requests carry and the keys do not, such as `/api/v1`. */
+  readonly base?: string;
+  /**
+   * The OAuth scopes of every operation of a method, keyed by the method in any
+   * case, such as `{ GET: ["api:read"], POST: ["api:write"] }`. An entry's own
+   * `oauthScopes` replace them, and a `HEAD` operation takes the `GET` scopes
+   * when no `HEAD` key is set. Scope-only entries still list their scopes.
+   */
+  readonly oauthScopes?: Readonly<Record<string, readonly string[]>>;
+};
+
+function methodScopesOf(
+  byMethod: OperationPermissionsOptions["oauthScopes"],
+): ReadonlyMap<string, readonly string[]> {
+  const scopes = new Map<string, readonly string[]>();
+  for (const [name, list] of Object.entries(byMethod ?? {})) {
+    const method = name.toUpperCase();
+    if (!HTTP_METHODS.has(method)) {
+      throw new TypeError(
+        `PermDock: oauthScopes names '${name}', which is not an HTTP method such as GET or POST`,
+      );
+    }
+    const items: readonly unknown[] = Array.isArray(list) ? list : [];
+    if (
+      items.length === 0 ||
+      !items.every((scope) => typeof scope === "string" && scope !== "")
+    ) {
+      throw new TypeError(
+        `PermDock: oauthScopes.${name} must be a non-empty list of scope names`,
+      );
+    }
+    scopes.set(method, Object.freeze([...list]));
+  }
+  const get = scopes.get("GET");
+  if (get !== undefined && !scopes.has("HEAD")) scopes.set("HEAD", get);
+  return scopes;
+}
+
 /**
  * Operations as `"METHOD /path/{param}"` keys, the OpenAPI path template, to a
  * permission. `base` is a prefix requests carry and the keys do not
- * (`/api/v1`). A key that is not a method and a path throws.
+ * (`/api/v1`); `oauthScopes` gives every operation of a method its scopes. A
+ * key that is not a method and a path throws.
  */
 export function operationPermissions(
   operations: Readonly<Record<string, OperationEntry>>,
-  options: { readonly base?: string } = {},
+  options: OperationPermissionsOptions = {},
 ): OperationPermissions {
+  const byMethod = methodScopesOf(options.oauthScopes);
   const routes: Route[] = [];
   const byId = new Map<string, Route>();
   for (const [key, entry] of Object.entries(operations)) {
@@ -244,17 +286,18 @@ export function operationPermissions(
         `PermDock: operation '${key}' must be a method and a path, such as 'GET /customers/{id}'`,
       );
     }
-    const oauthScopes = scopesOf(key, entry);
+    const declared = scopesOf(key, entry);
     if (
       isEntryObject(entry) &&
       (entry.permission === undefined
-        ? oauthScopes === undefined
+        ? declared === undefined
         : !isPermission(entry.permission))
     ) {
       throw new TypeError(
         `PermDock: operation '${key}' needs a permission, oauthScopes or both`,
       );
     }
+    const oauthScopes = declared ?? byMethod.get(method);
     const route: Route = {
       method,
       path,
