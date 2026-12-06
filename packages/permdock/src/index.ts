@@ -521,6 +521,13 @@ export type {
   RoleChangeOptions,
   RoleChangeTarget,
 } from "./core/ownership.ts";
+export { decideRoleReplacement, decideRoleSet } from "./core/role-set.ts";
+export type {
+  RoleReplacement,
+  RoleSet,
+  RoleSetDecision,
+  RoleSetTarget,
+} from "./core/role-set.ts";
 export {
   CLOUDEVENTS_BATCH_CONTENT_TYPE,
   CLOUDEVENTS_CONTENT_TYPE,
