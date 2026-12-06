@@ -20,6 +20,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "react-native"
         update-types: ["version-update:semver-minor"]
+      # The override for a Prisma advisory; @prisma/config 7 needs effect 3.
+      - dependency-name: "effect"
+        update-types: ["version-update:semver-major"]
     groups:
       dependencies:
         patterns:
