@@ -1,5 +1,10 @@
 import type { RlsSqlContext } from "../sql/context.ts";
-import type { RlsApprovalManagerRows, RlsApprovalManagers } from "../types.ts";
+import type {
+  RlsApprovalManagerEdgeRows,
+  RlsApprovalManagerEdges,
+  RlsApprovalManagerRows,
+  RlsApprovalManagers,
+} from "../types.ts";
 
 import { MAX_MANAGER_LEVELS } from "../../core/approvers.ts";
 import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
@@ -99,7 +104,170 @@ $$;
 revoke execute on function ${fn}(${argTypes}) from public, anon;
 grant execute on function ${fn}(${argTypes}) to authenticated;
 `;
-  return isManagerRows(managers) ? chain + rowHelpersSql(ctx, managers) : chain;
+  if (isManagerRows(managers)) {
+    return chain + rowHelpersSql(ctx, managers);
+  }
+  return managers.rows === undefined
+    ? chain
+    : chain + edgeRowHelpersSql(ctx, managers, managers.rows);
+}
+
+/**
+ * The row helpers of the edge form with `rows`: the same four helpers as the
+ * self-referencing form, answering in ids of `rows.table`. A row is managed
+ * when its user is below the caller in the edges of the row's tenant. The walks
+ * keep each step's tenant, cap at `MAX_MANAGER_LEVELS` and never revisit a
+ * user, so a cycle in the edges ends them. The caller's own rows are never
+ * managed by the caller.
+ */
+function edgeRowHelpersSql(
+  ctx: RlsSqlContext,
+  managers: RlsApprovalManagerEdges,
+  rows: RlsApprovalManagerEdgeRows,
+): string {
+  const edges = managerEdges(managers);
+  const table = quoteQualified(rows.table);
+  const id = quoteIdent(rows.id ?? "id");
+  const user = quoteIdent(rows.user);
+  const tenant =
+    rows.tenant === undefined ? undefined : quoteIdent(rows.tenant);
+  const me = subjectIdSql(ctx);
+  const levels = String(MAX_MANAGER_LEVELS);
+  const tenantType = tenantTypeOf(ctx);
+  const manages = qualified(ctx, MANAGES_ROW);
+  const within = qualified(ctx, MANAGED_ROW_IDS_IN);
+  const all = qualified(ctx, MANAGED_ROW_IDS);
+  const accessible = qualified(ctx, ACCESSIBLE_ROW_IDS);
+  const root = ctx.scopes[0]?.name;
+  const edgeTenant = edges.tenant;
+  const stepTenant = (other: string): string =>
+    edgeTenant === undefined ? "" : ` and m.${edgeTenant} = ${other}.tenant`;
+  const tenantOf = (alias: string): string =>
+    edgeTenant === undefined ? `null::${tenantType}` : `${alias}.${edgeTenant}`;
+  const rowTenant =
+    edgeTenant === undefined || tenant === undefined
+      ? ""
+      : ` and d.tenant = r.${tenant}`;
+  const down = (seed: string): string => `
+  with recursive down (tenant, id, depth, path) as (
+    select ${tenantOf("m")}, m.${edges.user}, 1, array[${me}, m.${edges.user}]
+    from ${edges.from} m
+    where m.${edges.manager} = ${me}
+      and m.${edges.user} is not null
+      and m.${edges.user} <> ${me}${seed}
+    union all
+    select d.tenant, m.${edges.user}, d.depth + 1, d.path || m.${edges.user}
+    from down d
+    join ${edges.from} m on m.${edges.manager} = d.id${stepTenant("d")}
+    where d.depth < ${levels}
+      and m.${edges.user} is not null
+      and m.${edges.user} <> ${me}
+      and not (m.${edges.user} = any (d.path))
+  )
+  select distinct r.${id}
+  from ${table} r
+  join down d on d.id = r.${user}${rowTenant}
+  where r.${user} is distinct from ${me}`;
+  const withinArgs = tenant === undefined ? "" : `p_tenant ${tenantType}`;
+  const withinTypes = tenant === undefined ? "" : tenantType;
+  const withinSeed =
+    edgeTenant === undefined || tenant === undefined
+      ? ""
+      : `\n      and m.${edgeTenant} = p_tenant`;
+  const withinRows =
+    tenant === undefined ? "" : `\n    and r.${tenant} = p_tenant`;
+  const permitted =
+    tenant === undefined || root === undefined
+      ? ""
+      : `
+  union
+  select r.${id}
+  from ${table} r
+  where r.${tenant} in (select ${qualified(ctx, `permitted_${root}_ids_by_permission`)}(p_permission))`;
+  const upTenant =
+    edgeTenant === undefined || tenant === undefined
+      ? ""
+      : ` and m.${edgeTenant} = r.${tenant}`;
+  return `
+-- approval managers: whether the caller manages row p_row of ${rows.table}, walking up the edges from its user
+create or replace function ${manages}(p_row ${table}.${id}%type)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with recursive up (tenant, id, depth, path) as (
+    select ${tenantOf("m")}, m.${edges.manager}, 1, array[r.${user}, m.${edges.manager}]
+    from ${table} r
+    join ${edges.from} m on m.${edges.user} = r.${user}${upTenant}
+    where r.${id} = p_row
+      and m.${edges.manager} is not null
+    union all
+    select u.tenant, m.${edges.manager}, u.depth + 1, u.path || m.${edges.manager}
+    from up u
+    join ${edges.from} m on m.${edges.user} = u.id${stepTenant("u")}
+    where u.depth < ${levels}
+      and m.${edges.manager} is not null
+      and not (m.${edges.manager} = any (u.path))
+  )
+  select coalesce(
+    exists (select 1 from up u where u.id = ${me})
+      and not exists (select 1 from ${table} r where r.${id} = p_row and r.${user} = ${me}),
+    false
+  )
+$$;
+revoke execute on function ${manages} from public, anon;
+grant execute on function ${manages} to authenticated;
+
+-- approval managers: the rows of ${rows.table} whose users are below the caller${tenant === undefined ? "" : " in p_tenant"}
+create or replace function ${within}(${withinArgs})
+returns setof ${table}.${id}%type
+language sql
+stable
+security definer
+cost 1000
+rows 50
+parallel safe
+set search_path = ''
+as $$${down(withinSeed)}${withinRows}
+$$;
+revoke execute on function ${within}(${withinTypes}) from public, anon;
+grant execute on function ${within}(${withinTypes}) to authenticated;
+
+-- approval managers: the rows of ${rows.table} whose users are below the caller in every tenant
+create or replace function ${all}()
+returns setof ${table}.${id}%type
+language sql
+stable
+security definer
+cost 1000
+rows 50
+parallel safe
+set search_path = ''
+as $$${down("")}
+$$;
+revoke execute on function ${all}() from public, anon;
+grant execute on function ${all}() to authenticated;
+
+-- approval managers: the caller's own rows, the rows below them${permitted === "" ? "" : " and every row in a tenant where the caller holds p_permission"}
+create or replace function ${accessible}(p_permission text)
+returns setof ${table}.${id}%type
+language sql
+stable
+security definer
+cost 1000
+rows 100
+parallel safe
+set search_path = ''
+as $$
+  select r.${id} from ${table} r where r.${user} = ${me}
+  union
+  select m.id from ${all}() m(id)${permitted}
+$$;
+revoke execute on function ${accessible}(text) from public, anon;
+grant execute on function ${accessible}(text) to authenticated;
+`;
 }
 
 /**

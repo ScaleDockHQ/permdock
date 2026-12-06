@@ -268,6 +268,7 @@ ${memoizedSetofSql({
   userSql: memoUserSql(ctx, subjectIdSql(ctx)),
   query,
   ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+  ...(ctx.memoSpan === undefined ? {} : { span: ctx.memoSpan }),
   grants,
 })}`;
   }

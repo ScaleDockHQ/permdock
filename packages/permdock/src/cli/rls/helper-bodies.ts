@@ -1,5 +1,9 @@
 import type { SqlMembershipSource } from "../../supabase/sources.ts";
-import type { CheckedPermission, RlsSqlContext } from "../sql/context.ts";
+import type {
+  CheckedPermission,
+  MemoSpan,
+  RlsSqlContext,
+} from "../sql/context.ts";
 import type { RlsMembershipTable } from "../types.ts";
 
 import { scopeColumn } from "../../conditions/compile.ts";
@@ -705,6 +709,7 @@ export type Body = {
     readonly api?: "better-supabase";
     /** The SQL text that keys the memo with the user; the grant by default. */
     readonly key?: string;
+    readonly span?: MemoSpan;
   };
 };
 
@@ -771,8 +776,9 @@ export function memoizedSetofSql(input: {
   readonly grants: string;
   /** Sets larger than this are not stored: each call evaluates them again. */
   readonly cap?: number;
+  readonly span?: MemoSpan;
 }): string {
-  const disc = memoDiscriminatorSql("v_user", input.keySql);
+  const disc = memoDiscriminatorSql("v_user", input.keySql, input.span);
   const read = memoReadSql(input.api, "v_key");
   const write = memoWriteSql(
     input.api,
@@ -825,9 +831,10 @@ export function memoHitList(
   userSql: string,
   api?: "better-supabase",
   idType = "text",
+  span?: MemoSpan,
 ): string {
   const setting = `'permdock.m.' || ${quoteLiteral(scope)} || '.k' || (hashtext(${keySql}) & 1023)::text`;
-  const disc = memoDiscriminatorSql(userSql, keySql);
+  const disc = memoDiscriminatorSql(userSql, keySql, span);
   const read =
     api === "better-supabase"
       ? `nullif(better_supabase.memo_get(${setting}), '')::jsonb`
@@ -835,14 +842,35 @@ export function memoHitList(
   return `select e::${idType} from jsonb_array_elements_text(case when (${read} ->> 'k') = ${disc} then ${read} -> 'ids' else to_jsonb(array(select * from ${call})) end) s(e)`;
 }
 
-function memoDiscriminatorSql(user: string, key: string): string {
+/**
+ * The memo key. Per statement it ends in `statement_timestamp()`. Per
+ * transaction the setting already ends with the transaction, so the key drops
+ * the statement start and adds what may change between statements: the whole
+ * claims (an active tenant, a scope, an actor) and the stored version, which a
+ * membership change another session commits moves.
+ */
+function memoDiscriminatorSql(
+  user: string,
+  key: string,
+  span?: MemoSpan,
+): string {
+  const tail =
+    span === undefined
+      ? ["statement_timestamp()::text"]
+      : [
+          "md5(coalesce(current_setting('request.jwt.claims', true), ''))",
+          ...(span.version === undefined
+            ? []
+            : [`coalesce((${span.version})::text, '')`]),
+          "transaction_timestamp()::text",
+        ];
   return `md5(concat_ws('|',
       ${user},
       ${key},
       coalesce((select auth.jwt()) ->> 'authz_ver', ''),
       coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
       coalesce((select auth.jwt()) ->> 'session_id', ''),
-      statement_timestamp()::text
+      ${tail.join(",\n      ")}
     ))`;
 }
 
@@ -866,7 +894,7 @@ export function functionBody(
       ...body.vars,
       `v_user text := ${body.memo.user}::text;`,
       `v_key text := 'permdock.m.' || ${quoteLiteral(body.memo.scope)} || '.k' || (hashtext(${key}) & 1023)::text;`,
-      `v_disc text := ${memoDiscriminatorSql("v_user", key)};`,
+      `v_disc text := ${memoDiscriminatorSql("v_user", key, body.memo.span)};`,
       `v_memo text := ${memoReadSql(body.memo.api, "v_key")};`,
     ];
     if (body.memo.type === "boolean") {

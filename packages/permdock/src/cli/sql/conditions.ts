@@ -728,6 +728,7 @@ function compileRelatedSql(
           `${memoUserSql(ctx, subjectIdSql(ctx))}::text`,
           ctx.memo,
           rowsType,
+          ctx.memoSpan,
         )
       : undefined;
   if (held !== undefined) {

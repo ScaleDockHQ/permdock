@@ -18,6 +18,14 @@ import { SQL_IDENT } from "../../core/sql.ts";
 
 export const CLAIM: RegExp = SQL_IDENT;
 
+/** A memo kept for the transaction instead of the statement. */
+export type MemoSpan = {
+  /** SQL that reads the caller's stored authorization version. */
+  readonly version?: string;
+  /** The hook's `permdock_authz_version` table, quoted, when `version` is set. */
+  readonly versionTable?: string;
+};
+
 export type RlsSqlContext = {
   readonly dialect: RlsDialect;
   /**
@@ -135,6 +143,12 @@ export type RlsSqlContext = {
   readonly memo?: "better-supabase";
   /** `rls.memo: 'none'`: no helper writes a memo, so every helper is plain SQL. */
   readonly noMemo?: true;
+  /**
+   * `rls.memoLifetime: 'transaction'`: the memo key drops the statement start
+   * and holds the claims hash and, when set, the stored version (`version` is
+   * the SQL that reads it).
+   */
+  readonly memoSpan?: MemoSpan;
   /**
    * Row predicates read a memoized helper's stored ids and call it only on a
    * miss, so one statement enters the helper once per key.

@@ -12,6 +12,7 @@ import {
 } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
 import { approvalChainSql } from "./approval-chain.ts";
+import { approvalDecidersSql } from "./approval-deciders.ts";
 import {
   APPROVES,
   MANAGES_FOR,
@@ -442,6 +443,12 @@ export function approvalsSql(
           checkedManagers(managers, ctx),
           delegations === true,
         )) +
+    approvalDecidersSql(
+      ctx,
+      approvals.deciders,
+      managers === undefined ? undefined : checkedManagers(managers, ctx),
+      delegations === true,
+    ) +
     approverRequestIdsSql(ctx, {
       managers: managers !== undefined,
       delegations: delegations === true,

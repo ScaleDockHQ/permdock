@@ -38,14 +38,77 @@ as $$ select app.manages_employee(p_employee) $$;
 
 const dirs: string[] = [];
 
-function project(sql: string): string {
+const EDGE_WALKS = `
+create function app.manages_employee(p_employee uuid)
+returns boolean
+language sql
+stable
+as $$
+  with recursive up as (
+    select l.manager_id as id from public.employees e
+    join public.approval_reporting_lines l on l.user_id = e.user_id and l.organization_id = e.organization_id
+    where e.id = p_employee
+    union all
+    select l.manager_id from up join public.approval_reporting_lines l on l.user_id = up.id
+  )
+  select exists (select 1 from up where up.id = auth.uid())
+$$;
+
+create function app.approvers_of(p_requester uuid, p_organization uuid)
+returns setof uuid
+language sql
+stable
+as $$
+  with recursive up as (
+    select l.manager_id as id from public.approval_reporting_lines l
+    where l.user_id = p_requester and l.organization_id = p_organization
+    union all
+    select l.manager_id from up join public.approval_reporting_lines l on l.user_id = up.id
+  )
+  select id from up
+$$;
+
+create function app.reports_of(p_organization uuid)
+returns setof uuid
+language sql
+stable
+as $$
+  with recursive down as (
+    select l.user_id as id from public.approval_reporting_lines l
+    where l.manager_id = auth.uid() and l.organization_id = p_organization
+    union all
+    select l.user_id from down join public.approval_reporting_lines l on l.manager_id = down.id
+  )
+  select id from down
+$$;
+
+create policy leave_read on public.leave for select
+  using (app.manages_employee(employee_id) or auth.uid() in (select app.approvers_of(requester_id, organization_id)));
+`;
+
+const EDGES = (rows: string): string => `export default {
+  rls: {
+    approvals: {
+      managers: {
+        table: "public.approval_reporting_lines",
+        user: "user_id",
+        manager: "manager_id",
+        tenant: "organization_id",${rows}
+      },
+    },
+  },
+};
+`;
+
+function project(sql: string, config?: string): string {
   const cwd = mkdtempSync(join(tmpdir(), "permdock-chain-"));
   dirs.push(cwd);
   mkdirSync(join(cwd, "supabase/schemas"), { recursive: true });
   writeFileSync(join(cwd, "supabase/schemas/app.sql"), sql);
   writeFileSync(
     join(cwd, "permdock.config.ts"),
-    `export default {
+    config ??
+      `export default {
   rls: {
     approvals: {
       managers: {
@@ -112,5 +175,64 @@ describe("codemod manager-chain", () => {
     expect(readFileSync(join(cwd, "supabase/schemas/app.sql"), "utf8")).toBe(
       sql,
     );
+  });
+
+  it("matches walks of an edge table, and row walks only with rows", async () => {
+    const withRows = project(
+      EDGE_WALKS,
+      EDGES(`
+        rows: { table: "public.employees", user: "user_id", tenant: "organization_id" },`),
+    );
+    const result = await run(
+      ["codemod", "manager-chain", "--force", "--json"],
+      { cwd: withRows },
+    );
+    expect(JSON.parse(result.stdout).data).toStrictEqual({
+      replaced: [
+        { from: "app.manages_employee", to: "permdock.permdock_manages_row" },
+        {
+          from: "app.approvers_of",
+          to: "permdock.permdock_request_approver_ids",
+        },
+        { from: "app.reports_of", to: "permdock.permdock_managed_user_ids" },
+      ],
+      kept: [],
+      files: ["supabase/schemas/app.sql"],
+    });
+    const text = readFileSync(
+      join(withRows, "supabase/schemas/app.sql"),
+      "utf8",
+    );
+    expect(text).toContain(
+      "using (permdock.permdock_manages_row(employee_id) or auth.uid() in (select permdock.permdock_request_approver_ids(requester_id, organization_id)))",
+    );
+
+    const withoutRows = project(EDGE_WALKS, EDGES(""));
+    const kept = await run(["codemod", "manager-chain", "--force", "--json"], {
+      cwd: withoutRows,
+    });
+    expect(JSON.parse(kept.stdout).data.kept).toStrictEqual([
+      {
+        name: "app.manages_employee",
+        reason: "answers for a row, and rls.approvals.managers has no rows",
+      },
+    ]);
+  });
+
+  it("keeps an edge walk with its own status filter", async () => {
+    const sql = EDGE_WALKS.replace(
+      "where l.user_id = p_requester and",
+      "where l.status <> 'ended' and l.user_id = p_requester and",
+    );
+    const cwd = project(sql, EDGES(""));
+    const result = await run(
+      ["codemod", "manager-chain", "--force", "--json"],
+      { cwd },
+    );
+    expect(JSON.parse(result.stdout).data.kept).toContainEqual({
+      name: "app.approvers_of",
+      reason:
+        "filters status <> 'ended', and with the edge form the edge table decides who reports to whom",
+    });
   });
 });

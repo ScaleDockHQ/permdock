@@ -28,7 +28,7 @@ export default {
       },
     }),
     approvals: true,
-    rowHelpers: ["doc", "folder"],
+    rowHelpers: ["doc", "folder", "item"],
     jsonSchema: false,
     idTypes: { "*": "uuid" },
     tables: {

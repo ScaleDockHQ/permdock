@@ -9,9 +9,13 @@ import {
   quoteTable,
 } from "../sql/quote.ts";
 import { CUSTOM_ROLES } from "../sql/shared.ts";
+import { subjectIdSql } from "../sql/subject.ts";
 import { memoWriteSql, memoizes } from "./helper-bodies.ts";
 
 const BUMP = "permdock_bump_memo_generation";
+
+/** `permdock_authz_version_current()`: the caller's stored version. */
+export const MEMO_VERSION = "permdock_authz_version_current";
 const TRIGGER = "permdock_memo_generation";
 
 type Target = {
@@ -197,7 +201,36 @@ begin
 end;
 $$;
 revoke execute on function ${trigger}() from public, anon, authenticated;
-${triggersSql(ctx, memoTargets(ctx, reads).values())}`;
+${memoVersionSql(ctx)}${triggersSql(ctx, memoTargets(ctx, reads).values())}`;
+}
+
+/**
+ * The caller's own stored authorization version, which a per-transaction memo
+ * key reads so a membership change another session commits is seen at the next
+ * statement. PL/pgSQL, so the hook's table may be created after it. It answers
+ * only for the signed-in user, so `authenticated` may execute it.
+ */
+function memoVersionSql(ctx: RlsSqlContext): string {
+  const table = ctx.memoSpan?.versionTable;
+  if (table === undefined) {
+    return "";
+  }
+  const fn = qualified(ctx, MEMO_VERSION);
+  return `-- the caller's stored authorization version, part of the per-transaction memo key
+create or replace function ${fn}()
+returns bigint
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  return (select v.version from ${table} v where v.user_id = ${subjectIdSql(ctx)});
+end;
+$$;
+revoke execute on function ${fn}() from public, anon;
+grant execute on function ${fn}() to authenticated;
+`;
 }
 
 export function memoReadTriggersSql(
