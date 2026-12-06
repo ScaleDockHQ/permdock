@@ -31,12 +31,16 @@ import { qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { AUTHZ_TOPIC } from "../../supabase/authz-topic.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
-import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
+import {
+  AUTHZ_VERSION_TABLE,
+  PERMDOCK_SCHEMA,
+} from "../../supabase/sources.ts";
 import { configError, describeError } from "../core/errors.ts";
 import { checkSuspension } from "../sql/active.ts";
 import { firstScopeType } from "../sql/columns.ts";
 import { parseMembershipsFlag } from "../sql/context.ts";
 import { assignableRoles, roleNames } from "../sql/grants.ts";
+import { quoteIdent } from "../sql/quote.ts";
 import { resolveNames } from "../sql/resolve-names.ts";
 import { customRolesOn } from "../sql/shared.ts";
 import { membershipSourcesOf } from "../sql/sources.ts";
@@ -50,6 +54,7 @@ import { apiKeysPlan } from "./api-keys.ts";
 import { customRoleSyncSql } from "./custom-role-sync.ts";
 import { closureDepths, graphPlan } from "./graph.ts";
 import { interactiveOnlyKeys } from "./interactive-only.ts";
+import { MEMO_VERSION } from "./memo-generation.ts";
 import { ownershipRules, unsatisfiedKinds } from "./ownership.ts";
 import { resolveAuthorize } from "./rbac.ts";
 import { inheritTargets } from "./rows.ts";
@@ -441,6 +446,14 @@ export function buildContext(
     new Set(roleNames(policy)),
     Object.fromEntries(renamedKeys(policy.vocabulary.permissions)),
   );
+  const memoLifetime: unknown = rls?.memoLifetime;
+  if (
+    memoLifetime !== undefined &&
+    memoLifetime !== "statement" &&
+    memoLifetime !== "transaction"
+  ) {
+    return { refusal: "rls.memoLifetime must be 'statement' or 'transaction'" };
+  }
   const tokenScopesSetting: unknown = rls?.tokenScopes;
   if (!isTokenScopesSetting(tokenScopesSetting)) {
     return {
@@ -490,6 +503,21 @@ export function buildContext(
     ...(rls?.memo === undefined || rls.memo === "none"
       ? { noMemo: true as const }
       : {}),
+    ...(rls?.memo === undefined ||
+    rls.memo === "none" ||
+    rls.memoLifetime !== "transaction"
+      ? {}
+      : {
+          memoSpan:
+            input.dialect === "supabase" &&
+            hook !== undefined &&
+            hook.version !== false
+              ? {
+                  version: `select ${quoteIdent(schema)}.${MEMO_VERSION}()`,
+                  versionTable: `${quoteIdent(hook.schema ?? schema)}.${quoteIdent(AUTHZ_VERSION_TABLE)}`,
+                }
+              : {},
+        }),
     ...(memberships === undefined ? {} : { memberships }),
     ...(sources === undefined || sources.length === 0 ? {} : { sources }),
     ...(memberSources === undefined || memberSources.length === 0

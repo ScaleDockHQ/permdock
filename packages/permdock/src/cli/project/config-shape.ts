@@ -96,6 +96,7 @@ const RLS = {
   actions: OBJECT,
   helpersOnly: BOOLEAN,
   memo: STRING,
+  memoLifetime: STRING,
   rowHelpers: BOOLEAN_OR_ARRAY,
   seeds: STRING,
   staticGrants: STRING,

@@ -295,7 +295,7 @@ function matchSql(
     })
     .map(
       (touch) =>
-        `(select count(*) from (${memoHitList(touch.scope, touch.keySql, touch.call, `${memoUserSql(ctx, subjectIdSql(ctx))}::text`, ctx.memo)}) s) >= 0`,
+        `(select count(*) from (${memoHitList(touch.scope, touch.keySql, touch.call, `${memoUserSql(ctx, subjectIdSql(ctx))}::text`, ctx.memo, undefined, ctx.memoSpan)}) s) >= 0`,
     )
     .join(" and ");
   const guard = touches === "" ? "" : `${touches} and `;
@@ -561,6 +561,7 @@ grant execute on function ${fn}(${types}) to authenticated;`;
       userSql: memoUserSql(ctx, subjectIdSql(ctx)),
       query: `    ${query.replaceAll("\n", "\n    ")}`,
       ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+      ...(ctx.memoSpan === undefined ? {} : { span: ctx.memoSpan }),
       grants,
       cap: ROW_MEMO_CAP,
     });

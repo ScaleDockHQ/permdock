@@ -473,6 +473,17 @@ export type RlsConfig = {
    */
   readonly memo?: "permdock" | "better-supabase" | "none";
   /**
+   * How long a memoized answer is reused. `'statement'` (default) keys it by
+   * `statement_timestamp()`, so each client statement evaluates every helper
+   * again. `'transaction'` keeps it for the transaction, so a server
+   * transaction that runs several statements, or a payload function, pays once.
+   * The key then also holds a hash of `request.jwt.claims` and, with
+   * `supabase.hook` and its version on, the caller's stored authorization
+   * version, so a claims change or a committed membership change misses.
+   * Ignored with `memo: 'none'`.
+   */
+  readonly memoLifetime?: "statement" | "transaction";
+  /**
    * Emit `permitted_<resource>_rows(p_permission)`, its `_for` form,
    * `permitted_<resource>_rows(p_permission, p_ids)` limited to candidate ids
    * and `can_<resource>(p_row, p_permission)` for these resources, or for every
