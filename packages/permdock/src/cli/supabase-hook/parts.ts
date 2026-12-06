@@ -43,6 +43,11 @@ export type Parts = {
   readonly users: RlsActiveRow | undefined;
   /** `rls.suspension.scopes.<root>`: the active-row table of the tenants. */
   readonly tenants: RlsSuspendedScope | undefined;
+  /**
+   * A source voids a membership whose row is disabled, so the hook writes the
+   * `disabled_in` claim from `disabled_in_for`.
+   */
+  readonly disabledIn: boolean;
   /** The Postgres type of the root scope's ids. */
   readonly tenantType: string;
   readonly hook: SupabaseHookConfig;

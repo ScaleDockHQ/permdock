@@ -368,9 +368,24 @@ A user whose tenant is suspended (`rls.suspension.scopes.<root>`, without `keep`
 - `permdock_subject()` and `permdock_subject(p_tenant)` return it as `suspendedIn`. For a tenant, a user with no membership who is suspended there gets the record with `memberships: []` and `suspendedIn: [tenant]` instead of `null`; a user who was never a member still gets `null`.
 - `suspended_in_for(p_user uuid) returns jsonb` is the reader behind both, granted to `supabase_auth_admin` only.
 - RLS is unchanged: the user holds no membership there, so every policy denies. `suspendedIn` only lets the application show "your organisation is suspended" instead of "not a member".
-- A membership the source itself drops because of its own `suspension` option is invisible to the function. Put the suspension in `rls.suspension.scopes.<root>` and leave it off the source.
+- A source that declares the tenant suspension in its own `suspension` option is read without that filter, so its suspended tenants are listed too. PermDock 0.40 and earlier wrote a reader that always answered `[]` for such a source; doctor `PD145` names a migration that still holds it.
 - A token refresh that reuses its claims keeps the `suspended_in` it holds until `authz_ver` moves.
 - A tenant beyond the 16th says nothing: `suspendedIn` is not a proof of absence.
+
+## Disabled memberships
+
+A membership row whose `disabledAt` column is set has no entry in `memberships`, the same as a session that ended. When a hook source names `disabledAt` (and `rls.suspension.memberships` keeps nothing for it), the hook also writes `disabled_in`: the ids of the tenants where the user holds a disabled membership row and no live entry, sorted, at most 16, outside the `memberships` budget. A tenant that is itself suspended is listed in `suspended_in` instead. The claim is absent when there are none.
+
+| Claim          | `Subject` field | The user's state in the tenant           |
+| -------------- | --------------- | ---------------------------------------- |
+| `suspended_in` | `suspendedIn`   | A member, and the tenant is suspended    |
+| `disabled_in`  | `disabledIn`    | Every membership row there is disabled   |
+| neither        | neither         | No membership, or a tenant past the 16th |
+
+- `subjectFromSupabase` reads it as `principal.disabledIn`, and `permdock_subject()` and `permdock_subject(p_tenant)` return it as `disabledIn`. For a tenant, a user whose rows there are all disabled gets the record with `memberships: []` and `disabledIn: [tenant]` instead of `null`.
+- `disabled_in_for(p_user uuid) returns jsonb` is the reader behind both, granted to `supabase_auth_admin` only.
+- A live membership in the same tenant, on any source, keeps the tenant out: the user is still a member there.
+- RLS is unchanged. `disabledIn` only lets the application show "your access to this organisation was disabled" instead of "signed out".
 
 ## Claims other packages own
 
@@ -386,7 +401,7 @@ supabase: {
 ```
 
 - Each value is a schema-qualified function `(user_id uuid) returns jsonb`; the hook runs with `search_path = ''`, so an unqualified name is refused. The hook sets the claim to the result, and a `null` result leaves the claim out.
-- A name PermDock or Supabase Auth writes is refused: `roles`, `user_role`, `memberships`, `memberships_truncated`, `suspended_in`, `attrs`, `authz_ver`, the tenant claim, and `sub`, `aud`, `role`, `exp`, `iat`, `iss`, `aal`, `amr`, `session_id`, `is_anonymous`, `email`, `phone`, `app_metadata`, `user_metadata`.
+- A name PermDock or Supabase Auth writes is refused: `roles`, `user_role`, `memberships`, `memberships_truncated`, `suspended_in`, `disabled_in`, `attrs`, `authz_ver`, the tenant claim, and `sub`, `aud`, `role`, `exp`, `iat`, `iss`, `aal`, `amr`, `session_id`, `is_anonymous`, `email`, `phone`, `app_metadata`, `user_metadata`.
 - The hook drops each named claim from the incoming claims before it calls the function, so the value is always the function's.
 - The claims sit outside the size budget: the budget decides which memberships a token keeps, and a claim the hook cannot size must not push memberships out. Keep each one small; the function owns its size.
 - A suspended user gets none of them, and the function is not called. A user with no memberships still gets them.

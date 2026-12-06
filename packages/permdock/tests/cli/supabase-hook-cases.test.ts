@@ -50,6 +50,68 @@ describe("supabase.hook.memberships", () => {
   });
 });
 
+describe("suspended_in_for with suspension on the sources", () => {
+  const suspension = {
+    users: { table: "profiles", id: "user_id", disabledAt: "disabled_at" },
+    scopes: {
+      organization: {
+        table: "organizations",
+        id: "id",
+        disabledAt: "disabled_at",
+      },
+    },
+  };
+  const { sql } = supabaseHookSql(scopes, {
+    policy: "p.ts",
+    rls: { suspension },
+    supabase: {
+      hook: {
+        memberships: [
+          junctionMembershipSource({
+            table: "organization_users",
+            scope: "organization",
+            id: "organization_id",
+            roles: "role",
+            disabledAt: "disabled_at",
+            suspension,
+          }),
+        ],
+      },
+    },
+  });
+  const body = (name: string): string =>
+    sql.slice(
+      sql.indexOf(`create or replace function "permdock".${name}(`),
+      sql.indexOf(`revoke execute on function "permdock".${name}(`),
+    );
+  const tenantFilter =
+    '"organizations" s where s."id" = (pg_catalog.jsonb_populate_record';
+
+  it("reads the rows of a suspended tenant that the source itself filters", () => {
+    expect(body("memberships_for")).toContain(tenantFilter);
+    expect(body("suspended_in_for")).not.toContain(tenantFilter);
+    expect(body("suspended_in_for")).toContain("and not x.disabled");
+    expect(body("suspended_in_for")).toContain(
+      '"profiles" s where s."user_id"',
+    );
+  });
+
+  it("lists tenants with only disabled membership rows in disabled_in", () => {
+    const reader = body("disabled_in_for");
+    expect(reader).toContain('(not (m."disabled_at" is null)) as disabled');
+    expect(reader).not.toContain('and m."disabled_at" is null');
+    expect(reader).toContain(
+      'select 1 from "permdock".memberships_for(p_user, x.tenant) e',
+    );
+    expect(sql).toContain(
+      'grant execute on function "permdock".disabled_in_for(uuid) to supabase_auth_admin;',
+    );
+    expect(sql).toContain(
+      "claims := jsonb_set(claims, '{disabled_in}', suspended);",
+    );
+  });
+});
+
 describe(activeFromSql, () => {
   it("reads app_metadata, a table column or a mapped id column", () => {
     expect(activeFromSql(undefined, "organization")).toStrictEqual({

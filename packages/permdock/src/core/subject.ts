@@ -191,6 +191,13 @@ export type Principal = {
    * 16 ids and says nothing about a tenant it leaves out.
    */
   readonly suspendedIn?: readonly string[];
+  /**
+   * The tenants where every membership row of the user is disabled and the
+   * tenant itself is not suspended (`disabled_in` claim, `permdock_subject()`).
+   * A tenant listed here is a disabled membership, not a missing one; RLS still
+   * denies. Cut at 16 ids, like `suspendedIn`.
+   */
+  readonly disabledIn?: readonly string[];
   /** The authorization version the token was minted at (`authz_ver`). */
   readonly authzVersion?: number;
   /**

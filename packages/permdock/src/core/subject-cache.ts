@@ -23,6 +23,8 @@ export type SubjectRecord = {
   readonly authzVersion?: number;
   /** The tenants the user is a member of while the tenant is suspended. */
   readonly suspendedIn?: readonly string[];
+  /** The tenants where every membership row of the user is disabled. */
+  readonly disabledIn?: readonly string[];
   /**
    * The custom-role version of each tenant the user holds a custom role in,
    * read with the record. A cached record answers a read at a tenant version
@@ -188,6 +190,7 @@ export function readSubjectRecord(value: unknown): SubjectRecord | undefined {
         ? version
         : undefined,
     suspendedIn: suspendedOf(value["suspendedIn"]),
+    disabledIn: suspendedOf(value["disabledIn"]),
     customRolesVersions:
       rolesVersions === undefined || Object.keys(rolesVersions).length === 0
         ? undefined

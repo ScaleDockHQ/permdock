@@ -116,6 +116,7 @@ import {
 } from "./sql.ts";
 import { pd098, pd099 } from "./supabase-checklist.ts";
 import { pd113 } from "./supabase-jwt.ts";
+import { pd145 } from "./suspended-in.ts";
 import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
 import { pd138 } from "./truncated-users.ts";
@@ -139,6 +140,7 @@ const SQL_CHECKS = [
   ["PD090", pd090],
   ["PD093", pd093],
   ["PD140", pd140],
+  ["PD145", pd145],
 ] as const;
 
 export type DoctorReport = {

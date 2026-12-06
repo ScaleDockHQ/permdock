@@ -721,6 +721,7 @@ export function postgrestSources(
           memberships: found.memberships,
           authzVersion: found.authzVersion,
           suspendedIn: found.suspendedIn,
+          disabledIn: found.disabledIn,
           claims: found.claims,
         }),
         context: {},
@@ -748,6 +749,7 @@ export function postgrestSources(
         memberships: found.memberships,
         authzVersion: found.authzVersion,
         suspendedIn: found.suspendedIn,
+        disabledIn: found.disabledIn,
         claims:
           found.claims === undefined
             ? rest["claims"]

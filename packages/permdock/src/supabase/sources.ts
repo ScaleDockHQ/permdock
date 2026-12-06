@@ -151,6 +151,19 @@ export type MembershipSql = {
    * source that keeps passes `true`.
    */
   select: (user: string, keep?: boolean) => string;
+  /**
+   * The `select` of the user's rows without the filters for a suspended scope
+   * instance and a disabled membership row, plus a `disabled` boolean column:
+   * what `suspended_in_for` and `disabled_in_for` read to tell a suspension
+   * from a missing membership. The user's own suspension and expiry still
+   * apply. Absent on a source that cannot tell.
+   */
+  selectSuspended?: (user: string) => string;
+  /**
+   * `true` when a disabled membership row voids the membership (the source
+   * names `disabledAt` and keeps no keys for it).
+   */
+  readonly disables?: boolean;
   /** The `select` of member rows for one scope instance (`$1` scope, `$2` id). */
   list: (keep?: boolean) => string;
   /**

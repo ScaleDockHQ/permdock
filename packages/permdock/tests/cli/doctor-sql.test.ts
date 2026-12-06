@@ -22,7 +22,10 @@ import {
   pd090,
   pd093,
 } from "../../src/cli/doctor/sql.ts";
+import { pd145 } from "../../src/cli/doctor/suspended-in.ts";
 import { sqlStatements } from "../../src/cli/sql/statements.ts";
+import { supabaseHookSql } from "../../src/cli/supabase-hook/supabase-hook.ts";
+import { junctionMembershipSource } from "../../src/supabase/index.ts";
 import { project, removeProjects } from "./doctor-kit.ts";
 
 describe("doctor sql", () => {
@@ -85,6 +88,54 @@ describe("doctor sql", () => {
       const cwd = project({ "migrations/1.sql": "select raw_user_meta_data;" });
       expect(pd047(cwd, config)).toStrictEqual([]);
       expect(pd047(cwd, { rls: { dialect: "supabase" } })).toHaveLength(1);
+    });
+  });
+
+  describe("PD145 suspended_in_for that answers nothing", () => {
+    const stale = readFileSync(
+      path.join(import.meta.dirname, "../fixtures/suspended-in-0.40.sql"),
+      "utf8",
+    );
+
+    it("reports a reader that filters the tenant it then keeps suspended", () => {
+      const findings = pd145(migration(stale), config);
+      expect(
+        findings.map((item) => [item.code, item.severity, item.target]),
+      ).toStrictEqual([["PD145", "error", "permdock.suspended_in_for"]]);
+    });
+
+    it("accepts the reader generate writes for sources that declare the suspension", () => {
+      const suspension = {
+        scopes: {
+          organization: {
+            table: "organizations",
+            id: "id",
+            disabledAt: "disabled_at",
+          },
+        },
+      };
+      const { sql } = supabaseHookSql(
+        [{ name: "organization", key: "organization_id" }],
+        {
+          policy: "p.ts",
+          rls: { suspension },
+          supabase: {
+            hook: {
+              memberships: [
+                junctionMembershipSource({
+                  table: "organization_users",
+                  scope: "organization",
+                  id: "organization_id",
+                  roles: "role",
+                  suspension,
+                }),
+              ],
+            },
+          },
+        },
+      );
+      expect(sql).toContain("suspended_in_for");
+      expect(pd145(migration(sql), config)).toStrictEqual([]);
     });
   });
 

@@ -156,13 +156,22 @@ function allActive(shape: Shape): string {
     .join(" and ");
 }
 
-export function filters(shape: Shape, owner: string): string[] {
+/**
+ * The `where` lines of a membership read. `suspended` keeps the rows that a
+ * suspended instance or a disabled membership row voids, for the readers that
+ * report a suspension; the user's own suspension and expiry still apply.
+ */
+export function filters(
+  shape: Shape,
+  owner: string,
+  suspended = false,
+): string[] {
   const lines = [owner];
   if (shape.expiresAt !== undefined) {
     const expires = col(shape.expiresAt);
     lines.push(`(${expires} is null or ${expires} > now())`);
   }
-  if (shape.disabledAt !== undefined && !keepsDisabled(shape)) {
+  if (!suspended && shape.disabledAt !== undefined && !keepsDisabled(shape)) {
     lines.push(enabled(shape.disabledAt));
   }
   const users = shape.suspension?.users;
@@ -171,7 +180,7 @@ export function filters(shape: Shape, owner: string): string[] {
   }
   for (const [name, row] of Object.entries(shape.suspension?.scopes ?? {})) {
     const id = shape.idOf(name);
-    if (id !== undefined && keptKeys(row).length === 0) {
+    if (!suspended && id !== undefined && keptKeys(row).length === 0) {
       lines.push(`(${id} is null or ${activeRow(row, id)})`);
     }
   }
@@ -194,7 +203,9 @@ export function selectOf(
   where: readonly string[],
   user: boolean,
   keep: boolean,
+  disabled = false,
 ): string {
+  const voided = disabled && shape.disabledAt !== undefined;
   const fields = [
     ...(user ? [`${shape.userSql}::text as user_id`] : []),
     `${shape.scope} as scope`,
@@ -210,11 +221,18 @@ export function selectOf(
     `${shape.seats} as seats`,
     ...(shape.x === undefined ? [] : [`${col(shape.x)} as x`]),
     ...(keep ? [`${keepColumn(shape)} as keep`] : []),
+    ...(disabled
+      ? [
+          shape.disabledAt === undefined
+            ? "false as disabled"
+            : `(not (${enabled(shape.disabledAt)})) as disabled`,
+        ]
+      : []),
   ];
   const group = [
     ...(user ? [shape.userSql] : []),
     ...shape.groupBy,
-    ...(keepsDisabled(shape) && shape.disabledAt !== undefined
+    ...((keepsDisabled(shape) || voided) && shape.disabledAt !== undefined
       ? [`(${enabled(shape.disabledAt)})`]
       : []),
   ];
@@ -298,6 +316,18 @@ export function sqlOf(shape: Shape): MembershipSql {
         false,
         keep,
       ),
+    selectSuspended: (user: string) =>
+      selectOf(
+        shape,
+        filters(shape, `${shape.userSql} = ${user}`, true),
+        false,
+        keptSql(shape) !== undefined,
+        true,
+      ),
+    disables:
+      shape.disabledAt !== undefined && !keepsDisabled(shape)
+        ? true
+        : undefined,
     list: (keep = keptSql(shape) !== undefined) =>
       selectOf(
         shape,

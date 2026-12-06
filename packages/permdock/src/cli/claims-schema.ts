@@ -74,6 +74,12 @@ export const PERMDOCK_CLAIMS_SCHEMA: Readonly<Record<string, unknown>> = {
           type: "array",
           items: { type: "string" },
         },
+        disabled_in: {
+          description:
+            "The ids of the tenants where every membership row of the user is disabled (a source's disabledAt) and the tenant itself is not suspended. Written outside the memberships budget and cut at 16 ids.",
+          type: "array",
+          items: { type: "string" },
+        },
         team_ids: {
           description:
             "The uuid of every team the user belongs to (supabase.hook.teams). Omitted when the team budget is exceeded.",
