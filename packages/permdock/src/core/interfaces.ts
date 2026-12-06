@@ -80,6 +80,12 @@ export type SourceContext = {
    * Absent for a source that is not `claimsFirst`.
    */
   readonly reason?: "stale" | "truncated";
+  /**
+   * Aborts when the caller stops waiting for the instance, such as React's
+   * `cacheSignal()` once a render or a cache fill ends. Pass it to `fetch` or
+   * the database client. Absent when the caller gave none.
+   */
+  readonly signal?: AbortSignal;
 };
 
 /**

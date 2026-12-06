@@ -107,6 +107,30 @@ describe("the instance cache", () => {
     expect(instances.stats().builds).toBe(2);
   });
 
+  it("hits the cache across requests with different signals", async () => {
+    const db = database(1);
+    const instances = instanceCache();
+    const sources = {
+      memberships: claimsFirst(db.source, {
+        versions: memoryVersionCache({ maxStaleMs: 0 }),
+      }),
+      instances,
+    };
+    const first = await buildInstance({
+      policy,
+      user: token(1),
+      sources,
+      scope: { signal: new AbortController().signal },
+    });
+    const second = await buildInstance({
+      policy,
+      user: token(1),
+      sources,
+      scope: { signal: new AbortController().signal },
+    });
+    expect(second.permdock).toBe(first.permdock);
+  });
+
   it("builds every instance whose version is unknown", async () => {
     const instances = instanceCache();
     const sources = { instances };
