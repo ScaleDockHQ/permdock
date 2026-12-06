@@ -104,11 +104,11 @@ function authorizationOf(operation: Record<string, unknown>): {
   readonly mode: OperationEnforcement | undefined;
   readonly invalid: boolean;
 } {
-  const legacy = operation["x-permdock-permissions"];
-  if (legacy === undefined) {
+  const permissions = operation["x-permdock-permissions"];
+  if (permissions === undefined) {
     return authorizationValue(operation["x-authorization"]);
   }
-  return { keys: legacy, mode: undefined, invalid: false };
+  return { keys: permissions, mode: undefined, invalid: false };
 }
 
 function authorizationValue(raw: unknown): {

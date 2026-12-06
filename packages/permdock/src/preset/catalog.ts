@@ -1,7 +1,8 @@
 /**
  * The preset catalogue: every choice `/create` and `permdock init` offer. Each
  * list is append-only and its order is part of the preset code (`codec.ts`): a
- * new choice goes at the end, and a removed one keeps its slot as `retired`.
+ * new choice goes at the end. Removing one shifts every later slot, so it
+ * changes existing preset codes and is a breaking change.
  */
 
 export type ArchetypeId =
@@ -40,8 +41,6 @@ export type Choice<Id extends string> = {
   readonly description: string;
   /** Features this choice turns on when it is picked. */
   readonly requires?: readonly FeatureId[];
-  /** A choice kept only so older preset codes still decode. */
-  readonly retired?: true;
 };
 
 /** An integration choice: an agent runtime adapter or a set of UI recipes. */
