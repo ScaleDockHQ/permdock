@@ -1,6 +1,6 @@
 "use client";
 
-import type { KeyboardEvent, SubmitEvent } from "react";
+import type { SubmitEvent } from "react";
 
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
@@ -25,12 +25,14 @@ import {
   InputGroupButton,
   InputGroupTextarea,
 } from "@permdock/ui/components/input-group";
+import { MessageScrollerItem } from "@permdock/ui/components/message-scroller";
 
 export function AskAiChat() {
   const [input, setInput] = useState("");
   const [transport] = useState(
     () => new DefaultChatTransport({ api: chatRoute }),
   );
+  const form = useRef<HTMLFormElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     textarea.current?.focus();
@@ -41,21 +43,14 @@ export function AskAiChat() {
   });
   const busy = status === "submitted" || status === "streaming";
 
-  function submit(event?: SubmitEvent<HTMLFormElement>) {
-    event?.preventDefault();
+  function submit(event: SubmitEvent<HTMLFormElement>) {
+    event.preventDefault();
     const text = input.trim();
     if (text === "" || busy) {
       return;
     }
     void sendMessage({ text });
     setInput("");
-  }
-
-  function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      submit();
-    }
   }
 
   return (
@@ -69,17 +64,23 @@ export function AskAiChat() {
             />
           ) : null}
           {messages.map((message) => (
-            <Message from={message.role} key={message.id}>
-              <MessageContent>
-                {message.parts.map((part, index) =>
-                  part.type === "text" ? (
-                    <MessageResponse key={`${message.id}-${String(index)}`}>
-                      {part.text}
-                    </MessageResponse>
-                  ) : null,
-                )}
-              </MessageContent>
-            </Message>
+            <MessageScrollerItem
+              key={message.id}
+              messageId={message.id}
+              scrollAnchor={message.role === "user"}
+            >
+              <Message from={message.role}>
+                <MessageContent>
+                  {message.parts.map((part, index) =>
+                    part.type === "text" ? (
+                      <MessageResponse key={`${message.id}-${String(index)}`}>
+                        {part.text}
+                      </MessageResponse>
+                    ) : null,
+                  )}
+                </MessageContent>
+              </Message>
+            </MessageScrollerItem>
           ))}
           {status === "submitted" ? (
             <p className="text-sm text-muted-foreground">Searching the docs…</p>
@@ -92,7 +93,7 @@ export function AskAiChat() {
         </ConversationContent>
         <ConversationScrollButton />
       </Conversation>
-      <form onSubmit={submit}>
+      <form ref={form} onSubmit={submit}>
         <InputGroup>
           <InputGroupTextarea
             ref={textarea}
@@ -102,7 +103,12 @@ export function AskAiChat() {
             onChange={(event) => {
               setInput(event.currentTarget.value);
             }}
-            onKeyDown={onKeyDown}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                form.current?.requestSubmit();
+              }
+            }}
           />
           <InputGroupAddon align="block-end">
             {busy ? (

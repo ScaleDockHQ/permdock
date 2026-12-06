@@ -5,6 +5,12 @@ import dynamic from "next/dynamic";
 import { useState } from "react";
 
 import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@permdock/ui/components/empty";
+import {
   InputGroup,
   InputGroupAddon,
   InputGroupButton,
@@ -21,11 +27,15 @@ function AskAiShell({ onActivate }: { readonly onActivate?: () => void }) {
         void loadChat();
       }}
     >
-      <div className="flex flex-1 flex-col items-center justify-center gap-1 rounded-lg border p-8 text-center">
-        <h3 className="text-sm font-medium">Ask about PermDock</h3>
-        <p className="text-sm text-muted-foreground">
-          Answers come from these docs, with links to the pages they use.
-        </p>
+      <div className="flex-1 rounded-lg border p-4">
+        <Empty className="h-full">
+          <EmptyHeader>
+            <EmptyTitle>Ask about PermDock</EmptyTitle>
+            <EmptyDescription>
+              Answers come from these docs, with links to the pages they use.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
       <InputGroup>
         <InputGroupTextarea

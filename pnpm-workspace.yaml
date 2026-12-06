@@ -111,6 +111,7 @@ catalog:
   eslint-plugin-turbo: 2.11.11
   oxlint-plugin-react-doctor: 0.9.21
   "@shadcn/lint": 0.2.5
+  "@shadcn/react": 0.3.1
   oxfmt: 0.78.0
   oxlint: 1.93.0
   oxlint-tsgolint: 7.0.2006
@@ -156,7 +157,6 @@ catalog:
   "@streamdown/code": 2.0.1
   "@streamdown/math": 1.0.4
   streamdown: 2.8.1
-  use-stick-to-bottom: 1.1.6
   "@ai-sdk/otel": 1.0.179
   dotenv-cli: 11.1.0
   portless: 0.19.0

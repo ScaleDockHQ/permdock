@@ -317,6 +317,9 @@ catalogs:
     '@shadcn/lint':
       specifier: 0.2.5
       version: 0.2.5
+    '@shadcn/react':
+      specifier: 0.3.1
+      version: 0.3.1
     '@solidjs/router':
       specifier: 1.0.1
       version: 1.0.1
@@ -695,9 +698,6 @@ catalogs:
     unplugin:
       specifier: 3.7.0
       version: 3.7.0
-    use-stick-to-bottom:
-      specifier: 1.1.6
-      version: 1.1.6
     valibot:
       specifier: 1.5.0
       version: 1.5.0
@@ -2932,6 +2932,9 @@ importers:
       '@base-ui/react':
         specifier: 'catalog:'
         version: 1.9.0(@types/react@19.3.0)(date-fns@4.4.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      '@shadcn/react':
+        specifier: 'catalog:'
+        version: 0.3.1(@types/react@19.3.0)(react@19.3.1)
       '@streamdown/cjk':
         specifier: 'catalog:'
         version: 1.0.5(@types/mdast@4.0.4)(micromark-util-types@2.0.2)(micromark@4.0.2(supports-color@11.0.0))(react@19.3.1)(supports-color@11.0.0)(unified@11.0.5)
@@ -2941,9 +2944,6 @@ importers:
       '@streamdown/math':
         specifier: 'catalog:'
         version: 1.0.4(react@19.3.1)(supports-color@11.0.0)
-      ai:
-        specifier: 7.0.181
-        version: 7.0.181(zod@4.6.7)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -2959,9 +2959,6 @@ importers:
       streamdown:
         specifier: 'catalog:'
         version: 2.8.1(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(supports-color@11.0.0)
-      use-stick-to-bottom:
-        specifier: 'catalog:'
-        version: 1.1.6(react@19.3.1)
     devDependencies:
       '@permdock/typescript-config':
         specifier: workspace:*
@@ -8252,6 +8249,17 @@ packages:
       '@typescript-eslint/parser':
         optional: true
       eslint:
+        optional: true
+
+  '@shadcn/react@0.3.1':
+    resolution: {integrity: sha512-2gOR0HDMtWeRsCZfNDaU0YDFdgH3zsDQ6lz67Fv/y/qjY9y+R8kJqAn6q56phqv7/zHi0wqURjntrNO9zL7vnQ==}
+    peerDependencies:
+      '@types/react': '>=19'
+      react: 19.3.1
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+      react:
         optional: true
 
   '@shadcn/registry@0.3.1':
@@ -16241,11 +16249,6 @@ packages:
       '@types/react':
         optional: true
 
-  use-stick-to-bottom@1.1.6:
-    resolution: {integrity: sha512-z3Up8jYQGTkUCsGBnwg6/wj70KgXoW5Kz1AAc1j8MtQuYMBo6ZsdhrIXoegxa7gaMMilgQYyTohTrt3p94jHog==}
-    peerDependencies:
-      react: 19.3.1
-
   use-sync-external-store@1.7.0:
     resolution: {integrity: sha512-6L+EeigHMQhdaIPNIFUKwfWJSwWFQ8gJbJ2DLOs5sDIegTwR9fRxvnM3uciHKjIZhFz+KAv2emhWMRvDmMcY8A==}
     peerDependencies:
@@ -21369,6 +21372,11 @@ snapshots:
       cn: 0.4.0
     optionalDependencies:
       oxc-parser: 0.148.0
+
+  '@shadcn/react@0.3.1(@types/react@19.3.0)(react@19.3.1)':
+    optionalDependencies:
+      '@types/react': 19.3.0
+      react: 19.3.1
 
   '@shadcn/registry@0.3.1(supports-color@11.0.0)':
     dependencies:
@@ -30410,10 +30418,6 @@ snapshots:
       tslib: 2.9.1
     optionalDependencies:
       '@types/react': 19.3.0
-
-  use-stick-to-bottom@1.1.6(react@19.3.1):
-    dependencies:
-      react: 19.3.1
 
   use-sync-external-store@1.7.0(react@19.3.1):
     dependencies:
