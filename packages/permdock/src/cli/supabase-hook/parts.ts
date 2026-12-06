@@ -31,7 +31,10 @@ export type Parts = {
   readonly oauth: "full" | "slim";
   /** The version bump broadcast; `undefined` sends nothing. */
   readonly broadcast:
-    | { readonly topic: string; readonly receivePolicy: boolean }
+    | {
+        readonly topic: string;
+        readonly receivePolicy: boolean | "declarative";
+      }
     | undefined;
   readonly jwtExpiry: number;
   readonly tenantClaim: string;

@@ -121,11 +121,18 @@ export type SupabaseHookConfig = {
    * else `permdock:authz`. `receivePolicy` writes the `realtime.messages`
    * policy that lets a user receive `authz:<uid>`; it defaults to `true`, and
    * to `false` when better-supabase's `sessions.authzVersions` writes the same
-   * policy. `false` sends nothing.
+   * policy. Under pg-delta the policy goes to `service/realtime/authz.sql`,
+   * outside the declarative schemas, because pg-delta's shadow database has no
+   * `realtime.messages`; `"declarative"` keeps it as a plain `create policy` in
+   * the hook file for a project whose declarative sync includes Realtime.
+   * `false` sends nothing.
    */
   readonly broadcast?:
     | false
-    | { readonly topic?: string; readonly receivePolicy?: boolean };
+    | {
+        readonly topic?: string;
+        readonly receivePolicy?: boolean | "declarative";
+      };
   /**
    * Write PostgREST wrappers for `subject_for`, `members_of` and
    * `authz_version_for` into `schema` (default `public`), named

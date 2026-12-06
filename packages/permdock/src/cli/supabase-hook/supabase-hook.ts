@@ -54,7 +54,7 @@ import {
 } from "./emit/hook-sql.ts";
 import { defaultOut, hookMarker } from "./manifest.ts";
 import { configToml } from "./sql.ts";
-import { asideAuthzReceive } from "./version.ts";
+import { asideAuthzReceive, keepsAuthzReceive } from "./version.ts";
 
 export { supabaseHookManifest, supabaseHookSql };
 
@@ -402,7 +402,7 @@ export async function runSupabase(input: {
   const declarative =
     schemas.mode === "pg-delta" && underSchemaDir(outRel, schemas.schemaDir);
   const aside = declarative
-    ? asideAuthzReceive(generated.sql)
+    ? asideAuthzReceive(generated.sql, keepsAuthzReceive(input.config))
     : { sql: generated.sql, receive: undefined };
   const sql = declarative ? declarativeSql(aside.sql) : aside.sql;
   const receiveFile: readonly OutputFile[] =

@@ -1,4 +1,5 @@
 import type { RoleKeys } from "../../supabase/roles.ts";
+import type { PermDockConfig } from "../types.ts";
 import type { Parts } from "./parts.ts";
 
 import { AUTHZ_EVENT } from "../../supabase/authz-topic.ts";
@@ -174,19 +175,40 @@ create policy permdock_authz_version_receive on realtime.messages
   );
 `;
 
+/** The receive policy as a plain statement in a declarative schema file. */
+const AUTHZ_RECEIVE_DECLARATIVE = `
+
+-- each user receives their own authz:<uid> topic, and no user may join the server topic
+-- (supabase.hook.broadcast.receivePolicy 'declarative': the declarative sync must include realtime.messages)
+${AUTHZ_RECEIVE_FILE.split("\n").slice(3).join("\n").trimEnd()}`;
+
 /**
- * Moves the receive policy out of a schema file. A migration keeps the guarded
- * block.
+ * Moves the receive policy out of a schema file, or with `keep` turns it into a
+ * plain `create policy` there. A migration keeps the guarded block.
  */
-export function asideAuthzReceive(sql: string): {
-  readonly sql: string;
-  readonly receive: string | undefined;
-} {
+export function asideAuthzReceive(
+  sql: string,
+  keep = false,
+): { readonly sql: string; readonly receive: string | undefined } {
   const embed = authzReceiveEmbed();
   if (!sql.includes(embed)) {
     return { sql, receive: undefined };
   }
+  if (keep) {
+    return {
+      sql: sql.replace(embed, AUTHZ_RECEIVE_DECLARATIVE),
+      receive: undefined,
+    };
+  }
   return { sql: sql.replace(embed, ""), receive: AUTHZ_RECEIVE_FILE };
+}
+
+/** Whether the config keeps the receive policy in the declarative hook file. */
+export function keepsAuthzReceive(config: PermDockConfig): boolean {
+  const broadcast = config.supabase?.hook?.broadcast;
+  return broadcast !== undefined && broadcast !== false
+    ? broadcast.receivePolicy === "declarative"
+    : false;
 }
 
 /**
@@ -203,7 +225,7 @@ function broadcastSql(parts: Parts, versionTable: string): string {
   const payload =
     "jsonb_build_object('user_id', r.user_id, 'version', r.version)";
   const event = quoteLiteral(AUTHZ_EVENT);
-  const receive = broadcast.receivePolicy ? authzReceiveEmbed() : "";
+  const receive = broadcast.receivePolicy === false ? "" : authzReceiveEmbed();
   return `
 
 -- sends every version bump on the server topic and on the user's authz:<uid>

@@ -720,6 +720,32 @@ export default {
       expect(result.stdout).toContain("supabase/service/realtime/authz.sql");
     });
 
+    it("keeps the authz receive policy in the hook file with receivePolicy 'declarative'", async () => {
+      const cwd = project(
+        true,
+        "",
+        null,
+        "broadcast: { topic: 'better_supabase:authz', receivePolicy: 'declarative' }",
+      );
+      pgDelta(cwd);
+      const result = await hookGenerate([], { cwd });
+      expect(result.code).toBe(0);
+      const hookSql = read(
+        cwd,
+        "supabase/schemas/permdock/functions/custom_access_token_hook.sql",
+      );
+      expect(hookSql).toContain(
+        "create policy permdock_authz_version_receive on realtime.messages",
+      );
+      expect(hookSql).not.toContain("to_regclass('realtime.messages')");
+      expect(existsSync(join(cwd, "supabase/service/realtime/authz.sql"))).toBe(
+        false,
+      );
+      expect(result.stdout).not.toContain("realtime/authz.sql");
+      const check = await hookGenerate(["--check"], { cwd });
+      expect(check.code).toBe(0);
+    });
+
     it("writes Realtime and Storage policies as static SQL outside the seeds migration", async () => {
       const cwd = project(
         true,
