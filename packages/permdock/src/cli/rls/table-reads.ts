@@ -135,6 +135,29 @@ function appliesToSelect(policy: ReadPolicy): boolean {
   );
 }
 
+/**
+ * A `form` policy, `<column> in (select permitted_<root>_ids('<key>'))`, whose
+ * key is swappable: every grant of it is an unconditional allow with no deny,
+ * so the plain helper answers what the by-permission helper answers and the
+ * rows depend on the caller's memberships alone, which `grantFingerprint`
+ * covers. `undefined` without key reasons, next to an `@bsb access` tag, or for
+ * any other policy.
+ */
+function swappableCheck(
+  policy: ReadPolicy,
+  plainHelper: string,
+  reasons: KeyReasons | undefined,
+  hasTag: boolean,
+): { readonly column: string; readonly key: string } | undefined {
+  if (reasons === undefined || hasTag) {
+    return undefined;
+  }
+  const check = tenantCheck(policy.using, plainHelper);
+  return check !== undefined && reasons.swappable.has(check.key)
+    ? check
+    : undefined;
+}
+
 /** The rule a permissive select policy that is not the tenant form breaks. */
 function ruleOf(policy: ReadPolicy, plainHelper: string): TableReadRule {
   const names = sqlCalls(policy.using).map((call) => call.name.join("."));
@@ -243,7 +266,9 @@ function readOf(
   }
   for (const policy of permissive) {
     const check =
-      policy.tagged ?? tenantCheck(policy.using, helpers.byPermission);
+      policy.tagged ??
+      tenantCheck(policy.using, helpers.byPermission) ??
+      swappableCheck(policy, helpers.plain, reasons, hasTag);
     for (const key of policy.tagged === undefined
       ? keysOf(policy.using, helpers.byPermission)
       : [policy.tagged.key]) {
@@ -269,8 +294,11 @@ function readOf(
       } else {
         parts.push(ruleReason(rule, policy, helpers));
       }
-    } else if (!columns.has(check.column)) {
-      columns.set(check.column, policy.name);
+    } else {
+      keys.add(check.key);
+      if (!columns.has(check.column)) {
+        columns.set(check.column, policy.name);
+      }
     }
   }
   for (const policy of selects) {

@@ -8,6 +8,8 @@ import {
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import type { keyReasons } from "../../src/cli/rls/key-reasons.ts";
+
 import { authorizationProvider } from "../../src/better-supabase/provider.ts";
 import { run } from "../../src/cli/core/run.ts";
 import { pd128, pd137 } from "../../src/cli/doctor/table-reads.ts";
@@ -70,6 +72,18 @@ create policy audit_hidden on public.audit as restrictive for select to authenti
 
 create table public.logs (id uuid primary key);
 `;
+
+/**
+ * `POLICY` with a deny of `note.read`, which keeps `public.notes` a `row`
+ * table.
+ */
+const BLOCKED_POLICY = POLICY.replace(
+  "allow, definePermissions",
+  "allow, deny, definePermissions",
+).replace(
+  "  ],\n});",
+  '    role("blocked", [deny(permissions.note.read)], { on: "organization" }),\n  ],\n});',
+);
 
 const dirs: string[] = [];
 
@@ -262,16 +276,7 @@ alter table public.before_rename rename to after_rename;
 
   it("says which grant keeps a form table off the tag, in the codemod, the report and explain", async () => {
     const cwd = project();
-    writeFileSync(
-      join(cwd, "policy.ts"),
-      POLICY.replace(
-        "allow, definePermissions",
-        "allow, deny, definePermissions",
-      ).replace(
-        "  ],\n});",
-        '    role("blocked", [deny(permissions.note.read)], { on: "organization" }),\n  ],\n});',
-      ),
-    );
+    writeFileSync(join(cwd, "policy.ts"), BLOCKED_POLICY);
     const reason = "key note.read: role blocked on organization denies it";
     const read = (
       await configuredTableReads(cwd, {
@@ -314,8 +319,60 @@ alter table public.before_rename rename to after_rename;
     });
   });
 
+  it("marks a form table tenant when every key it reads is swappable, and PD128 agrees", async () => {
+    const cwd = project();
+    const config = {
+      policy: "./policy.ts",
+      rls: { dialect: "supabase" },
+    } as const;
+    expect(
+      (await configuredTableReads(cwd, config)).find(
+        (read) => read.table === "public.notes",
+      ),
+    ).toStrictEqual({
+      table: "public.notes",
+      share: "tenant",
+      column: "organization_id",
+      permissions: ["note.read"],
+    });
+    expect((await run(["supabase", "inspect", "--out"], { cwd })).code).toBe(0);
+    const manifest = parseSupabaseManifest(
+      JSON.parse(readFileSync(join(cwd, "permdock.manifest.json"), "utf8")),
+    );
+    expect(
+      manifest.rls.tableReads?.find((read) => read.table === "public.notes"),
+    ).toMatchObject({ share: "tenant", permissions: ["note.read"] });
+    // SAFETY: the project's policy.ts exports the policy built from POLICY.
+    const { policy } = (await import(join(cwd, "policy.ts"))) as {
+      readonly policy: Parameters<typeof keyReasons>[1];
+    };
+    expect(
+      await pd128({ cwd, config, policy: () => Promise.resolve(policy) }),
+    ).toStrictEqual([]);
+
+    // A deny makes the plain helper differ from the by-permission one.
+    writeFileSync(join(cwd, "policy.ts"), BLOCKED_POLICY);
+    // SAFETY: the rewritten policy.ts exports the policy built from BLOCKED_POLICY.
+    const blocked = (await import(`${join(cwd, "policy.ts")}?blocked`)) as {
+      readonly policy: Parameters<typeof keyReasons>[1];
+    };
+    expect(
+      await pd128({
+        cwd,
+        config,
+        policy: () => Promise.resolve(blocked.policy),
+      }),
+    ).toStrictEqual([
+      expect.objectContaining({
+        code: "PD128",
+        target: "permdock.manifest.json:rls.tableReads:public.notes",
+      }),
+    ]);
+  });
+
   it("is written into the manifest, read by the provider and checked by PD128", async () => {
     const cwd = project();
+    writeFileSync(join(cwd, "policy.ts"), BLOCKED_POLICY);
     const inspected = await run(["supabase", "inspect", "--out"], { cwd });
     expect(inspected.code).toBe(0);
     const path = join(cwd, "permdock.manifest.json");
@@ -365,6 +422,7 @@ alter table public.before_rename rename to after_rename;
 
   it("writes sharedFunctions and tenantPureHelpers into the manifest and lets PD137 catch a function over a row table", async () => {
     const cwd = project();
+    writeFileSync(join(cwd, "policy.ts"), BLOCKED_POLICY);
     writeFileSync(
       join(cwd, "supabase/schemas/fn.sql"),
       `create function public.invoice_total() returns numeric language sql stable as $$ select count(*) from public.invoices $$;
