@@ -34,7 +34,8 @@ const OPERATIONS = {
     delete: {
       operationId: "deletePost",
       tags: ["posts"],
-      "x-authorization": { permission: "post.delete", check: "handler" },
+      "x-permdock-permissions": ["post.delete"],
+      "x-permdock-enforcement": "handler",
     },
   },
   "/health": { get: { operationId: "health", security: [] } },
@@ -271,29 +272,56 @@ describe("openapi annotate --doc", () => {
     }
   });
 
-  it("reads oauth scopes and names an unknown permission from x-authorization", async () => {
+  it("reads oauth scopes and names an unknown permission", async () => {
     const dir = workdir({
       "/e": {
         get: {
           operationId: "e",
           "x-permdock-permissions": ["post.read"],
-          "x-oauth-scopes": ["posts:read"],
+          "x-permdock-oauthScopes": ["posts:read"],
         },
       },
     });
     expect((await annotate(dir)).code).toBe(0);
     const bad = workdir({
       "/f": {
-        get: {
-          operationId: "f",
-          "x-authorization": { permission: "ghost.thing" },
-        },
+        get: { operationId: "f", "x-permdock-permissions": ["ghost.thing"] },
       },
-      "/g": { get: { operationId: "g", "x-authorization": "ghost.text" } },
     });
     expect((await annotate(bad)).stdout).toContain("ghost.thing");
     expect(readFileSync(join(dir, "operations.ts"), "utf8")).toContain(
       'oauthScopes: ["posts:read"]',
     );
+  });
+
+  it("fails closed on x-authorization and names its replacement", async () => {
+    const result = await annotate(
+      workdir({
+        "/f": {
+          get: {
+            operationId: "f",
+            "x-authorization": { permission: "post.read", check: "handler" },
+          },
+        },
+      }),
+    );
+    expect(result.stdout).toContain("operation-removed-extension");
+    expect(result.stdout).toContain("x-permdock-permissions");
+  });
+
+  it("fails closed on x-oauth-scopes and names its replacement", async () => {
+    const result = await annotate(
+      workdir({
+        "/f": {
+          get: {
+            operationId: "f",
+            "x-permdock-permissions": ["post.read"],
+            "x-oauth-scopes": ["posts:read"],
+          },
+        },
+      }),
+    );
+    expect(result.stdout).toContain("operation-removed-extension");
+    expect(result.stdout).toContain("x-permdock-oauthScopes");
   });
 });

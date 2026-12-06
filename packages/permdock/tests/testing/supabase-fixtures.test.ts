@@ -158,6 +158,8 @@ describe("the supabaseHookManifestFixture fixture", () => {
           },
         },
       },
+      {},
+      policy,
     );
     expect(manifest).toStrictEqual(supabaseHookManifestFixture);
   });
@@ -190,12 +192,12 @@ describe("supabase-claims-v1.json", () => {
   });
 });
 
-describe("supabase-manifest-v1.json", () => {
-  // SAFETY: supabase-manifest-v1.json is the package's own JSON Schema, a top-level object.
+describe("supabase-manifest-v2.json", () => {
+  // SAFETY: supabase-manifest-v2.json is the package's own JSON Schema, a top-level object.
   const validate = new Ajv2020({ strict: false }).compile(
     JSON.parse(
       readFileSync(
-        new URL("../../schemas/supabase-manifest-v1.json", import.meta.url),
+        new URL("../../schemas/supabase-manifest-v2.json", import.meta.url),
         "utf8",
       ),
     ) as object,
@@ -204,11 +206,20 @@ describe("supabase-manifest-v1.json", () => {
   it("accepts the fixture and a manifest with junction sources, attrs and scope types", () => {
     validate(supabaseHookManifestFixture);
     expect(validate.errors ?? []).toStrictEqual([]);
+    const scopes = {
+      organization: { key: "organization_id" },
+      customer: { key: "customer_id", within: "organization" },
+    } as const;
+    const nested = definePolicy(
+      { permissions, roles },
+      {
+        scopes,
+        subject: (claims: unknown) => subjectFromSupabase(claims).principal,
+        grants: [allow(permissions.post.list, { to: roles.admin })],
+      },
+    );
     const manifest = supabaseHookManifest(
-      defineScopes({
-        organization: { key: "organization_id" },
-        customer: { key: "customer_id", within: "organization" },
-      }),
+      defineScopes(scopes),
       {
         permissions: "./policy.ts",
         rls: { authorize: "database", scopeTypes: { customer: "bigint" } },
@@ -247,6 +258,8 @@ describe("supabase-manifest-v1.json", () => {
           },
         },
       },
+      {},
+      nested,
     );
     validate(manifest);
     expect(validate.errors ?? []).toStrictEqual([]);

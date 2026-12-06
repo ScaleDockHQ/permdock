@@ -43,7 +43,7 @@ Account and Cloud
   cloud   Publish to or pull from a PermDock Cloud project
 
 Upgrade
-  codemod  Apply a release's renames to files that import permdock; list call sites to edit by hand
+  codemod  Rewrite project files for one migration: config --prune, manager-chain, bsb-access-tags or bsb-action-keys
 
 Global flags
   --cwd <dir>                                 Run as if started in this directory

@@ -725,12 +725,11 @@ export const SECTIONS: readonly Section[] = [
     entries: [
       leaf(
         "codemod",
-        "Apply a release's renames to files that import permdock; list call sites to edit by hand",
+        "Rewrite project files for one migration: config --prune, manager-chain, bsb-access-tags or bsb-action-keys",
         {
           examples: [
-            "permdock codemod 0.26 --dry-run",
-            "permdock codemod 0.17 src",
             "permdock codemod config --prune --check",
+            "permdock codemod bsb-access-tags --dry-run",
           ],
           docs: "codemod",
           effects: ["rewrite"],

@@ -44,6 +44,7 @@ describe("supabase setup", () => {
         schema: "public",
         function: "custom_access_token_hook",
         out: "supabase/migrations/0002_hook.sql",
+        activeFrom: { appMetadata: "active_org" },
       },
       helpers: {
         schema,

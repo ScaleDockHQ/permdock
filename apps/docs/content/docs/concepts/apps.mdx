@@ -89,4 +89,8 @@ Before `definePermDock`, each adapter took its own copy of the same sources and 
 
 The profile makes the trade-off between a quick start and a safe production setup explicit. A memory store is right for the first hour and wrong in production. The `dev` profile gives it, `prod` refuses to start without the real one, and the choice is one line the reader can see.
 
-`defineApp` is removed. Decision 0056 in `docs/decisions` records why the entry is `permdock/app` and the name is `definePermDock`.
+`definePermDock` replaced `defineApp`, with no alias. `defineApp` lived in the root `permdock` entry, so a client bundle could import it, and it bound only what core and the adapters read through `withApp`: `permdockFor`, `authorizer`, `authorizationHooks` and `postgrestSources` took their own copies of `memberships`, `versions`, `instances` and `subjects`, and the copies drifted. `permdock/app` is a server-only entry because the definition imports `subjectFromApiKey` and the claim mapper of `permdock/jwt` (invariant 8); `tests/bundle` measures it. The name keeps the `define*` prefix although the result carries members, because it is still a policy that every adapter accepts.
+
+`claims` and `credentials` are read by `fromClaims` and `fromApiKey` only. `withApp` leaves them out, because `authorizationHooks` has its own `claims` loader.
+
+The definition has no `.next` or `.authorizer` member. Either would make `permdock/app` load `permdock/next` or `permdock/better-supabase`, both optional peers, in every app that imports the entry; a dynamic import would still put the member on every app and move a missing peer's failure from the import to the call. Each is one call instead: `createPermDock(app)` and `authorizer({ policy: app })`. A better-supabase app gets both members from the `definePermDock` of [`permdock/better-supabase`](/docs/adapters/better-supabase#why), which wraps this one.

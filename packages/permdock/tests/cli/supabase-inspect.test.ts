@@ -124,8 +124,8 @@ describe("supabase inspect", () => {
       const inspect = await run(["supabase", "inspect", "--json"], { cwd });
       expect(inspect.code).toBe(0);
       expect(jsonData(inspect.stdout)).toMatchObject({
-        $schema: "https://permdock.com/schemas/supabase-manifest-v1.json",
-        version: 1,
+        $schema: "https://permdock.com/schemas/supabase-manifest-v2.json",
+        version: 2,
         hook: {
           schema: "permdock",
           function: "custom_access_token_hook",
@@ -452,7 +452,7 @@ describe("supabase inspect", () => {
       const validate = new Ajv2020({ strict: false }).compile(
         JSON.parse(
           readFileSync(
-            new URL("../../schemas/supabase-manifest-v1.json", import.meta.url),
+            new URL("../../schemas/supabase-manifest-v2.json", import.meta.url),
             "utf8",
           ),
         ),
@@ -544,7 +544,7 @@ describe("supabase inspect", () => {
       const validate = new Ajv2020({ strict: false }).compile(
         JSON.parse(
           readFileSync(
-            new URL("../../schemas/supabase-manifest-v1.json", import.meta.url),
+            new URL("../../schemas/supabase-manifest-v2.json", import.meta.url),
             "utf8",
           ),
         ),
@@ -573,7 +573,7 @@ describe("supabase inspect", () => {
       const validate = new Ajv2020({ strict: false }).compile(
         JSON.parse(
           readFileSync(
-            new URL("../../schemas/supabase-manifest-v1.json", import.meta.url),
+            new URL("../../schemas/supabase-manifest-v2.json", import.meta.url),
             "utf8",
           ),
         ),
@@ -954,7 +954,7 @@ create or replace function "permdock".member_organization_ids_for(p_user uuid) r
       });
       const schema = JSON.parse(
         readFileSync(
-          join(HERE, "../../schemas/supabase-manifest-v1.json"),
+          join(HERE, "../../schemas/supabase-manifest-v2.json"),
           "utf8",
         ),
       );

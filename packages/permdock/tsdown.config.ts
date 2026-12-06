@@ -187,6 +187,20 @@ export default defineConfig({
   // The inlined CLI packages `sisteransi` and `fast-wrap-ansi` publish only
   // `main`, which the neutral platform does not read.
   inputOptions: { resolve: { mainFields: ["module", "main"] } },
+  // `catalogFingerprint` is shared by `permdock/cloud`, the CLI and the build
+  // plugins. Without its own chunk it lands with `parse-sink-events`, and every
+  // importer then also loads the sink and the JSON Schema checker.
+  outputOptions: {
+    codeSplitting: {
+      groups: [
+        {
+          name: "catalog-fingerprint",
+          test: /src[\\/]core[\\/]catalog-fingerprint\.ts$/u,
+          includeDependenciesRecursively: false,
+        },
+      ],
+    },
+  },
   dts: true,
   clean: true,
   // Only the pure-JS CLI helpers may be inlined, into the CLI chunks, so an app

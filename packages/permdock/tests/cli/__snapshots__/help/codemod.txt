@@ -1,10 +1,10 @@
-permdock codemod: Apply a release's renames to files that import permdock; list call sites to edit by hand
+permdock codemod: Rewrite project files for one migration: config --prune, manager-chain, bsb-access-tags or bsb-action-keys
 
-Usage  permdock codemod <version> [paths...] [flags]
+Usage  permdock codemod <codemod> [dir...] [flags]
 
 Arguments
-  version  The release to migrate to (0.5), config with --prune, manager-chain, bsb-access-tags or bsb-action-keys
-  paths    Files or directories to rewrite (default the working directory)
+  codemod  config with --prune, manager-chain, bsb-access-tags or bsb-action-keys
+  dir      With manager-chain or bsb-access-tags: the SQL directory (default supabase/schemas)
 
 Flags
   --dry-run  Print what would change; write nothing
@@ -16,9 +16,8 @@ Global flags
   --cwd --config --json --format --yes --effects-digest --agent --debug --color --help; see permdock --help
 
 Examples
-  permdock codemod 0.26 --dry-run
-  permdock codemod 0.17 src
   permdock codemod config --prune --check
+  permdock codemod bsb-access-tags --dry-run
 
 Side effects  rewrite
 Docs  https://permdock.com/docs/cli/codemod

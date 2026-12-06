@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { Estree } from "../../../src/cli/codemod/ast.ts";
 
-import { moveConfigKeys } from "../../../src/cli/codemod/config-moves.ts";
 import { parseSync } from "../../../src/cli/core/optional.ts";
 import { resolveConfigRoot } from "../../../src/cli/source/config-root.ts";
 import {
@@ -133,19 +132,5 @@ describe(applyEditsStrict, () => {
         { start: 3, end: 5, text: "x" },
       ]),
     ).toThrow(RangeError);
-  });
-});
-
-describe(moveConfigKeys, () => {
-  it("reports an unresolved spread once", () => {
-    const result = moveConfigKeys(
-      "permdock.config.ts",
-      'import { defineConfig } from "permdock/cli";\nexport default defineConfig({ ...base, old: 1 });\n',
-      [{ from: ["old"], to: ["next"] }],
-    );
-    expect(
-      result.followUps.filter((item) => item.message.includes("spread")),
-    ).toHaveLength(1);
-    expect(result.source).toContain("next: 1");
   });
 });

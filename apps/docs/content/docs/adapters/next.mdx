@@ -205,9 +205,9 @@ export function AuthzSync() {
 Render it once in the root layout, below `PermDockProvider` when the app has one.
 
 | Option    | Meaning                                                                                                                                                                                                    |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `on`      | [Refresh triggers](/docs/concepts/ui#refresh-on-events) that say access may have changed. Read when the hook subscribes; keep the array at module scope                                                    |
-| `refresh` | app                                                                                                                                                                                                        | Server Actions only; other members' browsers need `useAuthzSync`, which calls `router.refresh()` ([sync after a role change](#sync-after-a-role-change)) |
+| `refresh` | `"router"` (default) refreshes the store, then calls `router.refresh()`; `"store"` refreshes the store only                                                                                                |
 | `version` | Reads the caller's current authorization version. The hook compares it with the snapshot's `authzVersion` at each catch-up and syncs when they differ, when it answers `undefined` and when the read fails |
 
 What it does:

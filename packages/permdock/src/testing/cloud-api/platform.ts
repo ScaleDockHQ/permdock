@@ -5,7 +5,7 @@ export { POLICY_NOT_PUBLISHED };
 type Node = Readonly<Record<string, unknown>>;
 
 const CATALOG = "https://permdock.com/schemas/catalog-v2.json";
-const MANIFEST = "https://permdock.com/schemas/supabase-manifest-v1.json";
+const MANIFEST = "https://permdock.com/schemas/supabase-manifest-v2.json";
 export const PUSHED_POLICY =
   "https://permdock.com/schemas/pushed-policy-v1.json";
 const OAUTH_FORM = "application/x-www-form-urlencoded";

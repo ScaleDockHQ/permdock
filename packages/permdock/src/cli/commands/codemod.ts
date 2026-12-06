@@ -4,22 +4,28 @@ import { defineLeaf } from "../core/command.ts";
 import { CliError } from "../core/errors.ts";
 import { dryRunFlag } from "../core/flags.ts";
 
+const CODEMODS: readonly string[] = [
+  "config",
+  "manager-chain",
+  "bsb-access-tags",
+  "bsb-action-keys",
+];
+
 export const codemod: Leaf = defineLeaf({
   positionals: [
     {
-      name: "version",
+      name: "codemod",
       description:
-        "The release to migrate to (0.5), config with --prune, manager-chain, bsb-access-tags or bsb-action-keys",
+        "config with --prune, manager-chain, bsb-access-tags or bsb-action-keys",
       required: true,
-      async complete() {
-        // Lazy: oxc-parser and the rename maps load only when completion asks for them.
-        return (await import("../codemod/codemod.ts")).codemodVersions();
+      complete() {
+        return CODEMODS;
       },
     },
     {
-      name: "paths",
+      name: "dir",
       description:
-        "Files or directories to rewrite (default the working directory)",
+        "With manager-chain or bsb-access-tags: the SQL directory (default supabase/schemas)",
       variadic: true,
     },
   ],
@@ -41,7 +47,7 @@ export const codemod: Leaf = defineLeaf({
     },
   },
   async run(ctx, { flags, args, rest }) {
-    if (args["version"] === "config") {
+    if (args["codemod"] === "config") {
       if (!flags.prune) {
         throw new CliError("usage", "codemod config needs --prune", {
           code: "invalid_value",
@@ -56,7 +62,7 @@ export const codemod: Leaf = defineLeaf({
         json: ctx.json,
       });
     }
-    if (args["version"] === "bsb-access-tags") {
+    if (args["codemod"] === "bsb-access-tags") {
       // Lazy: the SQL parser and better-supabase/sql load only when the codemod runs.
       return (await import("../codemod/bsb-access-tags.ts")).runAccessTags({
         cwd: ctx.cwd,
@@ -67,7 +73,7 @@ export const codemod: Leaf = defineLeaf({
         json: ctx.json,
       });
     }
-    if (args["version"] === "bsb-action-keys") {
+    if (args["codemod"] === "bsb-action-keys") {
       // Lazy: oxc-parser and better-supabase load only when the codemod runs.
       return (await import("../codemod/bsb-action-keys.ts")).runActionKeys({
         cwd: ctx.cwd,
@@ -76,7 +82,7 @@ export const codemod: Leaf = defineLeaf({
         json: ctx.json,
       });
     }
-    if (args["version"] === "manager-chain") {
+    if (args["codemod"] === "manager-chain") {
       // Lazy: the SQL parser loads only when the codemod runs.
       return (await import("../codemod/manager-chain.ts")).runManagerChain({
         cwd: ctx.cwd,
@@ -86,14 +92,10 @@ export const codemod: Leaf = defineLeaf({
         json: ctx.json,
       });
     }
-    // Lazy: oxc-parser and the rename maps load only when this command runs, not for --help.
-    return (await import("../codemod/codemod.ts")).runCodemod({
-      cwd: ctx.cwd,
-      version: args["version"],
-      paths: rest,
-      dryRun: flags["dry-run"],
-      force: flags.force,
-      json: ctx.json,
-    });
+    throw new CliError(
+      "usage",
+      `unknown codemod '${String(args["codemod"])}'. Supported: ${CODEMODS.join(", ")}.`,
+      { code: "invalid_value" },
+    );
   },
 });

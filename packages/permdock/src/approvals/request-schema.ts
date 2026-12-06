@@ -1,5 +1,7 @@
 import type { JsonSchemaNode } from "../core/json-schema.ts";
 
+import { approvalRequirementSchema } from "../core/approval-schema.ts";
+
 /**
  * An RFC 3339 instant as `Temporal.Instant` prints it; pg_jsonschema asserts no
  * `format`.
@@ -50,7 +52,7 @@ export const APPROVAL_REQUEST_SCHEMA: JsonSchemaNode = {
       required: ["roles"],
       properties: { roles: STRINGS },
     },
-    approvers: { type: "object" },
+    approvers: approvalRequirementSchema,
     detail: { type: "string" },
     adapter: { type: "string" },
     createdAt: { $ref: "#/$defs/instant" },

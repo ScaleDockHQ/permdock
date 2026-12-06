@@ -11,8 +11,6 @@ type RenameDriftPaths = {
   readonly root: string;
   readonly docPages: readonly string[];
   readonly namingPage: string;
-  /** The `cli/codemod.mdx` page, which shows the old names on purpose. */
-  readonly codemodPage: string;
   readonly exportsFile: string;
 };
 
@@ -114,9 +112,6 @@ function oldNames(paths: RenameDriftPaths): readonly string[] {
   );
   const found: string[] = [];
   for (const page of paths.docPages) {
-    if (page === paths.codemodPage) {
-      continue;
-    }
     const text =
       page === paths.namingPage
         ? withoutRenamedSections(read(page))
@@ -139,21 +134,9 @@ function oldNames(paths: RenameDriftPaths): readonly string[] {
 }
 
 /**
- * The 0.5 rename map is history on the Naming page. Changeset tables are no
- * longer checked against a source file.
- */
-function changesetRenames(_root: string): readonly string[] {
-  return [];
-}
-
-/**
- * Old names in the docs, changeset tables against the codemod map, and the
- * Naming page section against it.
+ * Old names and wire values in the docs, and the Naming page's "Renamed in
+ * 0.5.0" section.
  */
 export function renameDrift(paths: RenameDriftPaths): readonly string[] {
-  return [
-    ...oldNames(paths),
-    ...changesetRenames(paths.root),
-    ...renamedSectionDrift(paths.namingPage),
-  ];
+  return [...oldNames(paths), ...renamedSectionDrift(paths.namingPage)];
 }

@@ -28,15 +28,58 @@ describe("consent", () => {
     }
   });
 
-  const SCRIPT = "permdock rls generate\n";
-  const REWRITTEN = "permdock generate --only rls\n";
+  const SCRIPT = `create function app.manages_employee(p_employee uuid)
+returns boolean
+language sql
+stable
+as $$
+  with recursive up as (
+    select e.manager_employee_id as id from public.employees e where e.id = p_employee
+    union all
+    select e.manager_employee_id from up join public.employees e on e.id = up.id
+  )
+  select exists (select 1 from up join public.employees b on b.id = up.id where b.user_id = auth.uid() and b.status <> 'ended')
+$$;
+
+create policy leave_read on public.leave for select
+  using (app.manages_employee(employee_id));
+`;
+  const SQL = "supabase/schemas/app.sql";
 
   function project(): string {
     mkdirSync(TMP, { recursive: true });
     const dir = mkdtempSync(join(TMP, "consent-"));
     temps.push(dir);
-    writeFileSync(join(dir, "check.sh"), SCRIPT);
+    mkdirSync(join(dir, "supabase/schemas"), { recursive: true });
+    writeFileSync(join(dir, SQL), SCRIPT);
+    writeFileSync(
+      join(dir, "permdock.config.ts"),
+      `export default {
+  rls: {
+    approvals: {
+      managers: {
+        table: "public.employees",
+        id: "id",
+        reportsTo: "manager_employee_id",
+        user: "user_id",
+        tenant: "organization_id",
+        active: { status: "status", inactive: ["ended"] },
+      },
+    },
+  },
+};
+`,
+    );
     return dir;
+  }
+
+  function rewritten(dir: string): boolean {
+    const text = readFileSync(join(dir, SQL), "utf8");
+    if (text === SCRIPT) {
+      return false;
+    }
+    expect(text).toContain("permdock.permdock_manages_row(employee_id)");
+    return true;
   }
 
   const AGENT = { env: { PERMDOCK_AGENT: "1" } };
@@ -52,10 +95,14 @@ describe("consent", () => {
   describe("consent in agent mode", () => {
     it("stops a rewrite with confirmation_required and the command to run once the person agrees", async () => {
       const cwd = project();
-      const result = await run(["codemod", "0.26"], { cwd, io: io() });
+      const result = await run(["codemod", "manager-chain"], { cwd, io: io() });
       expect(result.code).toBe(2);
       expect(result.stdout).toBe("");
-      const digest = consentDigest(["rewrite"], ["codemod", "0.26"], cwd);
+      const digest = consentDigest(
+        ["rewrite"],
+        ["codemod", "manager-chain"],
+        cwd,
+      );
       expect(JSON.parse(result.stderr)).toMatchObject({
         status: "action_required",
         reason: "confirmation_required",
@@ -68,11 +115,11 @@ describe("consent", () => {
         next: [
           {
             when: "after the person agrees",
-            command: `permdock codemod 0.26 --yes --effects-digest ${digest}`,
+            command: `permdock codemod manager-chain --yes --effects-digest ${digest}`,
             argv: [
               "permdock",
               "codemod",
-              "0.26",
+              "manager-chain",
               "--yes",
               "--effects-digest",
               digest,
@@ -80,32 +127,44 @@ describe("consent", () => {
           },
         ],
       });
-      expect(readFileSync(join(cwd, "check.sh"), "utf8")).toBe(SCRIPT);
+      expect(rewritten(cwd)).toBe(false);
 
       const confirmed = await run(
-        ["codemod", "0.26", "--yes", "--effects-digest", digest],
+        ["codemod", "manager-chain", "--yes", "--effects-digest", digest],
         { cwd, io: io() },
       );
       expect(confirmed).toMatchObject({ code: 0 });
-      expect(readFileSync(join(cwd, "check.sh"), "utf8")).toBe(REWRITTEN);
+      expect(rewritten(cwd)).toBe(true);
     });
 
     it("makes digests that never parse as a flag", () => {
       for (let i = 0; i < 500; i += 1) {
         expect(
-          consentDigest(["rewrite"], ["codemod", "0.26"], `/repo/${i}`),
+          consentDigest(
+            ["rewrite"],
+            ["codemod", "manager-chain"],
+            `/repo/${i}`,
+          ),
         ).toMatch(/^[0-9a-f]{16}$/u);
       }
     });
 
     it("is not satisfied by --yes alone, the digest alone, or a digest for another command line", async () => {
       const cwd = project();
-      const digest = consentDigest(["rewrite"], ["codemod", "0.26"], cwd);
-      const other = consentDigest(["rewrite"], ["codemod", "0.26", "src"], cwd);
+      const digest = consentDigest(
+        ["rewrite"],
+        ["codemod", "manager-chain"],
+        cwd,
+      );
+      const other = consentDigest(
+        ["rewrite"],
+        ["codemod", "manager-chain", "sql"],
+        cwd,
+      );
       for (const argv of [
-        ["codemod", "0.26", "--yes"],
-        ["codemod", "0.26", "--effects-digest", digest],
-        ["codemod", "0.26", "--yes", "--effects-digest", other],
+        ["codemod", "manager-chain", "--yes"],
+        ["codemod", "manager-chain", "--effects-digest", digest],
+        ["codemod", "manager-chain", "--yes", "--effects-digest", other],
       ]) {
         const result = await run(argv, { cwd, io: io() });
         expect(result.code).toBe(2);
@@ -114,7 +173,7 @@ describe("consent", () => {
         });
       }
       const stale = await run(
-        ["codemod", "0.26", "--yes", "--effects-digest", other],
+        ["codemod", "manager-chain", "--yes", "--effects-digest", other],
         { cwd, io: io() },
       );
       expect(JSON.parse(stale.stderr)).toMatchObject({
@@ -122,15 +181,15 @@ describe("consent", () => {
           "The --effects-digest is for another command line or directory.",
         ),
       });
-      expect(readFileSync(join(cwd, "check.sh"), "utf8")).toBe(SCRIPT);
+      expect(rewritten(cwd)).toBe(false);
     });
 
     it("answers the removed --confirm with flag_renamed", async () => {
       const cwd = project();
-      const result = await run(["codemod", "0.26", "--confirm", "abc"], {
-        cwd,
-        io: io(),
-      });
+      const result = await run(
+        ["codemod", "manager-chain", "--confirm", "abc"],
+        { cwd, io: io() },
+      );
       expect(result.code).toBe(2);
       expect(JSON.parse(result.stderr)).toMatchObject({
         reason: "flag_renamed",
@@ -139,21 +198,25 @@ describe("consent", () => {
           suggestion: "--yes --effects-digest <digest>",
         },
       });
-      expect(readFileSync(join(cwd, "check.sh"), "utf8")).toBe(SCRIPT);
+      expect(rewritten(cwd)).toBe(false);
     });
 
     it("asks nothing for a dry run, or outside agent mode", async () => {
       const cwd = project();
-      const { code } = await run(["codemod", "0.26", "--dry-run"], {
+      const { code } = await run(["codemod", "manager-chain", "--dry-run"], {
         cwd,
         io: io(),
       });
       expect(code).toBe(0);
       expect(
-        (await run(["codemod", "0.26", "--agent", "no"], { cwd, io: io() }))
-          .code,
+        (
+          await run(["codemod", "manager-chain", "--agent", "no"], {
+            cwd,
+            io: io(),
+          })
+        ).code,
       ).toBe(0);
-      expect(readFileSync(join(cwd, "check.sh"), "utf8")).toBe(REWRITTEN);
+      expect(rewritten(cwd)).toBe(true);
     });
 
     it("stops cloud push before it contacts the Cloud", async () => {
@@ -219,7 +282,10 @@ describe("consent", () => {
 
   describe(splitCommandLine, () => {
     it.each([
-      ["permdock codemod 0.26", ["permdock", "codemod", "0.26"]],
+      [
+        "permdock codemod manager-chain",
+        ["permdock", "codemod", "manager-chain"],
+      ],
       [
         String.raw`permdock codemod 0.5 'it'\''s'`,
         ["permdock", "codemod", "0.5", "it's"],

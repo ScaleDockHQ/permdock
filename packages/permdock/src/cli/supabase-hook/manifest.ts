@@ -38,6 +38,10 @@ import { permittedUsersHelper } from "../rls/permission-holders.ts";
 import { permissionKeysForHelper } from "../rls/permission-keys.ts";
 import { ACTOR_MAY_WRITE, readOnlyActorKinds } from "../rls/policies.ts";
 import { resolveAuthorize } from "../rls/rbac.ts";
+import {
+  permissionFiltersOf,
+  tenantPureHelpersOf,
+} from "../rls/shared-functions.ts";
 import { TOKEN_SCOPE_ALLOWS, tokenScopesOn } from "../rls/token-scopes.ts";
 import { checkSuspension } from "../sql/active.ts";
 import { firstScopeType, scopeTypeOf, tenantTypeOf } from "../sql/columns.ts";
@@ -492,12 +496,41 @@ function fixtureRolesOf(
   return [...new Set(roles)].toSorted();
 }
 
+/**
+ * A hook manifest built without the policy: no `names` or `fixtureRoles`, so it
+ * is never written. `supabase hook generate` reads its hook marker from one.
+ */
+export type SupabaseHookManifestDraft = Omit<
+  SupabaseHookManifest,
+  "names" | "fixtureRoles"
+>;
+
+/**
+ * The manifest `supabase inspect` writes, before `withTableReads` fills
+ * `rls.tableReads` and `rls.sharedFunctions` from the files on disk.
+ */
 export function manifestOf(
   parts: Parts,
   out: string,
   config: PermDockConfig,
-  policy?: Policy,
+  policy: Policy,
 ): SupabaseHookManifest {
+  return {
+    ...draftManifestOf(parts, out, config, policy),
+    names: resolveNames(policy, config, {
+      schema: parts.helpers.schema,
+      tenantClaim: parts.tenantClaim,
+    }),
+    fixtureRoles: fixtureRolesOf(policy, config, parts.root),
+  };
+}
+
+export function draftManifestOf(
+  parts: Parts,
+  out: string,
+  config: PermDockConfig,
+  policy?: Policy,
+): SupabaseHookManifestDraft {
   const rls = config.rls;
   const ctx: RlsSqlContext = {
     dialect: "supabase",
@@ -511,9 +544,15 @@ export function manifestOf(
     parts.scopes.map((scope) => [scope.name, scopeTypeOf(ctx, scope.name)]),
   );
   const helpers = helperList(parts, types);
+  const scopes = parts.scopes.map((scope) => ({
+    name: scope.name,
+    type: types.get(scope.name) ?? "uuid",
+    ...(scope.within === undefined ? {} : { within: scope.within }),
+  }));
+  const pure = { schema: parts.helpers.schema, scopes };
   return {
     $schema: SUPABASE_MANIFEST_SCHEMA,
-    version: 1,
+    version: 2,
     hook: {
       schema: parts.schema,
       function: "custom_access_token_hook",
@@ -546,17 +585,17 @@ export function manifestOf(
       schema: parts.helpers.schema,
       mode: resolveAuthorize(config),
       tenantClaim: parts.tenantClaim,
-      scopes: parts.scopes.map((scope) => ({
-        name: scope.name,
-        type: types.get(scope.name) ?? "uuid",
-        ...(scope.within === undefined ? {} : { within: scope.within }),
-      })),
+      scopes,
       helpers: [
         ...helpers,
         ...trustedHelpers(parts, config, types, tenantTypeOf(ctx), policy),
       ],
       memberships: parts.helpers.memberships,
       ...rlsSettings(parts, config),
+      tableReads: [],
+      sharedFunctions: [],
+      tenantPureHelpers: tenantPureHelpersOf(pure),
+      permissionFilters: permissionFiltersOf(pure),
     },
     decidingColumns: decidingColumns(
       config,
@@ -572,28 +611,30 @@ export function manifestOf(
     ),
     markers: { hook: "v1", grants: "v1" },
     requires: requiredCapabilities(config, policy),
-    ...(policy === undefined
-      ? {}
-      : {
-          names: resolveNames(policy, config, {
-            schema: parts.helpers.schema,
-            tenantClaim: parts.tenantClaim,
-          }),
-          fixtureRoles: fixtureRolesOf(policy, config, parts.root),
-        }),
   };
 }
+
+type HookField =
+  | "authzVersion"
+  | "authzVersionBump"
+  | "budget"
+  | "claims"
+  | "hook"
+  | "memberships";
+
+/** `SupabaseHookManifestDraft` without the token hook. */
+export type SupabaseDatabaseManifestDraft = Omit<
+  SupabaseDatabaseManifest,
+  "names" | "fixtureRoles"
+>;
 
 /**
  * The manifest without the token hook: what a project with no `supabase.hook`
  * records.
  */
-export function databaseManifestOf(
-  parts: Parts,
-  out: string,
-  config: PermDockConfig,
-  policy?: Policy,
-): SupabaseDatabaseManifest {
+export function withoutHook<M extends SupabaseHookManifestDraft>(
+  manifest: M,
+): Omit<M, HookField> {
   const {
     hook: _hook,
     budget: _budget,
@@ -602,7 +643,7 @@ export function databaseManifestOf(
     authzVersionBump: _authzVersionBump,
     memberships: _memberships,
     ...rest
-  } = manifestOf(parts, out, config, policy);
+  } = manifest;
   return rest;
 }
 
@@ -610,7 +651,7 @@ export function databaseManifestOf(
  * The first line of the generated hook: fields `--check` compares before the
  * full text.
  */
-export function hookMarker(manifest: SupabaseHookManifest): string {
+export function hookMarker(manifest: SupabaseHookManifestDraft): string {
   return `${HOOK_MARKER} schema=${manifest.hook.schema} tenant=${manifest.tenantClaim} budget=${String(manifest.budget.bytes)} claims=${manifest.claims.map((claim) => claim.name).join(",")}`;
 }
 

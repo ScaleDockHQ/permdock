@@ -395,7 +395,7 @@ describe(authorizationProvider, () => {
 
   describe("activeTenant", () => {
     const hooked = (
-      activeFrom: NonNullable<SupabaseHookManifest["hook"]["activeFrom"]>,
+      activeFrom: SupabaseHookManifest["hook"]["activeFrom"],
     ): SupabaseHookManifest => ({
       ...supabaseHookManifestFixture,
       hook: { ...supabaseHookManifestFixture.hook, activeFrom },
@@ -412,7 +412,7 @@ describe(authorizationProvider, () => {
       ]);
     });
 
-    it("reports nothing when they agree, for the resolver, or without activeFrom", () => {
+    it("reports nothing when they agree or for the resolver", () => {
       const claim = supabaseHookManifestFixture.tenantClaim;
       for (const provider of [
         authorizationProvider({
@@ -434,18 +434,6 @@ describe(authorizationProvider, () => {
           catalog: emptyCatalog,
           activeTenant: { profileColumn: "profiles.active_org" },
         }),
-        authorizationProvider({
-          manifest: {
-            ...supabaseHookManifestFixture,
-            hook: {
-              schema: supabaseHookManifestFixture.hook.schema,
-              function: supabaseHookManifestFixture.hook.function,
-              out: supabaseHookManifestFixture.hook.out,
-            },
-          },
-          catalog: emptyCatalog,
-          activeTenant: "claim",
-        }),
       ]) {
         expect(provider.problems).toBeUndefined();
       }
@@ -454,7 +442,7 @@ describe(authorizationProvider, () => {
     it("names the hook's source as tokenHook.activeOrganizationFrom for doctor BS409", () => {
       const claim = supabaseHookManifestFixture.tenantClaim;
       const from = (
-        activeFrom: NonNullable<SupabaseHookManifest["hook"]["activeFrom"]>,
+        activeFrom: SupabaseHookManifest["hook"]["activeFrom"],
         activeTenant?: "resolver",
       ) =>
         authorizationProvider({
@@ -839,37 +827,40 @@ describe(authorizationProvider, () => {
 
   it("derives a role-source where, personas and approval-set templates", () => {
     const provider = authorizationProvider({
-      manifest: withRls({
-        customRoleTenant: "tenant_id",
-        helpers: [
-          ...supabaseHookManifestFixture.rls.helpers,
-          {
-            name: "permdock_approver_for_ids",
-            args: "",
-            returns: "setof uuid",
-            execute: ["authenticated"],
-          },
-          {
-            name: "permdock_managed_user_ids",
-            args: "p_tenant text",
-            returns: "setof uuid",
-            execute: ["authenticated"],
-          },
-        ],
-        memberships: [
-          {
-            table: "public.memberships",
-            user: { column: "user_id" },
-            scope: { value: "tenant" },
-            id: { column: "tenant_id" },
-            role: {
-              column: "role_id",
-              through: { table: "public.roles", id: "id", column: "key" },
+      manifest: {
+        ...withRls({
+          customRoleTenant: "tenant_id",
+          helpers: [
+            ...supabaseHookManifestFixture.rls.helpers,
+            {
+              name: "permdock_approver_for_ids",
+              args: "",
+              returns: "setof uuid",
+              execute: ["authenticated"],
             },
-            columns: ["user_id", "role_id"],
-          },
-        ],
-      }),
+            {
+              name: "permdock_managed_user_ids",
+              args: "p_tenant text",
+              returns: "setof uuid",
+              execute: ["authenticated"],
+            },
+          ],
+          memberships: [
+            {
+              table: "public.memberships",
+              user: { column: "user_id" },
+              scope: { value: "tenant" },
+              id: { column: "tenant_id" },
+              role: {
+                column: "role_id",
+                through: { table: "public.roles", id: "id", column: "key" },
+              },
+              columns: ["user_id", "role_id"],
+            },
+          ],
+        }),
+        fixtureRoles: ["owner", "platform"],
+      },
       catalog: {
         ...emptyCatalog,
         resources: { post: { id: "id", schema: null } },
@@ -1121,21 +1112,6 @@ describe(authorizationProvider, () => {
       expect(provider.problems).toBeUndefined();
     });
 
-    it("falls back to the catalog's tenant and global roles without the manifest field", () => {
-      const provider = build({ memberships: [membership({})] });
-      expect(provider.fixtureRoles?.map((role) => role.name)).toStrictEqual([
-        "owner",
-        "viewer",
-        "support",
-      ]);
-      expect(provider.fixtureRoles?.[2]).toStrictEqual({
-        name: "support",
-        setup:
-          "insert into permdock.user_roles (user_id, role) values ({user}, 'support')",
-        permissions: [],
-      });
-    });
-
     it("writes a mapped value, fixed roles and a composite role set", () => {
       expect(
         build(
@@ -1276,7 +1252,15 @@ describe(authorizationProvider, () => {
         },
       },
     );
-    expect(authorizationProvider({ manifest }).decidingColumns).toStrictEqual([
+    expect(
+      authorizationProvider({
+        manifest: {
+          ...manifest,
+          names: supabaseHookManifestFixture.names,
+          fixtureRoles: [],
+        },
+      }).decidingColumns,
+    ).toStrictEqual([
       "public.membership_roles.organization_id",
       "public.membership_roles.role",
       "public.membership_roles.user_id",
@@ -2223,9 +2207,8 @@ describe("authorizationProvider tables", () => {
 
   it("shares a table per tenant only when every select key is held at the tenant scope", () => {
     const manifest = parseSupabaseManifest(exampleManifest);
-    const { tableReads: _reads, ...rls } = manifest.rls;
     const provider = authorizationProvider({
-      manifest: { ...manifest, rls },
+      manifest: { ...manifest, rls: { ...manifest.rls, tableReads: [] } },
       catalog: exampleCatalog,
       tables: true,
     });
@@ -2308,16 +2291,13 @@ describe("authorizationProvider sharedFunctions", () => {
     });
   });
 
-  it("names the missing tables option and the missing manifest list", () => {
-    const manifest = parseSupabaseManifest(exampleManifest);
-    const { sharedFunctions: _list, ...rls } = manifest.rls;
+  it("names the missing tables option", () => {
     const provider = authorizationProvider({
-      manifest: { ...manifest, rls },
+      manifest: withFunctions(),
       catalog: exampleCatalog,
       sharedFunctions: true,
     });
     expect(provider.sharedFunctions).toBeUndefined();
     expect(provider.problems?.join(" ")).toContain("needs tables: true");
-    expect(provider.problems?.join(" ")).toContain("rls.sharedFunctions");
   });
 });

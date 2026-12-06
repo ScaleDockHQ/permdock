@@ -13,13 +13,13 @@ import type {
   ApprovalVerdict,
 } from "./types.ts";
 
-import { readWireApproval } from "../core/approval-normalize.ts";
 import { approverManagerKey, flattenApprovers } from "../core/approvers.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { matchGrantee } from "../core/grantee-match.ts";
 import { rootMembershipId } from "../core/subject.ts";
 import { dateAt, durationOf } from "../core/time.ts";
+import { isApprovalRequirement } from "./approvers-shape.ts";
 import { ApprovalError } from "./errors.ts";
 import { pageApprovals } from "./page.ts";
 import { belongsToTenant } from "./tenancy.ts";
@@ -30,6 +30,25 @@ import {
   escalationOpenAt,
   stageEscalationOpenAt,
 } from "./types.ts";
+
+/**
+ * A request's `approvers`, checked against the approval requirement schema. A
+ * store returns what it saved, so a record in any other shape (such as one with
+ * `mode: 'sequential'` or a boolean `distinct`) fails closed here.
+ */
+function storedApprovers(
+  request: ApprovalRequest,
+): ApprovalRequest["approvers"] {
+  if (request.approvers === undefined) {
+    return undefined;
+  }
+  if (!isApprovalRequirement(request.approvers)) {
+    throw new Error(
+      `PermDock: approval request ${request.id} has approvers that do not match approval-request-v1; it fails closed`,
+    );
+  }
+  return request.approvers;
+}
 
 function tenantOf(request: ApprovalRequest): string | undefined {
   return request.subject.principal?.tenant;
@@ -223,7 +242,7 @@ function assertSeparateApprover(
       "approver is the actor of this request",
     );
   }
-  const wire = readWireApproval(request.approvers);
+  const wire = storedApprovers(request);
   // The fallback applies only on a directory's answer of exactly zero others.
   const alone = wire?.fallback === "confirm" && otherApprovers === 0;
   const authorize =
@@ -305,7 +324,7 @@ export function assertApprover(
     );
   }
   assertNotRepeated(request, principal.id);
-  const approvers = readWireApproval(request.approvers);
+  const approvers = storedApprovers(request);
   if (approvers === undefined) {
     return undefined;
   }

@@ -447,8 +447,8 @@ export { supabaseMembershipsBudget } from "../supabase/budget.ts";
  * against this value.
  */
 export const supabaseHookManifestFixture: SupabaseHookManifest = {
-  $schema: "https://permdock.com/schemas/supabase-manifest-v1.json",
-  version: 1,
+  $schema: "https://permdock.com/schemas/supabase-manifest-v2.json",
+  version: 2,
   hook: {
     schema: "permdock",
     function: "custom_access_token_hook",
@@ -566,6 +566,29 @@ export const supabaseHookManifestFixture: SupabaseHookManifest = {
       user: { column: "user_id" },
       role: { column: "role" },
     },
+    tableReads: [],
+    sharedFunctions: [],
+    tenantPureHelpers: [
+      {
+        name: "permdock.permdock_tenant_has",
+        keyArgument: "p_grant",
+        keyPosition: 0,
+        tenantArgument: "p_tenant",
+      },
+      {
+        name: "permdock.permitted_tenant_permission_keys",
+        keyArgument: "p_keys",
+        keyPosition: 1,
+        tenantArgument: "p_id",
+      },
+    ],
+    permissionFilters: [
+      { name: "permdock.permdock_tenant_has_active", keyPosition: 0 },
+      {
+        name: "permdock.permitted_tenant_permission_keys_active",
+        keyPosition: 0,
+      },
+    ],
   },
   decidingColumns: [
     "public.memberships.role",
@@ -578,4 +601,20 @@ export const supabaseHookManifestFixture: SupabaseHookManifest = {
     matrix: "capability-matrix-v1.12.0",
     capabilities: ["auth.session.get_claims"],
   },
+  names: {
+    schema: "permdock",
+    gucPrefix: "app",
+    claims: { tenant: "tenant_id", role: "user_role" },
+    scopes: {
+      tenant: {
+        permittedIds: "permitted_tenant_ids",
+        permittedIdsFor: "permitted_tenant_ids_for",
+        memberIds: "member_tenant_ids",
+        memberIdsFor: "member_tenant_ids_for",
+        permittedUsers: "permitted_tenant_users",
+      },
+    },
+    resources: {},
+  },
+  fixtureRoles: [],
 };

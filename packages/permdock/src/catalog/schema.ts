@@ -1,5 +1,6 @@
 import type { JsonSchemaNode } from "../core/json-schema.ts";
 
+import { approvalOptionSchema } from "../core/approval-schema.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { RFC3339_PATTERN } from "../core/time.ts";
 
@@ -18,43 +19,7 @@ const validity = {
   properties: { from: instant, until: instant },
 } as const;
 const strings = { type: "array", items: { type: "string" } } as const;
-const approval = {
-  oneOf: [
-    { const: "human" },
-    {
-      type: "object",
-      properties: {
-        by: {},
-        combine: { enum: ["any", "all", "sequential"] },
-        mode: {
-          description: "confirm or authorize.",
-          enum: ["confirm", "authorize"],
-        },
-        stages: {
-          type: "array",
-          items: {
-            type: "object",
-            required: ["by"],
-            properties: { by: {}, quorum: { type: "integer", minimum: 1 } },
-          },
-        },
-        fallback: {
-          description:
-            "confirm lets the request's principal approve while no other eligible approver exists.",
-          const: "confirm",
-        },
-        staleOn: { const: "resource-change" },
-        quorum: { type: "integer", minimum: 1 },
-        ttl: seconds,
-        escalation: {
-          type: "object",
-          required: ["after", "to"],
-          properties: { after: seconds, to: {} },
-        },
-      },
-    },
-  ],
-} as const;
+const approval = approvalOptionSchema;
 
 /** `schemas/catalog-v2.json`; a test keeps the two equal. */
 export const catalogSchema: CatalogSchemaNode = freezeDeep({

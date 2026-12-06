@@ -21,10 +21,6 @@ import { choiceMedia } from "./choice-media";
 
 const NONE: readonly never[] = [];
 
-function live<T extends string>(choices: readonly Choice<T>[]) {
-  return choices.filter((choice) => choice.retired !== true);
-}
-
 function CardBody<T extends string>({
   choice,
   badge,
@@ -63,7 +59,7 @@ export function RadioCards<T extends string>({
   readonly value: T;
   readonly onChange: (next: T) => void;
 }) {
-  const options = live(choices);
+  const options = choices;
   return (
     <RadioGroup
       aria-label={label}
@@ -106,7 +102,7 @@ export function CheckboxCards<T extends string>({
   readonly locked?: readonly T[];
   readonly onChange: (next: T[]) => void;
 }) {
-  const options = live(choices);
+  const options = choices;
   return (
     <fieldset className="grid gap-3 sm:grid-cols-2">
       <legend className="sr-only">{label}</legend>

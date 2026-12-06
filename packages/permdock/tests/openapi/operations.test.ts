@@ -286,18 +286,16 @@ describe("operationPermissionsFromOpenApi security and enforcement", () => {
   });
 });
 
-describe("x-authorization and x-oauth-scopes", () => {
-  it("reads a permission, a check and scopes from the input extensions", () => {
+describe("x-permdock-enforcement and x-permdock-oauthScopes", () => {
+  it("reads a permission, a check and scopes from the extensions", () => {
     const operations = operationPermissionsFromOpenApi(
       {
         paths: {
           "/posts": {
             post: {
-              "x-authorization": {
-                permission: "post.create",
-                check: "handler",
-              },
-              "x-oauth-scopes": ["posts:write"],
+              "x-permdock-permissions": ["post.create"],
+              "x-permdock-enforcement": "handler",
+              "x-permdock-oauthScopes": ["posts:write"],
             },
           },
         },
@@ -313,16 +311,16 @@ describe("x-authorization and x-oauth-scopes", () => {
     ]);
   });
 
-  it("reads x-authorization: handler as a handler check, scope-only when scopes are declared", () => {
+  it("reads x-permdock-enforcement: handler with no key as a handler check, scope-only when scopes are declared", () => {
     const skipped: OperationSkipCause[] = [];
     const operations = operationPermissionsFromOpenApi(
       {
         paths: {
           "/posts": {
-            get: { "x-authorization": "handler" },
+            get: { "x-permdock-enforcement": "handler" },
             post: {
-              "x-authorization": "handler",
-              "x-oauth-scopes": ["posts:write"],
+              "x-permdock-enforcement": "handler",
+              "x-permdock-oauthScopes": ["posts:write"],
             },
           },
         },
@@ -342,10 +340,64 @@ describe("x-authorization and x-oauth-scopes", () => {
     ]);
   });
 
-  it("skips an x-oauth-scopes value that is not a list of strings", () => {
+  it("leaves out an operation that still carries the removed x-oauth-scopes", () => {
+    const skipped: OperationSkipCause[] = [];
+    const operations = operationPermissionsFromOpenApi(
+      {
+        paths: {
+          "/posts": {
+            get: {
+              "x-permdock-permissions": ["post.read"],
+              "x-oauth-scopes": ["posts:read"],
+            },
+          },
+        },
+      },
+      permissions,
+      {
+        onSkip: (_operation, cause) => {
+          skipped.push(cause);
+        },
+      },
+    );
+    expect(skipped).toStrictEqual(["invalid-extension"]);
+    expect(operations.entries()).toStrictEqual([]);
+  });
+
+  it("leaves out an operation that still carries the removed x-authorization", () => {
+    const skipped: OperationSkipCause[] = [];
+    const operations = operationPermissionsFromOpenApi(
+      {
+        paths: {
+          "/posts": {
+            get: { "x-authorization": "post.read" },
+            post: {
+              "x-permdock-permissions": ["post.create"],
+              "x-authorization": "post.create",
+            },
+          },
+        },
+      },
+      permissions,
+      {
+        onSkip: (_operation, cause) => {
+          skipped.push(cause);
+        },
+      },
+    );
+    expect(skipped).toStrictEqual(["invalid-extension", "invalid-extension"]);
+    expect(operations.entries()).toStrictEqual([]);
+    expect(operations.forRequest("GET", "/posts")).toBeUndefined();
+  });
+
+  it("skips an x-permdock-oauthScopes value that is not a list of strings", () => {
     const skipped: OperationSkipCause[] = [];
     operationPermissionsFromOpenApi(
-      { paths: { "/posts": { get: { "x-oauth-scopes": "posts:read" } } } },
+      {
+        paths: {
+          "/posts": { get: { "x-permdock-oauthScopes": "posts:read" } },
+        },
+      },
       permissions,
       {
         onSkip: (_operation, cause) => {

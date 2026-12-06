@@ -111,8 +111,8 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * Fill better-supabase's `sharedFunctions` from the manifest's
    * `rls.sharedFunctions`, which `permdock supabase inspect` writes: the
    * functions that pass BS430 and read only `tenant` tables. Needs `tables:
-   * true` and a manifest from `inspect` 0.31 or later; each entry's tables are
-   * `tenant` entries of `tables`, and doctor BS430 checks the functions.
+   * true`; each entry's tables are `tenant` entries of `tables`, and doctor
+   * BS430 checks the functions.
    */
   readonly sharedFunctions?: boolean;
   /**
@@ -341,11 +341,10 @@ function permissionsOf(
 function permissionFiltersOf(
   filters: SupabaseManifest["rls"]["permissionFilters"],
 ): Readonly<Record<string, { readonly keyArgument: number }>> | undefined {
-  const entries = filters ?? [];
-  return entries.length === 0
+  return filters.length === 0
     ? undefined
     : Object.fromEntries(
-        entries.map((filter) => [
+        filters.map((filter) => [
           filter.name,
           { keyArgument: filter.keyPosition },
         ]),
@@ -417,16 +416,10 @@ export function authorizationProvider<P = undefined>(
       "sharedFunctions: true needs tables: true, because each listed table must be a `tenant` entry of `tables`.",
     );
   }
-  if (options.sharedFunctions === true && rls.sharedFunctions === undefined) {
-    problems.push(
-      "sharedFunctions: true needs `rls.sharedFunctions` in the manifest. Run `permdock supabase inspect --out`.",
-    );
-  }
   const permissionFilters = permissionFiltersOf(rls.permissionFilters);
   const sharedFunctions =
     options.sharedFunctions === true &&
     options.tables === true &&
-    rls.sharedFunctions !== undefined &&
     rls.sharedFunctions.length > 0
       ? Object.fromEntries(
           rls.sharedFunctions.map((entry) => [

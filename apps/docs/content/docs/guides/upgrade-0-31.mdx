@@ -12,7 +12,7 @@ Follow these steps in order for an app that moves from `permdock` 0.28.0 to 0.31
 | #   | Step                                                                                                                                                                                          | Position in better-supabase's checklist                                         |
 | --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | 1   | Peers: Node.js 26, `eve` 1.2.0, `ai` 7.0.177, `chat` 4.45.0, `better-supabase` 0.85.0, `permdock` 0.31.0; remove `oxc-parser` and `pgsql-parser` from your own `package.json`; `pnpm install` | Together with step 1 (bump the package), one install                            |
-| 2   | `permdock codemod 0.31`                                                                                                                                                                       | After step 2 (0.83 codemods), before step 3                                     |
+| 2   | `permdock codemod 0.31` (0.31 to 0.40 only)                                                                                                                                                   | After step 2 (0.83 codemods), before step 3                                     |
 | 3   | `permdock codemod config --prune --check`, then `permdock codemod config --prune`                                                                                                             | After step 2, which prunes `better-supabase.config.ts`; before step 3           |
 | 4   | `permdock codemod bsb-access-tags`                                                                                                                                                            | After step 2, whose `table-tags` codemod writes the tag comments; before step 4 |
 | 5   | `permdock codemod bsb-action-keys`                                                                                                                                                            | After step 2; before step 3, which moves the keys it writes onto the provider   |
@@ -126,10 +126,10 @@ The schema files are read from the nearest Supabase project at or above the conf
 
 ## OpenAPI
 
-| 0.30                                               | 0.31                                                    |
-| -------------------------------------------------- | ------------------------------------------------------- |
-| `x-authorization: "handler"` names a key `handler` | marks an operation the handler checks                   |
-| a file header `@permission` on the first handler   | only the JSDoc block directly above each handler counts |
+| 0.30                                               | 0.31                                                                                               |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `x-authorization: "handler"` names a key `handler` | marks an operation the handler checks (0.31 to 0.40; 0.41 reads `x-permdock-enforcement: handler`) |
+| a file header `@permission` on the first handler   | only the JSDoc block directly above each handler counts                                            |
 
 ## Session cookies
 

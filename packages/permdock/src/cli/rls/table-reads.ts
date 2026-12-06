@@ -27,11 +27,7 @@ import { isPlatformSchema } from "../sql/platform.ts";
 import { tenantCheck } from "../sql/tenant-check.ts";
 import { keyReason, tryKeyReasons } from "./key-reasons.ts";
 import { droppedPolicy, reportFiles } from "./report.ts";
-import {
-  permissionFiltersOf,
-  sharedFunctionsOf,
-  tenantPureHelpersOf,
-} from "./shared-functions.ts";
+import { sharedFunctionsOf } from "./shared-functions.ts";
 import {
   formBlockers,
   restrictiveReason,
@@ -480,7 +476,7 @@ export function manifestTableReads(
     return Promise.resolve([]);
   }
   const fieldTables = new Set(
-    Object.values(manifest.names?.resources ?? {}).flatMap((names) =>
+    Object.values(manifest.names.resources).flatMap((names) =>
       names.table === undefined || names.visible === undefined
         ? []
         : [
@@ -502,8 +498,8 @@ export function manifestTableReads(
 }
 
 /**
- * `manifest` with `rls.tableReads` from the files on disk; unchanged when the
- * files create no table.
+ * `manifest` with `rls.tableReads` and `rls.sharedFunctions` from the files on
+ * disk; both are empty when the files create no table.
  */
 export async function withTableReads<M extends SupabaseManifest>(
   cwd: string,
@@ -512,24 +508,18 @@ export async function withTableReads<M extends SupabaseManifest>(
   reasons?: KeyReasons,
 ): Promise<M> {
   const reads = await manifestTableReads(cwd, config, manifest, reasons);
-  const tenantPureHelpers = tenantPureHelpersOf(manifest);
-  const permissionFilters = permissionFiltersOf(manifest);
-  const pure = {
-    ...(tenantPureHelpers.length === 0 ? {} : { tenantPureHelpers }),
-    ...(permissionFilters.length === 0 ? {} : { permissionFilters }),
-  };
-  if (reads.length === 0) {
-    return { ...manifest, rls: { ...manifest.rls, ...pure } };
-  }
-  const sharedFunctions = await sharedFunctionsOf({
-    cwd,
-    config,
-    schema: manifest.rls.schema,
-    tableReads: reads,
-  });
+  const sharedFunctions =
+    reads.length === 0
+      ? []
+      : await sharedFunctionsOf({
+          cwd,
+          config,
+          schema: manifest.rls.schema,
+          tableReads: reads,
+        });
   return {
     ...manifest,
-    rls: { ...manifest.rls, tableReads: reads, sharedFunctions, ...pure },
+    rls: { ...manifest.rls, tableReads: reads, sharedFunctions },
   };
 }
 
