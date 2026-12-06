@@ -299,14 +299,17 @@ peerDependencyRules:
     # Only its optional Nest integration needs the peer; tests/integration runs Nest 12.
     "@supabase/server>@nestjs/common": "12"
     # Reached only through `workflow`'s Nest integration, which no workspace loads; @supabase/server picks Nest 11 beside it.
+    # workflow 5.5.0 makes these peers optional (vercel/workflow#4623); drop this rule when the catalog leaves 5.4.0.
     "@nestjs/core>@nestjs/common": "11"
     # typegen 0.6.0 pins oxfmt 0.66.0 exactly; the example's `better-supabase gen` formats with the repo's oxfmt.
     "@supabase/postgrest-typegen>oxfmt": "0.78"
     # The optional typescript peer of SvelteKit 3 reads only its public types; the repository builds with TypeScript 7.
     "@sveltejs/kit>typescript": "7"
-    # workflow stays 5.4.0: 5.7.1 fails trustPolicy (`@vercel/functions@3.11.3` lacks provenance, decision 0074). better-supabase 0.87.0 asks for >=5.8.0; the rule stays until that pin is retried.
+    # workflow stays 5.4.0: from 5.5.0 `@workflow/core` needs `@vercel/functions ^3.11.1`, whose releases fail `trustPolicy: no-downgrade`
+    # (vercel/vercel#17408, #17793; decision 0074). The range resolves to 3.12.1, which `trustPolicyIgnoreAfter` lets through from
+    # 2027-01-02 01:00 UTC; moving earlier needs exact `trustPolicyExclude` entries. better-supabase 0.87.0 asks for >=5.8.0.
     "better-supabase>workflow": "5"
-    # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1.
+    # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1. Drop once vercel/eve#6462 ships.
     "eve>solid-js": "1"
 
 # The VS Code TypeScript native preview looks for `@typescript/typescript-<platform>`
@@ -327,7 +330,7 @@ packageExtensions:
         optional: true
       "@typescript-eslint/parser":
         optional: true
-  # `workflow` always installs its Nest integration; only `workflow/nest` loads these peers.
+  # `workflow` always installs its Nest integration; only `workflow/nest` loads these peers. Fixed in workflow 5.5.0 (vercel/workflow#4623).
   "@workflow/nest":
     peerDependenciesMeta:
       "@nestjs/common":
@@ -345,6 +348,7 @@ overrides:
   # tsdown's optional attw peer is unused (no `attw` option) and pins TypeScript 5.6.1-rc exactly.
   "@arethetypeswrong/core": "-"
   # `@workflow/nest` peers on the SWC CLI, which only `workflow/nest` loads and no workspace does; `@swc/core` stays for `@workflow/builders`.
+  # The peer is optional from workflow 5.5.0 (vercel/workflow#4623).
   "@swc/cli": "-"
   # `better-supabase`, `@vercel/analytics` and `@vercel/speed-insights` take Nuxt as an optional peer; no workspace uses it, and auto-installed peers pulled in about 200 packages.
   nuxt: "-"
@@ -362,7 +366,7 @@ overrides:
   next: "catalog:"
   react: "catalog:"
   react-dom: "catalog:"
-  # `@ai-sdk/react` and `@ai-sdk/otel` depend on the `ai` they shipped with. The catalog is newer, and two copies give the chat example two incompatible `chat` types.
+  # `@ai-sdk/react` and `@ai-sdk/otel` depend on the `ai` they shipped with (vercel/ai#25333). The catalog is newer, and two copies give the chat example two incompatible `chat` types.
   ai: "catalog:"
   # Expo SDK 57 packages ask for their own copies; one version keeps the Expo example on one Metro and worklets runtime.
   "@react-native/metro-config": "catalog:"

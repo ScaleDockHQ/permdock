@@ -184,7 +184,8 @@ function toolContextOf(options: NeedsApprovalOptions): AiSdkContext {
 /**
  * Whether `messages` already carry an approval request for `toolCallId`: the
  * SDK is re-checking a call a user approved, and treats any answer other than
- * `denied` as approval.
+ * `denied` as approval. The options carry no revalidation flag
+ * (vercel/ai#25874).
  */
 function isRecheck(messages: unknown, toolCallId: unknown): boolean {
   if (!Array.isArray(messages) || typeof toolCallId !== "string") {
