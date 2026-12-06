@@ -27,7 +27,8 @@ import {
   useMemo,
   useState,
 } from "react";
-import { Streamdown } from "streamdown";
+import type { UrlTransform } from "streamdown";
+import { defaultUrlTransform, Streamdown } from "streamdown";
 
 export type MessageProps = HTMLAttributes<HTMLDivElement> & {
   from: UIMessage["role"];
@@ -322,6 +323,36 @@ export type MessageResponseProps = ComponentProps<typeof Streamdown>;
 
 const streamdownPlugins = { cjk, code, math };
 
+const relativeUrlPattern = /^(?:\/(?!\/)|\.{1,2}\/|#)/u;
+
+/**
+ * Keeps image sources that are relative or on one of `allowedOrigins` and drops
+ * every other remote image, so model output cannot load a tracking or
+ * exfiltration URL without a click (vercel/streamdown#640). Other URLs go
+ * through Streamdown's default transform.
+ */
+export function createImageUrlTransform(
+  allowedOrigins: readonly string[]
+): UrlTransform {
+  const origins = new Set(allowedOrigins);
+  return (url, key, node) => {
+    if (node.tagName !== "img" || key !== "src") {
+      return defaultUrlTransform(url, key, node);
+    }
+    if (relativeUrlPattern.test(url)) {
+      return defaultUrlTransform(url, key, node);
+    }
+    if (!URL.canParse(url)) {
+      return null;
+    }
+    return origins.has(new URL(url).origin)
+      ? defaultUrlTransform(url, key, node)
+      : null;
+  };
+}
+
+export const blockRemoteImagesUrlTransform = createImageUrlTransform([]);
+
 export const MessageResponse = memo(
   ({ className, ...props }: MessageResponseProps) => (
     <Streamdown
@@ -330,12 +361,14 @@ export const MessageResponse = memo(
         className
       )}
       plugins={streamdownPlugins}
+      urlTransform={blockRemoteImagesUrlTransform}
       {...props}
     />
   ),
   (prevProps, nextProps) =>
     prevProps.children === nextProps.children &&
-    nextProps.isAnimating === prevProps.isAnimating
+    nextProps.isAnimating === prevProps.isAnimating &&
+    nextProps.urlTransform === prevProps.urlTransform
 );
 
 MessageResponse.displayName = "MessageResponse";
