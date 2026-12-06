@@ -278,16 +278,20 @@ export function memoryDirectoryStore(): DirectoryStore {
   }
 
   return {
-    getUser(tenant, id) {
+    getUser(tenant, id): Promise<DirectoryUser | null> {
       return Promise.resolve(users.get(directoryKey(tenant, id)) ?? null);
     },
-    findUsers(tenant, filter: ScimFilter | undefined, page: ScimPage) {
+    findUsers(
+      tenant,
+      filter: ScimFilter | undefined,
+      page: ScimPage,
+    ): Promise<ScimPageResult<DirectoryUser>> {
       const matched = usersIn(tenant).filter((user) =>
         matchFilter(user, filter),
       );
       return Promise.resolve(pageOf(matched, page));
     },
-    putUser(tenant, user) {
+    putUser(tenant, user): Promise<DirectoryUser> {
       try {
         const id = user.id === "" ? randomId("u_") : user.id;
         const existing = users.get(directoryKey(tenant, id));
@@ -299,7 +303,7 @@ export function memoryDirectoryStore(): DirectoryStore {
         return Promise.reject(asError(error));
       }
     },
-    patchUser(tenant, id, ops) {
+    patchUser(tenant, id, ops): Promise<DirectoryUser> {
       try {
         const existing = users.get(directoryKey(tenant, id));
         if (existing === undefined) {
@@ -317,7 +321,7 @@ export function memoryDirectoryStore(): DirectoryStore {
         return Promise.reject(asError(error));
       }
     },
-    deleteUser(tenant, id) {
+    deleteUser(tenant, id): Promise<void> {
       if (!users.delete(directoryKey(tenant, id))) {
         return Promise.reject(new DirectoryNotFoundError());
       }
@@ -338,16 +342,20 @@ export function memoryDirectoryStore(): DirectoryStore {
       }
       return Promise.resolve();
     },
-    getGroup(tenant, id) {
+    getGroup(tenant, id): Promise<DirectoryGroup | null> {
       return Promise.resolve(groups.get(directoryKey(tenant, id)) ?? null);
     },
-    findGroups(tenant, filter: ScimFilter | undefined, page: ScimPage) {
+    findGroups(
+      tenant,
+      filter: ScimFilter | undefined,
+      page: ScimPage,
+    ): Promise<ScimPageResult<DirectoryGroup>> {
       const matched = groupsIn(tenant).filter((group) =>
         matchFilter(group, filter),
       );
       return Promise.resolve(pageOf(matched, page));
     },
-    putGroup(tenant, group) {
+    putGroup(tenant, group): Promise<DirectoryGroup> {
       try {
         const id = group.id === "" ? randomId("g_") : group.id;
         const existing = groups.get(directoryKey(tenant, id));
@@ -362,7 +370,7 @@ export function memoryDirectoryStore(): DirectoryStore {
         return Promise.reject(asError(error));
       }
     },
-    patchGroup(tenant, id, ops) {
+    patchGroup(tenant, id, ops): Promise<DirectoryGroup> {
       try {
         const existing = groups.get(directoryKey(tenant, id));
         if (existing === undefined) {
@@ -380,13 +388,13 @@ export function memoryDirectoryStore(): DirectoryStore {
         return Promise.reject(asError(error));
       }
     },
-    deleteGroup(tenant, id) {
+    deleteGroup(tenant, id): Promise<void> {
       if (!groups.delete(directoryKey(tenant, id))) {
         return Promise.reject(new DirectoryNotFoundError());
       }
       return Promise.resolve();
     },
-    groupsFor(tenant, userId) {
+    groupsFor(tenant, userId): Promise<readonly DirectoryGroup[]> {
       return Promise.resolve(
         groupsIn(tenant).filter((group) =>
           group.members.some((member) => member.value === userId),

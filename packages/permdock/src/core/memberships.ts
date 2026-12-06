@@ -10,6 +10,9 @@ import { byCodePoint } from "./compare.ts";
 import { isThenable } from "./thenable.ts";
 import { instantAt, nowSeconds } from "./time.ts";
 
+/** What a version read answers: a number, unknown, or either later. */
+type VersionRead = number | undefined | Promise<number | undefined>;
+
 /** Two memberships are the same row when everything but `roles` matches. */
 function identity(membership: Membership): string {
   const within = Object.entries(membership.within ?? {}).toSorted(([a], [b]) =>
@@ -97,7 +100,10 @@ export function composeMemberships(
     ...(rolesReaders.length === 0
       ? {}
       : {
-          globalRolesFor(principal, context) {
+          globalRolesFor(
+            principal,
+            context,
+          ): readonly string[] | Promise<readonly string[]> {
             return then(
               all(
                 rolesReaders.map(
@@ -108,7 +114,7 @@ export function composeMemberships(
             );
           },
         }),
-    membershipsFor(principal, options) {
+    membershipsFor(principal, options): Membership[] | Promise<Membership[]> {
       return then(
         all(sources.map((source) => source.membershipsFor(principal, options))),
         (lists) => mergeMemberships(lists),
@@ -117,7 +123,7 @@ export function composeMemberships(
     ...(listing.length === 0
       ? {}
       : {
-          list(query) {
+          list(query): MemberEntry[] | Promise<MemberEntry[]> {
             return then(
               all(listing.map((source) => source.list?.(query) ?? [])),
               (lists) => {
@@ -151,7 +157,7 @@ export function composeMemberships(
     ...(rolesVersioned.length === 0
       ? {}
       : {
-          customRolesVersion(query, context) {
+          customRolesVersion(query, context): VersionRead {
             return then(
               all(
                 rolesVersioned.map((source) =>
@@ -171,7 +177,7 @@ export function composeMemberships(
     ...(versioned.length === 0
       ? {}
       : {
-          version(principal, context) {
+          version(principal, context): VersionRead {
             return then(
               all(
                 versioned.map((source) => source.version?.(principal, context)),
@@ -234,8 +240,8 @@ export function claimsFirst(
     read === undefined
       ? undefined
       : versions === undefined
-        ? (principal, context) => read(principal, context)
-        : (principal, context) => {
+        ? (principal, context): VersionRead => read(principal, context)
+        : (principal, context): VersionRead => {
             const live =
               context?.intent !== "read" &&
               context?.intent !== "database-write";
@@ -256,7 +262,7 @@ export function claimsFirst(
   const version: MembershipSource["version"] =
     cached === undefined
       ? undefined
-      : (principal, context) =>
+      : (principal, context): VersionRead =>
           refused(context) && isClaimedVersion(principal.authzVersion)
             ? principal.authzVersion
             : cached(principal, context);

@@ -110,7 +110,7 @@ function connectSvelteStore(options: SveltePermDockOptions): {
   }
   return {
     store,
-    stop: () => {
+    stop: (): void => {
       for (const stop of stops) {
         stop();
       }

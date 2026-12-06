@@ -146,7 +146,6 @@ export function demoDecide(
   }
   return {
     outcome: decision.outcome,
-    // oxlint-disable-next-line vitest/prefer-importing-vitest-globals -- permdock's describe(), not Vitest's
     description: describe(decision),
     permission: permissionKey,
   };

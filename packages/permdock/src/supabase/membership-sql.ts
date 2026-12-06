@@ -229,7 +229,7 @@ function holdersOf(shape: Shape): MembershipHolders {
   const id = ident(shape.idColumn);
   return {
     idType: `${quoteQualifiedTable(shape.table)}.${id}%type`,
-    id: (scope, row) => {
+    id: (scope, row): string => {
       const filter = shape.holds(scope, row);
       return filter === undefined
         ? "null::text"
@@ -237,7 +237,7 @@ function holdersOf(shape: Shape): MembershipHolders {
           ? `${row}.${id}::text`
           : `case when ${filter} then ${row}.${id}::text end`;
     },
-    rows: (scope, options = {}) => {
+    rows: (scope, options = {}): string => {
       const where = [shape.holds(scope, "m") ?? "false"];
       if (options.id !== undefined) {
         where.push(`m.${id} = ${options.id}`);

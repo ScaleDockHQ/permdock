@@ -214,7 +214,7 @@ export function bindRpcKernel<
   return {
     kernel,
     bind,
-    attach: (ctx, request) => {
+    attach: (ctx, request): void => {
       requestByCtx.set(ctx, request);
     },
     scopeOf,

@@ -1,4 +1,4 @@
-import type { ComputedRef, MaybeRefOrGetter } from "vue";
+import type { ComputedRef, MaybeRefOrGetter, Ref } from "vue";
 
 import {
   computed,
@@ -57,6 +57,12 @@ function useStore(): ClientStore {
   return store;
 }
 
+/** Reads `source` so the computed that calls this re-runs when it changes. */
+function track(source: Readonly<Ref<unknown>>): void {
+  // oxlint-disable-next-line typescript/no-meaningless-void-operator -- the getter read is the Vue dependency
+  void source.value;
+}
+
 function useTick(store: ClientStore): ComputedRef<ClientPermDock> {
   if (getCurrentScope() === undefined) {
     throw new Error(
@@ -70,7 +76,7 @@ function useTick(store: ClientStore): ComputedRef<ClientPermDock> {
     }),
   );
   return computed(() => {
-    void tick.value;
+    track(tick);
     return store.get();
   });
 }
@@ -105,7 +111,7 @@ export function usePermission(
   const store = useStore();
   const permdock = useTick(store);
   const state = computed(() => {
-    void permdock.value;
+    track(permdock);
     return store.permissionState(toValue(permission), toValue(data));
   });
   return {
@@ -138,7 +144,7 @@ export function useGate(
   const permdock = useTick(store);
   const describeDecision = useDescribe();
   return computed(() => {
-    void permdock.value;
+    track(permdock);
     const current = toValue(permission);
     return gateView(
       store.permissionState(current, toValue(data)),
@@ -155,7 +161,7 @@ export function usePermissions(
   const store = useStore();
   const permdock = useTick(store);
   return computed(() => {
-    void permdock.value;
+    track(permdock);
     return permissionSet(store, toValue(permissions), toValue(data));
   });
 }
@@ -215,7 +221,7 @@ export function useApproval(
   const store = useStore();
   const permdock = useTick(store);
   return computed(() => {
-    void permdock.value;
+    track(permdock);
     return approvalHandle(store, toValue(decision));
   });
 }
@@ -265,7 +271,7 @@ export function useProtectedAction<T>(
     },
   );
   const approval = computed(() => {
-    void permdock.value;
+    track(permdock);
     return actionApproval(store, state.value.result);
   });
   return {

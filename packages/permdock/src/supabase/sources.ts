@@ -441,14 +441,14 @@ function sourceOf(
   };
   return {
     sql,
-    async membershipsFor(principal) {
+    async membershipsFor(principal): Promise<Membership[]> {
       const rows = await run(sql.select("$1"), [principal.id]);
       return rows.flatMap((row) => {
         const membership = membershipOf(row);
         return membership === undefined ? [] : [membership];
       });
     },
-    async list(scope) {
+    async list(scope): Promise<MemberEntry[]> {
       const rows = await run(sql.list(), [scope.scope, scope.id]);
       return rows.flatMap((row): MemberEntry[] => {
         const membership = membershipOf(row);

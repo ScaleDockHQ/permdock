@@ -52,8 +52,7 @@ describe("defineOperations types", () => {
       // @ts-expect-error -- not an OperationEffect
       b: { permission: permissions.invoice.read, meta: { effects: ["mine"] } },
     });
-    // @ts-expect-error -- no such operation
-    void operations.deleteInvoice;
+    expectTypeOf(operations).not.toHaveProperty("deleteInvoice");
   });
 
   it("accepts a typed operation where an Operation<TInput> is expected", () => {

@@ -228,7 +228,7 @@ export function powerSyncSource<Q extends string>(
       version === undefined || user === undefined
         ? undefined
         : highestVersion(await db.getAll(authzVersionQuery(version), [user])),
-    get: () => {
+    get: (): Promise<Snapshot> => {
       pending ??= read().finally(() => {
         pending = undefined;
       });

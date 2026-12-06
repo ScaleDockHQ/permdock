@@ -74,7 +74,7 @@ export function createSnapshotRegistry(
   const watched = new WeakSet<object>();
   const texts = new Set<string>();
   return {
-    memo(input, build) {
+    memo(input, build): Built {
       const key = keyOf(input, ids);
       const known = built.get(key);
       if (known !== undefined) {
@@ -84,7 +84,7 @@ export function createSnapshotRegistry(
       built.set(key, fresh);
       return fresh;
     },
-    watch(promise) {
+    watch(promise): void {
       if (!development || watched.has(promise)) {
         return;
       }

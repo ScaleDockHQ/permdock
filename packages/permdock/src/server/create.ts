@@ -334,7 +334,7 @@ export function createPermDock<
         protectOptions,
       ),
     connection,
-    shareSubject: (from, to) => {
+    shareSubject: (from, to): void => {
       const resolved = subjects.get(from);
       if (resolved !== undefined && !subjects.has(to)) {
         subjects.set(to, resolved);

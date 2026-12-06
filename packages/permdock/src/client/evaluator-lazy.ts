@@ -12,7 +12,7 @@ const loaded: { build?: InstanceBuilder; promise?: Promise<void> } = {};
 export function lazyEvaluator(): Evaluator {
   return {
     build: () => loaded.build,
-    load: () => {
+    load: (): Promise<void> => {
       // A dynamic import keeps the evaluator out of the entry chunk; this is the measured client cost the split removes.
       loaded.promise ??= (async (): Promise<void> => {
         loaded.build = (await import("./evaluator.ts")).buildInstance;

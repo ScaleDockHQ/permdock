@@ -218,23 +218,27 @@ export function relationReader(
       JSON.stringify(["holders", resource, id, relation]),
       source === undefined
         ? undefined
-        : () => source.related({ resource, id, relation }),
+        : (): RelationHolder[] | Promise<RelationHolder[]> =>
+            source.related({ resource, id, relation }),
       asHolders,
     );
   return {
     available: source !== undefined,
-    row(query) {
+    row(
+      query,
+    ): { readonly row: Readonly<Record<string, unknown>> | null } | Unread {
       const load = source?.row?.bind(source);
       return read(
         cache,
         JSON.stringify(["row", query.resource, query.id]),
         load === undefined
           ? undefined
-          : () => load({ resource: query.resource, id: query.id }),
+          : (): ReturnType<NonNullable<RelationSource["row"]>> =>
+              load({ resource: query.resource, id: query.id }),
         asRow,
       );
     },
-    chain(query) {
+    chain(query): RelationChain | Unread {
       const through = query.through ?? "parent";
       return read(
         cache,
@@ -247,7 +251,7 @@ export function relationReader(
         ]),
         source === undefined
           ? undefined
-          : () =>
+          : (): RelationChain | Promise<RelationChain> =>
               source.ancestors({
                 resource: query.resource,
                 id: query.id,
@@ -257,7 +261,7 @@ export function relationReader(
         asChain,
       );
     },
-    holders(query) {
+    holders(query): readonly ReadHolder[] | Unread {
       const node = resources?.get(query.resource);
       const names =
         node === undefined

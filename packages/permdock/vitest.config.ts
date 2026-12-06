@@ -23,7 +23,10 @@ function compileReact(): Plugin {
   return {
     name: "react-compiler",
     enforce: "pre",
-    async transform(code, id) {
+    async transform(
+      code,
+      id,
+    ): Promise<{ readonly code: string; readonly map: string } | null> {
       if (
         !/\/src\/(?:(?:react|react-native|client)\/[^?]+|next\/client)\.tsx?$/u.test(
           id,
