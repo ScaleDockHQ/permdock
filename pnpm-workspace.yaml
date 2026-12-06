@@ -159,7 +159,7 @@ catalog:
   use-stick-to-bottom: 1.1.6
   "@ai-sdk/otel": 1.0.179
   dotenv-cli: 11.1.0
-  portless: 0.17.0
+  portless: 0.19.0
   better-supabase: 0.95.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.8.1
