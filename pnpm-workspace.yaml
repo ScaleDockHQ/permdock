@@ -123,7 +123,7 @@ catalog:
   reflect-metadata: 0.2.2
   rxjs: 7.8.2
   react: 19.3.1
-  shadcn: 4.23.0
+  shadcn: 4.24.1
   shiki: 4.5.0
   happy-dom: 21.0.4
   react-dom: 19.3.1
@@ -155,7 +155,7 @@ catalog:
   "@streamdown/cjk": 1.0.4
   "@streamdown/code": 2.0.0
   "@streamdown/math": 1.0.3
-  streamdown: 2.7.1
+  streamdown: 2.8.1
   use-stick-to-bottom: 1.1.6
   "@ai-sdk/otel": 1.0.179
   dotenv-cli: 11.1.0
