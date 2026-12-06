@@ -78,7 +78,7 @@ A policy declares its scopes in order (an organization, the customers inside it)
 - [ ] No membership, tenant or role is read from a request body, tool argument, unsigned header or `user_metadata`.
 - [ ] Each scope's managing role sets `min: 1` (PD026), and admin-like roles set `for` so contact, guest or partner memberships cannot hold them.
 - [ ] No `assigns` list lets a role appoint a role ranked above it.
-- [ ] Every server action that writes a membership role calls `decideRoleChange` with a `holders` count from the store, never a guess.
+- [ ] Every server action that writes a membership role calls `decideRoleChange` (one change) or `decideRoleSet` / `decideRoleReplacement` (a role picker or a members-table row) with `holders` from the store, never a guess.
 - [ ] Every tenant or platform custom-role save runs `decideCustomRole`. No single assignable `admin` role makes the ceiling the whole product.
 - [ ] Custom `MembershipSource`, `CustomRoleSource`, `PrincipalSource` and `SupportSessionSource` implementations pass `testMembershipSource` / `testCustomRoleSource` / `testPrincipalSource` / `testSupportSessionSource`.
 - [ ] A `kind: 'contact'` principal gets portal access only through `{ on }` memberships, and every write it may make comes from a role whose `for` lists `'contact'`. When contacts query the database directly, their memberships are kept out of the tables the RLS functions read, or writes are gated in the application.
