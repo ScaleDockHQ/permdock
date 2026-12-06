@@ -20,7 +20,7 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0012](./0012-cross-zone-links.md)                                | Cross-zone links are plain anchors                                                                                                   |
 | [0013](./0013-no-fumadocs-openapi.md)                             | No `fumadocs-openapi` pages                                                                                                          |
 | [0014](./0014-no-fumadocs-twoslash.md)                            | Withdrawn: no page uses Twoslash, which the standard now allows                                                                      |
-| [0015](./0015-ask-ai-input.md)                                    | Ask AI input built from `InputGroup`                                                                                                 |
+| [0015](./0015-ask-ai-input.md)                                    | Withdrawn: the shadcn/ui AI Elements Prompt Input is built from `InputGroup`                                                         |
 | [0016](./0016-portless-names.md)                                  | Portless names under `permdock.localhost`                                                                                            |
 | [0017](./0017-permdock-skill-prefix.md)                           | Consumer skills are named `permdock` or `permdock-<topic>`                                                                           |
 | [0018](./0018-blocked-majors.md)                                  | Majors that stay on the previous line until a blocker clears                                                                         |
