@@ -15,6 +15,7 @@ import type { PolicyVocabulary } from "../core/policy-types.ts";
 import type { CacheLifeForOptions } from "../core/snapshot-cache.ts";
 import type { Snapshot, SnapshotTenants } from "../core/snapshot-types.ts";
 import type { Subject } from "../core/subject.ts";
+import type { SubmissionStore } from "../core/submission-store.ts";
 import type { PermDockWrap } from "../core/wrap.ts";
 import type { OtelWrap } from "../otel/types.ts";
 import type { PermDockProviderProps } from "../react/types.ts";
@@ -38,6 +39,11 @@ export type NextPermDockOptions<TUser = NextSubjectInput> = InstanceOptions & {
    */
   readonly interrupts?: NextInterrupts;
   readonly store?: ApprovalStore;
+  /**
+   * Where `protectAction` keeps `submission` keys; default a
+   * `memorySubmissionStore()` per factory, which holds for one server only.
+   */
+  readonly submissions?: SubmissionStore;
   /** `(permdock) => withOtel(permdock, options)` from `permdock/otel`. */
   readonly otel?: OtelWrap;
   /**
@@ -254,6 +260,27 @@ export type ProtectActionOptions<
   ) => TRow | null | undefined | Promise<TRow | null | undefined>;
   /** The tenant to build the instance for; default the factory's `tenant`. */
   readonly tenant?: (input: TInput, args: TArgs) => string | undefined;
+  /**
+   * Cache tags to expire with `updateTag()` from `next/cache` once the handler
+   * returned, so the caller's next read sees its own write. A throw answers
+   * `500`; the handler has run by then.
+   */
+  readonly updateTags?: (input: TInput, args: TArgs) => readonly string[];
+  /**
+   * A key that names this submission, such as an id the form generated. A
+   * second call with the same key, from the same principal for the same
+   * permission and tenant, answers the first call's result without running the
+   * handler, and `409` while the first still runs. A handler that throws
+   * releases the key. Read after the decision; an anonymous subject or an empty
+   * key runs as usual. The factory's `submissions` store holds the keys.
+   */
+  readonly submission?: (input: TInput, args: TArgs) => string | undefined;
+  /**
+   * `true` calls `refresh()` from `next/cache` once the handler returned, so
+   * the client router renders the current page again without a tag. Default
+   * `false`: Next.js refreshes only for the tags the action updates.
+   */
+  readonly refresh?: boolean;
 };
 
 export type ProtectedActionContext<

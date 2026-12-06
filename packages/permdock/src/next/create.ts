@@ -7,7 +7,7 @@ import {
   unstable_rethrow,
 } from "#next/navigation";
 import * as nextCache from "next/cache.js";
-import { cacheLife, cacheTag, io } from "next/cache.js";
+import { cacheLife, cacheTag, io, refresh, updateTag } from "next/cache.js";
 import { after } from "next/server.js";
 import * as React from "react";
 import { cache } from "react";
@@ -20,6 +20,7 @@ import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Snapshot } from "../core/snapshot-types.ts";
 import type { Principal, Subject } from "../core/subject.ts";
+import type { SubmissionStore } from "../core/submission-store.ts";
 import type {
   GetPermDockQuery,
   GetSnapshotQuery,
@@ -39,6 +40,7 @@ import { compact } from "../core/compact.ts";
 import { NO_GRANT } from "../core/decision.ts";
 import { deferredSink } from "../core/deferred-sink.ts";
 import { cacheLifeFor, snapshotTag } from "../core/snapshot-cache.ts";
+import { memorySubmissionStore } from "../core/submission-store.ts";
 import { wrapPermDock } from "../core/wrap.ts";
 import { evaluationsHandler } from "../server/evaluations.ts";
 import { protectActionOf } from "./action.ts";
@@ -84,6 +86,25 @@ async function awaitStage(stage: NavigationStage): Promise<void> {
       `PermDock: stage: '${stage}' awaits ${name}() from next/cache, which needs cacheComponents and throws inside 'use cache', 'use cache: private', after() and generateStaticParams. Drop the stage there, or call getPermDock outside the cached scope.`,
       { cause: error },
     );
+  }
+}
+
+/**
+ * React's `cacheSignal()`: aborts when the render or cache fill that asked for
+ * the instance ends. Read from the namespace, since React before 19.2 has none,
+ * and `undefined` outside a Server Component render.
+ */
+function renderSignal(): AbortSignal | undefined {
+  const read: unknown = Reflect.get(React, "cacheSignal");
+  if (typeof read !== "function") {
+    return undefined;
+  }
+  try {
+    // SAFETY: React's cacheSignal takes no arguments and answers an AbortSignal or null.
+    const signal: unknown = (read as () => unknown)();
+    return signal instanceof AbortSignal ? signal : undefined;
+  } catch {
+    return undefined;
   }
 }
 
@@ -285,6 +306,7 @@ export function createPermDock<
           sink,
           intent,
           version: known === undefined ? undefined : { known },
+          signal: renderSignal(),
         },
         wrap: decorate,
       });
@@ -530,6 +552,8 @@ export function createPermDock<
     });
   };
 
+  let submissions: SubmissionStore | undefined;
+
   const permdockHandler = (): ReturnType<typeof evaluationsHandler> =>
     evaluationsHandler(compact({ policy, getPermDock, store: options.store }));
 
@@ -546,6 +570,12 @@ export function createPermDock<
       getPermDock,
       store: options.store,
       rethrow: unstable_rethrow,
+      submissions: () => {
+        submissions ??= options.submissions ?? memorySubmissionStore();
+        return submissions;
+      },
+      updateTag,
+      refresh,
     }),
   };
 }
