@@ -15,7 +15,7 @@ Every external dependency is an exact pin in the `catalog` of `pnpm-workspace.ya
 - `better-supabase` 0.95.0 is the catalog pin; the peer floor and `better-supabase-floor` stay 0.87.0 (decision 0086).
 - `@orpc/server`, `@orpc/client`, `@orpc/contract`, `@orpc/openapi` 2.0.0-beta.53: `permdock/orpc` targets oRPC 2's `openapi()` metadata. better-supabase 0.87.0 peers on `>=2.0.0-beta.53` (decision 0080).
 - `drizzle-orm` 1.0.0-rc.5: the release candidate the standard asks for; the peer also accepts 0.40.
-- `@supabase/pg-delta` 1.0.0-alpha.60, `pg-topo` 1.0.0-alpha.8: Declarative Schemas 2.0 for `tests/integration` and `db diff`.
-- Prisma 8 and Expo SDK 58 stay on 7.10.0 and SDK 57 until their blockers clear (0018).
+- `@supabase/pg-delta` 1.0.0-alpha.61 (`pg-topo` comes in as its peer): Declarative Schemas 2.0 for `tests/integration` and `db diff`.
+- Prisma 8 stays on 7.10 until its blocker clears (0018).
 
 Why a lockfile entry exists: `pnpm why <name>`; never open `pnpm-lock.yaml` to answer it.

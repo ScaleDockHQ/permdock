@@ -89,4 +89,4 @@ Before `definePermDock`, each adapter took its own copy of the same sources and 
 
 The profile makes the trade-off between a quick start and a safe production setup explicit. A memory store is right for the first hour and wrong in production. The `dev` profile gives it, `prod` refuses to start without the real one, and the choice is one line the reader can see.
 
-`defineApp` is removed. Decision 0056 in `docs/decisions` records why the entry is `permdock/app` and the name is `definePermDock`. `permdock codemod 0.5` lists each `defineApp` import.
+`defineApp` is removed. Decision 0056 in `docs/decisions` records why the entry is `permdock/app` and the name is `definePermDock`.

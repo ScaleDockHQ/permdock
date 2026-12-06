@@ -1,6 +1,6 @@
 # 0053. better-supabase 0.33.0 is the peer floor and the catalog pin, and skips the one-day release age
 
-- Status: accepted
+- Status: superseded by [0054](./0054-better-supabase-0-39-0-floor-and-release-age.md)
 - Date: 2026-10-28
 - Supersedes: the floor, catalog pin, exclude and CI matrix of 0051
 

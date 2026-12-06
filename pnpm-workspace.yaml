@@ -292,7 +292,7 @@ trustPolicyExclude:
   - ua-parser-js
   # workflow 5.9.0 reaches these through `@workflow/core` and `@workflow/world-vercel`. Vercel publishes them through a trusted
   # publisher from a private repository, so they carry no provenance, which `no-downgrade` rejects (vercel/vercel#17408, #17793;
-  # decision 0074). These versions only; drop each once it is 30 days old: cli-config after 2026-12-12 16:01 UTC, the others
+  # decision 0087). These versions only; drop each once it is 30 days old: cli-config after 2026-12-12 16:01 UTC, the others
   # after 2027-01-02 00:56 UTC.
   - "@vercel/cli-config@0.4.0"
   - "@vercel/cli-exec@1.1.0"

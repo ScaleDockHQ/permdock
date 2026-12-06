@@ -1,6 +1,6 @@
 # 0074. better-supabase 0.81.0 is the peer floor and catalog pin; it and the packages it peers on skip the release age
 
-- Status: accepted
+- Status: superseded by [0079](./0079-better-supabase-0-85-0-floor-and-release-age.md) and [0080](./0080-better-supabase-0-87-0-floor-and-release-age.md) for the floor and pin; the workflow hold ended with [0087](./0087-workflow-5-9-0-and-vercel-trust-excludes.md)
 - Date: 2026-11-21
 - Amends: 0071 (the floor), 0073 (the eve pin and the `better-supabase>eve` rule)
 - Amended by: [0087](./0087-workflow-5-9-0-and-vercel-trust-excludes.md) (the `workflow` hold, 2026-12-06)
