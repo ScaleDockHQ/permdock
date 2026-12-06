@@ -286,7 +286,7 @@ describe("operationPermissionsFromOpenApi security and enforcement", () => {
   });
 });
 
-describe("x-permdock-enforcement and x-oauth-scopes", () => {
+describe("x-permdock-enforcement and x-permdock-oauthScopes", () => {
   it("reads a permission, a check and scopes from the extensions", () => {
     const operations = operationPermissionsFromOpenApi(
       {
@@ -295,7 +295,7 @@ describe("x-permdock-enforcement and x-oauth-scopes", () => {
             post: {
               "x-permdock-permissions": ["post.create"],
               "x-permdock-enforcement": "handler",
-              "x-oauth-scopes": ["posts:write"],
+              "x-permdock-oauthScopes": ["posts:write"],
             },
           },
         },
@@ -320,7 +320,7 @@ describe("x-permdock-enforcement and x-oauth-scopes", () => {
             get: { "x-permdock-enforcement": "handler" },
             post: {
               "x-permdock-enforcement": "handler",
-              "x-oauth-scopes": ["posts:write"],
+              "x-permdock-oauthScopes": ["posts:write"],
             },
           },
         },
@@ -338,6 +338,30 @@ describe("x-permdock-enforcement and x-oauth-scopes", () => {
     expect(operations.oauthScopesForRequest("POST", "/posts")).toStrictEqual([
       "posts:write",
     ]);
+  });
+
+  it("leaves out an operation that still carries the removed x-oauth-scopes", () => {
+    const skipped: OperationSkipCause[] = [];
+    const operations = operationPermissionsFromOpenApi(
+      {
+        paths: {
+          "/posts": {
+            get: {
+              "x-permdock-permissions": ["post.read"],
+              "x-oauth-scopes": ["posts:read"],
+            },
+          },
+        },
+      },
+      permissions,
+      {
+        onSkip: (_operation, cause) => {
+          skipped.push(cause);
+        },
+      },
+    );
+    expect(skipped).toStrictEqual(["invalid-extension"]);
+    expect(operations.entries()).toStrictEqual([]);
   });
 
   it("leaves out an operation that still carries the removed x-authorization", () => {
@@ -366,10 +390,14 @@ describe("x-permdock-enforcement and x-oauth-scopes", () => {
     expect(operations.forRequest("GET", "/posts")).toBeUndefined();
   });
 
-  it("skips an x-oauth-scopes value that is not a list of strings", () => {
+  it("skips an x-permdock-oauthScopes value that is not a list of strings", () => {
     const skipped: OperationSkipCause[] = [];
     operationPermissionsFromOpenApi(
-      { paths: { "/posts": { get: { "x-oauth-scopes": "posts:read" } } } },
+      {
+        paths: {
+          "/posts": { get: { "x-permdock-oauthScopes": "posts:read" } },
+        },
+      },
       permissions,
       {
         onSkip: (_operation, cause) => {

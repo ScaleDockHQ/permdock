@@ -278,7 +278,7 @@ describe("openapi annotate --doc", () => {
         get: {
           operationId: "e",
           "x-permdock-permissions": ["post.read"],
-          "x-oauth-scopes": ["posts:read"],
+          "x-permdock-oauthScopes": ["posts:read"],
         },
       },
     });
@@ -307,5 +307,21 @@ describe("openapi annotate --doc", () => {
     );
     expect(result.stdout).toContain("operation-removed-extension");
     expect(result.stdout).toContain("x-permdock-permissions");
+  });
+
+  it("fails closed on x-oauth-scopes and names its replacement", async () => {
+    const result = await annotate(
+      workdir({
+        "/f": {
+          get: {
+            operationId: "f",
+            "x-permdock-permissions": ["post.read"],
+            "x-oauth-scopes": ["posts:read"],
+          },
+        },
+      }),
+    );
+    expect(result.stdout).toContain("operation-removed-extension");
+    expect(result.stdout).toContain("x-permdock-oauthScopes");
   });
 });

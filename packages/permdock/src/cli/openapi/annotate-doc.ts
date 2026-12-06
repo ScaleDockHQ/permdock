@@ -76,10 +76,18 @@ function skipFinding(
           fix: "Replace it with x-permdock-permissions: [<key>], plus x-permdock-enforcement: handler where it said check: handler or was the string handler",
         };
       }
+      if (Object.hasOwn(node, "x-oauth-scopes")) {
+        return {
+          ...base,
+          code: "operation-removed-extension",
+          message: `${label} uses x-oauth-scopes, which was removed in 0.41; the operation is left out`,
+          fix: "Rename it to x-permdock-oauthScopes",
+        };
+      }
       return {
         ...base,
         code: "operation-invalid-extension",
-        message: `${label} has a malformed x-permdock-permissions, x-permdock-enforcement or x-oauth-scopes value`,
+        message: `${label} has a malformed x-permdock-permissions, x-permdock-enforcement or x-permdock-oauthScopes value`,
       };
     default: {
       const never: never = cause;

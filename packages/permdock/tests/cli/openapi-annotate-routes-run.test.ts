@@ -44,7 +44,7 @@ describe("openapi annotate --routes through run", () => {
     expect(readFileSync(join(cwd, "ops.ts"), "utf8")).toContain("post.create");
   });
 
-  it("writes x-permdock-permissions, x-permdock-enforcement and x-oauth-scopes into the spec with --write-spec", async () => {
+  it("writes x-permdock-permissions, x-permdock-enforcement and x-permdock-oauthScopes into the spec with --write-spec", async () => {
     const cwd = mkdtempSync(join(tmpdir(), "permdock-routes-"));
     dirs.push(cwd);
     mkdirSync(join(cwd, "app/orgs/[org]/posts"), { recursive: true });
@@ -77,6 +77,7 @@ describe("openapi annotate --routes through run", () => {
         "    post:",
         "      operationId: createPost",
         "      x-authorization: post.create",
+        "      x-oauth-scopes: [posts:old]",
         "",
       ].join("\n"),
     );
@@ -97,6 +98,9 @@ describe("openapi annotate --routes through run", () => {
     expect(spec).toContain("x-permdock-permissions:\n        - post.create");
     expect(spec).toContain("x-permdock-enforcement: handler");
     expect(spec).not.toContain("x-authorization");
+    expect(spec).toContain("x-permdock-oauthScopes:");
+    expect(spec).not.toContain("x-oauth-scopes");
+    expect(spec).not.toContain("posts:old");
     expect(spec).toContain("- posts:write");
     expect(spec).not.toContain("delete:");
   });

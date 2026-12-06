@@ -151,7 +151,7 @@ const annotateFlags = {
   "write-spec": {
     type: "string",
     description:
-      "With --routes: write x-permdock-permissions, x-permdock-enforcement and x-oauth-scopes into this OpenAPI file",
+      "With --routes: write x-permdock-permissions, x-permdock-enforcement and x-permdock-oauthScopes into this OpenAPI file",
     valueHint: "path",
   },
   ...outFlag,

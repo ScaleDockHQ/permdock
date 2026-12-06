@@ -653,13 +653,14 @@ PermDock's subject vocabulary is TypeScript, camelCase and typed; the specificat
 
 ## Renamed in 0.41.0
 
-`x-authorization` is no longer read or written. An operation that still carries it is left out of `operationPermissionsFromOpenApi`, so a gate denies it ([openapi](/docs/cli/openapi#why)).
+`x-authorization` and `x-oauth-scopes` are no longer read or written. An operation that still carries one is left out of `operationPermissionsFromOpenApi`, so a gate denies it ([openapi](/docs/cli/openapi#why)).
 
-| Old                                          | New                                                                     |
-| -------------------------------------------- | ----------------------------------------------------------------------- |
-| `x-authorization: <key>` (OpenAPI operation) | `x-permdock-permissions: [<key>]`                                       |
-| `x-authorization: { permission, check }`     | `x-permdock-permissions: [<key>]` and `x-permdock-enforcement: <check>` |
-| `x-authorization: handler`                   | `x-permdock-enforcement: handler`                                       |
+| Old                                             | New                                                                     |
+| ----------------------------------------------- | ----------------------------------------------------------------------- |
+| `x-authorization: <key>` (OpenAPI operation)    | `x-permdock-permissions: [<key>]`                                       |
+| `x-authorization: { permission, check }`        | `x-permdock-permissions: [<key>]` and `x-permdock-enforcement: <check>` |
+| `x-authorization: handler`                      | `x-permdock-enforcement: handler`                                       |
+| `x-oauth-scopes: [<scope>]` (OpenAPI operation) | `x-permdock-oauthScopes: [<scope>]`                                     |
 
 ## Renamed in 0.31.0
 

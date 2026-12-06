@@ -94,14 +94,17 @@ export type OperationDeclaration = {
   readonly enforcement: OperationEnforcement;
 };
 
-/** `x-oauth-scopes` when set; `invalid` when it is not a list of strings. */
+/**
+ * `x-permdock-oauthScopes` when set; `invalid` when it is not a list of
+ * strings.
+ */
 function oauthScopesExtension(
   operation: Record<string, unknown>,
 ): readonly string[] | "invalid" | undefined {
-  if (!Object.hasOwn(operation, "x-oauth-scopes")) {
+  if (!Object.hasOwn(operation, "x-permdock-oauthScopes")) {
     return undefined;
   }
-  const value = operation["x-oauth-scopes"];
+  const value = operation["x-permdock-oauthScopes"];
   if (!Array.isArray(value)) {
     return "invalid";
   }
@@ -352,13 +355,14 @@ export function operationPermissions(
  * The operation permissions an OpenAPI document declares: every operation whose
  * `x-permdock-permissions` names exactly one permission of `tree`, keyed by its
  * method, path and `operationId`, and every operation that has OAuth scopes and
- * names no permission (a scope-only entry). Scopes come from `x-oauth-scopes`
- * when set, else `operation.security`, else `document.security`, for `oauth2`
- * and `openIdConnect` schemes. `x-permdock-enforcement` is `kernel` (the
- * default) or `handler`. An operation naming several or an unknown key, an
- * invalid extension, a removed `x-authorization`, or `security: []` is left
- * out, so a gate denies it; `onSkip` hears each one with its cause. Emission
- * still writes `x-permdock-*` and `security`.
+ * names no permission (a scope-only entry). Scopes come from
+ * `x-permdock-oauthScopes` when set, else `operation.security`, else
+ * `document.security`, for `oauth2` and `openIdConnect` schemes.
+ * `x-permdock-enforcement` is `kernel` (the default) or `handler`. An operation
+ * naming several or an unknown key, an invalid extension, a removed
+ * `x-authorization` or `x-oauth-scopes`, or `security: []` is left out, so a
+ * gate denies it; `onSkip` hears each one with its cause. Emission still writes
+ * `x-permdock-*` and `security`.
  */
 export function operationPermissionsFromOpenApi(
   document: unknown,
@@ -392,9 +396,13 @@ export function operationPermissionsFromOpenApi(
         path,
         ...(typeof operationId === "string" ? { operationId } : {}),
       };
-      // x-authorization was removed in 0.41; an operation that still carries
-      // it is left out, so a gate denies it instead of losing its permission.
-      if (Object.hasOwn(operation, "x-authorization")) {
+      // x-authorization and x-oauth-scopes were removed in 0.41; an operation
+      // that still carries one is left out, so a gate denies it instead of
+      // losing its permission or its scopes.
+      if (
+        Object.hasOwn(operation, "x-authorization") ||
+        Object.hasOwn(operation, "x-oauth-scopes")
+      ) {
         options.onSkip?.(ref, "invalid-extension");
         continue;
       }
