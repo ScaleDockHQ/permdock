@@ -32,7 +32,6 @@ const BOOTSTRAP_PERMISSIONS = "permdock_bootstrap_permissions";
  */
 type Template = Exclude<
   keyof AuthorizationFunctions,
-  | "canApprove"
   | "isApprover"
   | "isApproverMany"
   | "holdersOf"

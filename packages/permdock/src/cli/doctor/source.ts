@@ -254,7 +254,9 @@ function unwrapped(
   return current;
 }
 
-function propertyName(property: ObjectProperty): string | undefined {
+function propertyName(
+  property: Pick<ObjectProperty, "computed" | "key">,
+): string | undefined {
   if (property.computed) {
     return undefined;
   }

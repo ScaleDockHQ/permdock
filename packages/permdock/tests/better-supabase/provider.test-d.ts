@@ -64,16 +64,12 @@ describe(authorizationProvider, () => {
           | "approverFor"
           | "managedUsers"
           | "canIn"
-          | "canApprove"
         >
       >
     >().toBeNever();
     expectTypeOf<
       RequiredKeys<
-        Pick<
-          AuthorizationProvider,
-          "approvals" | "personas" | "fixtureRoles" | "wildcards"
-        >
+        Pick<AuthorizationProvider, "personas" | "fixtureRoles" | "wildcards">
       >
     >().toBeNever();
     expectTypeOf<

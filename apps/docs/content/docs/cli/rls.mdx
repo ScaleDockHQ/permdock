@@ -1200,7 +1200,7 @@ policy:public.doc.deny_doc_delete: usingExpr is "true" in the database and "((( 
 acl:(function:permdock.permdock_has(text)).authenticated is in the schema files and not in the database [shadow-missing:permdock:acl:(function:permdock.permdock_has(text)).authenticated]
 ```
 
-`shadow-extra` names an object the database has and the files do not. `tests/integration/src/rls-verify-shadow.test.ts` runs the command against Postgres with pg-delta 1.0.0-alpha.61.
+`shadow-extra` names an object the database has and the files do not. `tests/integration/src/rls-verify-shadow.test.ts` runs the command against Postgres with pg-delta 1.0.0-alpha.62.
 
 With `rls.fields: 'views'` or `'mask'`, every instance read fixture also reads its row from `<table>_visible` (or the table itself when no view exists) and compares the columns that hold a value with those `pick` keeps, plus the key, which always passes through; a denied row must return nothing. Fixture rows are compared column by column, so give each read fixture the whole row as the database holds it. Statements read back only the key (`returning "id"`), so a table closed with `--revoke-columns` does not reject them.
 
