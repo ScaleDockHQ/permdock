@@ -118,7 +118,10 @@ describe("pre-0.17 stored approvals", () => {
     for (const shape of PRE_017) {
       const issues: { message: string }[] = [];
       checkSchema(approvalOptionSchema, shape, [], issues);
-      expect(issues.length, JSON.stringify(shape)).toBeGreaterThan(0);
+      expect({ shape, failed: issues.length > 0 }).toStrictEqual({
+        shape,
+        failed: true,
+      });
     }
     const issues: { message: string }[] = [];
     checkSchema(
