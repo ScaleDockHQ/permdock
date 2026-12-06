@@ -1,6 +1,7 @@
 import type { Policy, ResourceNode } from "../../index.ts";
 import type { CompiledBranch } from "../sql/compile.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
+import type { HoistedArms, PermissionArm } from "./hoist.ts";
 
 import { flattenGrantee } from "../../core/grantee.ts";
 import { listPermissions } from "../../core/permission-registry.ts";
@@ -28,6 +29,7 @@ import {
 } from "./permission-keys.ts";
 import { orSql } from "./policies.ts";
 import { memoRowTriggersSql } from "./row-memo.ts";
+import { ledSql, tenantLedKeys, tenantPrefilterSql } from "./row-prefilter.ts";
 
 /**
  * `permitted_<resource>_rows(p_permission)`: the resource's row ids the subject
@@ -139,26 +141,36 @@ function permissionArm(
 
 type CaseSql = { readonly where: string; readonly hoisted: string | undefined };
 
+function caseOf(arms: readonly PermissionArm[], otherwise: string): string {
+  if (arms.length === 0) {
+    return otherwise;
+  }
+  const cases = arms.map(
+    (arm) => `    when ${quoteLiteral(arm.key)} then ${arm.sql}`,
+  );
+  return `case p_permission\n${cases.join("\n")}\n    else ${otherwise}\n  end`;
+}
+
+function hoistedArms(
+  ctx: RlsSqlContext,
+  branches: ReadonlyMap<string, readonly CompiledBranch[]>,
+): HoistedArms {
+  const arms = [...branches.keys()].toSorted().flatMap((key) => {
+    const sql = permissionArm(branches.get(key) ?? []);
+    return sql === undefined ? [] : [{ key, sql }];
+  });
+  return arms.length === 0
+    ? { arms, columns: undefined }
+    : hoistInvariants(ctx, arms);
+}
+
 function caseSql(
   ctx: RlsSqlContext,
   branches: ReadonlyMap<string, readonly CompiledBranch[]>,
   otherwise: string,
 ): CaseSql {
-  const arms = [...branches.keys()].toSorted().flatMap((key) => {
-    const sql = permissionArm(branches.get(key) ?? []);
-    return sql === undefined ? [] : [{ key, sql }];
-  });
-  if (arms.length === 0) {
-    return { where: otherwise, hoisted: undefined };
-  }
-  const hoisted = hoistInvariants(ctx, arms);
-  const cases = hoisted.arms.map(
-    (arm) => `    when ${quoteLiteral(arm.key)} then ${arm.sql}`,
-  );
-  return {
-    where: `case p_permission\n${cases.join("\n")}\n    else ${otherwise}\n  end`,
-    hoisted: hoisted.columns,
-  };
+  const hoisted = hoistedArms(ctx, branches);
+  return { where: caseOf(hoisted.arms, otherwise), hoisted: hoisted.columns };
 }
 
 function hoistedCte(hoisted: string | undefined): string {
@@ -578,6 +590,48 @@ function rowsCaseSql(
   );
 }
 
+/**
+ * The whole-table set, led by the caller's tenants for the keys `tenantLedKeys`
+ * finds: a `union all` of the led keys over the tenant column's index and every
+ * other key over the table, each branch switched on or off by a one-time filter
+ * on `p_permission`. Without led keys, the plain query.
+ */
+function ledRowsQuery(
+  ctx: RlsSqlContext,
+  node: ResourceNode,
+  table: string,
+  branches: ReadonlyMap<string, readonly CompiledBranch[]>,
+): string {
+  const head = `select ${quoteIdent(node.id)}::${idTypeOf(ctx, node.name)}`;
+  const otherwise = `${qualified(ctx, matchHelper(node.name))}(${ROW}, p_permission)`;
+  const column = tenantColumnOf(ctx, node);
+  const led = tenantLedKeys(ctx, branches, column, node.name);
+  if (led.size === 0 || column === undefined) {
+    return rowsQuery(head, table, "", rowsCaseSql(ctx, node, branches));
+  }
+  const hoisted = hoistedArms(ctx, branches);
+  const only = (arms: readonly PermissionArm[], keep: boolean) =>
+    arms.filter((arm) => led.has(arm.key) === keep);
+  const cte = hoistedCte(hoisted.columns);
+  const from = `${head} from ${table} as ${ROW}${fromHoisted(hoisted.columns)}`;
+  const leads = ledSql(led);
+  const first = `${from}
+  where ${leads}
+    and ${tenantPrefilterSql(ctx, ROW, column)}
+    and ${caseOf(only(hoisted.arms, true), "false")}`;
+  // A key led by its tenants whose caller holds a global term reads the whole
+  // table here, so the second branch keeps its arm.
+  const rest = hoisted.arms.filter(
+    (arm) => !led.has(arm.key) || (led.get(arm.key) ?? []).length > 0,
+  );
+  const second = `${from}
+  where not ${leads}
+    and ${caseOf(rest, otherwise)}`;
+  return `${cte === "" ? "" : `with ${cte}\n  `}${first}
+  union all
+  ${second}`;
+}
+
 function rowsQuery(
   head: string,
   table: string,
@@ -697,12 +751,7 @@ ${rowSetFunctionSql(ctx, {
   node,
   params: [["p_permission", "text"]],
   idType,
-  query: rowsQuery(
-    `select ${quoteIdent(node.id)}::${idType}`,
-    table,
-    "",
-    rowsCaseSql(ctx, node, branches),
-  ),
+  query: ledRowsQuery(ctx, node, table, branches),
 })}
 ${candidatesSql(fn, table, quoteIdent(node.id), idType, match)}
 ${idsInSql(ctx, node, fn, idType)}
