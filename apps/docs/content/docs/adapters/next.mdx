@@ -114,7 +114,7 @@ The action runs these steps in order and stops at the first refusal:
 
 Three options run around the handler, each only on a grant:
 
-- `updateTags(input, args)` returns the cache tags to expire with `updateTag()` once the handler returned, so the caller's next read sees its own write: `updateTags: (input) => [\`quote:${input.id}\`]`.
+- `updateTags(input, args)` returns the cache tags to expire with `updateTag()` once the handler returned, so the caller's next read sees its own write: `updateTags: (input) => ["quote:" + input.id]`.
 - `submission(input, args)` returns a key that names one submission, such as an id the form generated when it rendered. A second call with the key, from the same principal for the same permission and tenant, answers the first call's result without running the handler, and `409` while the first still runs. A handler that throws frees the key, so a retry runs. The key is read after the decision, so a denied call claims nothing, and an anonymous subject or an empty key runs as usual. The factory's `submissions` option takes a `SubmissionStore`; the default `memorySubmissionStore()` holds for one server only, so a deployment with several instances passes a shared store and checks it with `testSubmissionStore` from `permdock/testing`.
 - `refresh: true` calls `refresh()` once the handler returned, for an action that changed nothing cached but must repaint the page. The default is `false`: Next.js already refreshes the page for the tags an action updates.
 
