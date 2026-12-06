@@ -12,6 +12,7 @@ import {
 
 import { snapshotForSlug } from "../../../../features/organization/organization-queries.ts";
 import { PermDockProvider } from "../../../../permdock/server.ts";
+import { AuthzSync } from "./authz-sync.tsx";
 import { Nav, NavSkeleton } from "./nav.tsx";
 
 const organizations = [
@@ -53,6 +54,7 @@ export default function OrganizationLayout(
     .then(snapshotForSlug);
   return (
     <PermDockProvider snapshot={snapshot}>
+      <AuthzSync />
       <SidebarProvider>
         <Sidebar>
           <SidebarHeader>
