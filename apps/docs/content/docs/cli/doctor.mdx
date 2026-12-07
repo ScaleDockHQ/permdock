@@ -949,7 +949,7 @@ A policy is a security barrier, so Postgres never turns `org_id in (select permd
 
 #### PD147: a tenant predicate without an index
 
-The array form is fast only on an indexed column. Without an index, Postgres tests each row against the array element by element: on 200,000 rows, `= any(array(...))` with 12 ids took 29 ms against 23 ms for the hashed subquery, with 1,000 ids 427 ms against 21 ms. PD147 warns for each column a hand-written policy tests against a PermDock ids helper when no `create index`, primary key or unique key in the same files leads with it. `permdock generate --only rls` with `rls.helpersOnly` writes the missing indexes into its indexes part.
+The array form is fast only on an indexed column. Without an index, Postgres tests each row against the array element by element: on 200,000 rows, `= any(array(...))` with 12 ids took 29 ms against 23 ms for the hashed subquery, with 1,000 ids 427 ms against 21 ms. PD147 warns for each column a hand-written policy tests against a PermDock ids helper when no `create index`, primary key or unique key in the same files leads with it. Only a btree index that is not partial counts, or one whose only predicate is `<column> is not null`: a partial index such as `where deleted_at is null` cannot serve a read that does not repeat its predicate, and a hash, GIN or GiST index cannot match an array. `permdock generate --only rls` with `rls.helpersOnly` writes the missing indexes into its indexes part.
 
 #### PD148: a clause Postgres rejects
 
