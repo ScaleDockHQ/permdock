@@ -3,6 +3,7 @@ import type { Policy } from "./policy-types.ts";
 import type { CustomRole } from "./subject.ts";
 
 import { declaredRoleNames } from "./policy.ts";
+import { onlyOfTenants } from "./role-loading.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -17,6 +18,14 @@ export type CustomRoleReader = {
    */
   rolesFor: (
     tenant: string,
+    context?: CustomRoleContext,
+  ) => CustomRole[] | Promise<CustomRole[]>;
+  /**
+   * Every custom role of each of `tenants` in one read. With it, an instance
+   * for a subject of two or more tenants makes this one read.
+   */
+  rolesForMany?: (
+    tenants: readonly string[],
     context?: CustomRoleContext,
   ) => CustomRole[] | Promise<CustomRole[]>;
   assignable?: (tenant: string) => string[] | Promise<string[]>;
@@ -63,7 +72,8 @@ function ofTenant(tenant: string, roles: unknown): CustomRole[] {
  * A `CustomRoleSource` over a reader that returns every custom role of a
  * tenant. It keeps only the roles of the requested tenant. With `read: 'held'`
  * it skips a tenant's read, and `globalRoles` and `sharedRoles`, when the
- * subject holds only declared roles there.
+ * subject holds only declared roles there; a `rolesForMany` read is skipped
+ * when that holds in every tenant asked for.
  */
 export function customRoleSource(
   reader: CustomRoleReader,
@@ -87,6 +97,26 @@ export function customRoleSource(
   };
   return Object.freeze({
     ...source,
+    ...(reader.rolesForMany === undefined
+      ? {}
+      : {
+          rolesForMany: (
+            tenants: readonly string[],
+            context?: CustomRoleContext,
+          ): CustomRole[] | Promise<CustomRole[]> => {
+            if (
+              declared !== undefined &&
+              context?.held.every((name) => declared.has(name)) === true
+            ) {
+              return [];
+            }
+            const roles = reader.rolesForMany?.(tenants, context) ?? [];
+            const asked = new Set(tenants);
+            return isThenable(roles)
+              ? roles.then((list) => onlyOfTenants(asked, list))
+              : onlyOfTenants(asked, roles);
+          },
+        }),
     ...(reader.assignable === undefined
       ? {}
       : { assignable: (tenant: string) => reader.assignable?.(tenant) ?? [] }),

@@ -47,9 +47,10 @@ describe("memoryCustomRoleSource conformance", () => {
   testCustomRoleSource(
     memoryCustomRoleSource([
       { tenant: "o1", name: "staff", includes: ["member"] },
+      { tenant: "o2", name: "clerk", includes: ["viewer"] },
       { scope: "global", name: "auditor", includes: ["viewer"] },
     ]),
-    { tenant: "o1", declared: ["member", "viewer"] },
+    { tenant: "o1", tenants: ["o2", "o3"], declared: ["member", "viewer"] },
   );
 });
 

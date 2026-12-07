@@ -270,7 +270,7 @@ export function instanceCache(
           : `${String(ownerId(of.owner))}:${canonicalJson(of.principal)}`
       }@${version === undefined ? "" : String(version)}`;
       const principal = of?.principal;
-      const { globalRoles, sharedRoles, assignable } = source;
+      const { globalRoles, sharedRoles, assignable, rolesForMany } = source;
       return Object.freeze({
         ...(source.name === undefined ? {} : { name: source.name }),
         rolesFor: (tenant, context) =>
@@ -279,6 +279,22 @@ export function instanceCache(
             principal,
             () => source.rolesFor(tenant, context),
           ),
+        ...(rolesForMany === undefined
+          ? {}
+          : {
+              rolesForMany: (
+                tenants: readonly string[],
+                context?: Parameters<typeof rolesForMany>[1],
+              ) =>
+                through(
+                  roleKey(`${sourceId}:rolesForMany`, [
+                    tenants.toSorted(),
+                    withoutMemo(context),
+                  ]),
+                  principal,
+                  () => rolesForMany.call(source, tenants, context),
+                ),
+            }),
         ...(assignable === undefined
           ? {}
           : {

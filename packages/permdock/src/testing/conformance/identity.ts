@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import type {
+  CustomRole,
   EntitlementSource,
   Membership,
   MembershipSource,
@@ -169,6 +170,11 @@ export function testCustomRoleSource(
      * return each of them with nothing held, as role management needs.
      */
     readonly every?: readonly string[];
+    /**
+     * More tenants to ask for together with `tenant`. A source with
+     * `rolesForMany` must answer for them what `rolesFor` answers for each.
+     */
+    readonly tenants?: readonly string[];
   },
 ): void {
   it("only resolves declared role names", async () => {
@@ -201,6 +207,30 @@ export function testCustomRoleSource(
       expect(
         [...new Set(roles.map((role) => role.name))].toSorted(),
       ).toStrictEqual([...new Set(every)].toSorted());
+    });
+  }
+  const { rolesForMany } = source;
+  if (rolesForMany !== undefined) {
+    it("answers for several tenants what rolesFor answers for each", async () => {
+      const tenants = [
+        ...new Set([options.tenant, ...(options.tenants ?? [])]),
+      ];
+      const keyOf = (role: CustomRole): string =>
+        `${role.tenant ?? ""}\u0000${role.name}`;
+      const byTenantAndName = (left: CustomRole, right: CustomRole): number =>
+        keyOf(left) < keyOf(right) ? -1 : Number(keyOf(left) > keyOf(right));
+      const each: CustomRole[] = [];
+      for (const tenant of tenants) {
+        each.push(...(await source.rolesFor(tenant)));
+      }
+      const many = await rolesForMany.call(source, tenants);
+      for (const role of many) {
+        expect(tenants).toContain(role.tenant);
+      }
+      expect(many.toSorted(byTenantAndName)).toStrictEqual(
+        each.toSorted(byTenantAndName),
+      );
+      expect(await rolesForMany.call(source, [])).toStrictEqual([]);
     });
   }
 }
