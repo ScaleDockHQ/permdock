@@ -103,11 +103,6 @@ export default defineConfig({
       // BS243: the generated permdock.* helpers embed the compiled policy as a literal.
       // BS601: `@chat-adapter/catalog` 4.42 and `@workflow/world` 5.0 are transitive and
       // inside the release-age window of the ranges 0.53 asks for.
-      // BS721, BS722, BS723: pg-topo 1.0.0-alpha.8 reads `"public"."roles"."id"%type` as a type
-      // and takes overloads for one function: permitted_quotes_rows(text, uuid) and (text, uuid[])
-      // for a duplicate, and permdock_is_approver's overloads, which call each other, for a cycle.
-      // These are supabase/pg-toolbelt#609 and supabase/pg-toolbelt#610, fixed on
-      // main after 1.0.0-alpha.8: remove the three codes once a pg-topo release has both.
       // BS705: supabase:check runs permdock doctor before this, at its own threshold.
       // BS428: pg_get_expr prints ::text on a text argument, and the doctor's call
       // pattern stops before the cast, so quote_overviews and role_permissions
@@ -133,9 +128,6 @@ export default defineConfig({
         "BS601",
         "BS647",
         "BS705",
-        "BS721",
-        "BS722",
-        "BS723",
       ],
     },
   },

@@ -77,8 +77,7 @@ function fakeDelta(
       [id.kind, id.schema, id.table, id.name, ...(id.args ?? [])]
         .filter((part) => part !== undefined && part !== null)
         .join(":"),
-    hasBlockingDiagnostics: (list) =>
-      list.some((item) => item.severity === "error"),
+    isBlockingDiagnostic: (item) => item.severity === "error",
     provisionCoLocatedShadow: (url) => {
       provisioned.push(url);
       return Promise.resolve({
@@ -272,6 +271,59 @@ describe("rls verify --shadow", () => {
     expect(result.output).toContain('relation "auth.users" does not exist');
   });
 
+  it("lists only the blocking diagnostics", async () => {
+    const result = await verifyShadow({
+      ...base,
+      cwd: app(),
+      shadow: "postgres://shadow/empty",
+      loadDelta: () =>
+        Promise.resolve(
+          fakeDelta(
+            [],
+            [
+              {
+                code: "load-failed",
+                severity: "error",
+                message: 'relation "auth.users" does not exist',
+              },
+              {
+                code: "unsupported-statement",
+                severity: "warning",
+                message: "comment on extension skipped",
+              },
+            ],
+          ),
+        ),
+      openPool: pools().open,
+    });
+    expect(result.code).toBe(2);
+    expect(result.output).toContain("load-failed");
+    expect(result.output).not.toContain("unsupported-statement");
+  });
+
+  it("goes on when the diagnostics block nothing", async () => {
+    const result = await verifyShadow({
+      ...base,
+      cwd: app(),
+      shadow: "postgres://shadow/empty",
+      loadDelta: () =>
+        Promise.resolve(
+          fakeDelta(
+            [],
+            [
+              {
+                code: "unsupported-statement",
+                severity: "warning",
+                message: "comment on extension skipped",
+              },
+            ],
+          ),
+        ),
+      openPool: pools().open,
+    });
+    expect(result.code).toBe(0);
+  });
+
   it("names the package when pg-delta is not installed", async () => {
     const result = await verifyShadow({
       ...base,
@@ -282,6 +334,18 @@ describe("rls verify --shadow", () => {
     });
     expect(result.code).toBe(2);
     expect(result.output).toContain("@supabase/pg-delta");
+  });
+
+  it("names the release when the installed pg-delta is older", async () => {
+    const result = await verifyShadow({
+      ...base,
+      cwd: app(),
+      shadow: "postgres://shadow/empty",
+      loadDelta: () => Promise.resolve("outdated"),
+      openPool: pools().open,
+    });
+    expect(result.code).toBe(2);
+    expect(result.output).toContain("1.0.0-alpha.62 or later");
   });
 
   it("needs the pg-delta schema directory", async () => {
