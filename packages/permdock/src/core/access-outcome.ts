@@ -9,6 +9,7 @@ export type AccessOutcome =
   | "approval-required"
   | "anonymous"
   | "no-tenant"
+  | "suspended"
   | "no-membership"
   | "denied";
 
@@ -28,6 +29,7 @@ export function accessOutcome(decision: Decision): AccessOutcome {
       if (reasons.has("deny")) return "denied";
       if (reasons.has("anonymous")) return "anonymous";
       if (reasons.has("no-tenant")) return "no-tenant";
+      if (reasons.has("suspended")) return "suspended";
       if (reasons.has("no-membership")) return "no-membership";
       return "denied";
     }

@@ -32,6 +32,7 @@ export type DecisionDescription = {
 const TENANT_REASONS: ReadonlySet<string> = new Set([
   "tenant-mismatch",
   "no-membership",
+  "suspended",
   "no-tenant",
   "expired-membership",
   "scope",

@@ -31,9 +31,11 @@ import {
   activeFor,
   inTeam,
   isMembershipExpired,
+  missingMembership,
   nestedAppliesWithoutRow,
   nowSeconds,
   rowInScope,
+  suspensionFirst,
 } from "./tenancy.ts";
 import { epochSeconds, INVALID_NOW } from "./time.ts";
 import { decisionToken, tokenPayload } from "./token.ts";
@@ -91,8 +93,11 @@ function scopeOk(
   }
   const principal = subject.principal;
   const membership = grant.membership;
-  if (principal === null || membership === undefined) {
+  if (principal === null) {
     return { ok: false, reason: "no-membership" };
+  }
+  if (membership === undefined) {
+    return { ok: false, reason: missingMembership(principal) };
   }
   if (isMembershipExpired(membership, now)) {
     return { ok: false, reason: "expired-membership" };
@@ -113,7 +118,7 @@ function scopeOk(
           principal.tenant === undefined && principal.unheldTenant === undefined
             ? "no-tenant"
             : principal.tenant === undefined
-              ? "no-membership"
+              ? missingMembership(principal)
               : "tenant-mismatch",
       };
     }
@@ -448,11 +453,12 @@ export function evaluateSnapshot(
         });
       }
     }
+    const listed = suspensionFirst(subject.principal, denials);
     return done({
       outcome: "denied",
       denials:
-        denials.length > 0
-          ? denials
+        listed.length > 0
+          ? listed
           : [
               {
                 role: null,

@@ -347,6 +347,8 @@ export function buildSnapshot(input: {
                   plans: principal.plans,
                   tenant: principal.tenant,
                   memberships: principal.memberships,
+                  suspendedIn: principal.suspendedIn,
+                  disabledIn: principal.disabledIn,
                 }),
           delegation: toWireDelegation(
             snapshotDelegation(input.subject, input.delegated !== undefined),

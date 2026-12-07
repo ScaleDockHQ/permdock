@@ -59,6 +59,12 @@
                 "tenant": {
                   "type": "string"
                 },
+                "suspendedIn": {
+                  "$ref": "#/$defs/strings"
+                },
+                "disabledIn": {
+                  "$ref": "#/$defs/strings"
+                },
                 "memberships": {
                   "type": "array",
                   "items": {

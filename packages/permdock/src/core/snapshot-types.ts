@@ -35,6 +35,13 @@ export type ExpandedSnapshot = {
       readonly plans?: readonly string[];
       readonly tenant?: string;
       readonly memberships?: readonly Membership[];
+      /**
+       * As `Principal.suspendedIn`; a check for a tenant listed here answers
+       * `suspended`.
+       */
+      readonly suspendedIn?: readonly string[];
+      /** As `Principal.disabledIn`. */
+      readonly disabledIn?: readonly string[];
     } | null;
     /**
      * OAuth `scope` and RFC 9396 `authorization_details`, as the token carried

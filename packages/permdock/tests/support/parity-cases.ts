@@ -35,7 +35,8 @@ const namedRows: readonly unknown[] = [
 /**
  * Subjects of the SaaS, named-scopes and large-policy fixtures: roles on a
  * tenant, a conditioned allow, a deny, a plan grantee, nested scopes, custom
- * roles, global roles and an anonymous subject.
+ * roles, global roles, a suspended tenant, a disabled membership and an
+ * anonymous subject.
  */
 export function parityCases(): readonly ParityCase[] {
   const saasPermissions = listPermissions(saas.policy.permissions);
@@ -48,6 +49,13 @@ export function parityCases(): readonly ParityCase[] {
         ["alice at globex", saas.alice, "globex"],
         ["bob at acme", saas.bob, "acme"],
         ["bob at a tenant he does not hold", saas.bob, "globex"],
+        ["bob at a suspended tenant", saas.suspended, "globex"],
+        [
+          "bob at a tenant his membership is disabled in",
+          saas.disabled,
+          "globex",
+        ],
+        ["carol at her only tenant, suspended", saas.carol, "acme"],
       ] as const
     ).map(([name, user, tenant]): ParityCase => ({
       name: `saas, ${name}`,

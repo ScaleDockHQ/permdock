@@ -125,6 +125,7 @@ An app obligation's `name` is lower case letters, digits, `_` and `-`, starting 
 | `pdp-unavailable`                                                              | The remote PDP timed out, returned a non-2xx, or the instance came from core `getPermDock` rather than `permdock/pdp` for a delegated permission                                                                                                                                                                                                                                                                                                                     |
 | `pdp-invalid-response`                                                         | The remote body was not an AuthZEN evaluation response                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `tenant-mismatch`, `no-membership`, `no-tenant`, `scope`, `expired-membership` | Tenancy misses ([tenancy](/docs/concepts/tenancy))                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `suspended`                                                                    | The requested tenant is in the principal's `suspendedIn` or `disabledIn`: the tenant is suspended, or every membership row there is disabled. `role` is the role whose membership is missing, or `null` when the principal holds no membership a candidate names ([tenancy](/docs/concepts/tenancy#suspended-tenants))                                                                                                                                               |
 | `stale-credentials`                                                            | The permission is in the policy's `fresh` list and the subject's memberships come from a token behind the `MembershipSource` authorization version, or either version is missing ([Supabase token hook](/docs/adapters/supabase-hook)); `role` is `null`                                                                                                                                                                                                             |
 | `last-holder`, `max-holders`, `transfer-only`                                  | A role change would break the role's `min`, `max` or `transferOnly` (only from `decideRoleChange`, [ownership](/docs/concepts/ownership))                                                                                                                                                                                                                                                                                                                            |
 | `not-assignable-by`, `self-demotion`                                           | The subject may not make this role change, or it targets themselves ([ownership](/docs/concepts/ownership))                                                                                                                                                                                                                                                                                                                                                          |
@@ -143,7 +144,7 @@ A `deny` denial from a grant with a `name` carries `detail: { name }`, so `PermD
 
 ### Access outcome
 
-`accessOutcome(decision)` reduces a decision to the closed union `AccessOutcome`: `granted`, `approval-required`, `anonymous`, `no-tenant`, `no-membership` or `denied`. A screen branches on it instead of reading `denials`:
+`accessOutcome(decision)` reduces a decision to the closed union `AccessOutcome`: `granted`, `approval-required`, `anonymous`, `no-tenant`, `suspended`, `no-membership` or `denied`. A screen branches on it instead of reading `denials`:
 
 ```ts
 import { accessOutcome } from "permdock";
@@ -153,13 +154,17 @@ switch (accessOutcome(permdock.decide(permissions.post.read))) {
     return redirect("/sign-in");
   case "no-tenant":
     return redirect("/organisations");
+  case "suspended":
+    return redirect("/suspended");
   case "no-membership":
     return notFound();
   default: // granted, approval-required, denied
 }
 ```
 
-A denied decision is `anonymous`, `no-tenant` or `no-membership` when one of its `denials` has that reason, tested in that order. A `deny` among the denials makes it `denied`, so an explicit deny is never shown as a missing membership. Every other reason is `denied`.
+A denied decision is `anonymous`, `no-tenant`, `suspended` or `no-membership` when one of its `denials` has that reason, tested in that order. A `deny` among the denials makes it `denied`, so an explicit deny is never shown as a suspension or a missing membership. Every other reason is `denied`.
+
+`AccessOutcome` and `DenialReason` are closed, so an exhaustive `switch` with a `never` default stops compiling when a member is added. `suspended` joined both in the release that introduced it.
 
 ### alternatives
 

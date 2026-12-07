@@ -52,6 +52,8 @@ export type SaasUser = {
     readonly id: string;
     readonly roles: readonly string[];
   }[];
+  readonly suspendedIn?: readonly string[];
+  readonly disabledIn?: readonly string[];
 };
 
 const readers = [roles.viewer, roles.member, roles.admin, roles.owner];
@@ -115,6 +117,19 @@ export const alice: SaasUser = {
 export const bob: SaasUser = {
   id: "bob",
   memberships: [{ scope: "tenant", id: "acme", roles: ["member"] }],
+};
+
+/** Bob, also a member of `globex`, which is suspended. */
+export const suspended: SaasUser = { ...bob, suspendedIn: ["globex"] };
+
+/** Bob, with every membership row in `globex` disabled. */
+export const disabled: SaasUser = { ...bob, disabledIn: ["globex"] };
+
+/** A member of `acme` only, which is suspended. */
+export const carol: SaasUser = {
+  id: "carol",
+  memberships: [],
+  suspendedIn: ["acme"],
 };
 
 export const ownProject = {

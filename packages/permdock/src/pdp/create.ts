@@ -126,6 +126,7 @@ function isLocalShortCircuit(decision: Decision): boolean {
       case "relation-unavailable":
       case "tenant-mismatch":
       case "no-membership":
+      case "suspended":
       case "no-tenant":
       case "scope":
       case "expired-membership":

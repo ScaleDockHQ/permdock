@@ -389,7 +389,7 @@ A user whose tenant is suspended (`rls.suspension.scopes.<root>`, without `keep`
 - `subjectFromSupabase` reads it as `principal.suspendedIn`.
 - `permdock_subject()` and `permdock_subject(p_tenant)` return it as `suspendedIn`. For a tenant, a user with no membership who is suspended there gets the record with `memberships: []` and `suspendedIn: [tenant]` instead of `null`; a user who was never a member still gets `null`.
 - `suspended_in_for(p_user uuid) returns jsonb` is the reader behind both, granted to `supabase_auth_admin` only.
-- RLS is unchanged: the user holds no membership there, so every policy denies. `suspendedIn` only lets the application show "your organisation is suspended" instead of "not a member".
+- RLS is unchanged: the user holds no membership there, so every policy denies. In the application, a check for a tenant in `suspendedIn` is `denied` with reason `suspended` instead of `no-membership`, and `accessOutcome` answers `suspended` ([tenancy](/docs/concepts/tenancy#suspended-tenants)).
 - A source that declares the tenant suspension in its own `suspension` option is read without that filter, so its suspended tenants are listed too. PermDock 0.40 and earlier wrote a reader that always answered `[]` for such a source; doctor `PD145` names a migration that still holds it.
 - A token refresh that reuses its claims keeps the `suspended_in` it holds until `authz_ver` moves.
 - A tenant beyond the 16th says nothing: `suspendedIn` is not a proof of absence.
@@ -407,7 +407,7 @@ A membership row whose `disabledAt` column is set has no entry in `memberships`,
 - `subjectFromSupabase` reads it as `principal.disabledIn`, and `permdock_subject()` and `permdock_subject(p_tenant)` return it as `disabledIn`. For a tenant, a user whose rows there are all disabled gets the record with `memberships: []` and `disabledIn: [tenant]` instead of `null`.
 - `disabled_in_for(p_user uuid) returns jsonb` is the reader behind both, granted to `supabase_auth_admin` only.
 - A live membership in the same tenant, on any source, keeps the tenant out: the user is still a member there.
-- RLS is unchanged. `disabledIn` only lets the application show "your access to this organisation was disabled" instead of "signed out".
+- RLS is unchanged. In the application, a check for a tenant in `disabledIn` is `denied` with reason `suspended`, as for `suspendedIn`; read the two lists to tell "your organisation is suspended" from "your access to this organisation was disabled".
 
 ## Claims other packages own
 

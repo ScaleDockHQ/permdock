@@ -166,7 +166,7 @@ The [policy rules](/docs/concepts/policies) gain one step between collecting gra
 2. **Scope match.** Drop a grant whose role is scoped unless a membership of exactly that scope matches the request (no cascade): the membership sits inside the active tenant; the row's key for the scope equals the membership `id` and each declared ancestor key equals its `within` entry; or, for a resource role, the row is the membership's resource or a descendant through declared parents. Expired memberships (`expiresAt` in the past) contribute nothing: no roles, no tenant in `tenants()`, no active tenant, and no authority in `assignableRoles()` or `decideRoleChange`. For collection actions, the active tenant must be one of the membership tenants holding the role.
 3. Any matching `deny` wins. Deny overrides allow across scopes: a global `deny` beats a tenant `allow`; a tenant `deny` beats a team `allow`.
 4. Any matching `allow` grants (or `approval-required`). Allows OR together across scopes.
-5. Nothing matched: `denied`. Reasons gain `tenant-mismatch` (the row belongs to another tenant), `no-membership` (the requested tenant is not one of the subject's), `no-tenant` (the subject holds tenant-scoped roles but no tenant is active; PermDock never infers one from the row), `scope` (the role is held but not for this row) and `expired-membership`.
+5. Nothing matched: `denied`. Reasons gain `tenant-mismatch` (the row belongs to another tenant), `no-membership` (the requested tenant is not one of the subject's), `suspended` (the requested tenant is in the principal's `suspendedIn` or `disabledIn`, [below](#suspended-tenants)), `no-tenant` (the subject holds tenant-scoped roles but no tenant is active; PermDock never infers one from the row), `scope` (the role is held but not for this row) and `expired-membership`.
 6. Intersect with delegation, unchanged.
 
 ```mermaid
@@ -182,6 +182,28 @@ flowchart LR
 ```
 
 `can()` still never throws and a subject with memberships and no active tenant is simply denied everything tenant-scoped. `simulate` accepts `{ roles, memberships, tenant }` so a test or a "view as" screen can ask "what would a Globex viewer see" without a real membership ([UI](/docs/concepts/ui)).
+
+### Suspended tenants
+
+A check for a tenant in the principal's `suspendedIn` or `disabledIn` is `denied` with reason `suspended`, where a tenant in neither list answers `no-membership`. `accessOutcome` names it `suspended`, so a screen can show "this organisation is suspended" instead of "not found".
+
+```ts
+const permdock = getPermDockSync(
+  policy,
+  { id: "u_1", memberships: [], suspendedIn: ["acme"] },
+  { tenant: "acme" },
+);
+
+permdock.decide(permissions.project.list);
+// { outcome: "denied", denials: [{ role: null, reason: "suspended" }], alternatives: [] }
+```
+
+- **The lists are subject inputs.** `subjectFromSupabase` reads them from the `suspended_in` and `disabled_in` claims the [Supabase token hook](/docs/adapters/supabase-hook#suspended-tenants) writes. Another adapter's `subject` function sets them from its own source. Each list is cut at 16 ids, so a tenant past the 16th answers `no-membership`.
+- **Only a denial changes.** `suspended` never turns a granted decision into a denial. A global role still grants its permissions while the requested tenant is suspended, and a membership the source keeps (`keep`) still grants its kept permissions.
+- **Deny overrides.** A matching `deny` answers `deny`, and `accessOutcome` then answers `denied`.
+- **Every denial for that tenant carries it.** A candidate whose role the principal holds in another tenant is denied `suspended` with that role. When no denial says so, `suspended` leads the list with `role: null`, which covers a principal whose only tenant is the suspended one.
+- **A snapshot carries both lists** on `subject.principal`, so the client answers the same reason as the server.
+- **RLS is unchanged.** The principal holds no membership in the tenant, so every policy denies.
 
 ### Organisation roles with team reach
 
