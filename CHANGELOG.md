@@ -2,6 +2,12 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.42.0 (2026-12-07)
+
+- `authorizationProvider` fills better-supabase's `functions.idsReaching` from `reachable_<root>_ids_by_permission` at the root scope, so better-supabase's API key scope check accepts a key the creator reaches through a share. It needs better-supabase 0.99.0 or later to take effect.
+- `grantedPermissions({ reachable: true })` also lists what the subject could hold on some row of a tenant: a key a role allows under a row condition, and a key a share, a relation or `authenticated()` gives once the subject holds the grant's `requires` there. `permdock rls generate` writes its SQL mirror on Supabase, `reachable_<root>_ids_by_permission(p_permission)`, and the Supabase manifest lists it. Both are a ceiling to mint credentials such as API keys against, never an access check.
+- `permdock` now requires `@supabase/pg-delta` 1.0.0-alpha.62 and `@supabase/pg-topo` 1.0.0-alpha.9 or newer, which better-supabase 0.98.0 installs. `rls verify --shadow` lists only the diagnostics pg-delta marks as blocking, and stops with the release it needs when it finds an older pg-delta. Doctor PD125 no longer leaves out a duplicate or a cycle between overloads of one function, because pg-topo 1.0.0-alpha.9 tells overloads apart.
+
 ## 0.41.0 (2026-12-07)
 
 - A snapshot-backed instance returns the same instance from `tenant(id)` for the same id, so checking many permissions against one tenant builds that tenant's subject and reads once, without a cache in the app.
