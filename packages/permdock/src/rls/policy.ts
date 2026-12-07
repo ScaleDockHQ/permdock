@@ -274,7 +274,7 @@ export function buildPolicy<Row>(
 }
 
 /** Several policies as one script, refusing two with one name on one table. */
-export function policiesSql(policies: readonly RlsPolicy[]): string {
+function policiesSql(policies: readonly RlsPolicy[]): string {
   const seen = new Set<string>();
   for (const policy of policies) {
     const key = `${policy.schema}.${policy.table}.${policy.name}`;

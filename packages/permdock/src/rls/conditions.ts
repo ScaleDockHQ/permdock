@@ -182,7 +182,7 @@ function grantKey(permission: Permission, grant: number | undefined): string {
 }
 
 /** The signed-in user's id, once per statement. */
-export function userSql(options: RlsSqlOptions): string {
+function userSql(options: RlsSqlOptions): string {
   switch (options.user) {
     case "auth":
       return "(select auth.uid())";
@@ -200,7 +200,7 @@ export function userSql(options: RlsSqlOptions): string {
  * the helper once and let Postgres use an index on the column; `in (select
  * ...)` hashes the set and filters every row instead.
  */
-export function permittedSql(
+function permittedSql(
   options: RlsSqlOptions,
   target: string,
   permission: Permission,
@@ -246,7 +246,7 @@ export function permittedTextSql(
 }
 
 /** `<target> = any(array(select member_<scope>_ids()))`. */
-export function memberSql(
+function memberSql(
   options: RlsSqlOptions,
   target: string,
   scope: string | undefined,
