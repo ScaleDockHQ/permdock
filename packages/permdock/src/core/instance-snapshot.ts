@@ -1,6 +1,6 @@
 import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { Permission } from "./permission-types.ts";
-import type { Policy } from "./policy-types.ts";
+import type { Grant, Policy } from "./policy-types.ts";
 import type {
   ExpandedSnapshot,
   SnapshotAssignable,
@@ -79,6 +79,16 @@ export function snapshotOf(
     new Set(roles),
     now,
   );
+  // A grant held through many memberships is one object: its grantee is read once.
+  const periodBounds = new Map<Grant, boolean>();
+  const isPeriodBound = (grant: Grant): boolean => {
+    let bound = periodBounds.get(grant);
+    if (bound === undefined) {
+      bound = periodBound(policy, grant);
+      periodBounds.set(grant, bound);
+    }
+    return bound;
+  };
   const built = buildSnapshot(
     compact<Parameters<typeof buildSnapshot>[0]>({
       subject,
@@ -111,7 +121,7 @@ export function snapshotOf(
               !interactiveOnlyRefuses(subject, item.grant.permission)),
         )
         .map((item) =>
-          periodBound(policy, item.grant)
+          isPeriodBound(item.grant)
             ? Object.assign({}, item, {
                 grant: freezeDeep({ ...item.grant, portable: false }),
               })

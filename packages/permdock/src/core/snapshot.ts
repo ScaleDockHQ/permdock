@@ -255,11 +255,19 @@ export function buildSnapshot(input: {
   const narrowed =
     (wanted !== undefined && wanted !== "all") ||
     (wanted === undefined && principal?.tenant !== undefined);
+  // A membership holds many grants: its tenant is read once.
+  const tenantsByMembership = new Map<Membership, string | undefined>();
+  const tenantOfMembership = (membership: Membership): string | undefined => {
+    if (!tenantsByMembership.has(membership)) {
+      tenantsByMembership.set(membership, tenantOf(membership, scopes));
+    }
+    return tenantsByMembership.get(membership);
+  };
   const listed = (membership: Membership | undefined): boolean => {
     if (!narrowed || membership === undefined) {
       return true;
     }
-    const tenant = tenantOf(membership, scopes);
+    const tenant = tenantOfMembership(membership);
     return tenant === undefined || shown.has(tenant);
   };
   const kept = input.grants
@@ -271,7 +279,7 @@ export function buildSnapshot(input: {
       const tenant =
         item.membership === undefined
           ? undefined
-          : tenantOf(item.membership, scopes);
+          : tenantOfMembership(item.membership);
       return tenant === undefined || !truncated.has(tenant);
     })
     .map((item) =>
@@ -286,12 +294,17 @@ export function buildSnapshot(input: {
     input.holding,
   );
   const ids: Record<string, string> = {};
+  const idFields = new Map<string, string | undefined>();
   for (const item of input.grants) {
     const name = item.grant.permission.resource;
-    const field = input.idOf?.(name);
+    if (!idFields.has(name)) {
+      idFields.set(name, input.idOf?.(name));
+    }
+    const field = idFields.get(name);
     if (
       field !== undefined &&
       field !== "id" &&
+      !Object.hasOwn(ids, name) &&
       included(item.grant.permission)
     ) {
       ids[name] = field;
