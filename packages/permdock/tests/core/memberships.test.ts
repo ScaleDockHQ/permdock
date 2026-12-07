@@ -260,7 +260,7 @@ describe(claimsFirst, () => {
       JSON.parse(JSON.stringify(stale.snapshot())),
     );
     expect(
-      snapshot.grants.some((grant) => grant.permission === "doc.delete"),
+      snapshot.grants.some(([permission]) => permission === "doc.delete"),
     ).toBe(false);
     expect(fromSnapshot(snapshot).can(permissions.doc.delete, row)).toBe(false);
     expect(at(3, 3).can(permissions.doc.delete, row)).toBe(true);

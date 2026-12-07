@@ -12,7 +12,12 @@ import type {
   SnapshotCustom,
   SnapshotStatic,
   SnapshotTypeLevel,
+  SnapshotPermissionRef,
+  SnapshotTermsHead,
   SnapshotWireAssignable,
+  SnapshotWireCondition,
+  SnapshotWireGrant,
+  SnapshotWirePermission,
   SnapshotWireTerms,
   SnapshotWireTypeLevel,
 } from "./snapshot-types.ts";
@@ -158,8 +163,98 @@ function pushRef(
   refs.push([term, member]);
 }
 
+/** The fields of a permission its key, `{}` and `instance` already say. */
+function wirePermission(leaf: Permission): SnapshotWirePermission {
+  const { key, scope, resource, action, meta, kind } = leaf;
+  const split = key.lastIndexOf(".");
+  const derived =
+    split > 0 &&
+    key.slice(0, split) === resource &&
+    key.slice(split + 1) === action;
+  return {
+    key,
+    ...(derived ? {} : { resource, action }),
+    ...(scope === keyToScope(key) ? {} : { scope }),
+    ...(Object.keys(meta).length === 0 ? {} : { meta }),
+    ...(kind === "instance" ? {} : { kind }),
+  };
+}
+
+/** A permission's default scope: its key with each `.` as `:`. */
+function keyToScope(key: string): string {
+  return key.replaceAll(".", ":");
+}
+
+const FULL_PERMISSION = [
+  "scope",
+  "resource",
+  "action",
+  "meta",
+  "kind",
+] as const;
+
+/** A wire permission with the fields `wirePermission` left out put back. */
+function readPermission(value: unknown): Permission {
+  if (!isRecord(value) || typeof value["key"] !== "string") {
+    throw bad("permissions must be a list of objects with a key");
+  }
+  const key = value["key"];
+  if (FULL_PERMISSION.every((field) => value[field] !== undefined)) {
+    // SAFETY: every field is present; a leaf passed in whole keeps its identity.
+    return value as unknown as Permission;
+  }
+  const split = key.lastIndexOf(".");
+  const resource =
+    value["resource"] ?? (split > 0 ? key.slice(0, split) : undefined);
+  const action =
+    value["action"] ?? (split > 0 ? key.slice(split + 1) : undefined);
+  if (typeof resource !== "string" || typeof action !== "string") {
+    throw bad(`permission '${key}' needs a resource and an action`);
+  }
+  const scope = value["scope"] ?? keyToScope(key);
+  const meta = value["meta"] ?? {};
+  const kind = value["kind"] ?? "instance";
+  if (
+    typeof scope !== "string" ||
+    !isRecord(meta) ||
+    (kind !== "instance" && kind !== "collection")
+  ) {
+    throw bad(`permission '${key}' has a malformed scope, meta or kind`);
+  }
+  // SAFETY: meta is an object; its fields are action metadata the policy wrote.
+  return {
+    key,
+    scope,
+    resource,
+    action,
+    meta: meta as Permission["meta"],
+    kind,
+  };
+}
+
+/** Indexes as runs: `[from, to]` for three or more consecutive indexes. */
+function toRanges(indexes: readonly number[]): SnapshotPermissionRef[] {
+  const out: SnapshotPermissionRef[] = [];
+  let at = 0;
+  while (at < indexes.length) {
+    const from = indexes[at] ?? 0;
+    let end = at;
+    while (indexes[end + 1] === (indexes[end] ?? 0) + 1) {
+      end += 1;
+    }
+    if (end - at >= 2) {
+      out.push([from, indexes[end] ?? from]);
+      at = end + 1;
+    } else {
+      out.push(from);
+      at += 1;
+    }
+  }
+  return out;
+}
+
 function wireAssignable(entries: readonly SnapshotAssignable[] | undefined): {
-  readonly permissions?: readonly Permission[];
+  readonly permissions?: readonly SnapshotWirePermission[];
   readonly assignable?: readonly SnapshotWireAssignable[];
 } {
   if (entries === undefined) {
@@ -169,17 +264,62 @@ function wireAssignable(entries: readonly SnapshotAssignable[] | undefined): {
   const at = new Map<string, number>();
   const assignable = entries.map((entry): SnapshotWireAssignable => ({
     ...entry,
-    permissions: entry.permissions.map((leaf) => {
-      let index = at.get(leaf.key);
-      if (index === undefined) {
-        index = table.length;
-        at.set(leaf.key, index);
-        table.push(leaf);
-      }
-      return index;
-    }),
+    permissions: toRanges(
+      entry.permissions.map((leaf) => {
+        let index = at.get(leaf.key);
+        if (index === undefined) {
+          index = table.length;
+          at.set(leaf.key, index);
+          table.push(leaf);
+        }
+        return index;
+      }),
+    ),
   }));
-  return { permissions: table, assignable };
+  return { permissions: table.map(wirePermission), assignable };
+}
+
+const HEAD_KEY_SET: ReadonlySet<string> = new Set([
+  "effect",
+  "role",
+  "to",
+  "scope",
+]);
+
+/**
+ * Each distinct head once, and every terms entry as its head index, or `[head,
+ * rest]` when it holds more than a head.
+ */
+function splitHeads(conditions: readonly SnapshotWireTerms[]): {
+  readonly heads: SnapshotTermsHead[];
+  readonly conditions: SnapshotWireCondition[];
+} {
+  const heads: SnapshotTermsHead[] = [];
+  const at = new Map<string, number>();
+  const entries = conditions.map((terms): SnapshotWireCondition => {
+    const head: Record<string, unknown> = {};
+    const rest: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(terms)) {
+      if (HEAD_KEY_SET.has(key)) {
+        head[key] = value;
+      } else {
+        rest[key] = value;
+      }
+    }
+    const canon = canonicalJson(head);
+    let index = at.get(canon);
+    if (index === undefined) {
+      index = heads.length;
+      at.set(canon, index);
+      // SAFETY: head holds only the head keys of a terms entry.
+      heads.push(head as SnapshotTermsHead);
+    }
+    // SAFETY: rest holds the terms entry without its head keys.
+    return Object.keys(rest).length === 0
+      ? index
+      : [index, rest as Exclude<SnapshotWireCondition, number>[1]];
+  });
+  return { heads, conditions: entries };
 }
 
 /** The `requires` table with keys of the same holding written once. */
@@ -319,8 +459,9 @@ export function compactSnapshot(
       ? undefined
       : wireMemberships(principal.memberships);
   const wireRequired = wireRequires(requires);
+  const split = splitHeads(conditions);
   return freezeDeep({
-    v: 2 as const,
+    v: 3 as const,
     ...header,
     subject:
       principal === null || shaped === undefined
@@ -338,14 +479,15 @@ export function compactSnapshot(
     ...(usesBundle && bundle !== undefined ? { bundle: bundle.digest } : {}),
     ...wireAssignable(assignable),
     ...(wireRequired === undefined ? {} : { requires: wireRequired }),
-    conditions,
+    heads: split.heads,
+    conditions: split.conditions,
     ...(lists.length === 0 ? {} : { lists }),
-    grants: compacted.map(({ permission, refs }) => {
+    grants: compacted.map(({ permission, refs }): SnapshotWireGrant => {
       const [only] = refs;
-      return {
+      return [
         permission,
-        cond: refs.length === 1 && typeof only === "number" ? only : refs,
-      };
+        refs.length === 1 && typeof only === "number" ? only : refs,
+      ];
     }),
     ...(held === undefined ? {} : { static: held }),
     ...(custom === undefined ? {} : { custom }),
@@ -484,6 +626,69 @@ function readTerms(
 }
 
 /**
+ * The terms of each `conditions` entry: its head with the rest of its terms.
+ * Throws on an entry that is neither a `heads` index nor `[head, rest]`.
+ */
+function withHeads(
+  conditions: unknown,
+  heads: readonly Readonly<Record<string, unknown>>[],
+): readonly Readonly<Record<string, unknown>>[] {
+  if (!Array.isArray(conditions)) {
+    throw bad("conditions must be a list");
+  }
+  return conditions.map((entry: unknown) => {
+    const pair: readonly unknown[] = Array.isArray(entry) ? entry : [entry];
+    const head = indexInto(heads, pair[0]);
+    const rest = pair[1] ?? {};
+    if (head === undefined || pair.length > 2 || !isRecord(rest)) {
+      throw bad(
+        "conditions must hold a heads index or [head, terms] per entry",
+      );
+    }
+    return inTermOrder({ ...head, ...rest });
+  });
+}
+
+/**
+ * The order `snapshotGrant` writes terms in, so a grant read back from a head
+ * and its rest serialises as it did before it was split.
+ */
+const TERM_ORDER = [
+  "effect",
+  "role",
+  "to",
+  "where",
+  "check",
+  "approval",
+  "scope",
+  "membership",
+  "requires",
+  "portable",
+  "fields",
+  "validity",
+  "name",
+  "meta",
+  "obligations",
+] as const;
+
+function inTermOrder(
+  terms: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  const out: Record<string, unknown> = {};
+  for (const key of TERM_ORDER) {
+    if (Object.hasOwn(terms, key)) {
+      out[key] = terms[key];
+    }
+  }
+  for (const [key, value] of Object.entries(terms)) {
+    if (!Object.hasOwn(out, key)) {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
+/**
  * The grants of a wire document as the `Snapshot` model holds them. Throws on a
  * `conditions` that is not a list of objects, a reference that is not an index
  * into `conditions`, `lists` or the memberships, so a malformed document never
@@ -492,12 +697,13 @@ function readTerms(
 export function expandGrants(record: Readonly<Record<string, unknown>>): {
   readonly grants: readonly SnapshotGrant[];
 } {
-  const conditions = record["conditions"];
+  const heads = record["heads"];
   const grants = record["grants"];
   const lists = record["lists"] ?? [];
-  if (!Array.isArray(conditions) || !conditions.every(isRecord)) {
-    throw bad("conditions must be a list of objects");
+  if (!Array.isArray(heads) || !heads.every(isRecord)) {
+    throw bad("heads must be a list of objects");
   }
+  const conditions = withHeads(record["conditions"], heads);
   if (!Array.isArray(grants)) {
     throw bad("grants must be a list");
   }
@@ -510,11 +716,15 @@ export function expandGrants(record: Readonly<Record<string, unknown>>): {
   const resolved = conditions.map((terms) => readTerms(terms, lists, place));
   return {
     grants: grants.flatMap((grant: unknown): SnapshotGrant[] => {
-      if (!isRecord(grant) || typeof grant["permission"] !== "string") {
-        throw bad("grant must be { permission, cond }");
+      if (
+        !Array.isArray(grant) ||
+        grant.length !== 2 ||
+        typeof grant[0] !== "string"
+      ) {
+        throw bad("grant must be [permission, cond]");
       }
-      const permission = grant["permission"];
-      const cond = grant["cond"];
+      const permission: string = grant[0];
+      const cond: unknown = grant[1];
       const refs: unknown[] = Array.isArray(cond) ? cond : [cond];
       if (refs.length === 0) {
         throw bad(`grant '${permission}' has an empty cond list`);
@@ -553,17 +763,37 @@ export function expandGrants(record: Readonly<Record<string, unknown>>): {
 function expandAssignable(
   snapshot: Snapshot,
 ): readonly SnapshotAssignable[] | undefined {
-  const table = snapshot.permissions ?? [];
-  return snapshot.assignable?.map((entry): SnapshotAssignable => ({
+  if (snapshot.assignable === undefined) {
+    return undefined;
+  }
+  const table = (snapshot.permissions ?? []).map(readPermission);
+  const leafAt = (index: unknown): Permission => {
+    const leaf = indexInto(table, index);
+    if (leaf === undefined) {
+      throw bad(
+        "assignable has a permission that is not an index into permissions",
+      );
+    }
+    return leaf;
+  };
+  return snapshot.assignable.map((entry): SnapshotAssignable => ({
     ...entry,
-    permissions: entry.permissions.map((index) => {
-      const leaf = indexInto(table, index);
-      if (leaf === undefined) {
-        throw bad(
-          "assignable has a permission that is not an index into permissions",
-        );
+    permissions: entry.permissions.flatMap((ref): Permission[] => {
+      if (!Array.isArray(ref)) {
+        return [leafAt(ref)];
       }
-      return leaf;
+      const [from, to] = ref;
+      if (
+        ref.length !== 2 ||
+        typeof from !== "number" ||
+        typeof to !== "number" ||
+        to < from
+      ) {
+        throw bad("assignable has a permission range that is not [from, to]");
+      }
+      return Array.from({ length: to - from + 1 }, (_, at) =>
+        leafAt(from + at),
+      );
     }),
   }));
 }
@@ -719,6 +949,7 @@ function readHeader(
   bundle: ClientBundle | undefined,
 ): Omit<ExpandedSnapshot, "grants"> {
   const {
+    heads: _heads,
     conditions: _conditions,
     lists: _lists,
     grants: _grants,
@@ -742,7 +973,7 @@ function readHeader(
   const principal = subject.principal;
   return {
     ...rest,
-    v: 2,
+    v: 3,
     subject:
       principal?.memberships === undefined
         ? {

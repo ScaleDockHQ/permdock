@@ -1,5 +1,5 @@
 {
-  "v": 2,
+  "v": 3,
   "issuedAt": "2023-11-14T22:13:20Z",
   "subject": {
     "principal": {
@@ -10,7 +10,7 @@
   },
   "roles": ["member"],
   "tenants": [],
-  "conditions": [
+  "heads": [
     {
       "effect": "allow",
       "role": "member",
@@ -21,10 +21,6 @@
       }
     }
   ],
-  "grants": [
-    {
-      "permission": "post.read",
-      "cond": 0
-    }
-  ]
+  "conditions": [0],
+  "grants": [["post.read", 0]]
 }

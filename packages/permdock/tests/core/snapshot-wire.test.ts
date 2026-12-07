@@ -125,7 +125,7 @@ function canonHeader(value: {
   return canonicalJson(rest);
 }
 
-describe("snapshot wire v2", () => {
+describe("snapshot wire", () => {
   it("decodes to the flat form the server evaluated", () => {
     assert(
       property(
