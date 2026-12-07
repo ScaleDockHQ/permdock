@@ -411,7 +411,7 @@ export default {
       expect(indexes).not.toContain('"public"."invoice"');
     });
 
-    it("indexes the tenant column of hand-written policies with --helpers-only unless an index leads with it", async () => {
+    it("indexes the tenant column of hand-written policies with --helpers-only unless a full index leads with it", async () => {
       const cwd = project(
         true,
         ", helpersOnly: true, tables: { invoice: 'invoices', quote: 'quotes' }",
@@ -422,6 +422,14 @@ export default {
         `create table public.notes (id uuid primary key, organization_id uuid not null);
 create table public.tags (id uuid primary key, organization_id uuid not null);
 create index tags_organization_id_idx on public.tags (organization_id);
+create table public.files (id uuid primary key, organization_id uuid, deleted_at timestamptz);
+create index files_live_idx on public.files (organization_id) where deleted_at is null;
+create table public.links (id uuid primary key, organization_id uuid);
+create index links_set_idx on public.links (organization_id) where organization_id is not null;
+create policy files_read on public.files for select to authenticated
+  using (organization_id = any(array(select permdock.permitted_organization_ids('invoice.read'))));
+create policy links_read on public.links for select to authenticated
+  using (organization_id = any(array(select permdock.permitted_organization_ids('invoice.read'))));
 create policy notes_read on public.notes for select to authenticated
   using (organization_id in (select permdock.permitted_organization_ids('invoice.read')));
 create policy tags_read on public.tags for select to authenticated
@@ -445,6 +453,11 @@ create policy tags_read on public.tags for select to authenticated
         'create index if not exists "permdock_notes_organization_id_idx" on "public"."notes" ("organization_id");',
       );
       expect(indexes).not.toContain('"public"."tags"');
+      // a partial index cannot serve an unfiltered read; one on is not null can
+      expect(indexes).toContain(
+        'create index if not exists "permdock_files_organization_id_idx" on "public"."files" ("organization_id");',
+      );
+      expect(indexes).not.toContain('"public"."links"');
     });
 
     it("keeps policies on unmapped resources and warns that they target the resource name", async () => {

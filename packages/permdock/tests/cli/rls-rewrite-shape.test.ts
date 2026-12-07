@@ -84,6 +84,25 @@ create policy c on public.doc for select using (org_id = any (select permdock.pe
     ]);
   });
 
+  it("skips a column only a partial index leads with, and counts one partial on is not null", async () => {
+    const sql = `create policy a on public.doc for select using (org_id in (select permdock.permitted_organization_ids('doc.read')));`;
+    const table = `create table public.doc (id uuid primary key, org_id uuid, status text);\n`;
+    const partial = await rewrite(
+      sql,
+      `${table}create index doc_org_live on public.doc (org_id) where status = 'live';`,
+    );
+    expect(partial.skipped.map((item) => item.reason)).toStrictEqual([
+      "no-index",
+    ]);
+    expect(partial.text).toBe(sql);
+    const notNull = await rewrite(
+      sql,
+      `${table}create index doc_org_set on public.doc (org_id) where org_id is not null;`,
+    );
+    expect(notNull.skipped).toStrictEqual([]);
+    expect(notNull.rewrites).toHaveLength(1);
+  });
+
   it("leaves function bodies, other schemas and other subqueries alone", async () => {
     const sql = `create function f() returns setof uuid language sql as $$ select id from public.doc where org_id in (select permdock.permitted_organization_ids('doc.read')) $$;
 create policy a on public.doc for select using (org_id in (select app.permitted_organization_ids('doc.read')));

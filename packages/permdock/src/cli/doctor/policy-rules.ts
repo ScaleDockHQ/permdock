@@ -398,7 +398,10 @@ function privilegeFindings(
 type Scan = {
   readonly policies: readonly FoundPolicy[];
   readonly privileges: Privileges;
-  /** The first column of each index, primary key and unique key, per table. */
+  /**
+   * The first column of each full btree index, primary key and unique key, per
+   * table.
+   */
   readonly leads: ReadonlyMap<string, ReadonlySet<string>>;
   readonly duplicates: readonly DoctorFinding[];
 };
@@ -417,10 +420,31 @@ function addLead(
   set.add(unquote(column));
 }
 
+/**
+ * Whether an index serves an unfiltered read on its first column: a btree that
+ * is not partial, or whose only predicate is `<column> is not null`.
+ */
+function servesEveryRow(text: string, column: string): boolean {
+  const method = /\)?\s*using\s+(\w+)\s*\(/iu.exec(text);
+  if (method !== null && group(method, 1).toLowerCase() !== "btree") {
+    return false;
+  }
+  const where = /\bwhere\b([\s\S]*?);?\s*$/iu.exec(text);
+  if (where === null) {
+    return true;
+  }
+  const predicate = group(where, 1)
+    .replaceAll(/[\s()"]/gu, "")
+    .toLowerCase();
+  return predicate === `${unquote(column)}isnotnull`;
+}
+
 function keyLeads(text: string, leads: Map<string, Set<string>>): void {
   const index = CREATE_INDEX.exec(text);
   if (index !== null) {
-    addLead(leads, group(index, 1), group(index, 2));
+    if (servesEveryRow(text, group(index, 2))) {
+      addLead(leads, group(index, 1), group(index, 2));
+    }
     return;
   }
   const table = CREATE_TABLE.exec(text) ?? ALTER_TABLE.exec(text);
@@ -443,8 +467,9 @@ function keyLeads(text: string, leads: Map<string, Set<string>>): void {
 }
 
 /**
- * The first column of each index, primary key and unique key `sqls` create, per
- * `schema.table`, generated indexes included.
+ * The first column of each full btree index (or one partial only on `col is not
+ * null`), primary key and unique key `sqls` create, per `schema.table`,
+ * generated indexes included.
  */
 export function indexLeads(
   sqls: readonly string[],

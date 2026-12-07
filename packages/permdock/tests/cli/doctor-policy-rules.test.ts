@@ -81,10 +81,26 @@ describe("doctor policy rules", () => {
         `create table public.doc (id uuid primary key, org_id uuid not null, unique (org_id, id));\n`,
         `create table public.doc (org_id uuid primary key);\n`,
         `${TABLE}alter table public.doc add constraint doc_org unique (org_id, owner_id);\n`,
+        `${TABLE}create index doc_org_live on public.doc (org_id) where org_id is not null;\n`,
+        `${TABLE}create index doc_org_live on public.doc using btree ("org_id") where ("org_id" IS NOT NULL);\n`,
       ]) {
         expect(
           await policyRule("PD147", migration(`${keyed}${policy}`), config),
         ).toStrictEqual([]);
+      }
+    });
+
+    it("does not count a partial index or one another access method builds", async () => {
+      for (const partial of [
+        `${TABLE}create index doc_org_active on public.doc (org_id) where owner_id is not null;\n`,
+        `${TABLE}create index doc_org_active on public.doc (org_id) where active;\n`,
+        `${TABLE}create index doc_org_hash on public.doc using hash (org_id);\n`,
+      ]) {
+        expect(
+          (
+            await policyRule("PD147", migration(`${partial}${policy}`), config)
+          ).map((item) => item.target),
+        ).toStrictEqual(["public.doc.org_id"]);
       }
     });
   });
