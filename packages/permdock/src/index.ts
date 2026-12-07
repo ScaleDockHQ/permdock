@@ -349,6 +349,7 @@ export type {
   OperationData,
   OperationDefinition,
   OperationEffect,
+  OperationExplanation,
   OperationInput,
   OperationMap,
   OperationMeta,
