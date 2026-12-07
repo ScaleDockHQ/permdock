@@ -139,7 +139,7 @@ console.log(JSON.stringify(await pd125({ cwd: ${JSON.stringify(cwd)}, config: {}
       "supabase/schemas/b.sql": "create table public.t (id int);",
     });
     const cacheDir = join(cwd, "cache");
-    const run = (): Promise<readonly string[]> =>
+    const run = (): Promise<readonly (string | undefined)[]> =>
       withSqlMemo({ cacheDir }, async () =>
         (await pd125({ cwd, config: NONE })).map((finding) => finding.target),
       );
