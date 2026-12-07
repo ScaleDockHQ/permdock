@@ -68,6 +68,11 @@ export type EvalEnv = {
    * freeze, no alternatives. Never set where a decision leaves the instance.
    */
   readonly outcomeOnly?: boolean;
+  /**
+   * With `outcomeOnly`: still read the data a token would bind, so a call whose
+   * data cannot be read throws as it does when the token is built.
+   */
+  readonly checkPayload?: boolean;
   readonly customRoles: readonly CustomRole[];
   readonly customGrants: readonly CustomGrant[];
   /**

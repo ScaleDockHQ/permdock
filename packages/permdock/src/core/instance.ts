@@ -198,17 +198,31 @@ export function buildInstance(
         };
   };
 
+  // can() returns only whether the outcome is `granted`. While nothing hears
+  // the decision it skips the token and the freeze; a sink or a listener gets
+  // the same event as before.
   const canImpl = (
     permission: Permission,
     data?: unknown,
     options?: DecideOptions,
   ): boolean => {
+    const call = options?.call ?? "can";
+    const env = envFor(call !== "simulate", call === "can");
+    const unheard =
+      envBase.sink === undefined &&
+      listeners.decision.size === 0 &&
+      listeners.denied.size === 0 &&
+      listeners.approval.size === 0;
     try {
       return (
-        decideImpl(permission, data, {
-          ...options,
-          call: options?.call ?? "can",
-        }).outcome === "granted"
+        evaluate(
+          policy,
+          subject,
+          permission,
+          data,
+          { ...options, call },
+          unheard ? { ...env, outcomeOnly: true, checkPayload: true } : env,
+        ).outcome === "granted"
       );
     } catch {
       return false;
