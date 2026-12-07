@@ -1,7 +1,19 @@
 import type { Permission } from "../core/permission-types.ts";
 import type { RlsColumn, RlsValue } from "./types.ts";
 
-import { escapeSqlIdent, quoteSqlLiteral } from "../core/sql.ts";
+/**
+ * A single-quoted literal with embedded quotes doubled. The same rule as
+ * `quoteSqlLiteral` in core, restated so this entry shares no chunk with core:
+ * a shared chunk added about 90 bytes gzip to every other entry.
+ */
+export function quoteSqlLiteral(value: string): string {
+  return `'${value.replaceAll("'", "''")}'`;
+}
+
+/** A double-quoted identifier with embedded quotes doubled. */
+function escapeSqlIdent(name: string): string {
+  return `"${name.replaceAll('"', '""')}"`;
+}
 
 const CONDITION: unique symbol = Symbol("permdock.rls.condition");
 

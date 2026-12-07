@@ -12,9 +12,9 @@ import type {
   UntypedDatabase,
 } from "./types.ts";
 
-import { quoteSqlLiteral } from "../core/sql.ts";
 import {
   isRlsCondition,
+  quoteSqlLiteral,
   rlsConditions,
   rlsIdent,
   roleSql,
