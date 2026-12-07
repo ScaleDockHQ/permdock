@@ -459,8 +459,8 @@ catalogs:
       specifier: 3.0.1
       version: 3.0.1
     better-supabase:
-      specifier: 0.98.0
-      version: 0.98.0
+      specifier: 0.99.0
+      version: 0.99.0
     botid:
       specifier: 1.5.14
       version: 1.5.14
@@ -1771,7 +1771,7 @@ importers:
         version: 3.14.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.98.0(c4b5aa9704958083e06bc4fdb4772e43)
+        version: 0.99.0(c4b5aa9704958083e06bc4fdb4772e43)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -2802,7 +2802,7 @@ importers:
         version: 1.0.0
       better-supabase:
         specifier: 'catalog:'
-        version: 0.98.0(3cacfbe97b999ab7c85da87216bec66e)
+        version: 0.99.0(3cacfbe97b999ab7c85da87216bec66e)
       better-supabase-floor:
         specifier: npm:better-supabase@0.87.0
         version: better-supabase@0.87.0(3cacfbe97b999ab7c85da87216bec66e)
@@ -3129,7 +3129,7 @@ importers:
         version: 7.0.184(zod@4.6.7)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.98.0(c4b5aa9704958083e06bc4fdb4772e43)
+        version: 0.99.0(c4b5aa9704958083e06bc4fdb4772e43)
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@electric-sql/pglite@0.5.10)(@opentelemetry/api@1.10.0)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(arktype@2.2.10)(effect@3.22.6)(mysql2@3.24.5(@types/node@26.6.11))(pg@8.23.1)(postgres@3.4.7)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
@@ -10416,8 +10416,8 @@ packages:
       zod:
         optional: true
 
-  better-supabase@0.98.0:
-    resolution: {integrity: sha512-NbCJ89Ds1sSgryU0d9VbewogqcxaJBeVSkOm6KS+QU8TjNF2zWE32ggaxFgVK87T4wbJHCZUBcBDJ6tqRkL0ww==}
+  better-supabase@0.99.0:
+    resolution: {integrity: sha512-+3m9P3PJ8tMGh1SZMhBYQVX251ktJEu8NOlAMoADjvOt2wZ3aLVmjeMvJ3ldjgcIF5YzvGZlvpnTbqee0hovrg==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -23756,7 +23756,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.98.0(3cacfbe97b999ab7c85da87216bec66e):
+  better-supabase@0.99.0(3cacfbe97b999ab7c85da87216bec66e):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
@@ -23816,7 +23816,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.98.0(c4b5aa9704958083e06bc4fdb4772e43):
+  better-supabase@0.99.0(c4b5aa9704958083e06bc4fdb4772e43):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
