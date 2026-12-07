@@ -307,6 +307,17 @@ export function matchScopedMembership(
   }
   const memberships = principal.memberships ?? [];
   const root = rootScope(scopes);
+  const declared =
+    typeof scope === "string" && findScope(scopes, scope) !== undefined;
+  // The root scope when `activeFor` holds a membership at `scope` to the
+  // active tenant: the same answer for every membership at that scope.
+  const activeRoot =
+    typeof scope === "string" &&
+    declared &&
+    root !== undefined &&
+    scopeChain(scopes, scope).includes(root)
+      ? root
+      : undefined;
   let sawExpired = false;
   let sawWrongScope = false;
   let sawTenantMismatch = false;
@@ -322,13 +333,17 @@ export function matchScopedMembership(
     }
     if (typeof scope === "string") {
       if (
-        findScope(scopes, scope) === undefined ||
+        !declared ||
         membership.scope !== scope ||
         !inTeam(membership, scopes, team)
       ) {
         continue;
       }
-      if (!activeFor(membership, scopes, principal.tenant)) {
+      if (
+        activeRoot !== undefined &&
+        (principal.tenant === undefined ||
+          scopeIdOf(membership, activeRoot) !== principal.tenant)
+      ) {
         sawNoTenant ||=
           principal.tenant === undefined &&
           principal.unheldTenant === undefined;

@@ -46,7 +46,7 @@ export function teamShared(
 export function heldSlot(shared: TeamShared, subject: Subject): HeldSlot {
   let slot = shared.held.get(subject);
   if (slot === undefined) {
-    slot = { subject, roles: undefined };
+    slot = { subject, roles: undefined, whole: undefined };
     shared.held.set(subject, slot);
   }
   return slot;

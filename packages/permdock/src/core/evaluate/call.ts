@@ -3,7 +3,7 @@ import type { Scope } from "../scopes.ts";
 import type { ResourceRoleWalk } from "../tenancy.ts";
 import type { EvaluationCall, HeldRoles, Rows } from "./state.ts";
 
-import { actorRequiredVias, isSupportMembership } from "../elevated.ts";
+import { isSupportMembership } from "../elevated.ts";
 import { emitSafe } from "../events.ts";
 import { resourceRoleCondition } from "../grantee-conditions.ts";
 import { resolveRelated } from "../relation-walk.ts";
@@ -126,7 +126,7 @@ export function lacksActor(
   scopes: readonly Scope[],
 ): boolean {
   const { subject, now, env } = call;
-  const actorVias = actorRequiredVias(call.policy.index.supports);
+  const { actorVias } = call.policy.index;
   return (
     actorVias.size > 0 &&
     subject.actor === undefined &&

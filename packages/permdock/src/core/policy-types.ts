@@ -638,6 +638,8 @@ export type PolicyOAuthScope = {
 export type PolicyIndex = {
   readonly declaredRoles: ReadonlySet<string>;
   readonly supports: readonly SupportSpec[];
+  /** The `via` of each support membership that demands an actor. */
+  readonly actorVias: ReadonlySet<string>;
   /** The grants `grantList` returns, by permission key, in the same order. */
   readonly grantsByKey: ReadonlyMap<string, readonly Grant[]>;
   /** What custom-role resolution shares: ceilings and grants by role. */

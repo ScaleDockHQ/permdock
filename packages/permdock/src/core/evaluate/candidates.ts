@@ -330,15 +330,21 @@ export function evaluateCandidate(
           env.customRoles,
           env.customGrants,
         );
-  const merged: Grant = freezeDeep(
-    compact({
-      ...grant,
-      where: combineWhere(
-        combineWhere(grant.where, granteeMatch.where),
-        requirement,
-      ),
-    }),
-  );
+  // A frozen grant with nothing to add to its condition is the merged grant.
+  const merged: Grant =
+    granteeMatch.where === undefined &&
+    requirement === undefined &&
+    Object.isFrozen(grant)
+      ? grant
+      : freezeDeep(
+          compact({
+            ...grant,
+            where: combineWhere(
+              combineWhere(grant.where, granteeMatch.where),
+              requirement,
+            ),
+          }),
+        );
   const condition = evaluateGrantCondition(
     merged,
     permission,

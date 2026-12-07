@@ -42,6 +42,11 @@ export type HeldRoles = {
 export type HeldSlot = {
   readonly subject: Subject;
   roles: HeldRoles | undefined;
+  /**
+   * Whether no membership is suspended down to a list of permissions, so the
+   * subject stands for every permission as it is.
+   */
+  whole: boolean | undefined;
 };
 
 /** The inputs every stage of one `evaluate` call reads. */

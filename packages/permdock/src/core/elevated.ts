@@ -243,18 +243,6 @@ export function evaluateBreakGlass(
   return { kind: "granted", obligations };
 }
 
-/**
- * Support memberships (`via: 'support'`) the subject holds that demand an
- * actor.
- */
-export function actorRequiredVias(
-  supports: readonly SupportSpec[],
-): ReadonlySet<string> {
-  return new Set(
-    supports.filter((spec) => spec.actorRequired).map((spec) => spec.role),
-  );
-}
-
 /** Whether a membership is a support membership of one of the given kinds. */
 export function isSupportMembership(
   membership: Membership,

@@ -4,7 +4,7 @@ import type { DecideOptions } from "../permdock.ts";
 import type { Permission } from "../permission-types.ts";
 import type { Policy } from "../policy-types.ts";
 import type { Subject } from "../subject.ts";
-import type { EvaluationCall, EvaluationState } from "./state.ts";
+import type { EvaluationCall, EvaluationState, HeldSlot } from "./state.ts";
 
 import { APPROVAL_POLICY_UNAVAILABLE } from "../approval-state.ts";
 import { contactAllows } from "../contact.ts";
@@ -27,6 +27,17 @@ import { deniedNow, deniedWithAlternatives } from "./complete.ts";
 import { delegatedAllows, noAllowDecision } from "./post-allow.ts";
 import { quotaAllow } from "./quota.ts";
 
+/** Whether `subjectForPermission` returns `given` for every permission. */
+function wholeSubject(given: Subject, held: HeldSlot | undefined): boolean {
+  if (held?.subject !== given) {
+    return false;
+  }
+  held.whole ??= (given.principal?.memberships ?? []).every(
+    (membership) => membership.keep === undefined,
+  );
+  return held.whole;
+}
+
 /**
  * One decision, in stages: the call (clock, rows, delegated permission), the
  * subject (held roles, actor), the candidate grants (a matching deny ends
@@ -45,7 +56,9 @@ export function evaluate(
   const call: EvaluationCall = {
     policy,
     given,
-    subject: subjectForPermission(given, permission.key),
+    subject: wholeSubject(given, env.held)
+      ? given
+      : subjectForPermission(given, permission.key),
     permission,
     options,
     env,
