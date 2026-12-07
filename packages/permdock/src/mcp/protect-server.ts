@@ -26,6 +26,7 @@ import {
   definesCacheScope,
   sessionKey,
 } from "./mcp-auth.ts";
+import { registerOperationTools } from "./operation-tools.ts";
 import { throwRefusal, toolRefusal } from "./refusals.ts";
 
 const SESSIONS_PER_SERVER = 1000;
@@ -792,6 +793,16 @@ export function protectServer(
   guarded["registerTool"] = registerTool;
   guarded["registerPrompt"] = registerPrompt;
   guarded["registerResource"] = registerResource;
+  guarded["registerOperationTools"] = (given: unknown): unknown =>
+    registerOperationTools(
+      {
+        checks,
+        capabilities,
+        registerTool,
+        procedure: enforcement !== undefined,
+      },
+      given,
+    );
   // SAFETY: the register methods were just replaced by the guarded ones GuardedMcpServer declares.
   return server as unknown as GuardedMcpServer;
 }

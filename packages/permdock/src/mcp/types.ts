@@ -12,6 +12,7 @@ import type {
   ResourceMetadata,
   ResourceTemplate,
   ScopeChallengeHandler,
+  ServerContext,
   StandardSchemaWithJSON,
   ToolAnnotations,
   ToolCallback,
@@ -176,6 +177,30 @@ export type McpPromptConfig<
   readonly _meta?: Record<string, unknown>;
 };
 
+/**
+ * One operation `call_operation` runs: the input schema and the handler a tool
+ * registered for it would have.
+ */
+export type McpOperationTool<TInput = unknown> = {
+  /**
+   * Absent: the operation takes no input, and the handler receives `undefined`
+   * whatever the caller sent.
+   */
+  readonly inputSchema?: StandardSchemaWithJSON<unknown, TInput>;
+  readonly handler: (
+    input: TInput,
+    context: ServerContext,
+  ) => ReturnType<ToolCallback>;
+};
+
+/** The three tools `registerOperationTools` adds, by name. */
+export type McpOperationTools = Readonly<
+  Record<
+    "search_operations" | "describe_operation" | "call_operation",
+    RegisteredTool
+  >
+>;
+
 /** `McpServer` whose `register*` methods take a `permission` and decide first. */
 export type GuardedMcpServer = Omit<
   McpServer,
@@ -216,6 +241,16 @@ export type GuardedMcpServer = Omit<
     config: McpPromptConfig<TArgs>,
     handler: PromptCallback<TArgs>,
   ) => RegisteredPrompt;
+  /**
+   * Adds `search_operations`, `describe_operation` and `call_operation` for the
+   * operations in `tools`, each a key of the `operations` option. The first two
+   * answer only the operations `tools/list` would show the caller;
+   * `call_operation` validates `input` against `inputSchema` and runs the
+   * handler behind the check a tool registered with `operation` gets.
+   */
+  registerOperationTools: <TInputs>(tools: {
+    readonly [K in keyof TInputs]: McpOperationTool<TInputs[K]>;
+  }) => McpOperationTools;
 };
 
 /** A tool config when the tool's own procedure decides: no loader, no re-check. */
@@ -231,7 +266,10 @@ export type McpProcedureToolConfig<
  * `GuardedMcpServer` whose tools are listed and annotated by permission but
  * decided by the procedure they call.
  */
-export type ProcedureMcpServer = Omit<GuardedMcpServer, "registerTool"> & {
+export type ProcedureMcpServer = Omit<
+  GuardedMcpServer,
+  "registerTool" | "registerOperationTools"
+> & {
   registerTool: <
     TInput extends StandardSchemaWithJSON | undefined = undefined,
     TOutput extends StandardSchemaWithJSON | undefined = undefined,
