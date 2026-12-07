@@ -25,6 +25,8 @@ export type RlsSqlOptions = {
   readonly scope: string;
   readonly user: RlsUser;
   readonly idSet: RlsIdSet;
+  /** The element type `id-array` casts the helper's array to, `uuid` by default. */
+  readonly idType: string;
 };
 
 export type RlsGrantOptions = {
@@ -212,7 +214,9 @@ function permittedSql(
     case "array":
       return `${target} = any(array(select ${helper(options, `permitted_${scope}_ids`)}(${key})))`;
     case "id-array":
-      return `${target} = any((select ${helper(options, `permitted_${scope}_id_array`)}(${key})))`;
+      // The cast keeps `(select ...)` a scalar subquery: `any((select ...))`
+      // alone parses as `= any (subquery)`, the hashed filter of `in (select ...)`.
+      return `${target} = any((select ${helper(options, `permitted_${scope}_id_array`)}(${key}))::${options.idType}[])`;
     default: {
       const unknown: never = options.idSet;
       throw new TypeError(`PermDock: unknown idSet ${String(unknown)}`);
@@ -237,7 +241,7 @@ export function permittedTextSql(
     case "array":
       return `${text} = any(array(select i::text from ${helper(options, `permitted_${scope}_ids`)}(${key}) i))`;
     case "id-array":
-      return `${text} = any((select ${helper(options, `permitted_${scope}_id_array`)}(${key})::text[]))`;
+      return `${text} = any((select ${helper(options, `permitted_${scope}_id_array`)}(${key}))::text[])`;
     default: {
       const unknown: never = options.idSet;
       throw new TypeError(`PermDock: unknown idSet ${String(unknown)}`);

@@ -210,7 +210,7 @@ describe("rls presets", () => {
       { bucket: "docs", permissions: { delete: document.delete } },
     );
     expect(arrays[0]?.using).toBe(
-      `("bucket_id" = 'docs') and (split_part("name", '/', 1) = any((select "permdock".permitted_organization_id_array('document.delete')::text[])))`,
+      `("bucket_id" = 'docs') and (split_part("name", '/', 1) = any((select "permdock".permitted_organization_id_array('document.delete'))::text[]))`,
     );
   });
 
