@@ -85,6 +85,27 @@ export function snapshotGrant(
   return freezeDeep(entry);
 }
 
+/**
+ * `snapshotGrant` for every item, without its `requires`. A grant held through
+ * many memberships is written once and copied per membership.
+ */
+export function snapshotGrantsOf(
+  items: readonly SnapshotGrantItem[],
+  prepare: (grant: Grant) => Grant,
+): SnapshotGrant[] {
+  const written = new Map<Grant, SnapshotGrant>();
+  return items.map((item) => {
+    let base = written.get(item.grant);
+    if (base === undefined) {
+      base = snapshotGrant(prepare(item.grant), undefined);
+      written.set(item.grant, base);
+    }
+    return item.membership === undefined
+      ? base
+      : Object.freeze({ ...base, membership: freezeDeep(item.membership) });
+  });
+}
+
 const CARRIED: ReadonlySet<string> = new Set([
   "id",
   "roles",

@@ -63,7 +63,7 @@ import { previewSubject, simulateEvent } from "./simulate-preview.ts";
 import { compactSnapshot } from "./snapshot-compact.ts";
 import { collectSnapshotGrants, whereGrant } from "./snapshot-grants.ts";
 import { signSnapshot } from "./snapshot-sign.ts";
-import { snapshotGrant } from "./snapshot.ts";
+import { snapshotGrantsOf } from "./snapshot.ts";
 import {
   nowSeconds,
   relatesTo,
@@ -419,15 +419,18 @@ export function buildInstance(
     },
     where(permission: Permission, options?: WhereOptions): WhereResult {
       const given = subjectInTenant(subject, options?.tenant);
-      const grants = collectSnapshotGrants(
-        policy,
-        subject,
-        envBase.customRoles,
-        nowSeconds(),
-        customGrants,
-      )
-        .filter((item) => item.grant.permission.key === permission.key)
-        .map((item) => snapshotGrant(whereGrant(item.grant), item.membership));
+      const grants = snapshotGrantsOf(
+        collectSnapshotGrants(
+          policy,
+          subject,
+          envBase.customRoles,
+          nowSeconds(),
+          customGrants,
+          "held",
+          { key: permission.key, lookup: customLookup },
+        ),
+        whereGrant,
+      );
       return whereFromGrants(
         grants,
         compact({
