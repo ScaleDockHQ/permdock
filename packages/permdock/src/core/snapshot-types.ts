@@ -88,6 +88,12 @@ export type ExpandedSnapshot = {
    */
   readonly ids?: Readonly<Record<string, string>>;
   /**
+   * The resources that declare `self: true`, for the grants in `grants`,
+   * sorted: an instance check with no row reads the principal's own row. Absent
+   * when there is none.
+   */
+  readonly self?: readonly string[];
+  /**
    * The permission keys the policy's delegations let the actor use for the
    * principal, sorted; present only when one applies. Outside it a check is
    * `not-delegated`; inside it a token delegation, when there is one, must

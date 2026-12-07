@@ -95,6 +95,7 @@ type PresetOptions<
   readonly relations?: Readonly<Record<string, ResourceRelationInput>>;
   readonly restricted?: string | ResourceRestricted;
   readonly disclosure?: "hide" | "reveal";
+  readonly self?: true;
   readonly actions?: A;
   readonly collection?: C;
 };
@@ -110,6 +111,7 @@ type PresetResult<
   readonly relations?: Readonly<Record<string, ResourceRelationInput>>;
   readonly restricted?: string | ResourceRestricted;
   readonly disclosure?: "hide" | "reveal";
+  readonly self?: true;
   readonly actions: MergeActionRecords<BaseA, ToActionRecord<A>>;
   readonly collection?: MergeActionRecords<BaseC, ToActionRecord<C>>;
 };
@@ -189,6 +191,7 @@ function finishPreset<
     relations: options?.relations,
     restricted: options?.restricted,
     disclosure: options?.disclosure,
+    self: options?.self,
     actions,
     collection: Object.keys(collection).length === 0 ? undefined : collection,
   });

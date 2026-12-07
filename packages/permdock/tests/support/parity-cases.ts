@@ -7,6 +7,7 @@ import { listPermissions } from "../../src/core/permission-registry.ts";
 import * as large from "../fixtures/large-policy.ts";
 import * as named from "../fixtures/named-scopes.ts";
 import * as saas from "../fixtures/saas.ts";
+import * as self from "../fixtures/self.ts";
 
 /** One subject of one policy, with the rows a parity test asks about. */
 export type ParityCase = {
@@ -33,10 +34,10 @@ const namedRows: readonly unknown[] = [
 ];
 
 /**
- * Subjects of the SaaS, named-scopes and large-policy fixtures: roles on a
- * tenant, a conditioned allow, a deny, a plan grantee, nested scopes, custom
- * roles, global roles, a suspended tenant, a disabled membership and an
- * anonymous subject.
+ * Subjects of the SaaS, named-scopes, self and large-policy fixtures: roles on
+ * a tenant, a conditioned allow, a deny, a plan grantee, nested scopes, custom
+ * roles, global roles, a suspended tenant, a disabled membership, an anonymous
+ * subject and `self` resources.
  */
 export function parityCases(): readonly ParityCase[] {
   const saasPermissions = listPermissions(saas.policy.permissions);
@@ -77,6 +78,25 @@ export function parityCases(): readonly ParityCase[] {
         }),
       permissions: namedPermissions,
       rows: namedRows,
+    })),
+    ...(
+      [
+        ["ada at acme", self.ada, "acme"],
+        ["ada at a tenant she does not hold", self.ada, "globex"],
+        ["ada with no active tenant", self.ada, undefined],
+        ["a principal a deny matches", self.locked, "acme"],
+        ["anonymous", null, undefined],
+      ] as const
+    ).map(([name, user, tenant]): ParityCase => ({
+      name: `self, ${name}`,
+      build: () =>
+        getPermDockSync(
+          self.policy,
+          user,
+          tenant === undefined ? {} : { tenant },
+        ),
+      permissions: listPermissions(self.policy.permissions),
+      rows: self.rows,
     })),
     {
       name: "large policy, admin in one tenant and viewer in nine",

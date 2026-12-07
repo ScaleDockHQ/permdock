@@ -271,6 +271,13 @@ export type ResourceOptions<
    */
   readonly disclosure?: "hide" | "reveal";
   /**
+   * `true`: the resource's rows are principals. An instance check with no row
+   * reads the principal's own row: its id under the `id` field and, on a
+   * resource the first scope partitions, the active tenant under that scope's
+   * field. A row the caller passes is decided as given.
+   */
+  readonly self?: true;
+  /**
    * Named grant levels a custom role may pick per permission, each a row
    * condition (`where` shorthand or a `Condition`), such as `own`, `team` and
    * `all`. A level narrows the ceiling grant it applies to and never widens it;
@@ -320,6 +327,8 @@ export type ResourceNode<T = unknown> = {
   readonly restricted: string | undefined;
   readonly restrictedStops?: readonly string[];
   readonly disclosure: "hide" | "reveal";
+  /** Set when the resource declares `self: true`. */
+  readonly self?: true;
   readonly instanceActions: ReadonlySet<string>;
   readonly collectionActions: ReadonlySet<string>;
   /**

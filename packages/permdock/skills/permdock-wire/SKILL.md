@@ -85,7 +85,7 @@ Three files and one guard: `src/permissions.ts` (definitions), `src/policy.ts` (
    );
    ```
 
-   Short policy features that need no other skill -> [references/policy-options.md](references/policy-options.md): usage limits, `disclosure: 'hide'`, plan gates, `validFrom` / `validUntil`, step-up with `assurance()`, bot redaction with `bot()` and `permdock/botid`.
+   Short policy features that need no other skill -> [references/policy-options.md](references/policy-options.md): usage limits, `disclosure: 'hide'`, `self: true`, plan gates, `validFrom` / `validUntil`, step-up with `assurance()`, bot redaction with `bot()` and `permdock/botid`.
    ✓ At least one role grants the first guard's permission, and no client entry imports `policy.ts`.
 
 5. **Factory.** Create `src/permdock/server.ts` (or the adapter's documented factory file) with `createPermDock` from `permdock/<framework>`. Copy the exact return names. -> [references/adapters.md](references/adapters.md)

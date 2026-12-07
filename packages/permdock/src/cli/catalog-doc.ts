@@ -74,6 +74,7 @@ export function buildCatalog(
       parent: node?.parent,
       links: node?.links,
       disclosure: node?.disclosure,
+      self: node?.self,
       relations: node?.relations,
       version: node?.version,
       restricted: node?.restricted,
@@ -437,6 +438,7 @@ function compactResource(resource: {
   readonly parent?: CatalogDocument["resources"][string]["parent"] | undefined;
   readonly links?: CatalogDocument["resources"][string]["links"] | undefined;
   readonly disclosure?: "hide" | "reveal" | undefined;
+  readonly self?: true | undefined;
   readonly relations?: CatalogDocument["resources"][string]["relations"];
   readonly version?: string | undefined;
   readonly restricted?: string | undefined;
@@ -466,6 +468,7 @@ function compactResource(resource: {
           : resource.links,
       disclosure:
         resource.disclosure === "hide" ? ("hide" as const) : undefined,
+      self: resource.self,
       relations,
       version: resource.version,
       restricted: resource.restricted,

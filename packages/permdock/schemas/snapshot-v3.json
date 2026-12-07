@@ -261,6 +261,10 @@
         "type": "string"
       }
     },
+    "self": {
+      "$ref": "#/$defs/strings",
+      "description": "The resources whose instance check with no row reads the principal's own row, sorted."
+    },
     "delegated": {
       "$ref": "#/$defs/strings"
     },

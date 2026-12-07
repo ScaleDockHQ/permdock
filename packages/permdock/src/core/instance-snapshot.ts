@@ -144,6 +144,8 @@ export function snapshotOf(
       vocabulary: policy.vocabulary,
       scopes: snapshotScopes(policy),
       idOf: (name: string) => getResource(policy.permissions, name)?.id,
+      selfOf: (name: string) =>
+        getResource(policy.permissions, name)?.self === true,
       delegated,
       assignable:
         options.omitAssignable === true
