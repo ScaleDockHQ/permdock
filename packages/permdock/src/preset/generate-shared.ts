@@ -59,6 +59,18 @@ export function supabaseGlobal(ctx: Context): string | undefined {
   return `global: { clientInfo: { ${entries} } }`;
 }
 
+/**
+ * The options of a server-side supabase-js `createClient`: no session storage
+ * and no refresh timer, which a default client starts and a server process
+ * never stops. `clientInfo` rides along when the context sets it.
+ */
+export function supabaseServerOptions(ctx: Context): string {
+  const global = supabaseGlobal(ctx);
+  const auth =
+    "auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }";
+  return global === undefined ? `{ ${auth} }` : `{ ${auth}, ${global} }`;
+}
+
 export function ownedFile(path: string, contents: string): GeneratedFile {
   return { path, contents, kind: "owned" };
 }
