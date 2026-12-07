@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:981f6796bba1728a202365079e512823c744301f7b8a5eeeec2e2e17379e0cf2
+-- @bsb-hash sha256:c0dadc38b50416b6a8f7a197a83fd55e7b8dec789dad8a4833e5f115da59d761
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -108,8 +108,6 @@ $$;
 -- without the key, an API key (api_key) or a delegated token whose scopes
 -- don't map to it. An API key without scopes holds no permission. True
 -- for every other token, the service role included.
--- 0.14 named the cap bs_permission_cap; 0.15 still reads it when the new
--- claim is missing, so a cap from an older runAs keeps narrowing.
 create or replace function better_supabase.cap_allows(permission text)
 returns boolean
 language sql
@@ -153,7 +151,7 @@ as $$
   end
   from (select auth.jwt() as jwt) as token
   cross join lateral (
-    select coalesce(jwt -> 'bsb_permission_cap', jwt -> 'bs_permission_cap') as cap
+    select jwt -> 'bsb_permission_cap' as cap
   ) as capped
 $$;
 

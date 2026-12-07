@@ -1,6 +1,6 @@
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@3 managed
--- @bsb-hash sha256:38789cf8eb75569bd08d9c5bb7236229ab6f9aec1ebe4d27c0080dfbb9d29460
+-- @bsb-hash sha256:d26d20e3aa4b93cf73540fcbd80cccb909874058df13d430d9d883481f12d65e
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -1112,3 +1112,8 @@ create policy bsb_tenant_scope_update on "better_supabase"."support_requests" as
 create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as restrictive
   for delete to public
   using ("tenant_id" in (select better_supabase.member_organization_ids()));
+
+-- The tenant column every policy above filters on, for tables whose keys
+-- don't start with it.
+create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
+create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");

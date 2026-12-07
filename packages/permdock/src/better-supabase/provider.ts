@@ -116,6 +116,16 @@ export type AuthorizationProviderOptions<P = undefined> = {
    */
   readonly sharedFunctions?: boolean;
   /**
+   * Also list the two-argument helpers of `rls.tenantPureHelpers`
+   * (`permdock_<root>_has(p_grant, p_tenant)` and
+   * `permitted_<root>_permission_keys(p_id, p_keys)`) in better-supabase's
+   * `permissionFilters`, with the position of their tenant argument, so a
+   * shared function may pass its own tenant parameter to them. Needs
+   * better-supabase 0.98.0 or later; an older release checks the key argument
+   * only and would share a result across tenants.
+   */
+  readonly tenantFilters?: boolean;
+  /**
    * Fill better-supabase's `roleIn` with `permdock_role_in`, which the manifest
    * lists with `rls.customRoles` in `database` mode, so the `membership_roles`
    * trigger refuses another tenant's custom role. Needs better-supabase 0.77.0
@@ -360,23 +370,45 @@ function permissionsOf(
   });
 }
 
+/** One entry of better-supabase's `permissionFilters`. */
+type PermissionFilter = {
+  readonly keyArgument: number;
+  readonly tenantArgument?: number;
+};
+
 /**
  * better-supabase's `permissionFilters`: the one-argument helpers in
- * `rls.permissionFilters`, by `schema.name`. The two-argument helpers are never
- * listed: 0.87 checks the key argument only, so a caller could pass another
- * tenant and share the result.
+ * `rls.permissionFilters`, by `schema.name`. With `tenantFilters`, also the
+ * two-argument helpers of `rls.tenantPureHelpers`, each with the position of
+ * its tenant argument, which better-supabase 0.98.0 checks against the shared
+ * function's own tenant parameter. Without it they stay out: an older release
+ * checks the key argument only, so a caller could pass another tenant and share
+ * the result.
  */
 function permissionFiltersOf(
-  filters: SupabaseManifest["rls"]["permissionFilters"],
-): Readonly<Record<string, { readonly keyArgument: number }>> | undefined {
-  return filters.length === 0
-    ? undefined
-    : Object.fromEntries(
-        filters.map((filter) => [
-          filter.name,
-          { keyArgument: filter.keyPosition },
-        ]),
-      );
+  rls: Pick<SupabaseManifest["rls"], "permissionFilters" | "tenantPureHelpers">,
+  tenantFilters: boolean,
+): Readonly<Record<string, PermissionFilter>> | undefined {
+  const entries: (readonly [string, PermissionFilter])[] = [
+    ...rls.permissionFilters.map(
+      (filter) => [filter.name, { keyArgument: filter.keyPosition }] as const,
+    ),
+    ...(tenantFilters
+      ? rls.tenantPureHelpers.map(
+          (helper) =>
+            [
+              helper.name,
+              {
+                keyArgument: helper.keyPosition,
+                // Each tenant-pure helper takes the key and the tenant, so the
+                // tenant is the other of its two arguments.
+                tenantArgument: helper.keyPosition === 0 ? 1 : 0,
+              },
+            ] as const,
+        )
+      : []),
+  ];
+  return entries.length === 0 ? undefined : Object.fromEntries(entries);
 }
 /**
  * better-supabase's `delegation.scopes`, the same map `rls.tokenScopes`
@@ -395,9 +427,9 @@ function delegatedScopes(
  * and every catalog key with `sqlComplete` set from its `rowConditions` and
  * `levels` from the catalog. `isApprover` is set with `approvers` or `approver`
  * and `permdock_is_approver`: `approver` fills its `'ai-tool'` entry.
- * `canApprove` is never set. `personas: 'roles'` is sent as written, with the
- * `fixtureRoles` the manifest names. Throws when the manifest or catalog is
- * invalid, or when the tenant scope is ambiguous.
+ * `personas: 'roles'` is sent as written, with the `fixtureRoles` the manifest
+ * names. Throws when the manifest or catalog is invalid, or when the tenant
+ * scope is ambiguous.
  */
 export function authorizationProvider<P = undefined>(
   options: AuthorizationProviderOptions<P>,
@@ -444,7 +476,10 @@ export function authorizationProvider<P = undefined>(
       "sharedFunctions: true needs tables: true, because each listed table must be a `tenant` entry of `tables`.",
     );
   }
-  const permissionFilters = permissionFiltersOf(rls.permissionFilters);
+  const permissionFilters = permissionFiltersOf(
+    rls,
+    options.tenantFilters === true,
+  );
   const sharedFunctions =
     options.sharedFunctions === true &&
     options.tables === true &&

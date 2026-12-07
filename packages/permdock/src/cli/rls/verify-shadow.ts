@@ -49,7 +49,7 @@ type ShadowDiagnostic = {
 
 type ShadowPool = { readonly end: () => Promise<void> };
 
-/** The part of `@supabase/pg-delta` 1.0.0-alpha.61 this check calls. */
+/** The part of `@supabase/pg-delta` this check calls, as of 1.0.0-alpha.61. */
 export type ShadowPgDelta = {
   readonly planSchemaFiles: (
     target: ShadowPool,
