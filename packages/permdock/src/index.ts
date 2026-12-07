@@ -587,6 +587,7 @@ export { catalogFingerprint } from "./core/catalog-fingerprint.ts";
 export { canonicalJson } from "./core/canonical-json.ts";
 export { sha256Digest } from "./core/sha256.ts";
 export {
+  attenuate,
   coveredByDelegation,
   delegatedPermissions,
 } from "./core/delegation.ts";
