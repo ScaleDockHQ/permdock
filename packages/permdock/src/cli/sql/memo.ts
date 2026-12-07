@@ -19,6 +19,8 @@ type SqlRun = {
   /** The facts directory, or `undefined` when facts stay in memory. */
   readonly factsDir: string | undefined;
   readonly facts: Map<string, Promise<unknown>>;
+  /** Synchronous values by slot, then by text: statement ranges. */
+  readonly derived: Map<string, Map<string, unknown>>;
 };
 
 const runs = new AsyncLocalStorage<SqlRun>();
@@ -51,6 +53,7 @@ export function withSqlMemo<T>(
           ? undefined
           : join(options.cacheDir, "sql-facts", cliVersion()),
       facts: new Map(),
+      derived: new Map(),
     },
     task,
   );
@@ -76,6 +79,34 @@ export function memoParse<T>(
     run.parsedLength += text.length;
   }
   return parsed;
+}
+
+/**
+ * `compute(text)`, once per slot and text inside a run: for a value that is
+ * cheap to keep and costs a pass over the whole text, such as its statement
+ * ranges, which a doctor run otherwise splits once per check.
+ */
+export function memoDerived<T>(
+  slot: string,
+  text: string,
+  compute: (text: string) => T,
+): T {
+  const run = runs.getStore();
+  if (run === undefined) {
+    return compute(text);
+  }
+  let values = run.derived.get(slot);
+  if (values === undefined) {
+    values = new Map();
+    run.derived.set(slot, values);
+  }
+  if (values.has(text)) {
+    // SAFETY: a slot holds only the values its one `compute` returns.
+    return values.get(text) as T;
+  }
+  const value = compute(text);
+  values.set(text, value);
+  return value;
 }
 
 export function sha256(text: string): string {

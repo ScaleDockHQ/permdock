@@ -7,6 +7,7 @@ import type { SqlFactsReader } from "../../src/cli/sql/memo.ts";
 
 import { parseSqlFile } from "../../src/cli/sql/ast.ts";
 import { cachedFacts, sqlFacts, withSqlMemo } from "../../src/cli/sql/memo.ts";
+import { statementRanges } from "../../src/cli/sql/statements.ts";
 
 const dirs: string[] = [];
 
@@ -70,6 +71,17 @@ describe("the SQL memo", () => {
         await expect(first).rejects.toThrow(/syntax error/u);
         expect(parseSqlFile("create tabel t;")).toBe(first);
       });
+    });
+  });
+
+  describe(statementRanges, () => {
+    it("splits a text once inside a run", async () => {
+      const [first, second] = await withSqlMemo({}, () =>
+        Promise.resolve([statementRanges(SQL), statementRanges(SQL)]),
+      );
+      expect(first).toHaveLength(2);
+      expect(second).toBe(first);
+      expect(statementRanges(SQL)).not.toBe(statementRanges(SQL));
     });
   });
 
