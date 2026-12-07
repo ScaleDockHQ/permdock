@@ -474,7 +474,7 @@ export const policy = definePolicy(permissions, {
           },
         }),
       );
-      expect(seen[0]).toContain("postgresql://localhost/postgres");
+      expect(seen[0]).toContain("--remote=postgresql://localhost/postgres");
       expect(
         seen.map((call) => call[call.indexOf("--type") + 1]),
       ).toStrictEqual(["security", "performance"]);

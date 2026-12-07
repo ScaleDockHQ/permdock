@@ -65,7 +65,10 @@ export const reviewQueue = pipeline(
 );
 
 // OpenFeature targets the resolved subject: the user and tenant PermDock read
-// from the verified claims, never a header the client sets.
+// from the verified claims, never a header the client sets. The callback is
+// total: a pipeline that runs it before `withPermDock()` compiles, so it reads
+// through the guard and targets an anonymous key instead of throwing on every
+// request.
 export const flags = pipeline(
   [
     withClaims({ jwks }),
@@ -73,8 +76,8 @@ export const flags = pipeline(
     withOpenFeature({
       client: OpenFeature.getClient(DOMAIN),
       flags: { "beta-editor": false },
-      context: (_request, ctx: { readonly permdock: PermDock }) => {
-        const user = ctx.permdock.subject.principal;
+      context: (_request, ctx: BaseContext) => {
+        const user = permdockOf(ctx)?.subject.principal;
         const tenant = user?.tenant;
         return {
           targetingKey: user?.id ?? "anonymous",

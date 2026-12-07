@@ -31,6 +31,7 @@ import {
   subjectFromMcp,
 } from "../../src/mcp/index.ts";
 import { subjectFromSupabase } from "../../src/supabase/index.ts";
+import * as scoped from "../fixtures/named-scopes.ts";
 import {
   adminUser,
   memberUser,
@@ -1337,5 +1338,60 @@ describe("permdock/mcp unscopedTokens", () => {
       arguments: { id: "p1" },
     });
     expect(refused.isError).toBe(true);
+  });
+});
+
+describe("permdock/mcp and an id from another tenant", () => {
+  // Modeled on supabase/mcp, whose project-scoped server let branch tools act
+  // on a foreign branch_id: scope must hold on every mutating tool, not only
+  // on list and create.
+  const assets = {
+    a1: { id: "a1", organization_id: "acme", customer_id: "c1" },
+    a2: { id: "a2", organization_id: "globex", customer_id: "c9" },
+  } as const;
+  const admin = {
+    id: "u1",
+    tenant: "acme",
+    roles: [],
+    memberships: [
+      { scope: "organization", id: "acme", roles: ["admin"], via: "staff" },
+    ],
+  };
+
+  it("refuses a granted tool when the id argument loads another tenant's row", async () => {
+    const server = new McpServer({ name: "assets", version: "1.0.0" });
+    const ran: string[] = [];
+    createPermDock(scoped.policy, { subject: () => admin })
+      .protectServer(server)
+      .registerTool(
+        "delete_asset",
+        {
+          permission: scoped.permissions.asset.delete,
+          inputSchema: idInput,
+          data: ({ id }) => (id === "a1" ? assets.a1 : assets.a2),
+        },
+        ({ id }) => {
+          ran.push(id);
+          return { content: [{ type: "text", text: `deleted ${id}` }] };
+        },
+      );
+    const { client } = await connect(server, {
+      authInfo: auth(["asset:delete"]),
+    });
+    const own = await client.callTool({
+      name: "delete_asset",
+      arguments: { id: "a1" },
+    });
+    expect(own.isError).not.toBe(true);
+    const foreign = await client.callTool({
+      name: "delete_asset",
+      arguments: { id: "a2" },
+    });
+    expect(foreign.isError).toBe(true);
+    expect(foreign.structuredContent).toMatchObject({
+      outcome: "denied",
+      permission: "asset.delete",
+    });
+    expect(ran).toStrictEqual(["a1"]);
   });
 });

@@ -7,7 +7,7 @@ import {
   generateKeyPair,
   importJWK,
 } from "jose";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 
 import type { JoseTokenVerifierOptions } from "../../src/jwt/types.ts";
 
@@ -424,6 +424,30 @@ describe("verifier", () => {
           : { "cache-control": `public, max-age=${String(maxAge)}` },
       );
     }
+
+    it("imports each key once per key list, and again after a refetch replaces the list", async () => {
+      const fake = fakeFetch(() => jwksResponse(120));
+      const verify = joseTokenVerifier({
+        jwks: "https://login.test/jwks",
+        issuer: ISSUER,
+        audience: AUDIENCE,
+        fetch: fake.fetch,
+      });
+      const importKey = vi.spyOn(globalThis.crypto.subtle, "importKey");
+      try {
+        const token = await sign();
+        for (let index = 0; index < 5; index += 1) {
+          expect((await verify.verify(token, {})).ok).toBe(true);
+        }
+        expect(importKey).toHaveBeenCalledTimes(1);
+        verify.purgeKeys();
+        expect((await verify.verify(token, {})).ok).toBe(true);
+        expect(importKey).toHaveBeenCalledTimes(2);
+        expect(fake.calls.length).toBe(2);
+      } finally {
+        importKey.mockRestore();
+      }
+    });
 
     it("fetches a URL instance or a string and caches within max-age", async () => {
       for (const jwks of [

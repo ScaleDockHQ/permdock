@@ -6,7 +6,7 @@ import {
   fieldsOf,
   ownedFile,
   pascal,
-  supabaseGlobal,
+  supabaseServerOptions,
 } from "./generate-shared.ts";
 
 function memoryData(ctx: Context): string {
@@ -220,7 +220,6 @@ export function backendApp(ctx: Context): {
   if (ctx.preset.backend !== "supabase") {
     return { imports: [], preamble: [], options: [] };
   }
-  const global = supabaseGlobal(ctx);
   return {
     imports: [
       `import { createClient } from "@supabase/supabase-js";`,
@@ -228,18 +227,13 @@ export function backendApp(ctx: Context): {
     ],
     preamble: [
       `// Server-only: the secret key lets subject_for read any user's memberships.`,
+      `// One module-level client with no session and no refresh timer.`,
       `const sources = postgrestSources(`,
-      ...(global === undefined
-        ? [
-            `  createClient(${env("SUPABASE_URL")} ?? "", ${env("SUPABASE_SECRET_KEY")} ?? ""),`,
-          ]
-        : [
-            `  createClient(`,
-            `    ${env("SUPABASE_URL")} ?? "",`,
-            `    ${env("SUPABASE_SECRET_KEY")} ?? "",`,
-            `    { ${global} },`,
-            `  ),`,
-          ]),
+      `  createClient(`,
+      `    ${env("SUPABASE_URL")} ?? "",`,
+      `    ${env("SUPABASE_SECRET_KEY")} ?? "",`,
+      `    ${supabaseServerOptions(ctx)},`,
+      `  ),`,
       `  { policy },`,
       `);`,
     ],

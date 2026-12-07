@@ -1,4 +1,10 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -98,6 +104,54 @@ describe("supabase plugin", () => {
       "permdock.manifest.json",
     );
   });
+
+  it.each([
+    ["supabase()", () => [supabase()]],
+    ["rls() and supabaseHook()", () => [rls(), supabaseHook()]],
+  ] as const)(
+    "%s write nothing on --check or --dry-run, and --check reports the drift",
+    async (_name, plugins) => {
+      const { dir } = await generate(plugins());
+      const fresh = filesOf(dir);
+      const hookFile = Object.keys(fresh).find((path) =>
+        path.endsWith("hook.sql"),
+      );
+      expect(hookFile).toBeDefined();
+      // Stale: one output changed by hand. Missing: the manifest deleted.
+      writeFileSync(join(dir, String(hookFile)), "-- edited by hand\n");
+      rmSync(join(dir, "permdock.manifest.json"), { force: true });
+      const before = filesOf(dir);
+      const policy = await requirePolicy(dir, POLICY, "missing policy");
+      for (const mode of [
+        { check: true, dryRun: false },
+        { check: false, dryRun: true },
+      ]) {
+        const result = await runGenerate({
+          cwd: dir,
+          policy,
+          config,
+          plugins: plugins(),
+          ctx: await projectContext(dir),
+          noCache: true,
+          ...mode,
+        });
+        expect(filesOf(dir)).toStrictEqual(before);
+        const drifted = result.files
+          .filter((file) => file.outcome !== "unchanged")
+          .map((file) => file.path)
+          .toSorted();
+        expect(drifted).toStrictEqual(
+          [
+            String(hookFile),
+            ...("permdock.manifest.json" in fresh
+              ? ["permdock.manifest.json"]
+              : []),
+          ].toSorted(),
+        );
+        expect(result.code).toBe(mode.check ? 1 : 0);
+      }
+    },
+  );
 
   it("skips the hook and the manifest on request", async () => {
     const { dir } = await generate([

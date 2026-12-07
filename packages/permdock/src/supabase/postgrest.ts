@@ -29,8 +29,14 @@ import { HOOK_API_SCHEMA, hookApiNames, PERMDOCK_SCHEMA } from "./sources.ts";
  */
 export type SupabaseRpcResult = {
   readonly data: unknown;
-  readonly error: { readonly message: string } | null;
+  readonly error: { readonly message: string; readonly code?: string } | null;
 };
+
+/**
+ * PostgREST's code for a function it cannot find in its schema cache: the
+ * function is not deployed, or not with these argument names.
+ */
+const FUNCTION_NOT_FOUND = "PGRST202";
 
 // Structural because of supabase/supabase-js#2902 (exact sub-package pins
 // install two postgrest-js copies) and supabase/supabase-js#2949. Import a
@@ -192,18 +198,25 @@ function versionOf(value: unknown): number | undefined {
     : undefined;
 }
 
-/** The `{ authz, custom_roles }` an `authz_versions_for` call answers. */
+/**
+ * The `{ authz, custom_roles }` an `authz_versions_for` call answers. Either
+ * value may be null, for a user or tenant with no version row yet.
+ */
 function combinedOf(
   data: unknown,
 ): { readonly authz: unknown; readonly roles: unknown } | undefined {
-  if (typeof data !== "object" || data === null) {
+  if (
+    typeof data !== "object" ||
+    data === null ||
+    !Object.hasOwn(data, "authz") ||
+    !Object.hasOwn(data, "custom_roles")
+  ) {
     return undefined;
   }
-  const authz: unknown = Reflect.get(data, "authz");
-  const roles: unknown = Reflect.get(data, "custom_roles");
-  return versionOf(authz) === undefined && versionOf(roles) === undefined
-    ? undefined
-    : { authz, roles };
+  return {
+    authz: Reflect.get(data, "authz"),
+    roles: Reflect.get(data, "custom_roles"),
+  };
 }
 
 /**
@@ -393,7 +406,15 @@ export function postgrestSources(
         const both =
           result.error === null ? combinedOf(result.data) : undefined;
         if (both === undefined) {
-          combinedMissing = true;
+          // Only a missing function, or an answer of another shape, turns the
+          // combined read off for this source. Any other error (a timeout, a
+          // 5xx, a stale token) falls back for this batch alone.
+          if (
+            result.error === null ||
+            result.error.code === FUNCTION_NOT_FOUND
+          ) {
+            combinedMissing = true;
+          }
           single(authz, "authz");
           single(roles, "roles");
           return;

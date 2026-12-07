@@ -44,7 +44,7 @@ function fake(
 const NO_ROWS = JSON.stringify({ results: [] });
 
 describe("rls verify --advisors", () => {
-  it("runs the security advisors on --db-url and maps lints to doctor codes", async () => {
+  it("runs the security advisors on --remote=<url> and maps lints to doctor codes", async () => {
     const seen: string[][] = [];
     const result = await runRlsAdvisors({
       cwd: "/app",
@@ -57,8 +57,7 @@ describe("rls verify --advisors", () => {
       "supabase",
       "db",
       "advisors",
-      "--db-url",
-      "postgresql://localhost/postgres",
+      "--remote=postgresql://localhost/postgres",
       "--type",
       "security",
       "--output-format",
@@ -167,7 +166,7 @@ describe("rls verify --advisors", () => {
     expect(result.code).toBe(2);
   });
 
-  it("checks the local stack without --db-url and passes on INFO rows only", async () => {
+  it("checks the local stack without a target flag and passes on INFO rows only", async () => {
     const seen: string[][] = [];
     const result = await runRlsAdvisors({
       cwd: "/app",
@@ -179,7 +178,16 @@ describe("rls verify --advisors", () => {
         NO_ROWS,
       ),
     });
-    expect(seen[0]).toContain("--local");
+    // The local stack is the CLI's default target; no deprecated flag is sent.
+    expect(seen[0]?.slice(0, 4)).toStrictEqual([
+      "supabase",
+      "db",
+      "advisors",
+      "--type",
+    ]);
+    expect(
+      seen.flat().filter((arg) => /^--(local|db-url)/u.test(arg)),
+    ).toStrictEqual([]);
     expect(result.code).toBe(0);
     expect(JSON.parse(result.output)).toMatchObject({
       errors: 0,
