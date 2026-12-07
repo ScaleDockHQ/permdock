@@ -411,6 +411,42 @@ export default {
       expect(indexes).not.toContain('"public"."invoice"');
     });
 
+    it("indexes the tenant column of hand-written policies with --helpers-only unless an index leads with it", async () => {
+      const cwd = project(
+        true,
+        ", helpersOnly: true, tables: { invoice: 'invoices', quote: 'quotes' }",
+      );
+      mkdirSync(join(cwd, "supabase/schemas"), { recursive: true });
+      writeFileSync(
+        join(cwd, "supabase/schemas/notes.sql"),
+        `create table public.notes (id uuid primary key, organization_id uuid not null);
+create table public.tags (id uuid primary key, organization_id uuid not null);
+create index tags_organization_id_idx on public.tags (organization_id);
+create policy notes_read on public.notes for select to authenticated
+  using (organization_id in (select permdock.permitted_organization_ids('invoice.read')));
+create policy tags_read on public.tags for select to authenticated
+  using (organization_id = any(array(select permdock.permitted_organization_ids('invoice.read'))));
+`,
+      );
+      const result = await rlsGenerate(
+        [
+          "--split",
+          "helpers,seeds,indexes",
+          "--out",
+          OUT,
+          "--seeds-out",
+          SEEDS,
+        ],
+        { cwd },
+      );
+      expect(result.code).toBe(0);
+      const indexes = read(cwd, part("indexes"));
+      expect(indexes).toContain(
+        'create index if not exists "permdock_notes_organization_id_idx" on "public"."notes" ("organization_id");',
+      );
+      expect(indexes).not.toContain('"public"."tags"');
+    });
+
     it("keeps policies on unmapped resources and warns that they target the resource name", async () => {
       const cwd = project(
         true,

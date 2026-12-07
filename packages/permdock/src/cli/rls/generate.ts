@@ -35,6 +35,7 @@ import { pruneIndexTargets, readTableIndexFacts } from "./indexes.ts";
 import { readOnlyActorKinds } from "./policies.ts";
 import { rowConditionCoverage } from "./row-coverage.ts";
 import { levelKeys } from "./rows.ts";
+import { mergeIndexTargets } from "./rule-indexes.ts";
 import { triggerNotes } from "./trigger-notes.ts";
 
 export type GenerateOutcome = {
@@ -125,6 +126,19 @@ export async function runRlsGenerate(
   warnings.push(...triggerNotes(text));
   if (ctx.seeds === "function") {
     warnings.push(`run select ${built.schema}.seed(); after each deploy`);
+  }
+  if (helpersOnly) {
+    // Hand-written policies lead with a tenant column the helpers fill; the
+    // array form needs an index on it (docs/cli/rls, PD147).
+    const { projectPolicySources, tenantIndexTargets } =
+      await import("../doctor/policy-rules.ts");
+    indexes = mergeIndexTargets(
+      indexes,
+      await tenantIndexTargets(
+        projectPolicySources(input.cwd, input.config),
+        built.schema,
+      ),
+    );
   }
   if (input.db === undefined) {
     indexes = withoutServedTargets(
