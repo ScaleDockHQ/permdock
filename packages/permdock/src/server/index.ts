@@ -1,4 +1,4 @@
-export { createPermDock, tenantScope } from "./create.ts";
+export { createPermDock, intentFor, tenantScope } from "./create.ts";
 export type { RequestContext, TenantOption, TenantScope } from "./create.ts";
 export { tenantFromPath } from "./tenant-from-path.ts";
 export type {

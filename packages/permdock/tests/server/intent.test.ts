@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { MembershipSource } from "../../src/index.ts";
 
 import { claimsFirst, memoryVersionCache } from "../../src/index.ts";
-import { createPermDock } from "../../src/server/index.ts";
+import { createPermDock, intentFor } from "../../src/server/index.ts";
 import { permissions, policy } from "../fixtures/quick-start.ts";
 
 const token = {
@@ -79,6 +79,28 @@ describe("server kit intent", () => {
     });
     await kernel.getPermDock(request("GET"));
     await kernel.getPermDock(request("GET"));
+    expect(state.versionReads).toBe(2);
+  });
+});
+
+describe(intentFor, () => {
+  it("reads for GET, HEAD and OPTIONS in any letter case", () => {
+    for (const method of ["GET", "HEAD", "OPTIONS", "get", "Head"]) {
+      expect(intentFor(method)).toBe("read");
+    }
+  });
+
+  it("writes for every other method and for an unknown one", () => {
+    for (const method of ["POST", "PUT", "PATCH", "DELETE", "QUERY", "", "x"]) {
+      expect(intentFor(method)).toBe("write");
+    }
+  });
+
+  it("is what an app's own intent option returns for the method", async () => {
+    const { state, kernel } = server((r) => intentFor(r.method));
+    await kernel.getPermDock(request("GET"));
+    await kernel.getPermDock(request("GET"));
+    await kernel.getPermDock(request("POST"));
     expect(state.versionReads).toBe(2);
   });
 });
