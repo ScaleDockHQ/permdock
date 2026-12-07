@@ -68,6 +68,7 @@ export const ENTRIES = {
   "./convex": "convex/index.js",
   "./pdp": "pdp/index.js",
   "./compile": "compile/index.js",
+  "./rls": "rls/index.js",
   "./catalog": "catalog/index.js",
   "./preset": "preset/index.js",
   "./testing": "testing/index.js",
@@ -420,6 +421,7 @@ export const NEUTRAL_FOLDERS = [
   "cli",
   "compile",
   "preset",
+  "rls",
   "testing",
   "unplugin",
 ] as const;
