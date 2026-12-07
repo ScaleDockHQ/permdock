@@ -49,7 +49,7 @@ type ShadowDiagnostic = {
 
 type ShadowPool = { readonly end: () => Promise<void> };
 
-/** The part of `@supabase/pg-delta` this check calls, as of 1.0.0-alpha.61. */
+/** The part of `@supabase/pg-delta` this check calls, as of 1.0.0-alpha.62. */
 export type ShadowPgDelta = {
   readonly planSchemaFiles: (
     target: ShadowPool,
@@ -66,8 +66,8 @@ export type ShadowPgDelta = {
     url: string,
   ) => Promise<{ readonly url: string; readonly cleanup: () => Promise<void> }>;
   readonly encodeId: (id: ShadowId) => string;
-  readonly hasBlockingDiagnostics: (
-    diagnostics: readonly ShadowDiagnostic[],
+  readonly isBlockingDiagnostic: (
+    diagnostic: ShadowDiagnostic,
     options: { readonly strictCoverage: boolean },
   ) => boolean;
   readonly supabaseProfile: unknown;
@@ -78,8 +78,11 @@ const FUNCTIONS = [
   "planSchemaFiles",
   "provisionCoLocatedShadow",
   "encodeId",
-  "hasBlockingDiagnostics",
+  "isBlockingDiagnostic",
 ] as const;
+
+/** The pg-delta release that first exports every name in `FUNCTIONS`. */
+const PG_DELTA_FLOOR = "1.0.0-alpha.62";
 
 function isPgDelta(value: unknown): value is ShadowPgDelta {
   return (
@@ -88,9 +91,20 @@ function isPgDelta(value: unknown): value is ShadowPgDelta {
   );
 }
 
-async function loadPgDelta(cwd: string): Promise<ShadowPgDelta | undefined> {
+/**
+ * The installed pg-delta, `outdated` when the copy lacks a name this check
+ * calls, or undefined when neither the app nor better-supabase resolves it.
+ * better-supabase 0.87.0 to 0.97.x pins 1.0.0-alpha.61, which has no
+ * `isBlockingDiagnostic`.
+ */
+async function loadPgDelta(
+  cwd: string,
+): Promise<ShadowPgDelta | "outdated" | undefined> {
   const loaded = await importFromApp(cwd, PG_DELTA);
-  return isPgDelta(loaded) ? loaded : undefined;
+  if (loaded === undefined) {
+    return undefined;
+  }
+  return isPgDelta(loaded) ? loaded : "outdated";
 }
 
 export type VerifyShadowInput = {
@@ -108,7 +122,7 @@ export type VerifyShadowInput = {
     readonly name: string;
   }[];
   readonly ignore: readonly VerifyIgnore[];
-  readonly loadDelta?: () => Promise<ShadowPgDelta | undefined>;
+  readonly loadDelta?: () => Promise<ShadowPgDelta | "outdated" | undefined>;
   readonly openPool?: (url: string) => Promise<ShadowPool>;
 };
 
@@ -245,17 +259,15 @@ async function planned(
       ...result.targetDiagnostics,
       ...result.driftDiagnostics,
     ];
-    if (delta.hasBlockingDiagnostics(diagnostics, { strictCoverage: false })) {
+    const blocking = diagnostics.filter((item) =>
+      delta.isBlockingDiagnostic(item, { strictCoverage: false }),
+    );
+    if (blocking.length > 0) {
       return {
         code: 2,
         output: [
           "PermDock CLI: rls verify --shadow could not load the schema files into the shadow:",
-          // Workaround for supabase/pg-toolbelt#604 (fixed on main, unreleased
-          // after 1.0.0-alpha.61): filter with `isBlockingDiagnostic` once the
-          // pg-delta peer floor includes it.
-          ...diagnostics
-            .filter((item) => item.severity === "error")
-            .map((item) => `  ${item.code}: ${item.message}`),
+          ...blocking.map((item) => `  ${item.code}: ${item.message}`),
         ].join("\n"),
       };
     }
@@ -300,6 +312,12 @@ export async function verifyShadow(
     return {
       code: 2,
       output: `PermDock CLI: rls verify --shadow needs ${PG_DELTA}; install better-supabase, which installs it, or add ${PG_DELTA} as a dev dependency`,
+    };
+  }
+  if (delta === "outdated") {
+    return {
+      code: 2,
+      output: `PermDock CLI: rls verify --shadow needs ${PG_DELTA} ${PG_DELTA_FLOOR} or later, and the installed copy is older; upgrade better-supabase to 0.98.0 or later, which installs it, or add ${PG_DELTA}@${PG_DELTA_FLOOR} as a dev dependency`,
     };
   }
   const files = sqlFiles(input.cwd, [schemas.schemaDir]).map((file) => ({
