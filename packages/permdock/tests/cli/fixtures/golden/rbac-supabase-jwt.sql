@@ -791,6 +791,20 @@ $$;
 revoke execute on function "app".permitted_tenant_ids_by_permission(text, boolean) from public, anon;
 grant execute on function "app".permitted_tenant_ids_by_permission(text, boolean) to authenticated;
 
+-- the tenant ids where the caller could hold a permission on some row: a role's allow with or without a row condition, or a share, a relation or authenticated() once the caller holds the grant's requires there; a ceiling to mint API keys against, never an access check
+create or replace function "app".reachable_tenant_ids_by_permission(p_permission text)
+returns setof uuid
+language sql
+stable
+security definer
+cost 1000
+rows 10
+set search_path = ''
+as $$
+  select r.id from "app".permitted_tenant_ids_by_permission(p_permission, true) r(id)
+$$;
+revoke execute on function "app".reachable_tenant_ids_by_permission(text) from public, anon;
+grant execute on function "app".reachable_tenant_ids_by_permission(text) to authenticated;
 -- the caller's permissions in better-supabase's compact BootstrapPermissionsWire: the policy's keys once, a bitset per tenant the caller is a member of (p_tenant alone when given) and one for platform
 create or replace function "app".permdock_bootstrap_permissions(p_tenant text default null)
 returns jsonb

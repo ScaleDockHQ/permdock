@@ -231,6 +231,12 @@
         "execute": ["authenticated"]
       },
       {
+        "name": "reachable_organization_ids_by_permission",
+        "args": "p_permission text",
+        "returns": "setof uuid",
+        "execute": ["authenticated"]
+      },
+      {
         "name": "permdock_api_key_allows",
         "args": "p_grant text",
         "returns": "boolean",

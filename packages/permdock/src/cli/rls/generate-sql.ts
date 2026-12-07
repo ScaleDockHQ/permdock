@@ -59,6 +59,7 @@ import { permissionHoldersSql } from "./permission-holders.ts";
 import { permissionHelpersSql } from "./permission-keys.ts";
 import { actorMayWriteSql, readOnlyActorKinds } from "./policies.ts";
 import { rbacScaffold } from "./rbac.ts";
+import { reachableHelperSql } from "./reachable.ts";
 import { storageResources } from "./realtime-storage.ts";
 import { CANDIDATES, inheritTargets, rowHelpersSql } from "./rows.ts";
 import { mergeIndexTargets, ruleIndexTargets } from "./rule-indexes.ts";
@@ -388,6 +389,7 @@ function preambleSql(
         : { trustedReaders: rls.trustedReaders }),
     }),
     permissionHelpersSql(ctx, grants, renamed, anonExecute),
+    reachableHelperSql(ctx, policy, anonExecute),
     ctx.dialect === "supabase"
       ? bootstrapPermissionsSql(
           ctx,

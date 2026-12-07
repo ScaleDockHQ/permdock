@@ -3719,6 +3719,23 @@ end;
 $$;
 revoke execute on function "permdock".permitted_customer_permission_keys_for(uuid, uuid, text[]) from public, anon, authenticated;
 
+-- the organization ids where the caller could hold a permission on some row: a role's allow with or without a row condition, or a share, a relation or authenticated() once the caller holds the grant's requires there; a ceiling to mint API keys against, never an access check
+create or replace function "permdock".reachable_organization_ids_by_permission(p_permission text)
+returns setof uuid
+language sql
+stable
+security definer
+cost 1000
+rows 10
+set search_path = ''
+as $$
+  select r.id from "permdock".permitted_organization_ids_by_permission(p_permission, true) r(id)
+  union
+  select m.id from "permdock".member_organization_ids() m(id)
+  where (p_permission = 'quotes.list' and (true))
+$$;
+revoke execute on function "permdock".reachable_organization_ids_by_permission(text) from public, anon;
+grant execute on function "permdock".reachable_organization_ids_by_permission(text) to authenticated;
 -- the caller's permissions in better-supabase's compact BootstrapPermissionsWire: the policy's keys once, a bitset per organization the caller is a member of (p_tenant alone when given) and one for platform
 create or replace function "permdock".permdock_bootstrap_permissions(p_tenant text default null)
 returns jsonb

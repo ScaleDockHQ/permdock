@@ -22,6 +22,14 @@ export type GrantedPermissionsOptions = {
   readonly scope?: string;
   /** Only the membership on this scope or resource instance. */
   readonly id?: string;
+  /**
+   * Also list what the subject could hold on some row of the tenant: a key a
+   * role allows under a row condition, and a key a share, a relation or
+   * `authenticated()` gives once the subject holds the grant's `requires`
+   * there. A ceiling to mint credentials such as API keys against, never a
+   * decision; the matching SQL is `reachable_<root>_ids_by_permission`.
+   */
+  readonly reachable?: boolean;
 };
 
 /**

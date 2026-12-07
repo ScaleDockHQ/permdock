@@ -18,6 +18,7 @@ import type { Parts } from "./parts.ts";
 
 import { hasConditionOp } from "../../conditions/ast.ts";
 import { isRecord } from "../../core/compact.ts";
+import { rootScope } from "../../core/scopes.ts";
 import { qualifySqlTable } from "../../core/sql.ts";
 import { keptKeys } from "../../supabase/keep.ts";
 import { SUPABASE_MANIFEST_SCHEMA } from "../core/version.ts";
@@ -38,6 +39,7 @@ import { permittedUsersHelper } from "../rls/permission-holders.ts";
 import { permissionKeysForHelper } from "../rls/permission-keys.ts";
 import { ACTOR_MAY_WRITE, readOnlyActorKinds } from "../rls/policies.ts";
 import { resolveAuthorize } from "../rls/rbac.ts";
+import { reachableByPermissionHelper } from "../rls/reachable.ts";
 import {
   permissionFiltersOf,
   tenantPureHelpersOf,
@@ -157,6 +159,7 @@ function trustedHelpers(
     parts.helpers.memberFor.includes(scope.name),
   );
   const client = ["authenticated"];
+  const root = rootScope(parts.scopes);
   const scopeTypes = parts.scopes.map(
     (scope) => [scope.name, types.get(scope.name) ?? "uuid"] as const,
   );
@@ -196,6 +199,16 @@ function trustedHelpers(
     helperEntry(PERMDOCK_SUBJECT, "", "jsonb", client),
     helperEntry(PERMDOCK_SUBJECT, "p_tenant text", "jsonb", client),
     helperEntry(BOOTSTRAP_PERMISSIONS, "p_tenant text", "jsonb", client),
+    ...(root === undefined
+      ? []
+      : [
+          helperEntry(
+            reachableByPermissionHelper(root),
+            "p_permission text",
+            `setof ${tenantType}`,
+            client,
+          ),
+        ]),
     ...(config.rls?.apiKeys === undefined
       ? []
       : [helperEntry(API_KEY_ALLOWS, "p_grant text", "boolean", client)]),
