@@ -44,6 +44,28 @@ Other configurations, each named by the keys it sets:
 | `rls({ rbacScaffold: 'supabase' })`, `rls.helpersOnly: true`, `rls.out: 'supabase/migrations/0056_permdock.sql'`                                                                                                                               | Helpers only; the policies stay hand-written              |
 | `rls({ rbacScaffold: 'supabase', seeds: { backfill: 'supabase/migrations/' } })`, `rls.out: 'supabase/schemas/permdock.sql'`                                                                                                                   | Copy `rls.customRoles.from` into the custom-role tables   |
 
+`rls verify`, `rls migrate` and `rls explain` rebuild the generated SQL to compare with, so they take the shape flags below; each one overrides its config key for that run. `rls import` takes `--memberships` only.
+
+| Flag                 | Config key it overrides                | Meaning                                                              |
+| -------------------- | -------------------------------------- | -------------------------------------------------------------------- |
+| `--target`           | `rls({ target })`                      | Output form: `sql`, `drizzle` or `prisma`                            |
+| `--dialect`          | `rls.dialect`                          | How the database reads the subject; default `supabase`               |
+| `--policy`           | `policy`                               | Module exporting the policy                                          |
+| `--memberships`      | `rls.memberships`                      | Membership table as `<table>:tenant,user,role`                       |
+| `--rbac-schema`      | `rls.schema`                           | Schema for the scaffolded role tables                                |
+| `--authorize`        | `rls.authorize`                        | Where roles are read: `database` or `jwt`                            |
+| `--skip-closures`    | none                                   | Skip grants with closures instead of failing                         |
+| `--inline-functions` | `rls.inlineFunctions`                  | Inline helper calls into the policies                                |
+| `--force-rls`        | `rls.force`                            | `FORCE ROW LEVEL SECURITY`, so the table owner is held to the policy |
+| `--guc-prefix`       | `rls.gucPrefix`                        | `guc` dialect: the setting prefix                                    |
+| `--policy-per-role`  | `rls.policyPerRole`                    | One policy per role instead of one per command                       |
+| `--policy-name`      | `rls.policyName`                       | Policy name template                                                 |
+| `--tenant-type`      | `rls({ tenantType })`                  | Postgres type of the tenant column                                   |
+| `--custom-roles`     | `rls.customRoles`                      | The custom role tables and helpers                                   |
+| `--capabilities`     | `rls.capabilities`                     | The link capability helpers                                          |
+| `--shims`            | `rls.shims`                            | Wrap each `rls.migrate` helper under its earlier name                |
+| `--schemas`          | `rls({ schemas })`, `supabase.schemas` | Schema workflow; default `pg-delta`                                  |
+
 Inputs: the policy module from `permdock.config.ts` (roles as data) and a mapping from resources to tables. The mapping is declared in the config as `rls.tables`. A resource with no `rls.tables` entry is a table of the same name in `public`, unless the `create table` statements in `supabase/schemas` and `supabase/migrations` of the Supabase project define its snake_case plural and not the verbatim name: then `teamMember` binds to `public.team_members` and `category` to `public.categories`. A scope with no `rls.scopeTypes` entry takes the type of its table's `id` column from the same statements. The Supabase project is the nearest directory at or above the working directory with `supabase/config.json`, `config.jsonc` or `config.toml`, within the same git checkout, so a config in `packages/identity` reads the repository's `supabase/` folder; the read-only actor guards and `rls report` read the same folder. Doctor `PD134` lists a resource whose table neither name finds. `generate` prints one `table bindings` note listing each resource bound that way. With `--db-url-stdin` it reads the database and exits `2` when an inferred table is missing, naming the resource and the table (name it in `rls.tables`); without a database the note points to `permdock rls explain`. Without a database, `generate` also reads the `create table` statements in the SQL files under `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations` and `db/migrations`, and warns for each bound table none of them creates; a project whose SQL creates no table gets no such warning. With `rls.tables` set, a resource it does not name is not assumed to be a table: with `rls.helpersOnly` it gets no index and `generate` prints `no index is suggested for resources without an rls.tables entry: <resources>`; otherwise its policies still target `public.<resource>` and `generate` prints that it does. Map every resource that is a table. A resource stored in another resource's table is `{ tableOf: '<owner>' }`: the owner writes the table's policies, the sharing resource writes none, and its role grants are still seeded; the owner must have a table of its own. A resource with no table (an analytics area, a console permission, a settings page) is `false`: it gets no policies, no SELECT coverage, no index and no binding, its role grants are still seeded so `permdock_has` answers for them, and `verify` skips its fixtures.
 
 ````ts
@@ -895,7 +917,7 @@ export default {
 };
 ```
 
-The `role_permissions` rows are data, which no schema diff carries. Under `pg-delta` and `migra` the `helpers` part therefore needs the `seeds` part, and the `seeds` part needs `rls({ seeds: { out: '<file>' | '<dir>/' | '-' } })`, a versioned migration. Every policy change that changes a grant key needs a new seeds migration, and doctor PD054 warns when the last seeds in the migrations differ from what the policy compiles to. `permdock generate --only rls --check` compares every part, the grants and the seeds file, and names each part that drifted (`rls generate drift: policies: missing supabase/schemas/public/policies/permdock.sql`). Without `rls.split`, `rls.out` is one file as before.
+The `role_permissions` rows are data, which no schema diff carries. Under `pg-delta` and `migra` the `helpers` part therefore needs the `seeds` part, and the `seeds` part needs `rls({ seeds: { out: '<file>' | '<dir>/' | '-' } })`, a versioned migration. Every policy change that changes a grant key needs a new seeds migration, and doctor PD054 warns when the last seeds in the migrations differ from what the policy compiles to. `permdock generate --only rls --check` compares every part, the grants and the seeds file, and names each part that drifted (`generate --only rls drift: policies: missing supabase/schemas/public/policies/permdock.sql`). Without `rls.split`, `rls.out` is one file as before.
 
 `seeds.out` may name the migrations directory instead of a file (a path that ends in `/` or an existing directory). `generate` then compares the rows with the newest migration there that starts with `-- permdock:seeds v1` and writes a new `<version>_permdock_seeds.sql` only when they differ, numbered one second after the newest versioned migration in the directory (the clock is read only when the directory has none), so the same directory always gives the same name and a repeated `--check` names the same file, so an unchanged policy writes nothing and an applied migration is never rewritten in place. When `seeds.out` and `seeds.backfill` name the same directory and both write in one run, the backfill is numbered one second after the new seeds migration, so the two never share a version. With `--check` it fails when that newest migration is missing or out of date. Run it after `declarative sync` or `db diff`, so the new migration sorts after the one that creates `role_permissions`; doctor PD054 warns when the newest seeds migration no longer matches the policy.
 
@@ -1368,7 +1390,7 @@ Every line `verify` prints for a difference ends with the finding's id, `<code>:
 
 ```text
 public.post: policy post_update is missing [policy-missing:public.post:post_update]
-public.post: no index starts with author_id, which the policies or helpers filter on; add it, or write it with rls generate --split ...,indexes [index-missing:public.post:author_id]
+public.post: no index starts with author_id, which the policies or helpers filter on; add it, or write it with rls.split including indexes [index-missing:public.post:author_id]
 ```
 
 The id stays the same between runs, so it can be accepted. `rls.verify.ignore` is the committed baseline, and each entry needs a `reason`. `--ignore <id>` (repeatable) accepts one for a single run:

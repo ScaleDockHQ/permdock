@@ -22,8 +22,8 @@ import { rlsFinding } from "./verify-findings.ts";
 
 const ROLES = ["anon", "authenticated"] as const;
 /**
- * Neon's `anonymous` is the role `rls generate` writes as `anon` for the other
- * dialects.
+ * Neon's `anonymous` is the role the RLS generator writes as `anon` for the
+ * other dialects.
  */
 function liveRole(role: string): string {
   return role === "anonymous" ? "anon" : role;
@@ -33,7 +33,7 @@ const PRIVILEGES = ["select", "insert", "update", "delete"] as const;
 
 type Privilege = (typeof PRIVILEGES)[number];
 
-/** What `rls generate` would write, reduced to what the catalogs can confirm. */
+/** What the RLS generator would write, reduced to what the catalogs can confirm. */
 export type ExpectedRls = {
   readonly policies: readonly {
     readonly table: string;
@@ -320,7 +320,7 @@ export function missingIndexes(
             "index-missing",
             target.table,
             column,
-            `${target.table}: no index starts with ${column}, which the policies or helpers filter on; add it, or write it with rls generate --split ...,indexes`,
+            `${target.table}: no index starts with ${column}, which the policies or helpers filter on; add it, or write it with rls.split including indexes`,
             "warning",
           ),
         ];
@@ -660,8 +660,9 @@ export type ActualMixed = {
 const WRITES = ["insert", "update", "delete"] as const;
 
 /**
- * `rls generate` inlines the check in its `<table>_<command>_read_only_actors`
- * policies; an `@bsb access` tag with `actor-guard` calls better-supabase's.
+ * the RLS generator inlines the check in its
+ * `<table>_<command>_read_only_actors` policies; an `@bsb access` tag with
+ * `actor-guard` calls better-supabase's.
  */
 function inlinesActorCheck(expression: string): boolean {
   return (

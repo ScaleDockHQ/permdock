@@ -15,7 +15,7 @@ export type PolicyLoadFailure = {
   readonly text: "";
 };
 
-const PROJECT_COMMAND = "permdock rls generate";
+const PROJECT_COMMAND = "permdock generate --only rls";
 
 /** The policy module the generate run reads, or the Cloud project's copy. */
 export function loadGeneratePolicy(
@@ -29,7 +29,7 @@ export function loadGeneratePolicy(
     return Promise.resolve({
       code: 2,
       output:
-        "rls generate takes the policy from --project or from a --policy module, not both",
+        "generate takes the policy from --project or from a --policy module, not both",
       text: "",
     });
   }
@@ -49,7 +49,7 @@ function loadPolicy(
   return requirePolicy(
     cwd,
     policyPath,
-    "rls generate needs policy in permdock.config.ts or --policy",
+    "generate needs policy in permdock.config.ts or --policy",
   );
 }
 

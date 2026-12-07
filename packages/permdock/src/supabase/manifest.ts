@@ -291,8 +291,8 @@ export type SupabaseManifestRls = {
     readonly within?: string;
   }[];
   /**
-   * Every function `rls generate` writes for policies and trusted SQL to call:
-   * `permdock_has`, `permitted_<scope>_ids`, `member_<scope>_ids` and
+   * Every function the RLS generator writes for policies and trusted SQL to
+   * call: `permdock_has`, `permitted_<scope>_ids`, `member_<scope>_ids` and
    * `permdock_user_id`, the caller's user id; in `database` mode
    * `permdock_has_for`, `permitted_<scope>_ids_for` and
    * `member_<scope>_ids_for`; and when a role declares `assigns`,

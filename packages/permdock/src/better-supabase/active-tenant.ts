@@ -41,7 +41,7 @@ export function activeTenantMismatch(
     if ("appMetadata" in from && from.appMetadata === tenantClaim) {
       return undefined;
     }
-    return `blocks.permissions.activeTenant is "claim", so better-supabase's switch_organization writes app_metadata.${tenantClaim}, but PermDock's token hook reads the active tenant from ${describe(from)}. Set supabase.hook.activeFrom: "app_metadata.${tenantClaim}" and run permdock supabase hook generate${REQUEST}`;
+    return `blocks.permissions.activeTenant is "claim", so better-supabase's switch_organization writes app_metadata.${tenantClaim}, but PermDock's token hook reads the active tenant from ${describe(from)}. Set supabase.hook.activeFrom: "app_metadata.${tenantClaim}" and run permdock generate --only supabaseHook${REQUEST}`;
   }
   const dot = activeTenant.profileColumn.lastIndexOf(".");
   if (dot <= 0) {
@@ -58,7 +58,7 @@ export function activeTenantMismatch(
   ) {
     return undefined;
   }
-  return `blocks.permissions.activeTenant writes the active tenant to ${table}.${column} (joined on ${id}), but PermDock's token hook reads it from ${describe(from)}. Set supabase.hook.activeFrom: { table: "${table}", column: "${column}", id: "${id}" } and run permdock supabase hook generate${REQUEST}`;
+  return `blocks.permissions.activeTenant writes the active tenant to ${table}.${column} (joined on ${id}), but PermDock's token hook reads it from ${describe(from)}. Set supabase.hook.activeFrom: { table: "${table}", column: "${column}", id: "${id}" } and run permdock generate --only supabaseHook${REQUEST}`;
 }
 
 /**

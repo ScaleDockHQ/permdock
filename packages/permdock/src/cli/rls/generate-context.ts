@@ -61,7 +61,7 @@ import { inheritTargets } from "./rows.ts";
 import { isTokenScopesSetting, tokenScopesPlan } from "./token-scopes.ts";
 
 /**
- * The scopes an `rls.migrate` `role` helper names, so `rls generate` writes
+ * The scopes an `rls.migrate` `role` helper names, so the RLS generator writes
  * their role-filtered member helper.
  */
 function roleMemberScopesOf(migrate: RlsMigrateConfig | undefined): {
@@ -380,7 +380,7 @@ export function buildContext(
     parseMembershipsFlag(input.memberships) ?? rls?.memberships;
   if (input.rbac && input.dialect !== "supabase") {
     return {
-      refusal: `rls generate --rbac supabase needs --dialect supabase (got ${input.dialect})`,
+      refusal: `rls({ rbacScaffold: 'supabase' }) needs rls.dialect supabase (got ${input.dialect})`,
     };
   }
   const schema =
@@ -412,7 +412,7 @@ export function buildContext(
   if (roles !== undefined && input.rbac) {
     return {
       refusal:
-        "rls generate --rbac supabase creates its own user_roles (user_id, role app_role); drop rls.roles (or supabase.hook.roles) or the --rbac flag",
+        "rls({ rbacScaffold: 'supabase' }) creates its own user_roles (user_id, role app_role); drop rls.roles (or supabase.hook.roles) or rbacScaffold",
     };
   }
   const requires = writeRequirement(policy, rls?.customRoleWrites?.requires);

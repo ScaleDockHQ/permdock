@@ -151,7 +151,7 @@ create trigger "seed_audit"
       expect(() =>
         triggersSql({ posts: [trigger] }, "permdock", tables),
       ).toThrow(
-        "rls.triggers.posts names posts, which rls generate does not create with this config; it creates custom_role_permissions, role_permissions",
+        "rls.triggers.posts names posts, which the RLS generator does not create with this config; it creates custom_role_permissions, role_permissions",
       );
       expect(() =>
         triggersSql(
@@ -264,7 +264,7 @@ select "better_supabase"."audit"('"permdock"."custom_role_includes"'::regclass, 
       });
       expect(outcome.code).toBe(2);
       expect(outcome.output).toContain(
-        "rls.triggers.custom_role_permissions names custom_role_permissions, which rls generate does not create",
+        "rls.triggers.custom_role_permissions names custom_role_permissions, which the RLS generator does not create",
       );
     });
 

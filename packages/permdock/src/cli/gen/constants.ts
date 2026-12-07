@@ -202,7 +202,7 @@ export function constantsModule(model: GenModel, header: string): string {
 }
 
 /**
- * `sql.ts`: the SQL helper names `rls generate` writes, one export each. The
+ * `sql.ts`: the SQL helper names the RLS generator writes, one export each. The
  * module is server-only: helper names are a server concern.
  */
 export function sqlModule(model: GenModel, header: string): string {

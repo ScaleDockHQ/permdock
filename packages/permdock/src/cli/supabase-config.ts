@@ -375,7 +375,7 @@ export function pd127(
     {
       code: "PD127",
       severity: "warning",
-      message: `${supabaseConfigName(cwd)} sets [db] driver = "${driver}", which runs Supabase Lite without Postgres functions or row level security, so the policies and helpers rls generates do not exist there; can() in the app still decides`,
+      message: `${supabaseConfigName(cwd)} sets [db] driver = "${driver}", which runs Supabase Lite without Postgres functions or row level security, so the policies and helpers permdock generate --only rls writes do not exist there; can() in the app still decides`,
       fix: "remove rls from permdock.config.ts while the project runs on SQLite, or set [db] driver back to Postgres",
     },
   ];

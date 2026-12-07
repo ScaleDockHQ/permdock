@@ -103,10 +103,12 @@ export function writeGenerated(plan: {
   if (input.check) {
     const drift = driftOf(input.cwd, files);
     return drift.length === 0
-      ? { code: 0, output: "rls generate up to date", text, ...extras }
+      ? { code: 0, output: "generate --only rls up to date", text, ...extras }
       : {
           code: 1,
-          output: drift.map((line) => `rls generate drift: ${line}`).join("\n"),
+          output: drift
+            .map((line) => `generate --only rls drift: ${line}`)
+            .join("\n"),
           text,
           ...extras,
         };

@@ -624,7 +624,7 @@
             "cloudToken": []
           }
         ],
-        "summary": "The pushed catalog, manifest and policy, for permdock cloud pull and rls generate --project",
+        "summary": "The pushed catalog, manifest and policy, for permdock cloud pull",
         "responses": {
           "200": {
             "description": "The pushed policy",

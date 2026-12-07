@@ -60,8 +60,8 @@ export async function pd027(
     findings.push({
       code: "PD027",
       severity: "warning",
-      message: `${grant.permission.key}${grant.role === null ? "" : ` (role ${grant.role})`} reads ${refs.join(", ")}: request context is not in the token, so permdock rls generate cannot compile it and the database cannot enforce it`,
-      fix: "move the value to a server-set claim and compare with principal.claims.<name>, or keep the check API-side and pass --skip-closures to rls generate",
+      message: `${grant.permission.key}${grant.role === null ? "" : ` (role ${grant.role})`} reads ${refs.join(", ")}: request context is not in the token, so permdock generate --only rls cannot compile it and the database cannot enforce it`,
+      fix: "move the value to a server-set claim and compare with principal.claims.<name>, or keep the check API-side",
     });
   }
   return findings;
@@ -226,7 +226,7 @@ export async function pd030(
         code: "PD030",
         severity: "warning",
         message: `read grants on ${resource} limit ${columns.join(", ")}, but RLS on ${table} is row-level: any client that reads ${table} directly gets those columns`,
-        fix: `set rls.fields: 'views' and rls.revokeColumns: true (permdock rls generate --fields views --revoke-columns), or keep direct reads server-side and redact with pick`,
+        fix: `set rls.fields: 'views' and rls.revokeColumns: true and run permdock generate --only rls, or keep direct reads server-side and redact with pick`,
       });
       continue;
     }
@@ -235,7 +235,7 @@ export async function pd030(
         code: "PD030",
         severity: "warning",
         message: `${table}_visible masks ${columns.join(", ")}, but ${table} still returns them to a direct read`,
-        fix: `set rls.revokeColumns: true (--revoke-columns) so clients read ${columns.join(", ")} only through ${table}_visible`,
+        fix: `set rls.revokeColumns: true so clients read ${columns.join(", ")} only through ${table}_visible`,
       });
     }
   }
@@ -245,7 +245,7 @@ export async function pd030(
 /**
  * A self-parented resource no `through` grant walks, or a `restricted` column
  * no graph grant reaches: the declaration has no effect on any decision, and
- * `rls generate` keeps no closure for it.
+ * the RLS generator keeps no closure for it.
  */
 export async function pd031(
   input: DoctorInput,
@@ -265,7 +265,7 @@ export async function pd031(
       findings.push({
         code: "PD031",
         severity: "warning",
-        message: `${node.name} parents itself through ${node.parent.field}, but no grant walks it with relation(..., { through: 'parent' }): its ancestors grant nothing and rls generate keeps no closure for it`,
+        message: `${node.name} parents itself through ${node.parent.field}, but no grant walks it with relation(..., { through: 'parent' }): its ancestors grant nothing and the RLS generator keeps no closure for it`,
         fix: `grant through the chain (relation(permissions.${node.name}, '<relation>', { through: 'parent', depth: 16 })) or drop the self-parent`,
       });
     }
@@ -288,9 +288,9 @@ export async function pd031(
 }
 
 /**
- * Under an `rls` config, a graph resource `rls generate` cannot name a helper
- * for: one that shares a scope's name (its `permitted_<name>_ids` would replace
- * the scope helper) or is not a lowercase SQL name.
+ * Under an `rls` config, a graph resource the RLS generator cannot name a
+ * helper for: one that shares a scope's name (its `permitted_<name>_ids` would
+ * replace the scope helper) or is not a lowercase SQL name.
  */
 export async function pd032(
   input: DoctorInput,
@@ -311,7 +311,7 @@ export async function pd032(
       findings.push({
         code: "PD032",
         severity: "error",
-        message: `graph resource ${name} is not a SQL name, so rls generate cannot name its permitted_<name>_ids helper`,
+        message: `graph resource ${name} is not a SQL name, so the RLS generator cannot name its permitted_<name>_ids helper`,
         fix: "rename the resource to letters, digits and underscores, starting with a letter",
       });
       continue;
@@ -320,7 +320,7 @@ export async function pd032(
       findings.push({
         code: "PD032",
         severity: "error",
-        message: `graph resource ${name} shares its SQL name with the ${sql} scope: permitted_${sql}_ids would replace the scope helper, so rls generate refuses it`,
+        message: `graph resource ${name} shares its SQL name with the ${sql} scope: permitted_${sql}_ids would replace the scope helper, so the RLS generator refuses it`,
         fix: `rename the resource (for example ${sql}s or ${sql}_node) or the scope`,
       });
     }
@@ -329,7 +329,7 @@ export async function pd032(
       findings.push({
         code: "PD032",
         severity: "error",
-        message: `graph resources ${other} and ${name} both become permitted_${sql}_ids in SQL, so rls generate refuses them`,
+        message: `graph resources ${other} and ${name} both become permitted_${sql}_ids in SQL, so the RLS generator refuses them`,
         fix: "rename one of the resources",
       });
     }
@@ -599,7 +599,7 @@ export function pd072(input: DoctorInput): readonly DoctorFinding[] {
     target: `${target}:${source.sql.table}`,
     severity: "warning" as const,
     message: `the ${source.sql.table} membership source reads role keys through ${target}, whose tenant rows tenants write: a tenant row named like a declared role must not grant it`,
-    fix: `keep the permdock_custom_role_name_guard trigger on ${target} (rls generate emits it with customRoleWrites.roles) and generate with this config, so helpers read a tenant row named like a declared role as no role; doctor reads supabase/schemas, the migrations and rls.out for it`,
+    fix: `keep the permdock_custom_role_name_guard trigger on ${target} (permdock generate --only rls emits it with customRoleWrites.roles) and generate with this config, so helpers read a tenant row named like a declared role as no role; doctor reads supabase/schemas, the migrations and rls.out for it`,
   }));
 }
 

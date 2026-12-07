@@ -106,7 +106,7 @@ export function parseSplit(
     (name) => !SPLIT_PARTS.some((part) => part === name),
   );
   if (unknown.length > 0 || names.length === 0) {
-    return `rls generate --split takes helpers, seeds, indexes, policies and hook, got '${raw}'`;
+    return `rls.split takes helpers, seeds, indexes, policies and hook, got '${raw}'`;
   }
   return SPLIT_PARTS.filter((part) => names.includes(part));
 }

@@ -41,7 +41,7 @@ function isGlobalRole(policy: Policy, name: string): boolean {
   return leaf !== undefined && leaf.on === undefined;
 }
 
-/** The rules `rls generate` enforces; `undefined` when no role declares one. */
+/** The rules the RLS generator enforces; `undefined` when no role declares one. */
 export function ownershipRules(
   policy: Policy,
   scopes: readonly Scope[],

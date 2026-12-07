@@ -664,7 +664,7 @@ function indexFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
       severity: "warning" as const,
       target: `${policy.key}.${column}`,
       message: `${policy.file}:${String(policy.line)} policy ${policy.name} on ${policy.key} tests ${column} against a PermDock helper, and no index leads with ${column}, so Postgres filters every row`,
-      fix: `create index on ${policy.key} (${column}); permdock generate --helpers-only writes it into the indexes part`,
+      fix: `create index on ${policy.key} (${column}); with rls.helpersOnly, permdock generate --only rls writes it into the indexes part`,
     }));
 }
 

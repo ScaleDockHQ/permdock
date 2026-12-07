@@ -71,7 +71,7 @@ describe("rls", () => {
       expect(override.sql).not.toContain("current_setting('app.");
       const invalid = await generate("mysql", []);
       expect(invalid.code).toBe(2);
-      expect(invalid.out).toContain("--dialect (or rls.dialect) must be");
+      expect(invalid.out).toContain("rls.dialect must be");
     });
 
     it("adds FORCE ROW LEVEL SECURITY only with --force", async () => {
@@ -300,7 +300,7 @@ export const policy = definePolicy(permissions, {
       );
       expect(result.code).toBe(0);
       expect(result.stdout + result.stderr).toContain(
-        "permdock supabase hook generate",
+        "permdock generate --only supabaseHook",
       );
       const sql = readFileSync(join(cwd, "rls.sql"), "utf8");
       expect(sql).not.toContain("custom_access_token_hook(event jsonb)");

@@ -33,8 +33,8 @@ function uncommented(text: string): string {
 }
 
 /**
- * Whether `text` starts with a line `rls generate` or `supabase hook generate`
- * writes.
+ * Whether `text` starts with a line the RLS generator or `generate --only
+ * supabaseHook` writes.
  */
 function generatedByPermDock(text: string): boolean {
   return (
@@ -90,7 +90,7 @@ export function pd042(
       code: "PD042",
       severity: "error",
       message: `${at} creates custom_access_token_hook from supabase/schemas, and no migration from it on grants it to supabase_auth_admin: supabase db diff drops those grants, so the auth server cannot call the hook and public can`,
-      fix: "switch to pg-delta, which keeps the grants ([experimental.pgdelta] enabled = true and no supabase.schemas: 'migra'), or generate the grants with permdock supabase hook generate --grants-out (or rls generate --split ...,hook --grants-out) into a new file from supabase migration new, after the db diff migration",
+      fix: "switch to pg-delta, which keeps the grants ([experimental.pgdelta] enabled = true and no supabase.schemas: 'migra'), or generate the grants with permdock generate --only supabaseHook and supabaseHook({ grants })-out (or rls.split ...,hook --grants-out) into a new file from supabase migration new, after the db diff migration",
     },
   ];
 }
@@ -138,7 +138,7 @@ export function pd068(
       code: "PD068",
       severity: "error",
       message: `${rel(cwd, first)} is written for pg-delta, but ${read.file} sets [experimental.pgdelta] enabled = false, so the Supabase CLI diffs it with migra and drops the hook and helper grants`,
-      fix: `remove enabled = false from [experimental.pgdelta] in ${read.file} (pg-delta is the default of Supabase CLI 3.x), or set supabase.schemas: 'migra' in permdock.config.ts and regenerate with --grants-out`,
+      fix: `remove enabled = false from [experimental.pgdelta] in ${read.file} (pg-delta is the default of Supabase CLI 3.x), or set supabase.schemas: 'migra' in permdock.config.ts and regenerate with supabaseHook({ grantsOut })`,
     },
   ];
 }
@@ -147,7 +147,7 @@ export function pd068(
  * PD069: leftovers of declarative schemas on migra in a pg-delta project:
  * `[db.migrations] schema_paths`, which pg-delta's dependency order makes
  * unnecessary, and numbered `NNN_permdock_<part>.sql` files that duplicate the
- * per-schema layout `rls generate --split` now writes.
+ * per-schema layout `rls.split` now writes.
  */
 export function pd069(
   cwd: string,
@@ -181,7 +181,7 @@ export function pd069(
         code: "PD069",
         severity: "warning",
         message: `${rel(cwd, file)} is SQL in the schema directory; under pg-delta the per-schema layout lives in a schema subdirectory, and a file here is applied as well`,
-        fix: "delete the file, run permdock rls generate --split without --out, then supabase db schema declarative sync",
+        fix: "delete the file, run permdock generate --only rls with rls.split and without rls.out, then supabase db schema declarative sync",
       });
     }
   }

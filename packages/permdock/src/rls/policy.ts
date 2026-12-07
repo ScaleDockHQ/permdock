@@ -217,7 +217,7 @@ function checkName(name: string): void {
   }
 }
 
-/** The `create policy` statement, in the layout `rls generate` writes. */
+/** The `create policy` statement, in the layout the RLS generator writes. */
 function policySql(policy: Omit<RlsPolicy, "sql">, drop: boolean): string {
   const name = rlsIdent(policy.name, "policy name");
   const on = `${rlsIdent(policy.schema, "schema")}.${rlsIdent(policy.table, "table")}`;

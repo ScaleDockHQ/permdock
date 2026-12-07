@@ -240,9 +240,9 @@ export type RlsConfig = {
   readonly gucPrefix?: string;
   readonly out?: string;
   /**
-   * The parts `rls generate --split` writes when the flag is absent. The hook
-   * part also moves `supabase.hook.out`'s default, read by `supabase inspect`
-   * and doctor, to `out` with `{part}` replaced by `hook`.
+   * The parts `rls.split` writes when the flag is absent. The hook part also
+   * moves `supabase.hook.out`'s default, read by `supabase inspect` and doctor,
+   * to `out` with `{part}` replaced by `hook`.
    */
   readonly split?: readonly (
     | "helpers"
@@ -447,7 +447,7 @@ export type RlsConfig = {
    * with `policyPerRole`.
    */
   readonly policyName?: string;
-  /** `rls generate --rbac supabase` defaults; flags override. */
+  /** `rls({ rbacScaffold: 'supabase' })` defaults; flags override. */
   readonly rbac?: {
     readonly schema?: string;
     readonly authorize?: "database" | "jwt";

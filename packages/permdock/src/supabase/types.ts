@@ -149,8 +149,8 @@ export type AuthorizeSqlOptions = {
   readonly tenant?: boolean | SupabaseMembershipTable;
   /**
    * Tenant requests also answer from custom roles, through the
-   * `permdock_custom_keys` function `permdock rls generate --custom-roles`
-   * emits: the `custom_role_*` tables in `database` mode, the
+   * `permdock_custom_keys` function `permdock generate --only rls with
+   * rls.customRoles` emits: the `custom_role_*` tables in `database` mode, the
    * `memberships[].grants` claim in `jwt` mode. `declared` role names never
    * resolve as custom.
    */
@@ -166,7 +166,7 @@ export type AuthorizeSqlOptions = {
   readonly suspension?: SupabaseSuspension;
 };
 
-/** A permission reference; `rls generate` reads only its `key`. */
+/** A permission reference; the RLS generator reads only its `key`. */
 export type SupabasePermissionRef = { readonly key: string };
 
 /**

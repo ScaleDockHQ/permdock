@@ -141,10 +141,10 @@ function helperEntry(
 }
 
 /**
- * The helpers `rls generate` writes beyond the ones the hook's claims feed: the
- * `_for` forms in `database` mode, `permdock_role_in` with custom roles there,
- * and the assignment checks when a role declares `assigns` (known only with the
- * policy).
+ * The helpers the RLS generator writes beyond the ones the hook's claims feed:
+ * the `_for` forms in `database` mode, `permdock_role_in` with custom roles
+ * there, and the assignment checks when a role declares `assigns` (known only
+ * with the policy).
  */
 function trustedHelpers(
   parts: Parts,
@@ -511,7 +511,8 @@ function fixtureRolesOf(
 
 /**
  * A hook manifest built without the policy: no `names` or `fixtureRoles`, so it
- * is never written. `supabase hook generate` reads its hook marker from one.
+ * is never written. `generate --only supabaseHook` reads its hook marker from
+ * one.
  */
 export type SupabaseHookManifestDraft = Omit<
   SupabaseHookManifest,

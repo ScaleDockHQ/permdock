@@ -435,7 +435,7 @@ export const supabaseClaimVectors: SupabaseClaimVectors = {
 
 /**
  * Suggested ceiling for the `memberships` claim in bytes of JSON: about 12
- * UUID-keyed single-role memberships. `permdock supabase hook generate`
+ * UUID-keyed single-role memberships. `permdock generate --only supabaseHook`
  * truncates at it by default.
  */
 export { supabaseMembershipsBudget } from "../supabase/budget.ts";

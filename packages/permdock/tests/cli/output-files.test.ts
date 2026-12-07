@@ -87,11 +87,11 @@ describe("output files", () => {
       ["policies,,", ["policies"]],
       [
         "helpers,views",
-        "rls generate --split takes helpers, seeds, indexes, policies and hook, got 'helpers,views'",
+        "rls.split takes helpers, seeds, indexes, policies and hook, got 'helpers,views'",
       ],
       [
         " , ",
-        "rls generate --split takes helpers, seeds, indexes, policies and hook, got ' , '",
+        "rls.split takes helpers, seeds, indexes, policies and hook, got ' , '",
       ],
     ])("parses %j", (raw, expected) => {
       expect(parseSplit(raw)).toStrictEqual(expected);

@@ -92,7 +92,7 @@ export function isApproverTemplate(input: IsApproverInput): IsApproverOutput {
   if (!input.listed) {
     return {
       problems: [
-        `approvers needs ${input.schema}.${IS_APPROVER}, which \`permdock rls generate\` writes with rls.approvals. Run it, then \`permdock supabase inspect --out\`.`,
+        `approvers needs ${input.schema}.${IS_APPROVER}, which \`permdock generate --only rls\` writes with rls.approvals. Run it, then \`permdock supabase inspect --out\`.`,
       ],
     };
   }
@@ -105,7 +105,7 @@ export function isApproverTemplate(input: IsApproverInput): IsApproverOutput {
   if (current && input.covers !== true) {
     return {
       problems: [
-        `requestApprovers needs the five-argument ${IS_APPROVER}, which \`permdock rls generate\` writes with rls.approvals.delegations or rls.approvals.managers. Set one, run it, then \`permdock supabase inspect --out\`.`,
+        `requestApprovers needs the five-argument ${IS_APPROVER}, which \`permdock generate --only rls\` writes with rls.approvals.delegations or rls.approvals.managers. Set one, run it, then \`permdock supabase inspect --out\`.`,
       ],
     };
   }
@@ -124,7 +124,7 @@ export function isApproverTemplate(input: IsApproverInput): IsApproverOutput {
       if (leaf.kind === "manager") {
         if (!managers) {
           problems.push(
-            `The ${kind} approvers name a manager approver, which ${IS_APPROVER} checks only with rls.approvals.managers, so it matches nobody. Set rls.approvals.managers, run \`permdock rls generate\`, then \`permdock supabase inspect --out\`.`,
+            `The ${kind} approvers name a manager approver, which ${IS_APPROVER} checks only with rls.approvals.managers, so it matches nobody. Set rls.approvals.managers, run \`permdock generate --only rls\`, then \`permdock supabase inspect --out\`.`,
           );
         }
       } else if (leaf.kind !== "permission") {
@@ -156,7 +156,7 @@ export function isApproverTemplate(input: IsApproverInput): IsApproverOutput {
   }
   if (input.many === null) {
     problems.push(
-      `isApproverMany needs ${input.schema}.${APPROVER_REQUEST_IDS}, which \`permdock rls generate\` writes with rls.approvals. Run it, then \`permdock supabase inspect --out\`.`,
+      `isApproverMany needs ${input.schema}.${APPROVER_REQUEST_IDS}, which \`permdock generate --only rls\` writes with rls.approvals. Run it, then \`permdock supabase inspect --out\`.`,
     );
   }
   const manyFn = `${sqlIdent(input.schema)}.${sqlIdent(APPROVER_REQUEST_IDS)}`;

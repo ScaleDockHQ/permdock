@@ -71,11 +71,11 @@ function grantsCommandOf(
 ): string {
   switch (schemas) {
     case "pg-delta":
-      return "permdock supabase hook generate && supabase db schema declarative sync -f permdock_hook";
+      return "permdock generate --only supabaseHook && supabase db schema declarative sync -f permdock_hook";
     case "migra":
-      return "permdock supabase hook generate --grants-out supabase/migrations/<timestamp>_permdock_hook_grants.sql";
+      return "permdock generate --only supabaseHook with supabaseHook({ grantsOut: 'supabase/migrations/<timestamp>_permdock_hook_grants.sql' })";
     case "migrations":
-      return "permdock supabase hook generate --out supabase/migrations/<timestamp>_permdock_hook.sql";
+      return "permdock generate --only supabaseHook with supabaseHook({ out: 'supabase/migrations/<timestamp>_permdock_hook.sql' })";
     default: {
       const exhaustive: never = schemas;
       return exhaustive;

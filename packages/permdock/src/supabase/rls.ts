@@ -420,7 +420,7 @@ end;`;
 /**
  * `authorize(requested_permission, requested_tenant text default null)` for
  * Supabase's RBAC scaffold, over the `role_permissions (role, permission,
- * grant_key, scope, effect)` table that `permdock rls generate` seeds.
+ * grant_key, scope, effect)` table that `permdock generate --only rls` seeds.
  * `database` reads `user_roles` (and the memberships table for a tenant) on
  * every call; `jwt` reads the hook-injected `user_role` and `memberships`
  * claims. A tenant request with no memberships source is denied, never answered

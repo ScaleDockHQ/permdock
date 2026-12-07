@@ -24,7 +24,7 @@ export type RowConditionCoverage = {
   readonly relations: readonly string[];
   /**
    * An `assurance()` grantee: the expression must call
-   * `permdock_assurance_met()` joined to the key by `and`, as `rls generate`
+   * `permdock_assurance_met()` joined to the key by `and`, as the RLS generator
    * writes it on the supabase dialect.
    */
   readonly assurance?: true;
@@ -104,7 +104,7 @@ function blocksCoverage(
     if (!ROW_GRANTEES.has(grantee.kind)) {
       continue;
     }
-    // `rls generate` compiles an assurance grantee into a
+    // the RLS generator compiles an assurance grantee into a
     // `permdock_assurance_met()` call next to the helper call (ADR 0085).
     if (grantee.kind === "assurance") {
       out.assurance = true;
