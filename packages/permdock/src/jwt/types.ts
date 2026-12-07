@@ -53,10 +53,21 @@ export type JwksCacheOptions = {
   readonly timeout?: number;
 };
 
+/** The bounds of a verifier's `memo`. */
+export type TokenMemoOptions = {
+  /** The most verified tokens kept; the least recently used goes first. Default 1000. */
+  readonly maxEntries?: number;
+  /**
+   * Milliseconds a verified token is answered without a new signature check. It
+   * never outlasts the token's `exp`. Default 60000.
+   */
+  readonly maxAgeMs?: number;
+};
+
 /**
  * A `TokenVerifier` over `jose`. `purgeKeys()` drops the cached discovery
  * document and JWKS, so the next token fetches them: call it after a key
- * rotation instead of waiting for the TTL.
+ * rotation instead of waiting for the TTL. It also empties the `memo`.
  */
 export type JoseTokenVerifier = TokenVerifier & {
   readonly purgeKeys: () => void;
@@ -75,6 +86,15 @@ export type JoseTokenVerifierOptions = {
   readonly profile?: JwtProfile;
   readonly jwksCache?: JwksCacheOptions;
   readonly fetch?: typeof fetch;
+  /**
+   * Keeps each verified token, so a token seen again within `maxAgeMs` and
+   * before its `exp` is answered without a signature check. Off by default. The
+   * verifier object owns the memo: build one verifier and reuse it. A result is
+   * deep-frozen, failures are never kept, and a call with other expectations is
+   * verified on its own. A key removed from the JWKS, or any revocation, is
+   * noticed up to `maxAgeMs` later.
+   */
+  readonly memo?: boolean | TokenMemoOptions;
 };
 
 export type JoseTokenSignerOptions = {

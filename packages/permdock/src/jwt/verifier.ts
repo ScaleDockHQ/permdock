@@ -25,6 +25,7 @@ import {
 import { decryptWithKeys } from "./decrypt.ts";
 import { decodeHeader, isJwe, normalizeTyp, unknownCrit } from "./header.ts";
 import { loadJose } from "./load-jose.ts";
+import { tokenMemo } from "./memo.ts";
 
 const ACCESS_TYPS: ReadonlySet<string> = new Set(["at+jwt", "jwt"]);
 const FAPI2_TYPS: ReadonlySet<string> = new Set(["at+jwt"]);
@@ -150,6 +151,11 @@ export function joseTokenVerifier(
     readonly Record<string, unknown>[],
     ReturnType<JoseModule["createLocalJWKSet"]>
   >();
+  const memo =
+    options.memo === undefined || options.memo === false
+      ? undefined
+      : tokenMemo(options.memo === true ? {} : options.memo);
+  let latestKeys: readonly Record<string, unknown>[] | undefined;
   const keySetFor = (
     jose: JoseModule,
     keys: readonly Record<string, unknown>[],
@@ -158,6 +164,11 @@ export function joseTokenVerifier(
     if (cached !== undefined) {
       return cached;
     }
+    // A token verified under the previous key list may name a removed key.
+    if (latestKeys !== undefined) {
+      memo?.clear();
+    }
+    latestKeys = keys;
     // SAFETY: keys is the configured or fetched JWKS key list; jose validates each JWK as it imports it.
     const created = jose.createLocalJWKSet({ keys: keys as never });
     keySets.set(keys, created);
@@ -256,12 +267,17 @@ export function joseTokenVerifier(
   return {
     purgeKeys(): void {
       cache.purge();
+      memo?.clear();
     },
     verify(
       token: string,
       expectations: Parameters<TokenVerifier["verify"]>[1] = {},
     ): Promise<VerifiedToken | VerificationFailure> {
-      return verifyToken(token, expectations);
+      return memo === undefined
+        ? verifyToken(token, expectations)
+        : memo.verify(token, expectations, () =>
+            verifyToken(token, expectations),
+          );
     },
   };
 
