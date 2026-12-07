@@ -366,6 +366,7 @@ export function declaredGrantee(
     case "authenticated":
     case "actor":
     case "assurance":
+    case "bot":
     case "inherit":
       return false;
     default: {

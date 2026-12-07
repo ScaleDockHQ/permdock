@@ -472,11 +472,13 @@ export {
   anyone,
   assurance,
   authenticated,
+  bot,
   inherit,
   plan,
   relation,
 } from "./core/grantee.ts";
 export type {
+  BotGrantee,
   Grantee,
   GranteeInput,
   InheritGrantee,

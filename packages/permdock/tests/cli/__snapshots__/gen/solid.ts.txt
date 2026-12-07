@@ -55,6 +55,7 @@ export {
   usePermissionBoundary,
   usePermissions,
   useProtectedAction,
+  useRedaction,
   useSubject,
   useTenant,
   visibilityRefresh,

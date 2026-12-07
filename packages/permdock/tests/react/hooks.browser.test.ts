@@ -12,7 +12,13 @@ import type { Snapshot } from "../../src/core/snapshot-types.ts";
 import { isPromiseLike } from "../../src/client/source.ts";
 import { createClientStore } from "../../src/client/store.ts";
 import { emptySnapshot } from "../../src/core/from-snapshot.ts";
-import { getPermDockSync } from "../../src/core/permdock.ts";
+import { allow, deny } from "../../src/core/grant-builders.ts";
+import { bot } from "../../src/core/grantee.ts";
+import { getPermDock, getPermDockSync } from "../../src/core/permdock.ts";
+import { resource } from "../../src/core/permission-leaf.ts";
+import { definePermissions } from "../../src/core/permissions.ts";
+import { definePolicy } from "../../src/core/policy.ts";
+import { role as defineRole } from "../../src/core/role-builder.ts";
 import { compactSnapshot } from "../../src/core/snapshot-compact.ts";
 import { expandSnapshot } from "../../src/core/snapshot-compact.ts";
 import { PermDockStoreContext } from "../../src/react/context.ts";
@@ -23,6 +29,7 @@ import {
   usePermDock,
   usePermission,
   usePermissions,
+  useRedaction,
   useRoles,
   useTenant,
 } from "../../src/react/hooks.ts";
@@ -124,6 +131,48 @@ describe("hooks", () => {
       }
       const view = await mount(withStore(store, createElement(Probe)));
       expect(view.textContent).toBe("false:true:false:true:denied");
+    });
+  });
+
+  describe(useRedaction, () => {
+    const profiles = definePermissions({
+      profile: resource({ id: "id", actions: ["read"] }),
+    });
+    const profile = { id: "p1", name: "Ada", email: "ada@example.com" };
+    function snapshotFor(verdict: string): Promise<Snapshot> {
+      const redacting = definePolicy(profiles, {
+        roles: [defineRole("member", [allow(profiles.profile.read)])],
+        grants: [deny(profiles.profile.read, { to: bot(), fields: ["email"] })],
+        subject: () => ({ id: "u1", roles: ["member"] }),
+        context: () => ({ bot: { verdict } }),
+      });
+      return Promise.resolve(getPermDock(redacting, { id: "u1" })).then(
+        (permdock) => permdock.snapshot(),
+      );
+    }
+    function Probe(): string {
+      const redaction = useRedaction(profiles.profile.read, profile);
+      const fields = ["name", "email"] as const;
+      return fields
+        .map((field) => (redaction.visible(field) ? field : `[${field}]`))
+        .join(":");
+    }
+
+    it("shows every field to a human and redacts the denied ones for a bot", async () => {
+      const forHuman = createClientStore({
+        snapshot: await snapshotFor("human"),
+        server: false,
+      });
+      const forBot = createClientStore({
+        snapshot: await snapshotFor("bot"),
+        server: false,
+      });
+      const human = await mount(withStore(forHuman, createElement(Probe)));
+      const crawler = await mount(withStore(forBot, createElement(Probe)));
+      expect([human.textContent, crawler.textContent]).toStrictEqual([
+        "name:email",
+        "name:[email]",
+      ]);
     });
   });
 

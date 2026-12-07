@@ -207,6 +207,10 @@
       "types": "./dist/delivery/index.d.ts",
       "default": "./dist/delivery/index.js"
     },
+    "./botid": {
+      "types": "./dist/botid/index.d.ts",
+      "default": "./dist/botid/index.js"
+    },
     "./resend": {
       "types": "./dist/resend/index.d.ts",
       "default": "./dist/resend/index.js"

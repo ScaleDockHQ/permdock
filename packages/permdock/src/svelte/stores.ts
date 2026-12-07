@@ -21,6 +21,8 @@ import type {
   SveltePermDockOptions,
   PermissionSet,
   PermissionState,
+  RedactedRow,
+  RedactionView,
   ProtectedActionReadable,
   ProtectedActionView,
   SubjectView,
@@ -38,6 +40,7 @@ import {
   gateView,
   livePermDock,
   permissionSet,
+  redactionView,
   rolesView,
   subjectView,
   tenantView,
@@ -184,6 +187,34 @@ export function filteredFor<T>(
   rows: () => readonly T[],
 ): Readable<FilterResult<T>> {
   return fromStore(store, () => filterResult(store.get(), reference, rows()));
+}
+
+/**
+ * Which fields of `row` the subject may see, as `useRedaction` in React; render
+ * a placeholder where `visible(field)` is false. Call it during component
+ * initialisation.
+ */
+export function redaction<T, R extends Partial<T>>(
+  reference: Permission<string, T, "instance">,
+  row: () => R,
+): Readable<RedactionView<RedactedRow<T, R>>> {
+  return redactionFor(getStore(), reference, row, getDescribe());
+}
+
+function redactionFor<T, R extends Partial<T>>(
+  store: ClientStore,
+  reference: Permission<string, T, "instance">,
+  row: () => R,
+  describeDecision: (
+    decision: Decision,
+    options?: DescribeOptions,
+  ) => DecisionDescription = describeWith(undefined),
+): Readable<RedactionView<RedactedRow<T, R>>> {
+  return fromStore(store, () =>
+    redactionView(store.get(), reference, row(), (decision) =>
+      describeDecision(decision, { permission: reference }),
+    ),
+  );
 }
 
 export function tenant(): Readable<TenantView> {

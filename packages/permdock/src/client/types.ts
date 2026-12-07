@@ -172,3 +172,39 @@ export type GateView = {
   readonly reason: DecisionDescription;
   readonly decision: Decision;
 };
+
+/** Whether one field of a row may be shown, and why not. */
+export type FieldView = {
+  /** Show the value; otherwise render a placeholder in its place. */
+  readonly visible: boolean;
+  /** The snapshot is loading; render the placeholder, not the value. */
+  readonly pending: boolean;
+  /**
+   * The plans that would show the field, for an upgrade prompt; empty
+   * otherwise.
+   */
+  readonly upgrade: readonly string[];
+  /** Title and detail for the placeholder's tooltip or accessible name. */
+  readonly reason: DecisionDescription;
+  readonly decision: Decision;
+};
+
+/**
+ * The row type `useRedaction` names fields by: the resource schema's, or the
+ * row's own when the resource declares none.
+ */
+export type RedactedRow<T, R> = unknown extends T ? R : T;
+
+/**
+ * Which fields of a row the subject may see, for rendering a placeholder in
+ * place of each one it may not. It decides what to show; the server's `pick`
+ * decides what is sent, so a hidden value never reaches the client.
+ */
+export type RedactionView<T> = {
+  /** The row itself is readable. */
+  readonly allowed: boolean;
+  /** The snapshot is loading: every field is hidden. */
+  readonly pending: boolean;
+  readonly visible: (field: keyof T & string) => boolean;
+  readonly field: (field: keyof T & string) => FieldView;
+};

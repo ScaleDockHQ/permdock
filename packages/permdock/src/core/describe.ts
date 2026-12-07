@@ -59,6 +59,12 @@ function labelGrantee(grantee: Grantee): string {
       return grantee.relation;
     case "inherit":
       return grantee.permission;
+    case "bot":
+      return grantee.verified === true
+        ? "a verified bot"
+        : grantee.verified === false
+          ? "an unverified bot"
+          : "a bot";
     case "assurance": {
       const parts: string[] = [];
       if (grantee.acr !== undefined && grantee.acr.length > 0) {

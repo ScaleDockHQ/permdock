@@ -29,6 +29,7 @@ export const SERVER_SPECIFIERS = [
   "permdock/authzen",
   "permdock/better-auth",
   "permdock/better-supabase",
+  "permdock/botid",
   "permdock/chat",
   "permdock/chat-sdk",
   "permdock/claude-agent",

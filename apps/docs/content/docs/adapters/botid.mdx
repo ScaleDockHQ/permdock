@@ -1,0 +1,60 @@
+---
+title: BotID
+description: permdock/botid turns a Vercel BotID check into the request's bot verdict. botContext(checkBotId) returns { bot } for any adapter's context hook, and bot() grantees deny or redact for automated visitors, failing closed when the verdict is missing.
+---
+
+`permdock/botid` connects [Vercel BotID](https://vercel.com/docs/botid) to PermDock. It ships `botContext` and `botVerdictOf`. The entry never imports `botid`: you pass in `checkBotId` from `botid/server`.
+
+## Set the verdict
+
+```ts
+import { checkBotId } from "botid/server";
+import { botContext } from "permdock/botid";
+import { createPermDock } from "permdock/next";
+
+export const { getPermDock } = createPermDock(policy, {
+  context: () => botContext(checkBotId),
+});
+```
+
+`botContext(check)` runs the check and returns `{ bot: BotVerdict }`, which lands in `subject.context.bot`:
+
+| BotID result                     | `verdict`      | Also                         |
+| -------------------------------- | -------------- | ---------------------------- |
+| `isVerifiedBot`                  | `verified-bot` | `name`, `category` when sent |
+| `isHuman` and not `isBot`        | `human`        |                              |
+| anything else                    | `bot`          |                              |
+| the check throws or is malformed | `bot`          |                              |
+
+Protect the routes that run the check with `initBotId` on the client, as the BotID docs describe; a route BotID does not protect reports a bot.
+
+## Deny or redact for bots
+
+`bot()` is a grantee, like `assurance()` ([policies](/docs/concepts/policies)). A grant with `to: bot()` applies to every request not judged `human`:
+
+```ts
+import { allow, bot, deny } from "permdock";
+
+grants: [
+  // Scrapers and AI agents never get contact details.
+  deny(permissions.profile.read, { to: bot(), fields: ["email", "phone"] }),
+  // Search engines may read listings; other bots may not.
+  deny(permissions.listing.read, { to: bot({ verified: false }) }),
+];
+```
+
+| Grantee                    | Matches                                                   |
+| -------------------------- | --------------------------------------------------------- |
+| `bot()`                    | `bot`, `verified-bot`, and a missing or malformed verdict |
+| `bot({ verified: false })` | `bot` and a missing or malformed verdict                  |
+| `bot({ verified: true })`  | `verified-bot` only                                       |
+
+A request signed with [Web Bot Auth](/docs/standards/web-bot-auth) has actor kind `web-bot-auth`; `bot()` counts it as `verified-bot` whatever BotID said.
+
+With `fields`, the deny redacts: the server's `pick` drops those fields, and `useRedaction` on the client renders a placeholder in their place ([UI](/docs/concepts/ui#redacting-fields)). The snapshot is built per request, so a human's snapshot never carries the bot deny, and a bot's snapshot denies even when `context` filtering dropped the verdict.
+
+`bot()` is code-only. A hosted grant naming it is dropped as `unknown-grantee`, `permdock rls generate` refuses a grant limited to it (Postgres never sees the bot check), and `whoCan` reports such a grant as incomplete.
+
+## Why
+
+BotID judges the request, not the user, so the verdict belongs in `context`, never in the subject or the actor ([ecosystem index](/docs/research/ecosystem-index)). Context comes only from server code, so a client cannot set it. A grantee rather than a closure keeps the grant portable: the snapshot carries it, the client decides each field without a round trip, and server and client agree. A missing verdict counts as a bot, so `deny(..., { to: bot() })` fails closed when the check was never wired up or BotID was unreachable.

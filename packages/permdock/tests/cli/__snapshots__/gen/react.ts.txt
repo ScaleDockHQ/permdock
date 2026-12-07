@@ -54,6 +54,7 @@ export {
   usePermission,
   usePermissions,
   useProtectedAction,
+  useRedaction,
   useRefreshOn,
   useSubject,
   useTenant,
