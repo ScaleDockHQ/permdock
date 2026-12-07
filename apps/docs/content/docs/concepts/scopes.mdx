@@ -39,7 +39,9 @@ export const policy = definePolicy(
 
 - **The declaration order is the scope order.** The first scope is the one the active tenant selects an instance of (`principal.tenant`, `permdock.tenant(id)`, `tenants()`).
 - **`key`** is the row field that holds the scope's id.
-- **`within`** names the parent scope. It must name an earlier scope, and every scope after the first has one, so the scopes form a single tree and cycles cannot be written. `definePolicy` throws on an unknown or later parent, a missing `within`, a name that is not lower snake case, and the reserved names `global` and `resource`.
+- **`within`** names the parent scope. It must name an earlier scope, and every scope after the first has one unless it declares `manages` instead, so the scopes form a single tenant tree plus any managing scopes beside it and cycles cannot be written. `definePolicy` throws on an unknown or later parent, a missing `within` (without `manages`), a name that is not lower snake case, and the reserved names `global` and `resource`.
+- **`manages`** declares a managing-party scope (such as `partner`) that manages instances of the first scope (`manages: "organization"`). A managing scope is separate from the tenant tree: it cannot declare `within`, another scope cannot declare `within` pointing at it, and `manages` must name the root scope.
+- **`support`** on a managing scope (`{ kind, forbid }`) declares the `session_kind` of support sessions started by that managing party and the permission keys forbidden during those sessions.
 - **`tenant` and `team` are aliases** for the first and second scope. `role(..., { on: 'tenant' })`, a `{ scope: 'team', id, within: { tenant } }` membership and a `memberOf: 'team'` relation keep working against any policy. A scope literally named `tenant` must be first and `team` second, and `team` must declare `within: 'tenant'`.
 - A policy without `scopes` evaluates with the implicit pair `tenant` and `team` (inside `tenant`) and no row keys.
 - `role(name, grants, { on })` is typed against the declared names: `on: 'customers'` is a compile error when the policy declares `customer`.
@@ -183,6 +185,39 @@ create policy quote_select on public.quote for select to authenticated using (
 
 In `database` mode each helper reads its scope's membership table (`rls.memberships.scopes.<scope>`); in `jwt` mode it reads the `memberships` claim entries whose `scope` is its own. Both narrow memberships under the first scope to the active-tenant claim. A portal contact then sees only their customer's quotes and invoices with no security-definer RPC in the app. [RLS](/docs/cli/rls) has the configuration.
 
+## Managing scopes
+
+A reseller, agency or managed service provider operates on customer tenants without being a member of those tenants. Declare a managing scope with `manages` pointing at the root scope:
+
+```ts
+export const policy = definePolicy(permissions, {
+  scopes: {
+    organization: { key: "organization_id" },
+    partner: {
+      key: "partner_id",
+      manages: "organization",
+      support: {
+        kind: "reseller_support",
+        forbid: [permissions.billing.manage],
+      },
+    },
+  },
+  roles: [
+    role("partner_owner", [allow(permissions.partner.tenant.read)], {
+      on: "partner",
+      assigns: ["partner_admin", "partner_support"],
+    }),
+    role("platform_admin", [], { assigns: ["partner_owner"] }),
+  ],
+  subject: (user) => user,
+});
+```
+
+- **Separate from the tenant tree.** A managing-scope membership (`{ scope: 'partner', id: 'P1', roles: ['partner_owner'] }`) has no `within`, does not require an active tenant (`principal.tenant`), and never grants any role on the root scope or on any scope nested under it. A partner member reads zero rows from tenant tables (`invoices`, `projects`) unless they open a [support session](/docs/concepts/support-sessions#tenant-bound-sessions) on one tenant.
+- **Managed rows.** A partner-facing resource (or an `organizations` directory query) reaches managed tenants through the managing scope's own key (`partner_id`), never through `organization_id`. In SQL, `rls.manages` emits `managed_<root>_ids(p_grant)` and optional `managed_<root>_rows(p_grant)` with a fixed column allow-list; doctor `PD146` refuses any policy on a tenant table that calls them ([RLS](/docs/adapters/rls#managing-scopes-and-support-sessions)).
+- **Role assignment.** A global role's `assigns` may name roles on a managing scope (such as `platform_admin` assigning `partner_owner`), evaluated by `decideRoleChange` and `permdock_can_assign` with the partner id as the scope instance.
+- **Support sessions.** `support: { kind, forbid }` denies the listed permission keys whenever the active actor is a support session with that `session_kind`, in `can()`, `where()`, snapshots and generated RLS helpers.
+
 ## Tables reached through a parent
 
 Use a nested scope when the parent has memberships of its own: members of an environment who are not members of its organization, or roles granted on one environment. Use `rls.tables` with `via` when the parent only narrows the organization: the child table holds the parent's id and the parent holds the organization id, with no membership at the parent level. `permdock rls generate` then writes `permitted_<parent>_ids(p_grant)` instead of a membership helper ([RLS](/docs/adapters/rls#tables-reached-through-a-parent)).
@@ -214,3 +249,5 @@ A collection check without a row keeps answering from nested memberships, becaus
 An instance check without a row answers from the first scope because that is the question a page guard or a navigation item asks: may this subject use this feature of the organization? A nested membership that answered it would let a portal contact of one customer through every organization-level guard that names a permission the contact holds on their own rows. The row, or an explicit `team(id)`, says which nested instance the caller means; without either there is none to check.
 
 A single tree rooted at the first scope keeps "the active tenant" meaningful: every nested membership lives inside exactly one instance of the first scope, so tenant switching, per-tenant snapshots and the active-tenant claim need no per-scope variant.
+
+A managing scope sits outside that tree instead of above it. Putting `partner` above `organization` would make every partner member a parent of customer tenants and blur active-tenant selection, snapshots and table policies. Keeping `partner` separate guarantees that a partner role never reaches customer rows on its own: listing managed tenants goes through `partner_id`, and entering one tenant always crosses an explicit, time-bound, audited support session.

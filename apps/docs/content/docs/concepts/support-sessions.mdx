@@ -44,6 +44,14 @@ const decision = await decideSupportSession(staff, {
 
 A support actor can never approve a request; `assertApprover` refuses it with `approver-not-eligible`.
 
+## Tenant-bound sessions
+
+A support session can be bound to one tenant (`actor.tenant`), carry a `sessionKind` (such as `'reseller_support'`), and carry a `grantRef` naming the relationship that authorised it (such as `'partners/<partner_id>'`).
+
+- **Narrowing.** While `actor.kind === 'support'` and `actor.tenant` is set, evaluation drops every global role and every membership outside `actor.tenant`, including managing-scope memberships. Calling `permdock.tenant(otherTenant)` yields no memberships and denies every scoped check.
+- **Per-kind forbids.** When a managing scope declares `support: { kind, forbid }`, every permission in `forbid` denies during any support session with that `sessionKind`, in `can()`, `where()`, snapshots and generated RLS helpers.
+- **Liveness in SQL.** A revoked or expired support session must stop granting before its JWT expires. Set `rls.supportSessions` to `'better-supabase'` (which delegates to `better_supabase.support_session_live()`, `support_tenant_id()`, `support_session_kind()` and `support_kind_allows_permission()`) or `{ table }` (pointing at your session table's `id`, `endedAt` and `expiresAt` columns). Once the row has `ended_at` set or `expires_at <= now()`, the next SQL statement returns nothing across every helper, including global grants. Leaving `rls.supportSessions` unset evaluates claims only and triggers doctor `PD147`.
+
 ## Events
 
 `supportSessionEvent({ operation, session })` builds an `access` event with `via: 'support-session'`, the session id and the permissions, sent as `com.permdock.support-session.started` or `.ended` ([CloudEvents](/docs/standards/cloudevents)). Every decision made under the session carries `subject.supportSession: { id }`, the same id, so a session's decisions match its `access` events exactly; the [OpenTelemetry adapter](/docs/adapters/otel) maps it to `permdock.support_session.id`. It shares the family with the membership-based support access on [elevated access](/docs/concepts/elevated-access).

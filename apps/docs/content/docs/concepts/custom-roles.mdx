@@ -58,6 +58,12 @@ const tier2: CustomRole = {
 };
 ```
 
+### Managing-scope custom roles
+
+A custom role on a managing scope (such as `scope: 'partner'`) belongs to one managing-scope instance: `tenant` holds that partner id, `scope` names the managing scope, and `id` is omitted. Its ceiling is the code allows of declared `assignable` roles on that managing scope; it never widens into the managed root scope.
+
+In `database` mode, `custom_role_permissions`, `custom_role_includes` and `custom_role_compiled` store the partner id in `tenant_id` with `scope = 'partner'` and `scope_id = null`. `permdock_custom_role_guard` checks membership in that partner rather than in an organization, and a change to a partner custom role bumps `authz_ver` for that partner's members. If the managing scope's id type differs from the root scope's (`rls.scopeTypes`), `rls generate` refuses partner custom roles rather than coercing ids across types.
+
 ### Shared custom roles
 
 A custom role with `shared: true` and no `tenant`, `team` or `id` is a shared role: the platform defines it once and every tenant offers it, such as a "Billing contact" that staff maintain for all customers. `scope` names the scope it is held at and defaults to the first scope; `'global'` is not allowed, because a global role is already held everywhere. Its ceiling is the ceiling of that scope, as for a tenant custom role. A member holds it by name on a membership of that scope in any tenant: `{ scope: 'tenant', id: 'o_acme', roles: ['billing-contact'] }`.
