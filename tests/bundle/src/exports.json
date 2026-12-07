@@ -838,6 +838,15 @@
     "spicedb"
   ],
   "./compile": ["compileWhere", "escapeLike"],
+  "./rls": [
+    "ownerOnly",
+    "publicReadTenantWrite",
+    "rlsPolicies",
+    "softDeleteTenant",
+    "storageTenantFolder",
+    "tenantMember",
+    "tenantRole"
+  ],
   "./catalog": [
     "PUSHED_POLICY_SCHEMA",
     "catalogDrift",

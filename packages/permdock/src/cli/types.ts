@@ -52,6 +52,7 @@ export type {
   RlsFunctionMapping,
   RlsMembershipTable,
   RlsMemberships,
+  RlsPersona,
   RlsSuspendedMembership,
   RlsSuspendedScope,
   RlsSuspension,

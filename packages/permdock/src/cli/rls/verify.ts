@@ -26,6 +26,7 @@ import {
   verifyTreeAgainstDatabase,
 } from "./verify-database.ts";
 import { rlsFinding, verifyResult } from "./verify-findings.ts";
+import { accessMatrix, withPersonas } from "./verify-personas.ts";
 import { emitPgtap } from "./verify-pgtap.ts";
 
 /** Where `rls verify --kind pgtap` writes, the folder `supabase test db` reads. */
@@ -138,7 +139,12 @@ export async function runRlsVerify(input: {
   }
   const fixturesPath =
     input.fixtures ?? input.config.rls?.fixtures ?? "rls.fixtures.json";
-  const { fixtures, customRoles } = await loadFixtures(input.cwd, fixturesPath);
+  const loaded = await loadFixtures(input.cwd, fixturesPath);
+  const { customRoles } = loaded;
+  const fixtures = withPersonas(
+    loaded.fixtures,
+    input.config.rls?.verify?.personas,
+  );
   const mismatches: RlsFinding[] = [];
   const notes: string[] = [];
   const inProcess: InProcess[] = [];
@@ -179,7 +185,7 @@ export async function runRlsVerify(input: {
           "expected-mismatch",
           fixture.action,
           fixtureKey(fixture),
-          `${fixture.action}: in-process ${outcome}, expected ${fixture.expected}`,
+          `${fixture.action}${fixture.persona === undefined ? "" : ` as ${fixture.persona}`}: in-process ${outcome}, expected ${fixture.expected}`,
         ),
       );
     }
@@ -209,11 +215,13 @@ export async function runRlsVerify(input: {
       ...(fields === undefined ? {} : { fields }),
     });
   }
+  const matrix = accessMatrix(fixtures, inProcess);
   if (input.format === "pgtap") {
     const outRel = input.out ?? PGTAP_OUT;
     const result = verifyResult({
       findings: mismatches,
       ignore,
+      notes: matrix,
       summary: `wrote ${outRel}`,
     });
     if (result.code !== 0) {
@@ -252,7 +260,7 @@ export async function runRlsVerify(input: {
   return verifyResult({
     findings: mismatches,
     ignore,
-    notes,
+    notes: [...matrix, ...notes],
     summary: `verified ${String(fixtures.length)} fixture(s) ${input.db === undefined ? "in-process" : "in-process and against the database"}`,
   });
 }
