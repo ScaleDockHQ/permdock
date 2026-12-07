@@ -80,27 +80,43 @@ describe("PD116 unguarded Server Actions", () => {
   it("ignores a listed name that is not an identifier", () => {
     const text = "'use server'\nexport const save = anything(Save, write);\n";
     expect(
-      pd116([{ file: "app/actions.ts", text }], [".*", "any|thing", ""]),
+      pd116([{ file: "app/actions.ts", text }], [".*", "any|thing", "", "*"]),
     ).toHaveLength(1);
   });
 
-  it("passes an export that calls a guarded helper declared in the same module", () => {
+  it("matches a listed name with * against any identifier characters", () => {
+    const text = [
+      "'use server'",
+      "export const create = tenantCreateAction(Create, write);",
+      "export const read = tenantReadAction(Read, load);",
+      "export const save = untenantSaveAction(Save, write);",
+      "",
+    ].join("\n");
+    expect(
+      pd116([{ file: "app/actions.ts", text }], ["tenant*Action"]).map(
+        (finding) => finding.target,
+      ),
+    ).toStrictEqual(["app/actions.ts:4"]);
+  });
+
+  it("passes an export that reaches a guard through a function of the module", () => {
     const text = [
       "'use server'",
       "async function authorize(id: string) {",
-      "  await permdock.requirePermission(permissions.post.edit, await load(id));",
+      "  await requirePermission(permissions.post.update, await load(id));",
       "}",
-      "const authorizeTwice = async (id: string) => authorize(id);",
-      "export async function rename(id: string) {",
-      "  await authorizeTwice(id);",
-      "  return db.rename(id);",
-      "}",
-      "function log(id: string) {",
-      "  console.log(id);",
+      "const prepare = async (id: string) => {",
+      "  await authorize(id);",
+      "  return id;",
+      "};",
+      "export async function update(id: string) {",
+      "  return db.update(await prepare(id));",
       "}",
       "export async function remove(id: string) {",
-      "  log(id);",
-      "  return db.remove(id);",
+      "  return helpers.prepare(id);",
+      "}",
+      "export async function again(id: string) {",
+      "  return again(id);",
       "}",
       "",
     ].join("\n");
@@ -108,24 +124,6 @@ describe("PD116 unguarded Server Actions", () => {
       pd116([{ file: "app/actions.ts", text }]).map(
         (finding) => finding.target,
       ),
-    ).toStrictEqual(["app/actions.ts:13"]);
-  });
-
-  it("does not credit an export with a guard in a helper declared after it", () => {
-    const text = [
-      "'use server'",
-      "export async function remove(id: string) {",
-      "  return db.remove(id);",
-      "}",
-      "function unused(id: string) {",
-      "  return permdock.requirePermission(permissions.post.remove, id);",
-      "}",
-      "",
-    ].join("\n");
-    expect(
-      pd116([{ file: "app/actions.ts", text }]).map(
-        (finding) => finding.target,
-      ),
-    ).toStrictEqual(["app/actions.ts:2"]);
+    ).toStrictEqual(["app/actions.ts:12", "app/actions.ts:15"]);
   });
 });

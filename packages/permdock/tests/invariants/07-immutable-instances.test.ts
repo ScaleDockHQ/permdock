@@ -29,6 +29,8 @@ const MEMO_CACHES: Readonly<Record<string, string>> = {
   [path.join("cli", "openapi", "schema.ts")]: "compiled JSON Schema validators",
   [path.join("testing", "factory-kit.ts")]:
     "the generated factories' id sequence, reset by `resetFactories`; `permdock/testing` is no runtime entry",
+  [path.join("cli", "sql", "memo.ts")]:
+    "one CLI command run's SQL parses and facts, held in AsyncLocalStorage and empty outside `withSqlMemo`",
   [path.join("better-supabase", "version-cache.ts")]:
     "one adapter per better-supabase cache, keyed weakly by the caller's cache",
   [path.join("cli", "doctor", "policy-rules.ts")]:

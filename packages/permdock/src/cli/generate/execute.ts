@@ -12,6 +12,8 @@ import { suggestion } from "../core/args.ts";
 import { CliError } from "../core/errors.ts";
 import { runGen } from "../gen/gen.ts";
 import { requirePolicy } from "../project/load.ts";
+import { withSqlMemo } from "../sql/memo.ts";
+import { cacheDirectory } from "./cache.ts";
 import { projectContext } from "./context.ts";
 import { withImportGraph } from "./import-graph.ts";
 import { runGenerate } from "./pipeline.ts";
@@ -99,7 +101,20 @@ export function localInput(cwd: string, url: string): string | undefined {
  * One generate, including typed modules when `config.gen` is set. Validates the
  * policy and plugins before `runGenerate` writes.
  */
-export async function executeGenerate(
+export function executeGenerate(
+  input: GenerateRequest,
+): Promise<GenerateExecution> {
+  // One SQL memo for the plugins and the typed modules, which read the same
+  // schema files.
+  return withSqlMemo(
+    input.noCache
+      ? {}
+      : { cacheDir: cacheDirectory(input.cwd, input.cacheDir) },
+    () => generateOnce(input),
+  );
+}
+
+async function generateOnce(
   input: GenerateRequest,
 ): Promise<GenerateExecution> {
   const plugins = selected(pluginsOf(input.config.plugins), input.only);

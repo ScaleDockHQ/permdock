@@ -3,6 +3,7 @@ import type { parse } from "pgsql-parser";
 import type { StatementRange } from "./statements.ts";
 
 import { isRecord } from "../../core/compact.ts";
+import { memoParse } from "./memo.ts";
 import { statementRanges } from "./statements.ts";
 
 /** One statement of a SQL file: its parse node and where it sits in the text. */
@@ -89,12 +90,18 @@ async function libpgParse(text: string): ReturnType<typeof parse> {
 }
 
 /**
- * Parses a SQL file into statements with typed nodes and string ranges.
+ * Parses a SQL file into statements with typed nodes and string ranges. Inside
+ * a `withSqlMemo` run a text is parsed once and every caller shares the nodes,
+ * so callers never change them.
  *
  * @throws {SqlSyntaxError} When libpg_query rejects the file; it names the line
  *   and column.
  */
-export async function parseSqlFile(text: string): Promise<readonly SqlNode[]> {
+export function parseSqlFile(text: string): Promise<readonly SqlNode[]> {
+  return memoParse(text, parseNodes);
+}
+
+async function parseNodes(text: string): Promise<readonly SqlNode[]> {
   let result: Awaited<ReturnType<typeof parse>>;
   try {
     result = await libpgParse(text);

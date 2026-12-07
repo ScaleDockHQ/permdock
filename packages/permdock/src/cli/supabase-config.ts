@@ -46,6 +46,13 @@ export type SupabaseConfig = {
     readonly schemaDir: string;
   };
   /**
+   * Whether the project runs on the Supabase CLI's stack backend:
+   * `[experimental] stack = true` (CLI 3.5.0 and older) or
+   * `[experimental.stack] enabled = true` (the table form later releases
+   * write). `undefined` when neither is set.
+   */
+  readonly stack?: boolean;
+  /**
    * Keys whose value is `env(NAME)` with `NAME` unset, as `auth.jwt_expiry =
    * env(JWT_EXPIRY)`; they read as unset.
    */
@@ -216,6 +223,11 @@ export function readSupabaseConfig(
     "declarative_schema_path",
   ]);
   const enabled = read(["experimental", "pgdelta", "enabled"]);
+  const stackValue = read(["experimental", "stack"]);
+  const stack =
+    table(stackValue) === undefined
+      ? stackValue
+      : read(["experimental", "stack", "enabled"]);
   return {
     ok: true,
     file: found.file,
@@ -247,6 +259,7 @@ export function readSupabaseConfig(
               schemaDir: declarativeSchemaDir(schemaPath, cwd),
             },
           }),
+      ...(typeof stack === "boolean" ? { stack } : {}),
       ...(unresolved.length === 0 ? {} : { unresolvedEnv: unresolved }),
     },
   };

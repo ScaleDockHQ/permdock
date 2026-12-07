@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { relative } from "node:path";
 
 import type { SqlNode } from "./ast.ts";
+import type { SqlFactsReader } from "./memo.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { sqlFiles } from "../files.ts";
@@ -12,6 +13,7 @@ import {
   removeStatements,
   stringValues,
 } from "./ast.ts";
+import { sqlFacts } from "./memo.ts";
 
 /**
  * Root folders of a pg-delta export PermDock never writes into or rewrites:
@@ -132,21 +134,38 @@ async function parsed(text: string): Promise<readonly SqlNode[] | undefined> {
   }
 }
 
+function isStringList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item: unknown) => typeof item === "string")
+  );
+}
+
+/**
+ * The keys of the functions and policies one text creates; a text that does not
+ * parse creates none.
+ */
+const CREATED_KEYS: SqlFactsReader<readonly string[]> = {
+  name: "created-keys",
+  version: 1,
+  read: async (text) =>
+    ((await parsed(text)) ?? []).flatMap((statement) =>
+      statement.kind === "CreateFunctionStmt" ||
+      statement.kind === "CreatePolicyStmt"
+        ? statementKeys(statement)
+        : [],
+    ),
+  revive: (value) => (isStringList(value) ? value : undefined),
+};
+
 /** The functions and policies `texts` create, as statement keys. */
 export async function ownedObjects(
   texts: readonly string[],
 ): Promise<ReadonlySet<string>> {
   const owned = new Set<string>();
   for (const text of texts) {
-    for (const statement of (await parsed(text)) ?? []) {
-      if (
-        statement.kind === "CreateFunctionStmt" ||
-        statement.kind === "CreatePolicyStmt"
-      ) {
-        for (const key of statementKeys(statement)) {
-          owned.add(key);
-        }
-      }
+    for (const key of await sqlFacts(CREATED_KEYS, text)) {
+      owned.add(key);
     }
   }
   return owned;
@@ -194,6 +213,10 @@ export async function withoutOwned(
   text: string,
   owned: ReadonlySet<string>,
 ): Promise<{ readonly text: string; readonly removed: readonly string[] }> {
+  const created = await sqlFacts(CREATED_KEYS, text);
+  if (!created.some((key) => owned.has(key))) {
+    return { text, removed: [] };
+  }
   const statements = (await parsed(text)) ?? [];
   const removed = new Set<string>();
   for (const statement of statements) {
