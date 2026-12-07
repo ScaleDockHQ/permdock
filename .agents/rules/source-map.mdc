@@ -16,7 +16,7 @@ paths:
 - HTTP adapters, built on `server` and `node`: `hono`, `express`, `fastify`, `elysia`, `nest`, `h3`, `sveltekit`, `astro`, `solid-start`, `tanstack-start`, `trpc`, `orpc`, `next`.
 - Agent adapters, built on `agent`: `ai-sdk`, `claude-agent`, `openai`, `eve`, `mcp`, `a2a`, `webmcp`.
 - UI adapters, built on `client`: `react`, `vue`, `svelte`, `solid`, `react-native`.
-- Identity and tokens: `jwt`, `clerk`, `better-auth`, `scim`, `ssf`, `authzen`, `pdp`.
+- Identity and tokens: `jwt`, `clerk`, `better-auth`, `scim`, `ssf`, `authzen`, `pdp`, `botid` (BotID verdict for `bot()` grantees).
 - Chat, delivery and cloud: `chat`, `chat-sdk`, `delivery`, `resend`, `cloud`, `workflow`, `workflow-sdk`, `convex`, `terminal`.
 - Data layers: `supabase`, `better-supabase` (RLS, hooks, stores), `drizzle`, `kysely`, `prisma` (ORM `where` compilers), `openapi`, `otel`.
 - Tooling: `cli` (the `permdock` bin; 343 files; commands load on demand), `testing` (`permdock/testing`), `unplugin`.

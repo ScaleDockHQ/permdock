@@ -121,6 +121,7 @@ export default defineConfig({
     "src/workflow-sdk/index.ts",
     "src/delivery/index.ts",
     "src/resend/index.ts",
+    "src/botid/index.ts",
     "src/chat/index.ts",
     "src/chat-sdk/index.ts",
     "src/a2a/index.ts",
