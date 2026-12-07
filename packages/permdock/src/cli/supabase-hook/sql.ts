@@ -3,7 +3,8 @@ import type { PermDockConfig } from "../types.ts";
 import type { ExtraClaim } from "./claims.ts";
 import type { Parts } from "./parts.ts";
 
-import { rootScope } from "../../core/scopes.ts";
+import { managingScopes, resolveScope, rootScope } from "../../core/scopes.ts";
+import { qualifySqlTable, sqlTextArray } from "../../core/sql.ts";
 import { AUTHZ_TOPIC } from "../../supabase/authz-topic.ts";
 import { CUSTOM_ROLES_VERSION_CLAIM } from "../../supabase/budget.ts";
 import {
@@ -256,6 +257,11 @@ ${parts.refreshReuse ? "    " : "  "}end if;${parts.refreshReuse ? "\n  end if;"
       from pdk_plain p, pdk_tables t
     )`
     : "";
+  const managingList = managingScopes(parts.scopes).map((scope) => scope.name);
+  const managingOrder =
+    managingList.length === 0
+      ? ""
+      : `, (x.entry ->> 'scope' = any(${sqlTextArray(managingList)})) desc`;
   const ranked = parts.membershipsClaim
     ? `,
     pdk_ranked as (
@@ -264,7 +270,7 @@ ${parts.refreshReuse ? "    " : "  "}end if;${parts.refreshReuse ? "\n  end if;"
         sum(octet_length(x.item::text)) over w as bytes
       from pdk_items x
       window w as (
-        order by (x.root_id is not distinct from active) desc, x.ord, x.entry ->> 'scope', x.entry ->> 'id', x.entry::text
+        order by (x.root_id is not distinct from active) desc${managingOrder}, x.ord, x.entry ->> 'scope', x.entry ->> 'id', x.entry::text
         rows between unbounded preceding and current row
       )
     ),
@@ -695,6 +701,25 @@ export function hookParts(
     attrs: hook.attrs === undefined ? undefined : attrsPlan(hook.attrs),
     extra: extraPlan.claims,
     before: beforePlan(hook.before),
+    ...(config.rls?.manages === undefined
+      ? {}
+      : {
+          manages: Object.entries(config.rls.manages).flatMap(
+            ([key, entry]) => {
+              const scope = resolveScope(scopes, key);
+              if (scope === undefined) {
+                return [];
+              }
+              return [
+                {
+                  scope,
+                  table: qualifySqlTable(entry.table),
+                  column: entry.column,
+                },
+              ];
+            },
+          ),
+        }),
     helpers: {
       schema: config.rls?.schema ?? PERMDOCK_SCHEMA,
       ...memberForPlan({

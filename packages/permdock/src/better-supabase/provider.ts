@@ -269,7 +269,7 @@ function tenantScopeOf(
     return explicit;
   }
   const roots = manifest.rls.scopes.filter(
-    (scope) => scope.within === undefined,
+    (scope) => scope.within === undefined && scope.manages === undefined,
   );
   const [root] = roots;
   if (root === undefined || roots.length > 1) {
@@ -568,7 +568,7 @@ export function authorizationProvider<P = undefined>(
     tenantScope,
     functions,
     requires:
-      versions === undefined ? requires : [...requires, versions.requires],
+      versions === undefined ? requires : [...requires, ...versions.requires],
     ...(catalog
       ? { permissions: permissionsOf(catalog, new Set(scopeNames)) }
       : {}),

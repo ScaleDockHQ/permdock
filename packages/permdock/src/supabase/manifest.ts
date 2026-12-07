@@ -123,6 +123,23 @@ export type SupabaseManifestScopeNames = {
    */
   readonly memberIdsOf?: string;
   readonly permittedUsers: string;
+  /**
+   * On the root scope when `rls.manages` maps a managing scope onto it:
+   * `managed_<root>_ids`.
+   */
+  readonly managedIds?: string;
+  /**
+   * On the root scope when `rls.manages` lists fixed `columns`:
+   * `managed_<root>_rows`.
+   */
+  readonly managedRows?: string;
+};
+
+/** The SQL helpers for support-session narrowing and kind denies, unqualified. */
+export type SupabaseManifestSupportNames = {
+  readonly tenant: string;
+  readonly kind: string;
+  readonly allows: string;
 };
 
 /** The SQL objects named after one resource, unqualified. */
@@ -151,6 +168,11 @@ export type SupabaseManifestNames = {
   readonly claims: { readonly tenant: string; readonly role: string };
   /** The scope better-supabase reads as its teams, when one is declared. */
   readonly teamScope?: string;
+  /**
+   * Support-session helpers, present when support sessions or managing scopes
+   * are configured.
+   */
+  readonly support?: SupabaseManifestSupportNames;
   readonly scopes: Readonly<Record<string, SupabaseManifestScopeNames>>;
   readonly resources: Readonly<Record<string, SupabaseManifestResourceNames>>;
 };
@@ -289,6 +311,7 @@ export type SupabaseManifestRls = {
     readonly name: string;
     readonly type: string;
     readonly within?: string;
+    readonly manages?: string;
   }[];
   /**
    * Every function `rls generate` writes for policies and trusted SQL to call:
@@ -349,6 +372,18 @@ export type SupabaseManifestRls = {
    * role-ceiling check of its own.
    */
   readonly assignments?: { readonly tables: readonly string[] };
+  /**
+   * `rls.supportSessions`: where the SQL helpers check support-session
+   * liveness, tenant binding and kind denies.
+   */
+  readonly supportSessions?:
+    | "better-supabase"
+    | {
+        readonly table: string;
+        readonly id?: string;
+        readonly endedAt?: string;
+        readonly expiresAt?: string;
+      };
   /**
    * `rls.tokenScopes`: the helpers narrow a delegated token by its `scope`
    * claim through `permdock_token_scope_allows`.

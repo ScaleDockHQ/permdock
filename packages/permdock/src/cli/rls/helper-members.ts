@@ -45,6 +45,7 @@ import {
 } from "./helper-bodies.ts";
 import { instancesActive, keyTenantLine, userActive } from "./helper-rows.ts";
 import { memoUserSql } from "./interactive-only.ts";
+import { supportNarrowSql } from "./support-tenant.ts";
 
 /**
  * The memo key of `member_<scope>_ids()`: the request's whole claims, so an API
@@ -161,6 +162,16 @@ ${sourceRows(sources)}
     : undefined;
   if (narrow !== undefined) {
     lines.push(`    and ${narrow}`);
+  }
+  const support = keyed
+    ? supportNarrowSql(
+        ctx,
+        scope,
+        tenantColumn === undefined ? undefined : memberColumn(tenantColumn),
+      )
+    : undefined;
+  if (support !== undefined) {
+    lines.push(`    and ${support}`);
   }
   if (table.expiresAt !== undefined) {
     const expires = memberColumn(table.expiresAt);

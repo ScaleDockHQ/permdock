@@ -8,19 +8,22 @@ import type { PermDockConfig } from "../types.ts";
 
 import { freezeDeep } from "../../core/freeze.ts";
 import { listPermissions } from "../../core/permission-registry.ts";
-import { scopeList } from "../../core/scopes.ts";
+import { rootScope, scopeList } from "../../core/scopes.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
 import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
 import { configError } from "../core/errors.ts";
 import { FIELD_VIEWS } from "../rls/fields.ts";
 import { graphPlan } from "../rls/graph.ts";
 import { permittedUsersHelper } from "../rls/permission-holders.ts";
+import { SUPPORT_HELPERS } from "../rls/support-tenant.ts";
 import { idTypeOf } from "./columns.ts";
 import {
   graphHelper,
   graphSqlName,
   inheritedRowsHelper,
   isTeamScope,
+  managedIdsHelper,
+  managedRowsHelper,
   memberForHelper,
   memberIdsHelper,
   memberOfHelper,
@@ -48,7 +51,10 @@ const MAX_IDENTIFIER_BYTES = 63;
 
 const IDENTIFIER = /^[a-z_][a-z0-9_]*$/u;
 
-function scopeNames(name: string): SupabaseManifestScopeNames {
+function scopeNames(
+  name: string,
+  options: { readonly managedIds: boolean; readonly managedRows: boolean },
+): SupabaseManifestScopeNames {
   return {
     permittedIds: permittedIdsHelper(name),
     permittedIdsFor: permittedForHelper(name),
@@ -56,6 +62,8 @@ function scopeNames(name: string): SupabaseManifestScopeNames {
     memberIdsFor: memberForHelper(name),
     ...(isTeamScope(name) ? { memberIdsOf: memberOfHelper(name) } : {}),
     permittedUsers: permittedUsersHelper(name),
+    ...(options.managedIds ? { managedIds: managedIdsHelper(name) } : {}),
+    ...(options.managedRows ? { managedRows: managedRowsHelper(name) } : {}),
   };
 }
 
@@ -142,6 +150,11 @@ function checkNames(names: ResolvedNames): void {
       claim(name, `scope '${scope}'`);
     }
   }
+  if (names.support !== undefined) {
+    for (const name of Object.values(names.support)) {
+      claim(name, "support");
+    }
+  }
   for (const [resource, helpers] of Object.entries(names.resources)) {
     const {
       table: _table,
@@ -179,6 +192,18 @@ export function resolveNames(
   const tables = tableNames(rls?.tables) ?? {};
   const rows = rowHelperSet(rls?.rowHelpers, resources);
   const team = scopes.find((scope) => isTeamScope(scope.name));
+  const root = rootScope(scopes);
+  const managesEntries = Object.values(rls?.manages ?? {});
+  const hasManagedIds = managesEntries.length > 0;
+  const hasManagedRows = managesEntries.some(
+    (entry) => (entry.columns?.length ?? 0) > 0,
+  );
+  const hasSupport =
+    rls?.supportSessions !== undefined ||
+    hasManagedIds ||
+    scopes.some(
+      (scope) => scope.manages !== undefined || scope.support !== undefined,
+    );
   const names: ResolvedNames = {
     schema:
       options.schema ?? rls?.schema ?? rls?.rbac?.schema ?? PERMDOCK_SCHEMA,
@@ -188,8 +213,23 @@ export function resolveNames(
       role: rls?.roleClaim ?? "user_role",
     },
     ...(team === undefined ? {} : { teamScope: team.name }),
+    ...(hasSupport
+      ? {
+          support: {
+            tenant: SUPPORT_HELPERS.tenant,
+            kind: SUPPORT_HELPERS.kind,
+            allows: SUPPORT_HELPERS.allows,
+          },
+        }
+      : {}),
     scopes: Object.fromEntries(
-      scopes.map((scope) => [scope.name, scopeNames(scope.name)]),
+      scopes.map((scope) => [
+        scope.name,
+        scopeNames(scope.name, {
+          managedIds: hasManagedIds && scope.name === root,
+          managedRows: hasManagedRows && scope.name === root,
+        }),
+      ]),
     ),
     resources: Object.fromEntries(
       resources.flatMap((resource) => {

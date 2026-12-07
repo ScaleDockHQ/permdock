@@ -128,6 +128,11 @@ describe(authorizationProvider, () => {
         args: "uuid",
         role: "postgres",
       },
+      {
+        function: "permdock.permdock_bump_authz_version_for",
+        args: "uuid[]",
+        role: "postgres",
+      },
     ]);
   });
 
@@ -2324,5 +2329,114 @@ describe("authorizationProvider sharedFunctions", () => {
     });
     expect(provider.sharedFunctions).toBeUndefined();
     expect(provider.problems?.join(" ")).toContain("needs tables: true");
+  });
+});
+
+describe("managing scopes (partners) contract", () => {
+  it("lists the partner scope, keeps tenantScope on the root, exposes interactiveOnly and accepts {sessionKind}", () => {
+    const manifest = {
+      ...supabaseHookManifestFixture,
+      rls: {
+        ...supabaseHookManifestFixture.rls,
+        scopes: [
+          { name: "organization", type: "uuid" },
+          { name: "partner", type: "uuid", manages: "organization" },
+        ],
+        helpers: [
+          ...supabaseHookManifestFixture.rls.helpers.map((helper) => ({
+            ...helper,
+            name: helper.name.replace("_tenant_", "_organization_"),
+          })),
+          {
+            name: "permitted_partner_ids",
+            args: "p_grant text",
+            returns: "setof uuid",
+            execute: ["authenticated"],
+          },
+          {
+            name: "member_partner_ids",
+            args: "",
+            returns: "setof uuid",
+            execute: ["authenticated"],
+          },
+          {
+            name: "permdock_can_assign",
+            args: "p_role text, p_scope_id text",
+            returns: "boolean",
+            execute: ["authenticated"],
+          },
+        ],
+      },
+    };
+    const catalog = {
+      ...emptyCatalog,
+      permissions: [
+        {
+          key: "partner.organization.read",
+          resource: "partner.organization",
+          action: "read",
+          scope: "partner",
+          arity: "collection",
+          meta: {},
+          rowConditions: false,
+          usages: [],
+        },
+        {
+          key: "partner.user.impersonate",
+          resource: "partner.user",
+          action: "impersonate",
+          scope: "partner",
+          arity: "collection",
+          meta: { interactiveOnly: true },
+          rowConditions: false,
+          usages: [],
+        },
+      ],
+    };
+    const provider = authorizationProvider({ manifest, catalog });
+    expect(provider.tenantScope).toBe("organization");
+    expect(provider.scopes).toStrictEqual([
+      { name: "organization", idType: "uuid" },
+      { name: "partner", idType: "uuid" },
+    ]);
+    expect(provider.delegation?.interactiveOnly).toStrictEqual([
+      "partner.user.impersonate",
+    ]);
+    expect(provider.versions).toStrictEqual({
+      function: "permdock.authz_version_for",
+      bump: "permdock.permdock_bump_authz_version_for({users})",
+    });
+    const fill = (
+      template: string,
+      values: Readonly<Record<string, string>>,
+    ): string =>
+      template.replaceAll(/\{([A-Za-z]+)\}/gu, (match, key: string) =>
+        key in values ? (values[key] ?? match) : match,
+      );
+    expect(
+      fill(provider.functions.canAssign ?? "", {
+        role: "role",
+        tenant: "add_partner_member.partner",
+        scope: "'partner'",
+        sessionKind: "'reseller_support'",
+      }),
+    ).toBe(
+      "permdock.permdock_can_assign(role, add_partner_member.partner::text)",
+    );
+    expect(
+      fill(provider.functions.idsWith, {
+        scope: "partner",
+        permission: "'partner.organization.read'",
+        sessionKind: "'reseller_support'",
+      }),
+    ).toBe(
+      "permdock.permitted_partner_ids_by_permission('partner.organization.read')",
+    );
+    expect(
+      fill(provider.functions.isPlatform, {
+        permission: "'platform.admin'",
+        sessionKind: "'reseller_support'",
+      }),
+    ).toBe("permdock.permdock_has_permission('platform.admin')");
   });
 });

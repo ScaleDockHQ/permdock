@@ -180,6 +180,17 @@ describe("the better-supabase row templates match the generated row helpers", ()
     for (const entry of readers) {
       expect(written).toContain(`${entry.function}(${entry.args ?? ""})`);
     }
+    const bumpReq = (provider.requires ?? []).find(
+      (entry) => entry.function === "permdock.permdock_bump_authz_version_for",
+    );
+    expect(bumpReq).toStrictEqual({
+      function: "permdock.permdock_bump_authz_version_for",
+      args: "uuid[]",
+      role: "postgres",
+    });
+    expect(written).toContain(
+      "permdock.permdock_bump_authz_version_for(uuid[])",
+    );
   });
 
   it("writes no _for helper on neon, so the provider's rowsWithFor needs the supabase dialect", () => {

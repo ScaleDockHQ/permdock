@@ -6,7 +6,11 @@ import type {
   SupabaseManifestValue,
 } from "../../supabase/manifest.ts";
 import type { SqlMembershipSource } from "../../supabase/sources.ts";
-import type { RlsSqlContext } from "../sql/context.ts";
+import type {
+  ResolvedRlsManages,
+  ResolvedSupportSessions,
+  RlsSqlContext,
+} from "../sql/context.ts";
 import type { ResolvedNames } from "../sql/resolve-names.ts";
 import type {
   PermDockConfig,
@@ -26,7 +30,12 @@ import type { RbacAuthorizeMode } from "./rbac.ts";
 import { scopeColumn, scopeMembershipTable } from "../../conditions/compile.ts";
 import { renamedKeys } from "../../core/permission-registry.ts";
 import { levelNames } from "../../core/policy.ts";
-import { resolveScope, scopeChain, scopeList } from "../../core/scopes.ts";
+import {
+  findScope,
+  resolveScope,
+  scopeChain,
+  scopeList,
+} from "../../core/scopes.ts";
 import { qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { AUTHZ_TOPIC } from "../../supabase/authz-topic.ts";
@@ -37,10 +46,10 @@ import {
 } from "../../supabase/sources.ts";
 import { configError, describeError } from "../core/errors.ts";
 import { checkSuspension } from "../sql/active.ts";
-import { firstScopeType } from "../sql/columns.ts";
+import { firstScopeType, scopeTypeOf } from "../sql/columns.ts";
 import { parseMembershipsFlag } from "../sql/context.ts";
 import { assignableRoles, roleNames } from "../sql/grants.ts";
-import { quoteIdent } from "../sql/quote.ts";
+import { quoteIdent, quoteTable } from "../sql/quote.ts";
 import { resolveNames } from "../sql/resolve-names.ts";
 import { customRolesOn } from "../sql/shared.ts";
 import { membershipSourcesOf } from "../sql/sources.ts";
@@ -50,6 +59,7 @@ import {
   tableNames,
   tablelessResources,
 } from "../sql/tables.ts";
+import { AUTHZ_VERSION_BUMP } from "../supabase-hook/version.ts";
 import { apiKeysPlan } from "./api-keys.ts";
 import { customRoleSyncSql } from "./custom-role-sync.ts";
 import { closureDepths, graphPlan } from "./graph.ts";
@@ -366,6 +376,123 @@ function seedsContext(
   return { seeds: "view", staticGrants: "ref" };
 }
 
+function resolveManages(
+  manages: NonNullable<PermDockConfig["rls"]>["manages"],
+  scopes: readonly Scope[],
+): readonly ResolvedRlsManages[] | undefined {
+  if (manages === undefined) {
+    return undefined;
+  }
+  const entries: ResolvedRlsManages[] = [];
+  let rowSpec:
+    | { readonly table: string; readonly columns: readonly string[] }
+    | undefined;
+  for (const [key, entry] of Object.entries(manages)) {
+    const name = resolveScope(scopes, key);
+    const scope = name === undefined ? undefined : findScope(scopes, name);
+    if (scope?.manages === undefined) {
+      throw configError(
+        `PermDock CLI: rls.manages.${key} must name a scope declared with manages`,
+      );
+    }
+    const table = qualifySqlTable(entry.table);
+    quoteTable(table);
+    quoteIdent(entry.column);
+    const id = entry.id ?? "id";
+    quoteIdent(id);
+    let columns: readonly string[] | undefined;
+    if (entry.columns !== undefined) {
+      if (
+        !Array.isArray(entry.columns) ||
+        entry.columns.length === 0 ||
+        entry.columns.length > 50
+      ) {
+        throw configError(
+          `PermDock CLI: rls.manages.${key}.columns must list between 1 and 50 column names`,
+        );
+      }
+      const seen = new Set<string>();
+      for (const column of entry.columns) {
+        if (typeof column !== "string" || column === "") {
+          throw configError(
+            `PermDock CLI: rls.manages.${key}.columns must contain non-empty column names`,
+          );
+        }
+        quoteIdent(column);
+        if (seen.has(column)) {
+          throw configError(
+            `PermDock CLI: rls.manages.${key}.columns lists '${column}' more than once`,
+          );
+        }
+        seen.add(column);
+      }
+      columns = [...entry.columns];
+      if (
+        rowSpec !== undefined &&
+        (rowSpec.table !== table ||
+          rowSpec.columns.length !== columns.length ||
+          rowSpec.columns.some((col, index) => col !== columns?.[index]))
+      ) {
+        throw configError(
+          `PermDock CLI: rls.manages.${key}.columns must agree with the other managing scopes on table and columns`,
+        );
+      }
+      rowSpec = { table, columns };
+    }
+    entries.push({
+      scope: scope.name,
+      manages: scope.manages,
+      table,
+      column: entry.column,
+      id,
+      ...(columns === undefined ? {} : { columns }),
+    });
+  }
+  return entries.length === 0 ? undefined : entries;
+}
+
+function resolveSupportSessions(
+  setting: NonNullable<PermDockConfig["rls"]>["supportSessions"],
+): ResolvedSupportSessions | undefined {
+  if (setting === undefined) {
+    return undefined;
+  }
+  if (setting === "better-supabase") {
+    return { mode: "better-supabase" };
+  }
+  if (
+    typeof setting !== "object" ||
+    setting === null ||
+    typeof setting.table !== "string" ||
+    setting.table === ""
+  ) {
+    throw configError(
+      "PermDock CLI: rls.supportSessions must be 'better-supabase' or { table, id?, endedAt?, expiresAt? }",
+    );
+  }
+  const table = qualifySqlTable(setting.table);
+  quoteTable(table);
+  const id = setting.id ?? "id";
+  const endedAt = setting.endedAt ?? "ended_at";
+  const expiresAt = setting.expiresAt ?? "expires_at";
+  quoteIdent(id);
+  quoteIdent(endedAt);
+  quoteIdent(expiresAt);
+  return { mode: "table", table, id, endedAt, expiresAt };
+}
+
+function supportForbidsOf(
+  scopes: readonly Scope[],
+): Readonly<Record<string, readonly string[]>> | undefined {
+  const out: Record<string, readonly string[]> = {};
+  for (const scope of scopes) {
+    if (scope.support !== undefined && scope.support.forbid.length > 0) {
+      out[scope.support.kind] = scope.support.forbid;
+    }
+  }
+  return Object.keys(out).length === 0 ? undefined : out;
+}
+
 /**
  * The SQL context every emitter reads, from the flags, `rls` config and the
  * policy.
@@ -463,13 +590,18 @@ export function buildContext(
   }
   const tokenScopes = tokenScopesPlan(tokenScopesSetting, policy);
   const interactiveOnly = interactiveOnlyKeys(policy);
+  let manages: readonly ResolvedRlsManages[] | undefined;
+  let supportSessions: ResolvedSupportSessions | undefined;
   let vias: ReturnType<typeof resolveVias>;
   try {
+    manages = resolveManages(rls?.manages, scopes);
+    supportSessions = resolveSupportSessions(rls?.supportSessions);
     checkSharedTables(rls?.tables);
     vias = resolveVias(rls?.tables, scopes, input.dialect);
   } catch (cause) {
     return { refusal: describeError(cause) };
   }
+  const supportForbids = supportForbidsOf(scopes);
   const tableless = tablelessResources(rls?.tables);
   const hook = input.config.supabase?.hook;
   const hookBroadcast =
@@ -478,6 +610,10 @@ export function buildContext(
     hook.version !== false &&
     hook.broadcast !== false
       ? (hook.broadcast?.topic ?? AUTHZ_TOPIC)
+      : undefined;
+  const hookVersionBump =
+    input.dialect === "supabase" && hook !== undefined && hook.version !== false
+      ? `${quoteIdent(hook.schema ?? schema)}.${quoteIdent(AUTHZ_VERSION_BUMP)}`
       : undefined;
   let ctx: RlsSqlContext = {
     dialect: input.dialect,
@@ -545,6 +681,9 @@ export function buildContext(
             ...(hookBroadcast === undefined
               ? {}
               : { broadcast: { topic: hookBroadcast } }),
+            ...(hookVersionBump === undefined
+              ? {}
+              : { versionBump: hookVersionBump }),
           },
         }
       : {}),
@@ -554,6 +693,9 @@ export function buildContext(
     ...(apiKeys === undefined ? {} : { apiKeys }),
     ...(tokenScopes === undefined ? {} : { tokenScopes }),
     ...(interactiveOnly === undefined ? {} : { interactiveOnly }),
+    ...(manages === undefined ? {} : { manages }),
+    ...(supportSessions === undefined ? {} : { supportSessions }),
+    ...(supportForbids === undefined ? {} : { supportForbids }),
     ...(rls?.anonymousSignIns === "deny"
       ? { anonymousSignIns: "deny" as const }
       : {}),
@@ -594,6 +736,20 @@ export function buildContext(
           },
         }),
   };
+  if (ctx.customRoles !== undefined) {
+    for (const scope of scopes) {
+      if (scope.manages === undefined) {
+        continue;
+      }
+      const rootType = scopeTypeOf(ctx, scope.manages);
+      const managingType = scopeTypeOf(ctx, scope.name);
+      if (rootType !== managingType) {
+        return {
+          refusal: `custom roles in managing scope '${scope.name}' need the same id type as '${scope.manages}' (got ${managingType} vs ${rootType})`,
+        };
+      }
+    }
+  }
   const from =
     typeof rls?.customRoles === "object" ? rls.customRoles.from : undefined;
   if (from?.sync === "trigger" && ctx.customRoles !== undefined) {

@@ -119,6 +119,44 @@ export function permittedIdsHelper(name: string): string {
 }
 
 /**
+ * `permitted_<scope>_id_array(p_grant)`: the ids of a scope a grant key
+ * reaches, as one array.
+ */
+export function idArrayHelper(name: string): string {
+  return permittedIdsHelper(name).replace(/_ids$/u, "_id_array");
+}
+
+/**
+ * `managed_<root>_ids(p_grant)`: the ids of the managed root scope reachable
+ * through a managing scope's grants.
+ */
+export function managedIdsHelper(name: string): string {
+  if (!/^[a-z][a-z0-9_]*$/u.test(name)) {
+    throw configError(`PermDock CLI: unsafe scope name '${name}'`);
+  }
+  return `managed_${name}_ids`;
+}
+
+/**
+ * `managed_<root>_ids_for(p_user, p_grant)`: the `_for` form of
+ * `managed_<root>_ids`.
+ */
+export function managedIdsForHelper(name: string): string {
+  return `${managedIdsHelper(name)}_for`;
+}
+
+/**
+ * `managed_<root>_rows(p_grant)`: fixed-column metadata read of the managed
+ * root scope rows when `rls.manages.<scope>.columns` is configured.
+ */
+export function managedRowsHelper(name: string): string {
+  if (!/^[a-z][a-z0-9_]*$/u.test(name)) {
+    throw configError(`PermDock CLI: unsafe scope name '${name}'`);
+  }
+  return `managed_${name}_rows`;
+}
+
+/**
  * `permitted_<scope>_ids_for(p_user, p_grant)`: the same ids for a user the
  * caller names.
  */

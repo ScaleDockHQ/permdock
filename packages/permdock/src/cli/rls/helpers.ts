@@ -65,8 +65,18 @@ import {
   memoGlobalUserSql,
   memoUserSql,
 } from "./interactive-only.ts";
+import {
+  managedForUserSql,
+  managedHelpersSql,
+  managedIdsBody,
+} from "./managed.ts";
 import { memoGenerationSql } from "./memo-generation.ts";
 import { setHelpersSql } from "./set-helpers.ts";
+import {
+  hasSupportSessions,
+  supportAllowsCall,
+  supportHelpersSql,
+} from "./support-tenant.ts";
 import { tokenScopeAllowsCall, tokenScopeAllowsSql } from "./token-scopes.ts";
 
 /** `'global'` or a scope name. */
@@ -238,6 +248,7 @@ returns ${returns}
 ${functionBody(body, !memoizes(ctx), returns.startsWith("setof"))}
 revoke execute on function ${qualifiedName}(${type}, text) from public, anon, authenticated;`;
   };
+  const managed = managedForUserSql(forUser);
   return [
     `-- the helpers for a user the caller names: trusted SQL acting for a stored user; no client role may execute them
 ${fn(HELPERS.hasFor, "boolean", sqlBody(hasBody(forUser)))}`,
@@ -249,6 +260,7 @@ ${fn(HELPERS.hasFor, "boolean", sqlBody(hasBody(forUser)))}`,
         scopedBody(forUser, scope.name, scopeType),
       );
     }),
+    ...(managed === "" ? [] : [managed]),
   ].join("\n\n");
 }
 
@@ -532,6 +544,10 @@ revoke all on table ${ur} from anon, authenticated, public;`);
   if (ctx.interactiveOnly !== undefined) {
     chunks.push(interactiveAllowsSql(ctx, ctx.interactiveOnly, anon));
   }
+  const supportHelpers = supportHelpersSql(ctx, anon);
+  if (supportHelpers !== "") {
+    chunks.push(supportHelpers);
+  }
   const bodies = grantBodies(ctx);
   chunks.push(helperFunction(ctx, HELPERS.has, "boolean", bodies.has, anon));
   const capabilities = capabilitiesSql(ctx);
@@ -565,6 +581,10 @@ revoke all on table ${ur} from anon, authenticated, public;`);
     if (hasMemberOf(ctx, scope.name)) {
       chunks.push(memberOfFunction(ctx, scope.name, type));
     }
+  }
+  const managed = managedHelpersSql(ctx, anon);
+  if (managed !== "") {
+    chunks.push(managed);
   }
   const teamReaders = hookTeamReadersSql(ctx);
   if (teamReaders !== "") {
@@ -629,6 +649,7 @@ function memoBody(
 
 export function memoReadsSql(ctx: RlsSqlContext): string {
   const bodies = grantBodies(ctx);
+  const managed = managedIdsBody(ctx, false);
   return [
     bodies.has.sql,
     ...ctx.scopes.map((scope) => bodies.ids(scope.name).sql),
@@ -636,6 +657,7 @@ export function memoReadsSql(ctx: RlsSqlContext): string {
       (scope) =>
         memberIdsBody(ctx, scope.name, scopeTypeOf(ctx, scope.name)).sql,
     ),
+    ...(managed === undefined ? [] : [managed.sql]),
   ].join("\n");
 }
 
@@ -646,12 +668,14 @@ export function grantBodies(ctx: RlsSqlContext): {
   const keys = ctx.apiKeys;
   const scoped = ctx.tokenScopes !== undefined;
   const interactive = ctx.interactiveOnly !== undefined;
+  const support = hasSupportSessions(ctx) && ctx.namedUser !== true;
   const set = ctx.grantSet === true;
   const ceiling = (grant: string, once: boolean): string | undefined => {
     const calls = [
       ...(keys === undefined ? [] : [apiKeyAllowsCall(ctx, grant)]),
       ...(scoped ? [tokenScopeAllowsCall(ctx, grant)] : []),
       ...(interactive ? [interactiveAllowsCall(ctx, grant)] : []),
+      ...(support ? [supportAllowsCall(ctx, grant)] : []),
     ];
     if (calls.length === 0) {
       return undefined;

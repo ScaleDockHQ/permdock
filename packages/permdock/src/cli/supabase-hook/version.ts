@@ -136,7 +136,7 @@ begin
 end;
 $$;
 revoke execute on function ${bump}() from public, anon, authenticated;
-${triggers}${broadcastSql(parts, versionTable)}${memberUsersVersionSql(parts, bumpFor)}${roleKeysVersionSql(parts, versionTable)}`;
+${triggers}${broadcastSql(parts, versionTable)}${memberUsersVersionSql(parts, bumpFor)}${managedVersionSql(parts, bumpFor)}${roleKeysVersionSql(parts, versionTable)}`;
 }
 
 const AUTHZ_RECEIVE_POLICY = `create policy permdock_authz_version_receive on realtime.messages
@@ -529,6 +529,139 @@ ${bumpHolders(rows("permdock_old"), versionTable, `${indent}  `)}
 ${indent}else
 ${bumpHolders([...rows(changed("permdock_old", "permdock_new")), ...rows(changed("permdock_new", "permdock_old"))], versionTable, `${indent}  `)}
 ${indent}end if;`;
+}
+
+/**
+ * When a managed root row's managing-scope column changes (`rls.manages`), bump
+ * `authz_ver` for the members of both the old and the new managing-scope
+ * instance.
+ */
+function managedVersionSql(parts: Parts, bumpFor: string): string {
+  const manages = parts.manages ?? [];
+  if (manages.length === 0) {
+    return "";
+  }
+  const byTable = new Map<
+    string,
+    {
+      readonly table: string;
+      readonly lookups: readonly {
+        readonly column: string;
+        readonly memberTable: string;
+        readonly memberUser: string;
+        readonly memberScopeCol: string;
+      }[];
+    }
+  >();
+  for (const entry of manages) {
+    const sources = parts.sources.filter(
+      (source) =>
+        source.sql.scope === entry.scope &&
+        source.sql.userThrough === undefined,
+    );
+    const lookups = sources.map((source) => ({
+      column: entry.column,
+      memberTable: source.sql.table,
+      memberUser: source.sql.user,
+      memberScopeCol: source.sql.manifest.id.column,
+    }));
+    if (lookups.length === 0) {
+      continue;
+    }
+    const key = tableKey(entry.table);
+    const existing = byTable.get(key);
+    if (existing === undefined) {
+      byTable.set(key, { table: entry.table, lookups });
+    } else {
+      byTable.set(key, {
+        table: existing.table,
+        lookups: [...existing.lookups, ...lookups],
+      });
+    }
+  }
+  if (byTable.size === 0) {
+    return "";
+  }
+  const bump = `${quoteIdent(parts.schema)}.permdock_bump_authz_version_managed`;
+  const lookupBlock = (
+    lookups: readonly {
+      readonly column: string;
+      readonly memberTable: string;
+      readonly memberUser: string;
+      readonly memberScopeCol: string;
+    }[],
+    indent: string,
+  ): string => {
+    const sideSql = (side: "old" | "new"): string => {
+      const queries = lookups.map(
+        (item) =>
+          `${indent}      select m.${quoteIdent(item.memberUser)}::uuid from ${quoteQualified(item.memberTable)} m
+${indent}      where m.${quoteIdent(item.memberScopeCol)} in (select t.${quoteIdent(item.column)} from permdock_${side} t where t.${quoteIdent(item.column)} is not null)
+${indent}        and ${signedUp(`m.${quoteIdent(item.memberUser)}::uuid`)}`,
+      );
+      return `${indent}  users := users || array(\n${queries.join(`\n${indent}      union\n`)}\n${indent}  );`;
+    };
+    return `${indent}if tg_op <> 'INSERT' then
+${sideSql("old")}
+${indent}end if;
+${indent}if tg_op <> 'DELETE' then
+${sideSql("new")}
+${indent}end if;
+${indent}perform ${bumpFor}(users);`;
+  };
+  const groups = [...byTable];
+  const body = groups
+    .map(([key, group]) => {
+      if (groups.length === 1) {
+        return lookupBlock(group.lookups, "  ");
+      }
+      const dot = key.indexOf(".");
+      return `  if tg_table_schema = ${quoteLiteral(key.slice(0, dot))} and tg_table_name = ${quoteLiteral(key.slice(dot + 1))} then
+${lookupBlock(group.lookups, "    ")}
+  end if;`;
+    })
+    .join("\n");
+  const triggers = groups
+    .map(([, group]) => {
+      const target = quoteQualified(group.table);
+      const insertName = "permdock_authz_version_managed_insert";
+      const updateName = "permdock_authz_version_managed_update";
+      const deleteName = "permdock_authz_version_managed_delete";
+      return `drop trigger if exists ${quoteIdent(insertName)} on ${target};
+create trigger ${quoteIdent(insertName)}
+  after insert on ${target}
+  referencing new table as permdock_new
+  for each statement execute function ${bump}();
+drop trigger if exists ${quoteIdent(updateName)} on ${target};
+create trigger ${quoteIdent(updateName)}
+  after update on ${target}
+  referencing old table as permdock_old new table as permdock_new
+  for each statement execute function ${bump}();
+drop trigger if exists ${quoteIdent(deleteName)} on ${target};
+create trigger ${quoteIdent(deleteName)}
+  after delete on ${target}
+  referencing old table as permdock_old
+  for each statement execute function ${bump}();`;
+    })
+    .join("\n");
+  return `
+
+-- a managed root row moved between managing instances changes what those members manage
+create or replace function ${bump}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  users uuid[] := '{}';
+begin
+${body}
+  return null;
+end;
+$$;
+revoke execute on function ${bump}() from public, anon, authenticated;
+${triggers}`;
 }
 
 /**

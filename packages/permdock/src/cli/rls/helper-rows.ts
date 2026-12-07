@@ -11,9 +11,17 @@ import {
   subjectClaimJsonSql,
   subjectClaimSql,
 } from "../sql/subject.ts";
+import {
+  hasSupportSessions,
+  supportNarrowSql,
+  supportTenantCall,
+} from "./support-tenant.ts";
 
 export function activeTenant(ctx: RlsSqlContext): string {
-  return `nullif(${subjectClaimSql(ctx, ctx.tenantClaim)}, '')`;
+  const claim = `nullif(${subjectClaimSql(ctx, ctx.tenantClaim)}, '')`;
+  return ctx.namedUser !== true && hasSupportSessions(ctx)
+    ? `coalesce(${supportTenantCall(ctx)}, ${claim})`
+    : claim;
 }
 
 export function keyTenantLine(
@@ -21,8 +29,14 @@ export function keyTenantLine(
   scope: string,
   tenant: string,
 ): string {
-  const keyed = keyTenantSql(ctx, underRoot(ctx, scope) ? tenant : undefined);
-  return keyed === undefined ? "" : `\n    and ${keyed}`;
+  const under = underRoot(ctx, scope);
+  const keyed = keyTenantSql(ctx, under ? tenant : undefined);
+  const support = supportNarrowSql(ctx, scope, under ? tenant : undefined);
+  const parts = [
+    ...(keyed === undefined ? [] : [`\n    and ${keyed}`]),
+    ...(support === undefined ? [] : [`\n    and ${support}`]),
+  ];
+  return parts.join("");
 }
 
 /**
