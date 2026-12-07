@@ -334,7 +334,7 @@ create policy "orgs_disable" on public.organization for update to authenticated
       );
       expect(result.code).toBe(2);
       expect(result.stderr + result.stdout).toContain(
-        "rls generate --helpers-only writes no policies part",
+        "rls.helpersOnly writes no policies part",
       );
     });
   });

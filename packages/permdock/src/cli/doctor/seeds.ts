@@ -187,7 +187,7 @@ export async function pd054(
             code: "PD054",
             severity: "warning",
             message: `${seeded.file} pins ${schema}.role_permissions to the policy bundle ${seeded.bundle === "" ? "(none)" : seeded.bundle}, but the policy compiles to ${hash}`,
-            fix: "run permdock rls generate and permdock policy bundle, and apply both",
+            fix: "run permdock generate --only rls and permdock policy bundle, and apply both",
           },
         ];
   }
@@ -209,7 +209,7 @@ export async function pd054(
       code: "PD054",
       severity: "warning",
       message: `${seeded.file} seeds ${schema}.role_permissions with rows the policy no longer compiles to: ${parts.join("; ")}`,
-      fix: "run permdock rls generate (for declarative schemas, --split ...,seeds --seeds-out supabase/migrations/, which writes a new migration) and apply it",
+      fix: "run permdock generate --only rls (for declarative schemas, with rls.split including seeds and rls({ seeds: { out: 'supabase/migrations/' } }), which writes a new migration) and apply it",
     },
   ];
 }

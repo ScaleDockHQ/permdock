@@ -421,11 +421,14 @@ describe("permdock/next", () => {
     // SAFETY: snapshot JSON produced by permdockHandler under test.
     const payload = (await json(snapshot)) as {
       readonly v: number;
-      readonly grants: readonly { readonly permission: string }[];
+      readonly grants: readonly (readonly [
+        permission: string,
+        cond: unknown,
+      ])[];
     };
-    expect(payload.v).toBe(2);
+    expect(payload.v).toBe(3);
     expect(
-      payload.grants.some((grant) => grant.permission === "post.update"),
+      payload.grants.some(([permission]) => permission === "post.update"),
     ).toBe(true);
 
     const discovery = await GET(

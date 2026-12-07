@@ -63,7 +63,7 @@ function drizzleSchema(ctx: Context): string {
   const imports = [...(numbers ? ["doublePrecision"] : []), "pgTable", "text"];
   return `import { ${imports.join(", ")} } from "drizzle-orm/pg-core";
 
-// One table per resource, named after it, as permdock rls generate --target drizzle expects.
+// One table per resource, named after it, as permdock generate --only rls with rls({ target: 'drizzle' }) expects.
 ${tables.join("\n\n")}
 `;
 }

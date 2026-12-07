@@ -82,7 +82,7 @@ A job that only reads, such as a repository that consumes another team's publish
 - run: pnpm exec permdock cloud pull
   env:
     PERMDOCK_CLOUD_TOKEN: ${{ secrets.PERMDOCK_CLOUD_TOKEN }}
-- run: pnpm exec permdock rls generate --project production --check
+- run: pnpm exec permdock generate --only rls --check
   env:
     PERMDOCK_CLOUD_TOKEN: ${{ secrets.PERMDOCK_CLOUD_TOKEN }}
 ```

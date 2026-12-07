@@ -111,7 +111,7 @@ export async function missingHelpersInDb(
   db: string,
   manifest: HelperManifest,
   connect: SqlConnect = pgConnector(
-    "permdock supabase hook generate --db-url-stdin",
+    "permdock generate --only supabaseHook --db-url-stdin",
   ),
 ): Promise<readonly string[]> {
   const client = await connect(db);
@@ -132,7 +132,7 @@ export function missingHelpersMessage(
   manifest: HelperManifest,
   missing: readonly string[],
 ): string {
-  return `PD039 schema ${manifest.helpers.schema} has no ${missing.join(", ")}: the hook's claims are read by these helpers; run permdock rls generate and apply its migration`;
+  return `PD039 schema ${manifest.helpers.schema} has no ${missing.join(", ")}: the hook's claims are read by these helpers; run permdock generate --only rls and apply its migration`;
 }
 
 /**
@@ -211,7 +211,7 @@ export function pd039(input: {
       message: missingHelpersMessage(input.manifest, missing).slice(
         "PD039 ".length,
       ),
-      fix: "run permdock rls generate, or set rls.out to the file that holds the helpers (with {part} for --split output) or write them next to the hook",
+      fix: "run permdock generate --only rls, or set rls.out to the file that holds the helpers (with {part} for rls.split output) or write them next to the hook",
     });
   }
   const fixture = input.config.doctor?.claims;

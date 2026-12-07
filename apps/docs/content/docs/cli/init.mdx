@@ -49,7 +49,7 @@ Every preset writes `permissions.ts`, `policy.ts`, `permdock.ts`, `data.ts`, `se
 | `--framework next`, `hono`, `express` | `server.ts` (`permdock/server.ts` on Next.js) calling the session function with the request                  |
 | `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`                                                                 |
 | `--service cloud-snapshots`           | `snapshotsFor(token)` in `permdock.ts`, reading signed snapshots from PermDock Cloud                         |
-| `--feature rls`                       | `rls` in `permdock.config.ts` for `permdock rls generate`                                                    |
+| `--feature rls`                       | `rls` in `permdock.config.ts` for `permdock generate --only rls`                                             |
 | `--feature api-keys`                  | `keys.ts` with `decideReadKey()`                                                                             |
 
 With `--auth supabase` or `--backend supabase`, the Supabase clients in `session.ts` and `permdock.ts` send `via=permdock/<version>` in `X-Client-Info` through supabase-js's `global.clientInfo`, with the version of the CLI that wrote them. `init` leaves it out when the project already installs a supabase-js older than 2.120, whose types reject the option.

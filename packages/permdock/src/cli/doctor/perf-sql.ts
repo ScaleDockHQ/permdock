@@ -17,7 +17,7 @@ type Statement = {
   readonly file: string;
   readonly line: number;
   readonly text: string;
-  /** Written by `permdock rls generate`, or by an older release of it. */
+  /** Written by `permdock generate --only rls`, or by an older release of it. */
   readonly generated: boolean;
 };
 

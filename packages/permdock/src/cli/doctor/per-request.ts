@@ -2,7 +2,8 @@ import type { CallExpression } from "oxc-parser";
 
 import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
-import { createVisitor, parseTree } from "../core/optional.ts";
+import { parseTree } from "../core/optional.ts";
+import { visitTree } from "../core/visit.ts";
 
 /** Factories whose answers or entries only pay off when one is shared. */
 const SHARED_FACTORIES: Readonly<Record<string, "PD080" | "PD081">> = {
@@ -64,7 +65,7 @@ function callsInFunctions(
   const exit = (): void => {
     depth -= 1;
   };
-  createVisitor({
+  visitTree(program, {
     ImportDeclaration(node) {
       if (
         node.importKind === "type" ||
@@ -160,7 +161,7 @@ function callsInFunctions(
         found.push({ call: node, factory });
       }
     },
-  }).visit(program);
+  });
   return found.filter(
     ({ call }) =>
       !lazy.some((range) => call.start >= range.start && call.end <= range.end),

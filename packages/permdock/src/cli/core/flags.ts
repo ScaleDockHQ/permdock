@@ -69,7 +69,8 @@ export const generateFlags = {
   },
   "no-cache": {
     type: "boolean",
-    description: "Emit and write even when a cache entry matches",
+    description:
+      "Emit and write even when a cache entry matches, and parse every SQL file again",
   },
   "cache-dir": {
     type: "string",

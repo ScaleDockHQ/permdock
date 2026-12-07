@@ -614,7 +614,7 @@ export function hookParts(
   const hook = config.supabase?.hook;
   if (hook === undefined) {
     throw configError(
-      "PermDock CLI: supabase hook generate needs supabase.hook in permdock.config.ts",
+      "PermDock CLI: the supabaseHook plugin needs supabase.hook in permdock.config.ts",
     );
   }
   const root = rootScope(scopes) ?? "tenant";

@@ -24,13 +24,16 @@ describe(parseSnapshot, () => {
   });
 
   it("accepts the snapshot fixture and rejects unknown majors and unsafe keys", () => {
-    expect(parseSnapshot(fixture).v).toBe(2);
-    expect(parseSnapshot(JSON.stringify(fixture)).v).toBe(2);
+    expect(parseSnapshot(fixture).v).toBe(3);
+    expect(parseSnapshot(JSON.stringify(fixture)).v).toBe(3);
     expect(() => parseSnapshot({ v: 9 })).toThrow(
       /unsupported snapshot version/u,
     );
     expect(() => parseSnapshot({ ...parseSnapshot(fixture), v: 1 })).toThrow(
       /unsupported snapshot version '1'/u,
+    );
+    expect(() => parseSnapshot({ ...parseSnapshot(fixture), v: 2 })).toThrow(
+      /version 2 is no longer read/u,
     );
     expect(() => parseSnapshot({ v: 1, constructor: {} })).toThrow(
       /unsafe snapshot key/u,

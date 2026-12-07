@@ -25,7 +25,7 @@ const COMMAND = "permdock cloud pull";
 
 /**
  * The project's pushed policy, read with `PERMDOCK_CLOUD_TOKEN` or the stored
- * login. Shared by `cloud pull` and `rls generate --project`.
+ * login. Shared by `cloud pull` and `generate --project`.
  */
 export async function fetchProjectPolicy(input: {
   readonly command: string;

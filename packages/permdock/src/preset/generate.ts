@@ -567,7 +567,7 @@ function configFile(ctx: Context): GeneratedFile {
     "permdock.config.ts",
     `import { defineConfig } from "permdock/cli";
 ${rls !== null && ctx.preset.backend === "supabase" ? `import { supabaseRls } from "permdock/supabase";\n` : ""}
-// The files permdock doctor, check and rls generate read.
+// The files permdock doctor, check and generate --only rls read.
 export default defineConfig({
 ${options.join("\n")}
 });

@@ -185,7 +185,7 @@ In `database` mode each helper reads its scope's membership table (`rls.membersh
 
 ## Tables reached through a parent
 
-Use a nested scope when the parent has memberships of its own: members of an environment who are not members of its organization, or roles granted on one environment. Use `rls.tables` with `via` when the parent only narrows the organization: the child table holds the parent's id and the parent holds the organization id, with no membership at the parent level. `permdock rls generate` then writes `permitted_<parent>_ids(p_grant)` instead of a membership helper ([RLS](/docs/adapters/rls#tables-reached-through-a-parent)).
+Use a nested scope when the parent has memberships of its own: members of an environment who are not members of its organization, or roles granted on one environment. Use `rls.tables` with `via` when the parent only narrows the organization: the child table holds the parent's id and the parent holds the organization id, with no membership at the parent level. `permdock generate --only rls` then writes `permitted_<parent>_ids(p_grant)` instead of a membership helper ([RLS](/docs/adapters/rls#tables-reached-through-a-parent)).
 
 ## Suspension
 

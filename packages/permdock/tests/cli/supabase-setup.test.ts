@@ -140,7 +140,7 @@ describe("supabase setup", () => {
           manifestOf("public"),
         ),
       ).rejects.toThrow(
-        "supabase hook generate --db-url-stdin could not connect",
+        "generate --only supabaseHook --db-url-stdin could not connect",
       );
     });
   });
@@ -153,7 +153,7 @@ describe("supabase setup", () => {
       );
       const findings = pd039({ cwd: project({}), config, manifest });
       expect(findings.map((finding) => finding.message)).toStrictEqual([
-        "schema public has no permdock_has, permitted_org_ids, member_org_ids_for: the hook's claims are read by these helpers; run permdock rls generate and apply its migration",
+        "schema public has no permdock_has, permitted_org_ids, member_org_ids_for: the hook's claims are read by these helpers; run permdock generate --only rls and apply its migration",
       ]);
     });
 

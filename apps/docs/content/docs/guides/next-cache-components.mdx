@@ -361,7 +361,7 @@ The endpoint is still a hint source; Server Actions and RLS enforce on their own
 | After a role change   | stale until the token is re-issued                                                 | fresh on the next render or action                                                                  |
 | Proxy redirects       | precise: `mayAccess` sees the roles                                                | optimistic: the token carries no memberships, so `mayAccess` answers `true` for tenant-scoped pages |
 
-A good default is mixed: JWT mode for UI hints, and `permdock rls generate --rbac supabase --authorize database` so Postgres reads memberships per statement ([rls](/docs/cli/rls)).
+A good default is mixed: JWT mode for UI hints, and `permdock generate --only rls` with `rls({ rbacScaffold: 'supabase' })` and `rls.authorize: 'database'` so Postgres reads memberships per statement ([rls](/docs/cli/rls)).
 
 ## Staleness
 

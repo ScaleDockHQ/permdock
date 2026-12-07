@@ -4,10 +4,14 @@ import { dirname, join } from "node:path";
 
 import { CliError } from "./errors.ts";
 
-/** Runs `supabase` with `args` in `cwd` and answers its stdout. */
+/**
+ * Runs `supabase` with `args` in `cwd` and answers its stdout. `env` is added
+ * to the process environment.
+ */
 export type SupabaseRunner = (
   args: readonly string[],
   cwd: string,
+  env?: Readonly<Record<string, string>>,
 ) => Promise<string>;
 
 /**
@@ -30,12 +34,12 @@ function supabaseBin(cwd: string): string {
 }
 
 /** The project's own `supabase` binary first, then the one on `PATH`. */
-const runSupabase: SupabaseRunner = (args, cwd) =>
+const runSupabase: SupabaseRunner = (args, cwd, env = {}) =>
   new Promise((resolve, reject) => {
     execFile(
       supabaseBin(cwd),
       [...args],
-      { cwd, encoding: "utf8" },
+      { cwd, encoding: "utf8", env: { ...process.env, ...env } },
       (error, stdout) => {
         // `supabase status --output-format json` exits 1 with an error
         // document on stdout when no stack runs.
@@ -57,12 +61,38 @@ function field(value: unknown, key: string): unknown {
 }
 
 /**
+ * `SUPABASE_EXPERIMENTAL_STACK=1` when the project config turns the stack
+ * backend on in either shape and the variable is unset. Supabase CLI 3.5.0
+ * reads only `[experimental] stack = true`, and later releases deprecate it for
+ * `[experimental.stack] enabled = true`; the variable selects the backend in
+ * both, so `supabase status` looks for the stack the project starts.
+ */
+async function stackEnv(
+  cwd: string,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<Readonly<Record<string, string>>> {
+  const set = env["SUPABASE_EXPERIMENTAL_STACK"];
+  if (set !== undefined && set !== "") {
+    return {};
+  }
+  // Loaded here: every command imports this module, few pass --local.
+  const { supabaseConfig } = await import("../supabase-config.ts");
+  return supabaseConfig(cwd).stack === true
+    ? { SUPABASE_EXPERIMENTAL_STACK: "1" }
+    : {};
+}
+
+/**
  * `DB_URL` of the local Supabase stack, from `supabase status --output-format
  * json` in `cwd`, so each git worktree's stack is found without assumed ports.
  */
 export async function localDbUrl(
   cwd: string,
-  options: { readonly stack?: string; readonly run?: SupabaseRunner } = {},
+  options: {
+    readonly stack?: string;
+    readonly run?: SupabaseRunner;
+    readonly env?: Readonly<Record<string, string | undefined>>;
+  } = {},
 ): Promise<string> {
   const args = [
     "status",
@@ -72,7 +102,13 @@ export async function localDbUrl(
   ];
   let status: unknown;
   try {
-    status = JSON.parse(await (options.run ?? runSupabase)(args, cwd));
+    status = JSON.parse(
+      await (options.run ?? runSupabase)(
+        args,
+        cwd,
+        await stackEnv(cwd, options.env ?? process.env),
+      ),
+    );
   } catch (error) {
     throw new CliError(
       "usage",

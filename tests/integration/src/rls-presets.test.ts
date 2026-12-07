@@ -41,6 +41,7 @@ type Database = {
       entries: {
         Row: { id: string; organization_id: string; deleted_at: string | null };
       };
+      ledgers: { Row: { id: string; organization_id: string } };
     };
   };
 };
@@ -83,6 +84,9 @@ insert into public.notes values ('note-owner', '${OWNER}'), ('note-viewer', '${V
 insert into public.tags values ('tag-a', '${ORG_A}'), ('tag-b', '${ORG_B}');
 insert into public.invoices values ('inv-a', '${ORG_A}'), ('inv-b', '${ORG_B}');
 insert into public.pages values ('page-a', '${ORG_A}'), ('page-b', '${ORG_B}');
+create table public.ledgers (id text primary key, organization_id uuid not null);
+create index on public.ledgers (organization_id);
+insert into public.ledgers values ('ledger-a', '${ORG_A}'), ('ledger-b', '${ORG_B}');
 insert into public.entries values
   ('entry-a', '${ORG_A}', null),
   ('entry-a-deleted', '${ORG_A}', now()),
@@ -95,6 +99,9 @@ create table storage.objects (
 );
 insert into storage.objects (bucket_id, name) values
   ('docs', '${ORG_A}/report.pdf'),
+  ('files', '${ORG_A}/sheet.csv'),
+  ('files', '${ORG_B}/sheet.csv'),
+  ('files', 'not-a-uuid/readme.txt'),
   ('docs', '${ORG_B}/report.pdf'),
   ('docs', 'not-a-uuid/readme.txt'),
   ('other', '${ORG_A}/elsewhere.pdf');
@@ -107,7 +114,11 @@ grant select, insert, update, delete on storage.objects to authenticated;
 function presetSql(): string {
   const { invoice, document } = permissions;
   const rls = rlsPolicies<Database>({ scope: "organization" });
-  const tables = ["notes", "tags", "invoices", "pages", "entries"]
+  const ids = rlsPolicies<Database>({
+    scope: "organization",
+    idSet: "id-array",
+  });
+  const tables = ["notes", "tags", "invoices", "pages", "entries", "ledgers"]
     .map((table) => `alter table public.${table} enable row level security;`)
     .join("\n");
   return `${tables}
@@ -134,6 +145,14 @@ ${rls.sql([
   ...storageTenantFolder(rls, {
     bucket: "docs",
     permissions: { select: document.read, insert: document.create },
+  }),
+  ...tenantRole(ids, "public.ledgers", {
+    column: "organization_id",
+    permissions: { select: invoice.read },
+  }),
+  ...storageTenantFolder(ids, {
+    bucket: "files",
+    permissions: { select: document.read },
   }),
 ])}`;
 }
@@ -305,7 +324,10 @@ describe("permdock/rls presets on Postgres", () => {
 
   it("storageTenantFolder: the first path segment names the tenant, and a non-id segment matches nothing", async () => {
     expect(
-      await run(VIEWER, "select name as id from storage.objects"),
+      await run(
+        VIEWER,
+        "select name as id from storage.objects where bucket_id = 'docs'",
+      ),
     ).toStrictEqual([`${ORG_A}/report.pdf`]);
     expect(
       await run(
@@ -325,5 +347,20 @@ describe("permdock/rls presets on Postgres", () => {
         `insert into storage.objects (bucket_id, name) values ('docs', '${ORG_A}/new.pdf') returning name as id`,
       ),
     ).toBe("42501");
+  });
+
+  it("idSet id-array: the cast array form admits the same rows as the array form", async () => {
+    expect(await run(VIEWER, "select id from public.ledgers")).toStrictEqual([
+      "ledger-a",
+    ]);
+    expect(await run(OUTSIDER, "select id from public.ledgers")).toStrictEqual([
+      "ledger-b",
+    ]);
+    expect(
+      await run(
+        VIEWER,
+        "select name as id from storage.objects where bucket_id = 'files'",
+      ),
+    ).toStrictEqual([`${ORG_A}/sheet.csv`]);
   });
 });

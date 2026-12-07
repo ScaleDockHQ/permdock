@@ -422,14 +422,14 @@ function delegatedScopes(
 
 /**
  * better-supabase's `authorization` config value, built from PermDock's
- * manifest and catalog: the scopes, the `rls generate` helpers as SQL templates
- * (`providerFunctions`), the membership tables, suspension rows, the token hook
- * and every catalog key with `sqlComplete` set from its `rowConditions` and
- * `levels` from the catalog. `isApprover` is set with `approvers` or `approver`
- * and `permdock_is_approver`: `approver` fills its `'ai-tool'` entry.
- * `personas: 'roles'` is sent as written, with the `fixtureRoles` the manifest
- * names. Throws when the manifest or catalog is invalid, or when the tenant
- * scope is ambiguous.
+ * manifest and catalog: the scopes, the the RLS generator helpers as SQL
+ * templates (`providerFunctions`), the membership tables, suspension rows, the
+ * token hook and every catalog key with `sqlComplete` set from its
+ * `rowConditions` and `levels` from the catalog. `isApprover` is set with
+ * `approvers` or `approver` and `permdock_is_approver`: `approver` fills its
+ * `'ai-tool'` entry. `personas: 'roles'` is sent as written, with the
+ * `fixtureRoles` the manifest names. Throws when the manifest or catalog is
+ * invalid, or when the tenant scope is ambiguous.
  */
 export function authorizationProvider<P = undefined>(
   options: AuthorizationProviderOptions<P>,

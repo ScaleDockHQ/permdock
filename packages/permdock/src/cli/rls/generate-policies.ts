@@ -210,7 +210,7 @@ export function generatePolicies(
   if (helpersOnly && (input.target !== "sql" || revokeColumns)) {
     return {
       refusal:
-        "rls generate --helpers-only needs --target sql and no --revoke-columns: the table grants are hand-written, so revoke the restricted columns there",
+        "rls.helpersOnly needs rls({ target: 'sql' }) and no rls.revokeColumns: the table grants are hand-written, so revoke the restricted columns there",
     };
   }
   const views =

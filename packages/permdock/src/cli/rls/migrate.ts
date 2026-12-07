@@ -70,8 +70,8 @@ export type MigrateReport = {
 };
 
 /**
- * What the rewrite checks a key and a helper name against: `rls generate`'s own
- * output.
+ * What the rewrite checks a key and a helper name against: the RLS generator's
+ * own output.
  */
 export type MigrateTarget = {
   readonly schema: string;
@@ -308,7 +308,7 @@ class Rewriter {
     if (this.#target.rowConditions.has(key)) {
       return skip(
         "row-conditions",
-        `${key} has row conditions the helper cannot apply; let rls generate write this table's policy`,
+        `${key} has row conditions the helper cannot apply; let permdock generate --only rls write this table's policy`,
       );
     }
     if (this.#target.granted.get(scope)?.has(key) !== true) {
@@ -348,7 +348,7 @@ class Rewriter {
     if (helper === undefined) {
       return skip(
         "missing-helper",
-        `rls generate writes no permitted_${scope}_ids for this policy`,
+        `the RLS generator writes no permitted_${scope}_ids for this policy`,
       );
     }
     const key = this.#key(keyArg, scope);
@@ -374,7 +374,10 @@ class Rewriter {
   #global(keyArg: unknown, selected: boolean): Outcome {
     const helper = this.#helper(HELPERS.has);
     if (helper === undefined) {
-      return skip("missing-helper", `rls generate writes no ${HELPERS.has}`);
+      return skip(
+        "missing-helper",
+        `the RLS generator writes no ${HELPERS.has}`,
+      );
     }
     const key = this.#key(keyArg, "global");
     if (!("to" in key)) {
@@ -389,7 +392,7 @@ class Rewriter {
     if (helper === undefined) {
       return skip(
         "missing-helper",
-        `rls generate writes no member_${scope}_ids: ${scope} has no membership source`,
+        `the RLS generator writes no member_${scope}_ids: ${scope} has no membership source`,
       );
     }
     const column = this.#column(idArg, 0);
@@ -407,7 +410,7 @@ class Rewriter {
     ) {
       return skip(
         "missing-helper",
-        `rls generate writes no ${name}(p_roles text[]): run it with this rls.migrate config, which asks for it`,
+        `the RLS generator writes no ${name}(p_roles text[]): run it with this rls.migrate config, which asks for it`,
       );
     }
     const legacy = roleArgs

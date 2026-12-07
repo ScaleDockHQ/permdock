@@ -231,7 +231,7 @@ describe("rls migrate cases", () => {
         `create policy p on t using (team_id in (select team_ids('doc.read')));`,
         [
           "missing-helper",
-          "rls generate writes no permitted_team_ids for this policy",
+          "the RLS generator writes no permitted_team_ids for this policy",
         ],
       ],
       [
@@ -239,7 +239,7 @@ describe("rls migrate cases", () => {
         `create policy p on t using (is_team_member(team_id));`,
         [
           "missing-helper",
-          "rls generate writes no member_team_ids: team has no membership source",
+          "the RLS generator writes no member_team_ids: team has no membership source",
         ],
       ],
       [
@@ -276,7 +276,7 @@ describe("rls migrate cases", () => {
         { target: target({ sql: "" }) },
       );
       expect(reasons(report)).toStrictEqual([
-        ["missing-helper", "rls generate writes no permdock_has"],
+        ["missing-helper", "the RLS generator writes no permdock_has"],
       ]);
     });
 
@@ -355,7 +355,7 @@ do $$ begin perform org_ids('doc.read'); end $$;`;
         target(),
         [
           "missing-helper",
-          "rls generate writes no member_org_ids(p_roles text[]): run it with this rls.migrate config, which asks for it",
+          "the RLS generator writes no member_org_ids(p_roles text[]): run it with this rls.migrate config, which asks for it",
         ],
       ],
     ])("skips %s", async (_label, sql, roleTarget, expected) => {

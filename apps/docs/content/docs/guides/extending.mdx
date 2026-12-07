@@ -99,7 +99,7 @@ const { protect } = createPermDock(policy, {
 
 The hook returns a plain JSON object, merged into `subject.context` under the policy's `context`: on a clash, the policy's key wins. A hook that throws, or returns something other than a JSON object, adds no request context and reports through `on('error')`. It cannot set the subject, memberships, tenant or actor.
 
-Return only values the server derived: a verified session field, a geo lookup your edge did, a flag the server evaluated. A header, query parameter, request body or tool argument is client input, and copying it into `context` lets the client choose what a condition sees ([threat model](/docs/security/threat-model)). The merged context also appears in the snapshot's `subject.context`, so it never holds a secret. A `context.*` reference cannot compile to RLS; `permdock rls generate` refuses it.
+Return only values the server derived: a verified session field, a geo lookup your edge did, a flag the server evaluated. A header, query parameter, request body or tool argument is client input, and copying it into `context` lets the client choose what a condition sees ([threat model](/docs/security/threat-model)). The merged context also appears in the snapshot's `subject.context`, so it never holds a secret. A `context.*` reference cannot compile to RLS; `permdock generate --only rls` refuses it.
 
 ## Custom logic
 

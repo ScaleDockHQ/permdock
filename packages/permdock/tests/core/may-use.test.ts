@@ -37,7 +37,7 @@ function permdock(
 ): PermDock {
   return fromSnapshot(
     compactSnapshot({
-      v: 2,
+      v: 3,
       issuedAt: "1970-01-01T00:00:01Z",
       subject: {
         principal: { id: "u1", roles: ["member"], tenant: "t1" },

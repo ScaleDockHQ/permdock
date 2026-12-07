@@ -383,7 +383,7 @@ export const policy = definePolicy(permissions, {
       );
       expect(outcome.code).toBe(2);
       expect(outcome.output).toBe(
-        "rls generate --backfill-out needs rls.customRoles.from in permdock.config.ts",
+        "rls({ seeds: { backfill } }) needs rls.customRoles.from in permdock.config.ts",
       );
     });
 

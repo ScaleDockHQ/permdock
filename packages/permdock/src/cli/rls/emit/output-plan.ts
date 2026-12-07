@@ -103,35 +103,35 @@ function splitRefusal(
   switch (mode) {
     case "pg-delta":
       if (plan.explicitOut && !plan.placeholder) {
-        return `rls generate --split needs {part} in --out, or no --out for pg-delta's per-schema layout (got ${plan.outRel})`;
+        return `rls.split needs {part} in rls.out, or no rls.out for pg-delta's per-schema layout (got ${plan.outRel})`;
       }
       if (plan.grantsOut !== undefined) {
-        return "rls generate --grants-out is for --schemas migra: pg-delta keeps the grants in each part, so drop --grants-out";
+        return "rls({ grantsOut }) is for schemas: 'migra': pg-delta keeps the grants in each part, so drop grantsOut";
       }
       if (helpersWithoutSeeds) {
-        return "rls generate --split helpers under pg-delta needs the seeds part with --seeds-out: pg-delta rejects the role_permissions rows in a declarative file";
+        return "rls.split with helpers under pg-delta needs the seeds part with rls({ seeds: { out } }): pg-delta rejects the role_permissions rows in a declarative file";
       }
       if (seedsWithoutOut) {
-        return "rls generate --split seeds under pg-delta needs --seeds-out: pg-delta does not diff the role_permissions rows, so they go in a migration";
+        return "rls.split with seeds under pg-delta needs rls({ seeds: { out } }): pg-delta does not diff the role_permissions rows, so they go in a migration";
       }
       return undefined;
     case "migra":
       if (!plan.placeholder) {
-        return `rls generate --split under migra needs {part} in --out, for example supabase/schemas/identity/056_permdock_{part}.sql (got ${plan.outRel})`;
+        return `rls.split under migra needs {part} in rls.out, for example supabase/schemas/identity/056_permdock_{part}.sql (got ${plan.outRel})`;
       }
       if (helpersWithoutSeeds) {
-        return "rls generate --split helpers under migra needs the seeds part with --seeds-out: supabase db diff does not carry the role_permissions rows from a schema file";
+        return "rls.split with helpers under migra needs the seeds part with rls({ seeds: { out } }): supabase db diff does not carry the role_permissions rows from a schema file";
       }
       if (seedsWithoutOut) {
-        return "rls generate --split seeds under migra needs --seeds-out: supabase db diff does not carry the role_permissions rows, so they go in a migration";
+        return "rls.split with seeds under migra needs rls({ seeds: { out } }): supabase db diff does not carry the role_permissions rows, so they go in a migration";
       }
       return undefined;
     case "migrations":
       if (!plan.placeholder) {
-        return `rls generate --split needs {part} in --out, for example supabase/migrations/20260101000000_permdock_{part}.sql (got ${plan.outRel})`;
+        return `rls.split needs {part} in rls.out, for example supabase/migrations/20260101000000_permdock_{part}.sql (got ${plan.outRel})`;
       }
       if (plan.grantsOut !== undefined) {
-        return "rls generate --grants-out is for --schemas migra: a hand-written migration keeps its grants, so drop --grants-out";
+        return "rls({ grantsOut }) is for schemas: 'migra': a hand-written migration keeps its grants, so drop grantsOut";
       }
       return undefined;
     default: {
@@ -166,17 +166,17 @@ export function outputFiles(plan: {
     return split;
   }
   if (split?.includes("policies") === true && plan.helpersOnly) {
-    return "rls generate --helpers-only writes no policies part; drop it from --split";
+    return "rls.helpersOnly writes no policies part; drop it from rls.split";
   }
   if (split === undefined) {
     if (input.grantsOut !== undefined) {
-      return "rls generate --grants-out needs --split with the helpers or hook part";
+      return "rls({ grantsOut }) needs rls.split with the helpers or hook part";
     }
     if (input.seedsOut !== undefined) {
-      return "rls generate --seeds-out needs --split with the seeds part";
+      return "rls({ seeds: { out } }) needs rls.split with the seeds part";
     }
     if (input.noSeeds === true) {
-      return "rls generate --no-seeds needs --split: without it the seeds are part of the one file";
+      return "rls({ seeds: false }) needs rls.split: without it the seeds are part of the one file";
     }
     const files: OutputFile[] = [
       { part: "rls", rel: plan.outRel, text: plan.text },
@@ -204,7 +204,7 @@ export function outputFiles(plan: {
     return files;
   }
   if (input.target !== "sql") {
-    return "rls generate --split needs --target sql";
+    return "rls.split needs rls({ target: 'sql' })";
   }
   const schemas = resolveSchemas(input.cwd, input.config, input.schemas);
   const pgDelta = schemas.mode === "pg-delta" ? schemas : undefined;
@@ -234,16 +234,16 @@ export function outputFiles(plan: {
     !split.includes("hook") &&
     !split.includes("helpers")
   ) {
-    return "rls generate --grants-out needs the helpers or hook part in --split";
+    return "rls({ grantsOut }) needs the helpers or hook part in rls.split";
   }
   if (input.noSeeds === true && input.seedsOut !== undefined) {
-    return "rls generate --no-seeds and --seeds-out exclude each other: drop one";
+    return "rls({ seeds: false }) and rls({ seeds: { out } }) exclude each other: drop one";
   }
   if (input.seedsOut !== undefined && !split.includes("seeds")) {
-    return "rls generate --seeds-out needs the seeds part in --split";
+    return "rls({ seeds: { out } }) needs the seeds part in rls.split";
   }
   if (split.includes("hook") && input.config.supabase?.hook === undefined) {
-    return "rls generate --split hook needs supabase.hook in permdock.config.ts";
+    return "rls.split with hook needs supabase.hook in permdock.config.ts";
   }
   const sql = plan.sql();
   const seeds = sql.seeds;

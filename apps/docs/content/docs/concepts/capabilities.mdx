@@ -204,7 +204,7 @@ const supabase = createClient(url, publishableKey, {
 
 The token carries `role: 'anon'`, the capability under a `capability` claim, `iat` and `exp` (the `ttl`, default 300 seconds and at most an hour, never past the capability's own expiry), and no `sub`, because `auth.uid()` casts `sub` to a uuid and a link is not a user. A legacy project passes `{ key: { secret }, alg: 'HS256' }` with its JWT secret. `exchangeCapability` returns `undefined` for anything but a live link subject.
 
-`permdock rls generate --capabilities` (or `rls.capabilities: true`) adds `permdock_capability_ids(p_resource, p_role, p_permission)`, which returns the resource id the claim names when its roles include `p_role`, its `permissions` (when present) include `p_permission` and it has not expired. Every resource-scoped grant gets an `anon` policy that calls it once per statement:
+`permdock generate --only rls` with `rls.capabilities: true` adds `permdock_capability_ids(p_resource, p_role, p_permission)`, which returns the resource id the claim names when its roles include `p_role`, its `permissions` (when present) include `p_permission` and it has not expired. Every resource-scoped grant gets an `anon` policy that calls it once per statement:
 
 ```sql
 create policy quote_select_anon on public.quote for select to anon using (

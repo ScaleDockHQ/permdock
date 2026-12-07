@@ -728,14 +728,14 @@ export const policy = definePolicy(permissions, {
           code: "PD032",
           severity: "error",
           message:
-            "graph resources chatThread and chat_thread both become permitted_chat_thread_ids in SQL, so rls generate refuses them",
+            "graph resources chatThread and chat_thread both become permitted_chat_thread_ids in SQL, so the RLS generator refuses them",
           fix: "rename one of the resources",
         },
         {
           code: "PD032",
           severity: "error",
           message:
-            "graph resource odd-name is not a SQL name, so rls generate cannot name its permitted_<name>_ids helper",
+            "graph resource odd-name is not a SQL name, so the RLS generator cannot name its permitted_<name>_ids helper",
           fix: "rename the resource to letters, digits and underscores, starting with a letter",
         },
       ]);

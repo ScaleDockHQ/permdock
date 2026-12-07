@@ -299,7 +299,7 @@ export async function runAccessTags(options: {
   const helper = `${schema}.permitted_${root}_ids`;
   const keys = keyReasons(config, policy, options.cwd);
   const bsb = await bsbSql(options.cwd);
-  const canIn = `{tenant} in (select ${schema}.permitted_${root}_ids_by_permission({permission}))`;
+  const canIn = `{tenant} = any(array(select ${schema}.permitted_${root}_ids_by_permission({permission})))`;
   const kept: { table: string; policy: string; reason: string }[] = [];
   const moved: { table: string; operations: Record<string, string> }[] = [];
   const planned: PlannedFile[] = [];

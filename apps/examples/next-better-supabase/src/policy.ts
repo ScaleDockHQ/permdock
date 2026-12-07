@@ -47,9 +47,10 @@ const definition = {
           approval: "human",
         }),
         // A draft is the only quote an owner may remove, and only from a
-        // session that completed an MFA step (`aal2`). `rls generate` compiles
-        // the grantee into the delete policy (`permdock_assurance_met`), so
-        // the database refuses an `aal1` token too.
+        // session that completed an MFA step (`aal2`). `generate --only rls`
+        // compiles the grantee into the delete policy
+        // (`permdock_assurance_met`), so the database refuses an `aal1` token
+        // too.
         allow(permissions.quotes.delete, {
           where: { status: "draft" },
           to: [roles.owner, supabaseMfa()],

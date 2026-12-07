@@ -31,7 +31,7 @@ import { verifyIgnores, verifyResult } from "./verify-findings.ts";
 import { verifyShadow } from "./verify-shadow.ts";
 import { runRlsVerify } from "./verify.ts";
 
-export const RLS_HELP = `permdock rls generate | import | verify | migrate | explain
+export const RLS_HELP = `permdock generate --only rls | import | verify | migrate | explain
 
   generate  Compile the policy into RLS policies and helpers
   import    Turn existing policies (--sql or --db-url-stdin) into a permissions module
@@ -486,15 +486,11 @@ export async function runRls(input: RlsRunInput): Promise<CommandResult> {
       if (target === undefined) {
         return {
           code: 2,
-          output: "rls generate --target must be drizzle, sql or prisma",
+          output: "rls({ target }) must be drizzle, sql or prisma",
         };
       }
       if (dialect === undefined) {
-        return {
-          code: 2,
-          output:
-            "rls generate --dialect (or rls.dialect) must be supabase, neon or guc",
-        };
+        return { code: 2, output: "rls.dialect must be supabase, neon or guc" };
       }
       return runRlsGenerate({
         ...generateInput(input, target, dialect),

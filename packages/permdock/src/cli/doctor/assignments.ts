@@ -18,7 +18,7 @@ const TRIGGER = new RegExp(
 
 /**
  * The tables a `permdock_assignment` trigger is created on in the migrations
- * and the `rls generate` output.
+ * and the the RLS generator output.
  */
 function triggeredTables(input: DoctorInput): ReadonlySet<string> {
   const out = input.config.rls?.out ?? "rls.sql";
@@ -41,7 +41,7 @@ function triggeredTables(input: DoctorInput): ReadonlySet<string> {
 /**
  * PD064: `rls.assignments` guards a table (a membership table, the global-roles
  * table or a listed table) that no `permdock_assignment` trigger is created on
- * in the migrations or the `rls generate` output, so a client may write any
+ * in the migrations or the the RLS generator output, so a client may write any
  * role there.
  */
 export async function pd064(
@@ -65,6 +65,6 @@ export async function pd064(
       code: "PD064",
       severity: "warning" as const,
       message: `rls.assignments guards ${table}, but no migration creates its permdock_assignment trigger, so a client may write any role there`,
-      fix: "run permdock rls generate and apply its output in a migration, or set rls.out or doctor.migrations to where it lives",
+      fix: "run permdock generate --only rls and apply its output in a migration, or set rls.out or doctor.migrations to where it lives",
     }));
 }

@@ -447,7 +447,7 @@ export const read = (permdock: { can: (p: unknown) => boolean }) =>
       ],
       [
         ["rls", "generate", "--rbac", "auth0"],
-        "unknown command 'generate' for permdock rls. Did you mean permdock generate --only rls?",
+        "unknown command 'generate' for permdock rls. Commands: import, verify, migrate, check, explain, measure, report.",
       ],
     ])("exits 2 on %o", async (argv, message) => {
       expect(await run(argv, { cwd: appCopy() })).toStrictEqual({

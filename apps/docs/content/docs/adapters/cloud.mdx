@@ -452,13 +452,13 @@ The platform issuer and the projects read API sit at the root of `PERMDOCK_CLOUD
 
 ### Environment variables
 
-| Variable                   | Set by                          | Used for                                                                                                                                             |
-| -------------------------- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `PERMDOCK_CLOUD_URL`       | Marketplace provisioning or you | Base URL of the Cloud API and the platform issuer: `https://permdock.com/api`, the CLI's default                                                     |
-| `PERMDOCK_CLOUD_KEY`       | Marketplace provisioning or you | Server-side `client` key for the store, sink, snapshot, policy and catalog endpoints; rotated from the dashboard                                     |
-| `PERMDOCK_CLOUD_ADMIN_KEY` | You, from the dashboard         | `admin` key for authoring scripts and the contract tests; never set in the application's runtime environment                                         |
-| `PERMDOCK_CLOUD_ENV`       | Optional                        | The environment name; without it the Cloud names the key's environment. Required where module code calls `cloudEndpoints()`                          |
-| `PERMDOCK_CLOUD_TOKEN`     | You, from the dashboard, in CI  | Read-only key pinned to one environment, for `permdock cloud pull` and `rls generate --project` without a login; never deployed with the application |
+| Variable                   | Set by                          | Used for                                                                                                                    |
+| -------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `PERMDOCK_CLOUD_URL`       | Marketplace provisioning or you | Base URL of the Cloud API and the platform issuer: `https://permdock.com/api`, the CLI's default                            |
+| `PERMDOCK_CLOUD_KEY`       | Marketplace provisioning or you | Server-side `client` key for the store, sink, snapshot, policy and catalog endpoints; rotated from the dashboard            |
+| `PERMDOCK_CLOUD_ADMIN_KEY` | You, from the dashboard         | `admin` key for authoring scripts and the contract tests; never set in the application's runtime environment                |
+| `PERMDOCK_CLOUD_ENV`       | Optional                        | The environment name; without it the Cloud names the key's environment. Required where module code calls `cloudEndpoints()` |
+| `PERMDOCK_CLOUD_TOKEN`     | You, from the dashboard, in CI  | Read-only key pinned to one environment, for `permdock cloud pull` without a login; never deployed with the application     |
 
 `permdock doctor` reports whether the variables are present, whether the key reaches the API, and whether a client entry imports `permdock/cloud`.
 

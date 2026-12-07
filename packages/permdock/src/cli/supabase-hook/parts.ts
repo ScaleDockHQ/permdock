@@ -62,14 +62,14 @@ export type Parts = {
   readonly extra: readonly ExtraClaim[];
   readonly before: readonly string[];
   /**
-   * The `rls.schema` helpers, and the scopes `rls generate` emits
+   * The `rls.schema` helpers, and the scopes the RLS generator emits
    * `member_<scope>_ids_for` for.
    */
   readonly helpers: {
     readonly schema: string;
     readonly memberFor: readonly string[];
     /**
-     * The scopes `rls generate` emits `permitted_<scope>_users` for in
+     * The scopes the RLS generator emits `permitted_<scope>_users` for in
      * `database` mode.
      */
     readonly holders: readonly string[];

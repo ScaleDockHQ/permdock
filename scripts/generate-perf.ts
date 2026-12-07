@@ -10,6 +10,8 @@ import {
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { SCALE, writeScaleProject } from "./scale-fixture.ts";
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = join(ROOT, "packages", "permdock", "dist", "cli", "bin.js");
 const BUDGET = join(ROOT, "scripts", "generate-perf.json");
@@ -20,6 +22,12 @@ const FIXTURES = join(ROOT, "tests", "integration", "fixtures");
  * shares the machine with the rest of turbo, so the clock is not the cost.
  */
 const SLACK = 1.1;
+/**
+ * Headroom over the recorded CPU time (user plus system) of the scale runs. CPU
+ * time does not count waiting, so it holds on a shared runner where wall time
+ * does not; it still varies more than memory between runs.
+ */
+const CPU_SLACK = 1.5;
 
 /**
  * Both fixtures: the small one runs the rls plugin only, the large one every
@@ -35,6 +43,24 @@ interface Sample {
   readonly ms: number;
   /** Peak resident set, kilobytes, from `/usr/bin/time`. */
   readonly rssKb: number;
+  /** User plus system CPU milliseconds, from `/usr/bin/time`. */
+  readonly cpuMs?: number;
+}
+
+/**
+ * The synthetic project of `scripts/scale-fixture.ts` (537 tables, 53 MB of
+ * SQL, 2,000 sources) over the large fixture's policy. A cold run reads every
+ * file; a warm run repeats it with the facts the cold run cached.
+ */
+interface ScaleBudget {
+  /** `generate --only rls --dry-run --no-cache`. */
+  readonly generateCold: Sample;
+  /** The same without `--no-cache`, after one run that fills the cache. */
+  readonly generateWarm: Sample;
+  /** `doctor --no-cache`. */
+  readonly doctorCold: Sample;
+  /** `doctor`, after one run that fills the cache. */
+  readonly doctorWarm: Sample;
 }
 
 interface FixtureBudget {
@@ -49,6 +75,7 @@ interface FixtureBudget {
 interface Budget {
   readonly small: FixtureBudget;
   readonly large: FixtureBudget;
+  readonly scale: ScaleBudget;
   /**
    * Reference only, never gated: `permdock rls generate` cold on origin/main
    * (d29d6d62b) over the large fixture, and `generate --only rls --no-cache` on
@@ -78,6 +105,22 @@ function peakRssKb(report: string): number {
   throw new Error("time printed no peak resident set size");
 }
 
+/** User plus system CPU from macOS `time -l` or GNU `time -v`, in ms. */
+function cpuMs(report: string): number {
+  const darwin = /^\s*[\d.]+\s+real\s+([\d.]+)\s+user\s+([\d.]+)\s+sys/mu.exec(
+    report,
+  );
+  if (darwin?.[1] !== undefined && darwin[2] !== undefined) {
+    return Math.round((Number(darwin[1]) + Number(darwin[2])) * 1000);
+  }
+  const user = /User time \(seconds\):\s*([\d.]+)/u.exec(report)?.[1];
+  const system = /System time \(seconds\):\s*([\d.]+)/u.exec(report)?.[1];
+  if (user !== undefined && system !== undefined) {
+    return Math.round((Number(user) + Number(system)) * 1000);
+  }
+  throw new Error("time printed no CPU time");
+}
+
 function timeCommand(): {
   readonly bin: string;
   readonly prefix: readonly string[];
@@ -93,7 +136,12 @@ function timeCommand(): {
   );
 }
 
-function measure(cwd: string, args: readonly string[]): Sample {
+function measure(
+  cwd: string,
+  args: readonly string[],
+  /** Exit codes that still count as a run; a doctor report may exit 1. */
+  accept: readonly number[] = [0],
+): Sample {
   const time = timeCommand();
   const start = performance.now();
   const result = spawnSync(
@@ -103,12 +151,12 @@ function measure(cwd: string, args: readonly string[]): Sample {
   );
   const ms = Math.round(performance.now() - start);
   const code = result.status ?? 1;
-  if (code !== 0) {
+  if (!accept.includes(code)) {
     throw new Error(
       `permdock ${args.join(" ")} exited ${code}\n${result.stderr}`,
     );
   }
-  return { ms, rssKb: peakRssKb(result.stderr) };
+  return { ms, rssKb: peakRssKb(result.stderr), cpuMs: cpuMs(result.stderr) };
 }
 
 function prepare(dir: string): string {
@@ -140,12 +188,68 @@ function measureFixture(run: (typeof FIXTURE_RUNS)[number]): FixtureBudget {
   }
 }
 
+function measureScale(): ScaleBudget {
+  const cwd = prepare("generate-perf-large");
+  try {
+    const bytes = writeScaleProject(cwd);
+    process.stdout.write(
+      `scale: ${String(SCALE.tables)} tables, ${String(SCALE.migrations)} migrations, ${String(Math.round(bytes / 1e6))} MB of SQL, ${String(SCALE.sources)} sources\n`,
+    );
+    const generate = ["generate", "--only", "rls", "--dry-run"] as const;
+    const generateCold = measure(cwd, [...generate, "--no-cache"]);
+    measure(cwd, generate);
+    const generateWarm = measure(cwd, generate);
+    const doctorCold = measure(cwd, ["doctor", "--no-cache"], [0, 1]);
+    measure(cwd, ["doctor"], [0, 1]);
+    const doctorWarm = measure(cwd, ["doctor"], [0, 1]);
+    return { generateCold, generateWarm, doctorCold, doctorWarm };
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+/** The scale runs that grew past the RSS or CPU slack. */
+function scaleFailures(
+  measured: ScaleBudget,
+  budget: ScaleBudget,
+): readonly string[] {
+  const failures: string[] = [];
+  for (const key of [
+    "generateCold",
+    "generateWarm",
+    "doctorCold",
+    "doctorWarm",
+  ] as const) {
+    const got = measured[key];
+    const limit = budget[key];
+    process.stdout.write(
+      `scale ${key}: ${got.ms} ms (recorded ${limit.ms}), CPU ${String(got.cpuMs)} ms (recorded ${String(limit.cpuMs)}), peak RSS ${got.rssKb} KB (recorded ${limit.rssKb})\n`,
+    );
+    if (got.rssKb > limit.rssKb * SLACK) {
+      failures.push(
+        `scale ${key}: peak RSS ${got.rssKb} KB is more than ${SLACK}x the recorded ${limit.rssKb} KB`,
+      );
+    }
+    if (
+      got.cpuMs !== undefined &&
+      limit.cpuMs !== undefined &&
+      got.cpuMs > limit.cpuMs * CPU_SLACK
+    ) {
+      failures.push(
+        `scale ${key}: CPU ${String(got.cpuMs)} ms is more than ${CPU_SLACK}x the recorded ${String(limit.cpuMs)} ms`,
+      );
+    }
+  }
+  return failures;
+}
+
 function main(): void {
   const write = process.argv.includes("--write");
   const recorded = readBudget();
   const measured: Budget = {
     small: measureFixture(FIXTURE_RUNS[0]),
     large: measureFixture(FIXTURE_RUNS[1]),
+    scale: measureScale(),
     main: recorded.main,
   };
   const budget = write ? measured : recorded;
@@ -164,6 +268,7 @@ function main(): void {
       }
     }
   }
+  failures.push(...scaleFailures(measured.scale, budget.scale));
   if (write) {
     writeFileSync(BUDGET, `${JSON.stringify(measured, null, 2)}\n`);
     process.stdout.write(`Recorded ${BUDGET}\n`);

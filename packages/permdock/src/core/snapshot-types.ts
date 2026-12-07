@@ -22,7 +22,7 @@ export type SnapshotTenants = "all" | readonly string[];
  * terms and membership. `readSnapshot` returns it.
  */
 export type ExpandedSnapshot = {
-  readonly v: 2;
+  readonly v: 3;
   /**
    * RFC 3339. The epoch for a snapshot built without a clock. Signed, it is the
    * token's `iat`.
@@ -155,23 +155,70 @@ export type SnapshotGrantRef =
  */
 export type SnapshotListRef = { readonly list: number };
 
+/**
+ * An index into `permissions`, or `[from, to]` for every index from `from` to
+ * `to`, both included.
+ */
+export type SnapshotPermissionRef =
+  | number
+  | readonly [from: number, to: number];
+
 /** `assignable` as the wire form writes it: permissions index `permissions`. */
 export type SnapshotWireAssignable = Omit<SnapshotAssignable, "permissions"> & {
-  readonly permissions: readonly number[];
+  readonly permissions: readonly SnapshotPermissionRef[];
 };
 
 /**
- * The wire form `snapshot()` returns and every client takes, version 2.
- * `conditions` holds each distinct set of grant terms once, without the
- * membership; a grant is `{ permission, cond }` and each `cond` reference names
- * its terms and the memberships it holds through. `parseSnapshot` validates it;
- * `readSnapshot` expands it into the flat form the evaluator reads.
+ * A permission as the wire form writes it. `resource` and `action` are left out
+ * when the key is `<resource>.<action>`, `scope` when it is the key with each
+ * `.` as `:`, `meta` when it is `{}` and `kind` when it is `instance`.
+ */
+export type SnapshotWirePermission = Pick<Permission, "key"> &
+  Partial<Omit<Permission, "key">>;
+
+/**
+ * The terms every grant writes first: effect, role, grantee and scope. A
+ * `Snapshot` lists each distinct head once in `heads`.
+ */
+export type SnapshotTermsHead = Pick<
+  SnapshotWireTerms,
+  "effect" | "role" | "to" | "scope"
+>;
+
+/**
+ * One `conditions` entry: a `heads` index when the terms are only a head, or
+ * `[head, rest]` with the other terms.
+ */
+export type SnapshotWireCondition =
+  | number
+  | readonly [
+      head: number,
+      rest: Omit<SnapshotWireTerms, keyof SnapshotTermsHead>,
+    ];
+
+/**
+ * One grant on the wire: its permission key and a `conditions` index, or the
+ * references of consecutive grants of one permission in grant order.
+ */
+export type SnapshotWireGrant = readonly [
+  permission: string,
+  cond: number | readonly SnapshotGrantRef[],
+];
+
+/**
+ * The wire form `snapshot()` returns and every client takes, version 3. `heads`
+ * holds each distinct effect, role, grantee and scope once, and `conditions`
+ * each distinct set of grant terms once, without the membership, as a head and
+ * the other terms. A grant is `[permission, cond]` and each `cond` reference
+ * names its terms and the memberships it holds through. `parseSnapshot`
+ * validates it; `readSnapshot` expands it into the flat form the evaluator
+ * reads.
  */
 export type Snapshot = Omit<
   ExpandedSnapshot,
   "v" | "subject" | "grants" | "assignable" | "typeLevel" | "requires"
 > & {
-  readonly v: 2;
+  readonly v: 3;
   readonly subject: Omit<ExpandedSnapshot["subject"], "principal"> & {
     readonly principal:
       | (Omit<
@@ -198,7 +245,9 @@ export type Snapshot = Omit<
    * scopes or key table to. A reader with another bundle refuses it.
    */
   readonly bundle?: string;
-  readonly conditions: readonly SnapshotWireTerms[];
+  /** The distinct heads `conditions` entries index. */
+  readonly heads: readonly SnapshotTermsHead[];
+  readonly conditions: readonly SnapshotWireCondition[];
   /** The id lists `{ list: n }` in a condition's `in` value refers to. */
   readonly lists?: readonly (readonly string[])[];
   /**
@@ -212,16 +261,9 @@ export type Snapshot = Omit<
    * role grants nothing. Absent when every custom-role grant is inline.
    */
   readonly custom?: SnapshotCustom;
-  readonly grants: readonly {
-    readonly permission: string;
-    /**
-     * A `conditions` index, or the references of consecutive grants of one
-     * permission in grant order.
-     */
-    readonly cond: number | readonly SnapshotGrantRef[];
-  }[];
+  readonly grants: readonly SnapshotWireGrant[];
   /** Every permission an `assignable` entry lists, written once. */
-  readonly permissions?: readonly Permission[];
+  readonly permissions?: readonly SnapshotWirePermission[];
   readonly assignable?: readonly SnapshotWireAssignable[];
 };
 

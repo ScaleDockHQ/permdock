@@ -31,7 +31,7 @@ export type PolicyBundleInput = {
 };
 
 /**
- * Compiles the policy's static grants the way `rls generate` does, so the
+ * Compiles the policy's static grants the way the RLS generator does, so the
  * bundle holds the rows the inline form would seed.
  */
 function compileBundle(

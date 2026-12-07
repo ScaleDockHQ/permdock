@@ -32,7 +32,7 @@ describe(snapshotFixture, () => {
     const snapshot = await snapshotFixture(policy, vera, { tenant: "o1" });
     expect({
       tenants: snapshot.tenants,
-      grants: snapshot.grants.map((grant) => grant.permission),
+      grants: snapshot.grants.map(([permission]) => permission),
     }).toStrictEqual({ tenants: ["o1"], grants: ["doc.read"] });
   });
 
@@ -53,7 +53,7 @@ describe(snapshotFixture, () => {
       tenant: "o1",
       simulated: true,
     });
-    expect(snapshot.v).toBe(2);
+    expect(snapshot.v).toBe(3);
   });
 
   it("snapshots an anonymous subject with no grants", async () => {

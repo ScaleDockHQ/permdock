@@ -93,7 +93,7 @@ generateText({ model, tools, toolApproval })
     label: "RLS",
     filename: "terminal",
     language: "bash",
-    code: `permdock rls generate --target drizzle --dialect supabase
+    code: `permdock generate --only rls   # rls({ target: 'drizzle' }) in permdock.config.ts
 permdock rls import --db $DATABASE_URL --out src/permissions.generated.ts
 permdock rls verify --db $DATABASE_URL
 `,

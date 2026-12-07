@@ -39,7 +39,7 @@ function sqlNameOf(name: string, label: string): string {
   const sql = graphSqlName(name);
   if (sql === undefined) {
     throw configError(
-      `PermDock CLI: ${label} is not a SQL name (letters, digits and underscores, starting with a letter), so rls generate cannot name its helper`,
+      `PermDock CLI: ${label} is not a SQL name (letters, digits and underscores, starting with a letter), so the RLS generator cannot name its helper`,
     );
   }
   return sql;

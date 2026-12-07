@@ -21,8 +21,9 @@ describe("input guards", () => {
     expect(() => parseSnapshot([])).toThrow(/must be an object/u);
     expect(() =>
       parseSnapshot({
-        v: 2,
+        v: 3,
         issuedAt: "2026-10-13T09:00:00Z",
+        heads: [],
         conditions: [],
         grants: [],
         nested: { __proto__: {} },
@@ -32,16 +33,24 @@ describe("input guards", () => {
     expect(hashed.length).toBeGreaterThan(10);
     const issuedAt = "2026-10-13T09:00:00Z";
     expect(
-      parseSnapshot({ v: 2, issuedAt, conditions: [], grants: [] }).v,
-    ).toBe(2);
+      parseSnapshot({ v: 3, issuedAt, heads: [], conditions: [], grants: [] })
+        .v,
+    ).toBe(3);
     expect(() =>
-      parseSnapshot({ v: 2, issuedAt: 1, conditions: [], grants: [] }),
+      parseSnapshot({
+        v: 3,
+        issuedAt: 1,
+        heads: [],
+        conditions: [],
+        grants: [],
+      }),
     ).toThrow(/RFC 3339/u);
     expect(() =>
       parseSnapshot({
-        v: 2,
+        v: 3,
         issuedAt,
         expiresAt: "tomorrow",
+        heads: [],
         conditions: [],
         grants: [],
       }),

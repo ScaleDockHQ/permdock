@@ -75,13 +75,3 @@ export function parseTree(
   };
   return parser.parseSync(file, text, raw);
 }
-
-/** `new Visitor(visitor)` from `oxc-parser`, loaded on first call. */
-export function createVisitor(visitor: Oxc.VisitorObject): Oxc.Visitor {
-  return new (oxc().Visitor)(visitor);
-}
-
-/** The node types `Visitor` has a hook for. */
-export function visitorKeyTypes(): readonly string[] {
-  return Object.keys(oxc().visitorKeys);
-}

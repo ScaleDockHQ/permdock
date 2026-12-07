@@ -47,7 +47,7 @@ A flag or environment variable has a value the CLI does not accept, such as `--f
 
 ## `flag_renamed`
 
-The flag was removed or renamed. `data.flag` names it and `data.suggestion` what to pass instead, such as `--yes --effects-digest <digest>` for the removed `--confirm`. Exit code 2.
+The flag was removed or renamed. `data.flag` names it and `data.suggestion` what to pass instead. PermDock no longer sends it: a removed flag such as `--confirm` fails with `unknown_flag`. The reason stays in the list because better-supabase's CLI contract defines it. Exit code 2.
 
 ## `missing_value`
 
