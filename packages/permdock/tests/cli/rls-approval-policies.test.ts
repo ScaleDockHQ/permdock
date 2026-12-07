@@ -20,7 +20,7 @@ describe("rls.approvals.tenantPolicies", () => {
     );
     expect(sql).toContain(`"body" ? 'approval'`);
     expect(sql).toMatch(
-      /create policy "approval_policies_read"[\s\S]*using \("tenant" is null or "tenant" in/u,
+      /create policy "approval_policies_read"[\s\S]*using \("tenant" is null or "tenant" = any\(array/u,
     );
     expect(sql).toMatch(
       /create policy "approval_policies_insert"[\s\S]*with check \("tenant" is not null and [\s\S]*'approvalPolicy\.manage'/u,

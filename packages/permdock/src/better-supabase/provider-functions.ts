@@ -23,11 +23,11 @@ import { portalFunctionsOf } from "./provider-portal.ts";
 
 /** `subject_for` for the signed-in user, from the hook (`permdock generate`). */
 const OWN_SUBJECT = "permdock_subject";
-/** better-supabase's `bootstrapPermissions`, from `rls generate`. */
+/** better-supabase's `bootstrapPermissions`, from the RLS generator. */
 const BOOTSTRAP_PERMISSIONS = "permdock_bootstrap_permissions";
 
 /**
- * The templates that call one `rls generate` helper; the others are built
+ * The templates that call one the RLS generator helper; the others are built
  * below.
  */
 type Template = Exclude<
@@ -58,7 +58,7 @@ type RowTemplate = "rowsWith" | "rowsWithFor";
 type TemplateEntry = {
   readonly helper: string;
   /**
-   * The manifest's `rls.helpers` name that `rls generate` writes alongside
+   * The manifest's `rls.helpers` name that the RLS generator writes alongside
    * `helper`.
    */
   readonly listedAs?: string;
@@ -248,7 +248,7 @@ function permittedTemplate(
  * better-supabase's `rowsWith` and `rowsWithFor` over the
  * `permitted_<resource>_rows` helpers: `{resource}` is the resource's SQL name,
  * `rowsWith` takes the candidate ids being checked, and `rowsWithFor` runs the
- * helper's `_for` form, which `rls generate` writes beside it for Supabase.
+ * helper's `_for` form, which the RLS generator writes beside it for Supabase.
  */
 function rowTemplatesOf(
   schema: string,
@@ -357,7 +357,7 @@ export function providerFunctions(
   for (const template of ["idsWith", "isPlatform"] as const) {
     if (!listed(template, tenantScope)) {
       problems.push(
-        `The manifest's rls.helpers has no ${rls.schema}.${listedName(TEMPLATES[template]).replaceAll("{scope}", tenantScope)}. Run \`permdock rls generate\`, then \`permdock supabase inspect --out\`.`,
+        `The manifest's rls.helpers has no ${rls.schema}.${listedName(TEMPLATES[template]).replaceAll("{scope}", tenantScope)}. Run \`permdock generate --only rls\`, then \`permdock supabase inspect --out\`.`,
       );
     }
   }
@@ -453,7 +453,7 @@ export function providerFunctions(
       )
     : undefined;
   const canIn = listed("idsWith", tenantScope)
-    ? `{tenant} in (select ${schema}.${sqlIdent(`permitted_${tenantScope}_ids_by_permission`)}({permission}))`
+    ? `{tenant} = any(array(select ${schema}.${sqlIdent(`permitted_${tenantScope}_ids_by_permission`)}({permission})))`
     : undefined;
   const reachable = rootTenant
     ? helpers.get(REACHABLE.replace("{scope}", tenantScope))
@@ -517,7 +517,7 @@ export function providerFunctions(
     options.roleIn === true && rootTenant ? helpers.get(ROLE_IN) : undefined;
   if (options.roleIn === true && roleInHelper === undefined) {
     problems.push(
-      `roleIn: the manifest's rls.helpers has no ${rls.schema}.${ROLE_IN} at the root tenant scope. Set rls.customRoles in database mode, run \`permdock rls generate\`, then \`permdock supabase inspect --out\`.`,
+      `roleIn: the manifest's rls.helpers has no ${rls.schema}.${ROLE_IN} at the root tenant scope. Set rls.customRoles in database mode, run \`permdock generate --only rls\`, then \`permdock supabase inspect --out\`.`,
     );
   }
   const roleIn =

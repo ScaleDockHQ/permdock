@@ -131,7 +131,7 @@ export function approvalPoliciesSql(
       ? qualified(ctx, APPROVAL_POLICIES.table)
       : quoteQualified(options.table);
   const fn = qualified(ctx, options.function ?? APPROVAL_POLICIES.read);
-  const member = `${tenantColumn} in (select m.id::text from ${qualified(ctx, memberIdsHelper(root))}() m(id))`;
+  const member = `${tenantColumn} = any(array(select m.id::text from ${qualified(ctx, memberIdsHelper(root))}() m(id)))`;
   const manages = `exists (
       select 1
       from ${qualified(ctx, checkName(permittedByPermissionHelper(root)))}(${quoteLiteral(options.manage)}) i(id)
