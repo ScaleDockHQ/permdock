@@ -1,3 +1,5 @@
+import { memoDerived } from "./memo.ts";
+
 const IDENT_CHAR = /[\p{L}\p{N}_$\u0080-\uFFFF]/u;
 const DOLLAR_TAG =
   /^\$(?:[\p{L}_\u0080-\uFFFF][\p{L}\p{N}_\u0080-\uFFFF]*)?\$/u;
@@ -121,7 +123,15 @@ export type StatementRange = {
   readonly end: number;
 };
 
+/**
+ * The statements of `sql` with their ranges. Inside a `withSqlMemo` run a text
+ * is split once and every caller shares the result.
+ */
 export function statementRanges(sql: string): readonly StatementRange[] {
+  return memoDerived("statement-ranges", sql, splitStatements);
+}
+
+function splitStatements(sql: string): readonly StatementRange[] {
   const { text, cuts } = lex(sql);
   const statements: StatementRange[] = [];
   // Statements arrive in order, so count newlines once instead of rescanning the prefix.

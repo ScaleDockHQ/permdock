@@ -1,10 +1,15 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+
 import type { DoctorFinding, DoctorInput } from "../shared/doctor-types.ts";
+import type { FactsKind } from "../sql/memo.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { rel, sqlFiles } from "../files.ts";
-import { importFromApp } from "../shared/app-peer.ts";
+import { importFromApp, resolveFromApp } from "../shared/app-peer.ts";
 import { filesOf } from "../shared/doctor-files.ts";
 import { SqlSyntaxError, parseSqlFile } from "../sql/ast.ts";
+import { cachedFacts, sha256 } from "../sql/memo.ts";
 import { resolveSchemas } from "../supabase-schemas.ts";
 import { tableOf } from "./perf-sql.ts";
 import { underBetterSupabaseDoctor } from "./policy-count.ts";
@@ -50,9 +55,47 @@ function isPgTopo(value: unknown): value is PgTopo {
   return isRecord(value) && typeof value["analyzeAndSort"] === "function";
 }
 
-async function loadPgTopo(cwd: string): Promise<PgTopo | undefined> {
+/**
+ * The installed version, read from the nearest `package.json` above the entry:
+ * pg-topo does not export `./package.json` (supabase/pg-toolbelt#691). The
+ * entry path stands in when none names the package.
+ */
+function topoVersion(entry: string): string {
+  let dir = dirname(entry);
+  for (;;) {
+    try {
+      const manifest: unknown = JSON.parse(
+        readFileSync(join(dir, "package.json"), "utf8"),
+      );
+      if (
+        isRecord(manifest) &&
+        manifest["name"] === PG_TOPO &&
+        typeof manifest["version"] === "string"
+      ) {
+        return manifest["version"];
+      }
+    } catch {
+      // No package.json here: keep looking upward.
+    }
+    const parent = dirname(dir);
+    if (parent === dir) {
+      return entry;
+    }
+    dir = parent;
+  }
+}
+
+async function loadPgTopo(
+  cwd: string,
+): Promise<{ readonly topo: PgTopo; readonly version: string } | undefined> {
+  const entry = resolveFromApp(cwd, PG_TOPO);
+  if (entry === undefined) {
+    return undefined;
+  }
   const loaded = await importFromApp(cwd, PG_TOPO);
-  return isPgTopo(loaded) ? loaded : undefined;
+  return isPgTopo(loaded)
+    ? { topo: loaded, version: topoVersion(entry) }
+    : undefined;
 }
 
 function refKey(ref: TopoRef): string {
@@ -88,19 +131,6 @@ async function repeatable(sql: string): Promise<boolean> {
   }
 }
 
-/**
- * Workaround for supabase/pg-toolbelt#598: remove once pg-topo stops reporting
- * repeated `create schema if not exists` as `DUPLICATE_PRODUCER`.
- */
-async function allRepeatable(producers: readonly TopoNode[]): Promise<boolean> {
-  for (const node of producers) {
-    if (!(await repeatable(node.sql))) {
-      return false;
-    }
-  }
-  return producers.length > 0;
-}
-
 function configTables(input: DoctorInput): ReadonlySet<string> {
   return new Set(
     Object.entries(input.config.rls?.tables ?? {}).flatMap(
@@ -112,36 +142,126 @@ function configTables(input: DoctorInput): ReadonlySet<string> {
   );
 }
 
+/**
+ * What PD125 keeps of one `analyzeAndSort` result: the diagnostics it reports
+ * on, and for each object two statements create, the statements' inputs and
+ * whether each is a repeatable `create schema if not exists`.
+ */
+type TopoFacts = {
+  readonly diagnostics: readonly TopoDiagnostic[];
+  readonly producers: Readonly<
+    Record<
+      string,
+      readonly { readonly filePath: string; readonly repeatable: boolean }[]
+    >
+  >;
+};
+
+const REPORTED: ReadonlySet<string> = new Set([
+  "CYCLE_DETECTED",
+  "DUPLICATE_PRODUCER",
+  "UNRESOLVED_DEPENDENCY",
+]);
+
+/** A duplicate PD125 reports: not a dependency, and naming the object. */
+function duplicateRef(diagnostic: TopoDiagnostic): TopoRef | undefined {
+  const ref = diagnostic.objectRefs?.[0];
+  return diagnostic.code === "DUPLICATE_PRODUCER" &&
+    diagnostic.details?.["requiredObjectKey"] === undefined
+    ? ref
+    : undefined;
+}
+
+async function topoFacts(result: TopoResult): Promise<TopoFacts> {
+  const diagnostics = result.diagnostics.filter((diagnostic) =>
+    REPORTED.has(diagnostic.code),
+  );
+  const producers: Record<
+    string,
+    { readonly filePath: string; readonly repeatable: boolean }[]
+  > = {};
+  for (const diagnostic of diagnostics) {
+    const ref = duplicateRef(diagnostic);
+    if (ref === undefined || Object.hasOwn(producers, refKey(ref))) {
+      continue;
+    }
+    const key = refKey(ref);
+    const list: { readonly filePath: string; readonly repeatable: boolean }[] =
+      [];
+    for (const node of result.ordered) {
+      if (node.provides.some((provided) => refKey(provided) === key)) {
+        list.push({
+          filePath: node.id.filePath,
+          repeatable: await repeatable(node.sql),
+        });
+      }
+    }
+    producers[key] = list;
+  }
+  return { diagnostics, producers };
+}
+
+function isTopoFacts(value: unknown): value is TopoFacts {
+  return (
+    isRecord(value) &&
+    Array.isArray(value["diagnostics"]) &&
+    value["diagnostics"].every(
+      (item: unknown) => isRecord(item) && typeof item["code"] === "string",
+    ) &&
+    isRecord(value["producers"]) &&
+    Object.values(value["producers"]).every(
+      (list: unknown) =>
+        Array.isArray(list) &&
+        list.every(
+          (item: unknown) =>
+            isRecord(item) &&
+            typeof item["filePath"] === "string" &&
+            typeof item["repeatable"] === "boolean",
+        ),
+    )
+  );
+}
+
+/**
+ * pg-topo's analysis of the schema files, cached on the pg-topo version and
+ * each file's content: on a 537-table schema `analyzeAndSort` took 12 to 15 s
+ * of a 30 s doctor run, most of it in `producerIndicesForRequirement`
+ * (supabase/pg-toolbelt#659).
+ */
+const TOPO_FACTS: FactsKind<TopoFacts> = {
+  name: "pg-topo",
+  version: 1,
+  revive: (value) => (isTopoFacts(value) ? value : undefined),
+};
+
 // pg-delta's schema apply ignores the DUPLICATE_PRODUCER pg-topo reports and
 // loads both statements, so PD125 reports it (supabase/pg-toolbelt#694).
-async function duplicates(
-  diagnostics: readonly TopoDiagnostic[],
-  ordered: readonly TopoNode[],
+function duplicates(
+  facts: TopoFacts,
   files: readonly string[],
   cwd: string,
-): Promise<readonly DoctorFinding[]> {
+): readonly DoctorFinding[] {
   const refs = new Map<string, TopoRef>();
-  for (const diagnostic of diagnostics) {
-    const ref = diagnostic.objectRefs?.[0];
-    if (
-      diagnostic.code === "DUPLICATE_PRODUCER" &&
-      diagnostic.details?.["requiredObjectKey"] === undefined &&
-      ref !== undefined
-    ) {
+  for (const diagnostic of facts.diagnostics) {
+    const ref = duplicateRef(diagnostic);
+    if (ref !== undefined) {
       refs.set(refKey(ref), ref);
     }
   }
   const findings: DoctorFinding[] = [];
   for (const [key, ref] of refs) {
-    const producers = ordered.filter((node) =>
-      node.provides.some((provided) => refKey(provided) === key),
-    );
-    if (await allRepeatable(producers)) {
+    const producers = facts.producers[key] ?? [];
+    // Workaround for supabase/pg-toolbelt#598: remove once pg-topo stops
+    // reporting repeated `create schema if not exists` as DUPLICATE_PRODUCER.
+    if (
+      producers.length > 0 &&
+      producers.every((producer) => producer.repeatable)
+    ) {
       continue;
     }
     const where = [
       ...new Set(
-        producers.map((node) => rel(cwd, fileOf(files, node.id.filePath))),
+        producers.map((producer) => rel(cwd, fileOf(files, producer.filePath))),
       ),
     ];
     findings.push({
@@ -241,8 +361,8 @@ export async function pd125(
   if (files.length === 0) {
     return [];
   }
-  const topo = await loadPgTopo(input.cwd);
-  if (topo === undefined) {
+  const loaded = await loadPgTopo(input.cwd);
+  if (loaded === undefined) {
     return [
       {
         code: "PD125",
@@ -253,16 +373,19 @@ export async function pd125(
     ];
   }
   const read = filesOf(input);
-  const result = await topo.analyzeAndSort(
-    files.map((file) => read.read(file)),
+  const texts = files.map((file) => read.read(file));
+  const facts = await cachedFacts(
+    TOPO_FACTS,
+    [loaded.version, ...texts.map((text) => sha256(text))].join("\n"),
+    async () => topoFacts(await loaded.topo.analyzeAndSort(texts)),
   );
-  const unresolved = unresolvedTables(result.diagnostics, input, files);
+  const unresolved = unresolvedTables(facts.diagnostics, input, files);
   if (await underBetterSupabaseDoctor(input)) {
     return unresolved;
   }
   return [
-    ...cycles(result.diagnostics, files, input.cwd),
-    ...(await duplicates(result.diagnostics, result.ordered, files, input.cwd)),
+    ...cycles(facts.diagnostics, files, input.cwd),
+    ...duplicates(facts, files, input.cwd),
     ...unresolved,
   ];
 }

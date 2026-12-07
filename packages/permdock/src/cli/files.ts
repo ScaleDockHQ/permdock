@@ -39,16 +39,30 @@ export function listSourceFiles(
   srcPath: readonly string[],
 ): readonly string[] {
   const out = new Set<string>();
+  const direct = new Set<string>();
   for (const entry of srcPath) {
     if (/[*?[{]/u.test(entry)) {
-      collectGlob(cwd, entry, out);
+      collectGlob(cwd, entry, out, direct);
       continue;
     }
-    collectRoot(resolve(cwd, entry), out, skipDirsFor(entry));
+    collectRoot(resolve(cwd, entry), out, skipDirsFor(entry), direct);
   }
+  // A walked file that is not a link is its directory's real path plus its
+  // name, so a 9,000-file tree resolves each directory once, not each file.
+  const realDirs = new Map<string, string>();
+  const realDir = (dir: string): string => {
+    let real = realDirs.get(dir);
+    if (real === undefined) {
+      real = realPath(dir);
+      realDirs.set(dir, real);
+    }
+    return real;
+  };
   const byRealPath = new Map<string, string>();
   for (const file of [...out].toSorted()) {
-    const real = realPath(file);
+    const real = direct.has(file)
+      ? realPath(file)
+      : join(realDir(dirname(file)), basename(file));
     if (!byRealPath.has(real)) {
       byRealPath.set(real, file);
     }
@@ -78,7 +92,16 @@ function realPath(file: string): string {
   }
 }
 
-function collectGlob(cwd: string, pattern: string, out: Set<string>): void {
+/**
+ * `direct` collects the files whose own path may be a link: a root named as a
+ * file and a walked symbolic link.
+ */
+function collectGlob(
+  cwd: string,
+  pattern: string,
+  out: Set<string>,
+  direct: Set<string>,
+): void {
   const literal = segments(pattern);
   const matches = globSync(pattern, {
     cwd,
@@ -89,7 +112,7 @@ function collectGlob(cwd: string, pattern: string, out: Set<string>): void {
     },
   });
   for (const match of matches) {
-    collectRoot(resolve(cwd, match), out, skipDirsFor(match));
+    collectRoot(resolve(cwd, match), out, skipDirsFor(match), direct);
   }
 }
 
@@ -97,6 +120,7 @@ function collectRoot(
   root: string,
   out: Set<string>,
   skip: ReadonlySet<string>,
+  direct: Set<string>,
 ): void {
   if (!existsSync(root)) {
     return;
@@ -105,18 +129,25 @@ function collectRoot(
   if (stats.isFile()) {
     if (SOURCE_EXT.has(extname(root))) {
       out.add(root);
+      direct.add(root);
     }
     return;
   }
-  walkDir(root, out, skip);
+  walkDir(root, out, skip, direct);
 }
 
+/**
+ * The directory entry's type decides without a `stat`; only a symbolic link is
+ * followed with one, as `statSync` did for every entry.
+ */
 function walkDir(
   dir: string,
   out: Set<string>,
   skip: ReadonlySet<string>,
+  direct: Set<string>,
 ): void {
-  for (const name of readdirSync(dir)) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const { name } = entry;
     if (name.startsWith(".") && name !== ".agents") {
       continue;
     }
@@ -124,16 +155,26 @@ function walkDir(
       continue;
     }
     const full = join(dir, name);
-    const stats = statSync(full, { throwIfNoEntry: false });
-    if (stats === undefined) {
+    let directory = entry.isDirectory();
+    let file = entry.isFile();
+    if (entry.isSymbolicLink()) {
+      const stats = statSync(full, { throwIfNoEntry: false });
+      directory = stats?.isDirectory() === true;
+      file = stats?.isFile() === true;
+    }
+    if (directory) {
+      walkDir(full, out, skip, direct);
       continue;
     }
-    if (stats.isDirectory()) {
-      walkDir(full, out, skip);
-      continue;
-    }
-    if (SOURCE_EXT.has(extname(name)) && !name.endsWith(".generated.ts")) {
+    if (
+      file &&
+      SOURCE_EXT.has(extname(name)) &&
+      !name.endsWith(".generated.ts")
+    ) {
       out.add(full);
+      if (entry.isSymbolicLink()) {
+        direct.add(full);
+      }
     }
   }
 }

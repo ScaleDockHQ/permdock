@@ -17,13 +17,22 @@ permdock doctor --update-baseline   # accept this run's findings in doctor.basel
 printf %s "$DATABASE_URL" | permdock doctor --db-url-stdin   # also run the checks that query the database (PD085, PD110)
 permdock doctor --local                # the same, against the local Supabase stack
 permdock doctor --local --stack feature-a   # a named stack of this worktree
+permdock doctor --profile              # each check's time on stderr, slowest first
 ```
 
-`--local` runs `supabase status --output-format json` in the project and connects to its `DB_URL`, so each git worktree finds its own stack without assumed ports. `--stack <name>` picks a named stack and needs `--local`. `--local` and `--db-url-stdin` exclude each other. `doctor`, `generate`, `supabase hook generate`, every `rls` command that reads a database and `powersync verify` take both flags.
+`--local` runs `supabase status --output-format json` in the project and connects to its `DB_URL`, so each git worktree finds its own stack without assumed ports. `--stack <name>` picks a named stack and needs `--local`. When the project config turns the stack backend on, as `[experimental] stack = true` or as the newer `[experimental.stack] enabled = true`, and `SUPABASE_EXPERIMENTAL_STACK` is unset, `--local` sets it to `1` for that call, so either shape finds the stack. `--local` and `--db-url-stdin` exclude each other. `doctor`, `generate`, `supabase hook generate`, every `rls` command that reads a database and `powersync verify` take both flags.
 
 Exit code `1` on any error, `0` otherwise; warnings only fail with `--fail-on warning` or `doctor.failOn: "warning"`. A finding is an `error`, a `warning` or an `info` hint. `info` never fails the run, renders as `::notice` with `--format github` and as a SARIF `note`, and the summary counts it as a note.
 
 Without `--fix`, doctor only reads: it never writes the catalog or any other file. On a terminal, `--fix` asks before it writes; answering no prints the report without fixing, and cancelling exits `130`. In CI, in a pipe or with `--json` it fixes without asking. The report lists each fix it applied first, as `fixed` in the JSON report. An `--only` value that names no check code or group exits `2` with the nearest match.
+
+### Time and cache
+
+`--profile` prints one stderr line per check that ran, slowest first: the check's time and the heap once it returned, then the total and the peak RSS. The first check to read the source files, the policy or the SQL files pays for the read, and the checks after it reuse it. stdout and the JSON report are the same with or without it.
+
+Every check reads SQL through one memo, so a schema or migration file is parsed once per run. Facts derived from a file, such as the tables it creates, and pg-topo's analysis for [PD125](#pd125-schema-directory-dependency-order) are kept in `node_modules/.cache/permdock`, or `PERMDOCK_CACHE_DIR`, named by the SHA-256 of the file's content and the reader's version. An unchanged file is not parsed on the next run, and an edited file is read again. `--cache-dir <dir>` moves the cache, and `--no-cache` reads every file again without it. A cache that cannot be written is ignored. `permdock generate` reads and writes the same facts.
+
+On a project with 537 tables, 53 MB of SQL and 9,000 source files, a run with the cache in place takes about half the CPU time of a cold run.
 
 ### Accept a finding
 
@@ -891,7 +900,7 @@ pg-delta orders the declarative schema directory by the dependencies `@supabase/
 - `DUPLICATE_PRODUCER`: an object two statements create. The finding names both files.
 - `UNRESOLVED_DEPENDENCY` on a table `rls.tables` names: no schema file creates it.
 
-PD125 needs pg-topo 1.0.0-alpha.9 or later, which tells overloads of one function apart; better-supabase 0.98.0 installs it. It leaves out a schema that only `create schema if not exists` statements create, such as the `create schema if not exists permdock` that the RLS helpers, the auth hook and the SCIM output each write: such statements run in any order. A plain `create schema` next to such a statement is still reported, because the repeat may run first and make it fail.
+pg-topo's analysis of a large schema takes seconds, so PD125 keeps it in the doctor's cache, keyed on the pg-topo version and the content of every schema file ([Time and cache](#time-and-cache)). PD125 needs pg-topo 1.0.0-alpha.9 or later, which tells overloads of one function apart; better-supabase 0.98.0 installs it. It leaves out a schema that only `create schema if not exists` statements create, such as the `create schema if not exists permdock` that the RLS helpers, the auth hook and the SCIM output each write: such statements run in any order. A plain `create schema` next to such a statement is still reported, because the repeat may run first and make it fail.
 
 PD125 resolves `@supabase/pg-topo` from the app, then from the installed `better-supabase`, which pins it and whose BS709 tells the app to remove its own entry. Without either it prints one info finding that names the package. When the better-supabase config's `authorization` sets `doctor.command`, as `authorizationProvider` does, better-supabase's doctor runs PermDock's under BS705 and reports cycles and duplicates as BS722 and BS723, so PD125 reports only the unresolved table. It runs only in the `pg-delta` workflow. `--only supabase` and `--only sql` run PD125.
 
@@ -923,7 +932,7 @@ better-supabase measured a 1,000-row read at 0.92 ms with nine policies and 1.00
 
 ### PD136: Supabase CLI below 3.2.0
 
-PermDock supports Supabase CLI 3.2.0 and later, the floor better-supabase's BS710 names. `--local` and the `config.jsonc` reader were checked on 3.2.0 once; CI runs the 3.4.0 pin only ([decision 0081](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0081-supabase-cli-3-4-0-pin.md)). PD136 reads the version of the `supabase` package the project installs and warns below 3.2.0. A project that runs a global `supabase` binary gets no finding. `--only supabase` runs PD136.
+PermDock supports Supabase CLI 3.2.0 and later, the floor better-supabase's BS710 names. `--local` and the `config.jsonc` reader were checked on 3.2.0 once; CI runs the 3.5.0 pin only ([decision 0091](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0091-supabase-cli-3-5-0-pin.md)). PD136 reads the version of the `supabase` package the project installs and warns below 3.2.0. A project that runs a global `supabase` binary gets no finding. `--only supabase` runs PD136.
 
 ### PD137: a shared function that reads a row table
 
@@ -997,7 +1006,9 @@ export default defineConfig({ doctor: { actionGuards: ["tenantAction"] } });
 export const rename = tenantAction(Rename, async (input) => db.rename(input));
 ```
 
-The doctor trusts the list and does not read what the function does, so list only functions that check a permission on every call. A name that is not an identifier is ignored.
+A name may use `*` for any run of identifier characters, so `"tenant*Action"` covers `tenantAction`, `tenantCreateAction` and `tenantReadAction`. The doctor trusts the list and does not read what the function does, so list only functions that check a permission on every call. A name that is not an identifier, or that is only `*`, is ignored.
+
+An export also passes when it calls a function of the same module that reaches a guard, directly or through another function of the module, such as `async function authorize(id) { await requirePermission(...) }`. A call through a member (`helpers.authorize(id)`) or to an imported function is not followed: name an imported guard in `doctor.actionGuards`.
 
 ### PD141 to PD144: checks and cache scopes in Next.js
 

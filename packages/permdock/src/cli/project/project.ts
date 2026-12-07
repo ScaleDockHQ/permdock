@@ -53,7 +53,7 @@ export function loadProject(input: {
   readonly database?: Project["database"];
 }): Project {
   const { cwd, config } = input;
-  const files = input.files ?? nodeFiles;
+  const files = readOnce(input.files ?? nodeFiles);
   let sources: readonly DoctorSource[] | undefined;
   let policyLoad: Promise<PolicyLoad> | undefined;
   let collected: Promise<CollectOutcome> | undefined;
@@ -120,6 +120,25 @@ export function loadProject(input: {
               );
       }
       return tableReads;
+    },
+  };
+}
+
+/**
+ * `files` with each path read once for this project: a doctor run used to read
+ * every migration once per SQL check.
+ */
+function readOnce(files: DoctorFiles): DoctorFiles {
+  const texts = new Map<string, string>();
+  return {
+    ...files,
+    read: (path) => {
+      let text = texts.get(path);
+      if (text === undefined) {
+        text = files.read(path);
+        texts.set(path, text);
+      }
+      return text;
     },
   };
 }
