@@ -3,7 +3,7 @@ title: Kysely
 description: permdock/kysely compiles portable conditions into Kysely expression-builder callbacks with toWhere, fails closed when nothing is granted, and documents the Kysera @kysera/rls dual-mode prior art.
 ---
 
-`permdock/kysely` is the Kysely interpreter for PermDock's portable [conditions](/docs/concepts/conditions). `toWhere` returns a callback for Kysely's expression builder, so the permission filter composes with the rest of a typed query. Kysely has no RLS support of its own; RLS for Kysely users comes from `permdock rls generate --target sql` and a transaction helper that sets the session role and claims.
+`permdock/kysely` is the Kysely interpreter for PermDock's portable [conditions](/docs/concepts/conditions). `toWhere` returns a callback for Kysely's expression builder, so the permission filter composes with the rest of a typed query. Kysely has no RLS support of its own; RLS for Kysely users comes from `permdock generate --only rls` with `rls({ target: 'sql' })` and a transaction helper that sets the session role and claims.
 
 ## Purpose
 
@@ -29,7 +29,7 @@ toWhere(condition, "posts", { columns: { authorId: "author_id" } });
 
 // RLS instead of app-side filtering: run the query under the caller's role and claims
 await withSubject(db, permdock, async (trx) => {
-  return trx.selectFrom("posts").selectAll().execute(); // policies from `permdock rls generate --target sql` apply
+  return trx.selectFrom("posts").selectAll().execute(); // policies from `permdock generate --only rls` apply
 });
 ```
 
@@ -82,7 +82,7 @@ Under RLS a `status` filter on an enum column never uses a composite `(<tenant c
 - App-side: `eb.lit(false)` and an empty result. Pair with `assert(permissions.post.list)` to answer `403` rather than an empty list when the caller lacks the collection permission.
 - Database-side (`withSubject`): `USING` policies filter silently; `WITH CHECK` violations raise `42501`, which Kysely surfaces as a driver error; `permdock rls verify` classifies both as `filtered` and `rejected`.
 - Non-portable grant: `PermDockValidationError` at compile time, so it fails in tests.
-- Missing GRANT on the table also raises `42501` before any policy runs; `permdock rls generate` emits grants alongside policies to avoid this masquerade.
+- Missing GRANT on the table also raises `42501` before any policy runs; the RLS generator emits grants alongside policies to avoid this masquerade.
 
 ## Example app
 
@@ -96,4 +96,4 @@ None. Kysely is covered by `tests/integration/src/orm-parity.test.ts` (`testOrmP
 
 - [Postgres RLS](/docs/standards/postgres-rls): `USING` versus `WITH CHECK`, `42501`, grants, Kysera's dual-mode design and the `set_config` patterns.
 - [Conditions](/docs/concepts/conditions): operator set.
-- [RLS adapter](/docs/adapters/rls): `generate --target sql` and the transaction preamble `withSubject` uses.
+- [RLS adapter](/docs/adapters/rls): `generate` with `rls({ target: 'sql' })` and the transaction preamble `withSubject` uses.

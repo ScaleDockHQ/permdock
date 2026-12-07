@@ -495,7 +495,7 @@ export function drizzleApprovalStore(db: NodePgDatabase): ApprovalStore {
 
 ## A generated store for Postgres and Supabase
 
-`rls.approvals: true` makes `permdock rls generate` add the store to the helpers: an `approval_requests` table in the helper schema (`permdock` unless `rls.schema` says otherwise) holding each request's body with the columns `list` filters on, and one `security definer` function per method (`permdock_approval_open`, `_get`, `_resolve`, `_consume`, `_list`, `_expire`, `_cancel`), each one statement, so a repeated ask keeps the open request, a quorum race loses the write and not an approval, and two resumes never both consume. RLS is on, and no client role may read the table or execute the functions. `supabaseApprovalStore(client, { schema?, ttl?, beforeOpen?, onOpen? })` from `permdock/supabase` implements `ApprovalStore` over them through supabase-js; grant the functions to the role of the client you pass, which is a server-side one:
+`rls.approvals: true` makes `permdock generate --only rls` add the store to the helpers: an `approval_requests` table in the helper schema (`permdock` unless `rls.schema` says otherwise) holding each request's body with the columns `list` filters on, and one `security definer` function per method (`permdock_approval_open`, `_get`, `_resolve`, `_consume`, `_list`, `_expire`, `_cancel`), each one statement, so a repeated ask keeps the open request, a quorum race loses the write and not an approval, and two resumes never both consume. RLS is on, and no client role may read the table or execute the functions. `supabaseApprovalStore(client, { schema?, ttl?, beforeOpen?, onOpen? })` from `permdock/supabase` implements `ApprovalStore` over them through supabase-js; grant the functions to the role of the client you pass, which is a server-side one:
 
 ```sql
 grant usage on schema permdock to service_role;
@@ -684,12 +684,12 @@ On Supabase, `rls.approvals: { delegations: true }` writes an `approval_delegati
 
 SQL honours fewer covers than the handler:
 
-| Cover                                      | `approvalsHandler` | `permdock_is_approver` in SQL                                                                                       |
-| ------------------------------------------ | ------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| No `permissions`                           | Honoured           | Honoured                                                                                                            |
-| With `permissions`                         | Honoured           | Skipped: the covers query requires `permissions is null`                                                            |
-| For a `holder()` approver, `jwt` mode      | Honoured           | Never matches, because the caller's token does not carry the delegator's permissions; `rls generate` warns about it |
-| For a `holder()` approver, `database` mode | Honoured           | Matches through `permdock_has_permission_for` on the delegator                                                      |
+| Cover                                      | `approvalsHandler` | `permdock_is_approver` in SQL                                                                                          |
+| ------------------------------------------ | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| No `permissions`                           | Honoured           | Honoured                                                                                                               |
+| With `permissions`                         | Honoured           | Skipped: the covers query requires `permissions is null`                                                               |
+| For a `holder()` approver, `jwt` mode      | Honoured           | Never matches, because the caller's token does not carry the delegator's permissions; the RLS generator warns about it |
+| For a `holder()` approver, `database` mode | Honoured           | Matches through `permdock_has_permission_for` on the delegator                                                         |
 
 An approval decided in SQL therefore needs covers without `permissions`, and `holder()` approvers through a cover need `--authorize database`.
 

@@ -3,7 +3,7 @@ title: Prisma
 description: permdock/prisma compiles portable conditions to Prisma where inputs with toWhere, fails closed with an empty OR when nothing is granted, and targets Prisma 8 native policy blocks for RLS generation.
 ---
 
-`permdock/prisma` turns `permdock.where(permission)` into a Prisma `WhereInput` for the matching model. When no grant applies it returns `{ OR: [] }`, the fail-closed shape CASL established, and it ships a client extension that keeps that shape effective across all query types. For RLS, `permdock rls generate --target prisma` emits Prisma 8 `policy_*` blocks so the same conditions are enforced in the database.
+`permdock/prisma` turns `permdock.where(permission)` into a Prisma `WhereInput` for the matching model. When no grant applies it returns `{ OR: [] }`, the fail-closed shape CASL established, and it ships a client extension that keeps that shape effective across all query types. For RLS, `permdock generate --only rls` with `rls({ target: 'prisma' })` emits Prisma 8 `policy_*` blocks so the same conditions are enforced in the database.
 
 Under RLS a `status` filter on an enum column never uses a composite `(<tenant column>, status, ...)` index, because enum comparison is not leakproof: see [Indexes under row-level security](/docs/adapters/rls#indexes-under-row-level-security).
 
@@ -80,7 +80,7 @@ It uses `.eq`, `.neq`, `.in`, `.gt`, `.gte`, `.lt`, `.lte`, `.like`, `.isNull` a
 RLS generation:
 
 ```prisma
-// emitted by: permdock rls generate --target prisma --dialect supabase
+// emitted by: permdock generate --only rls, with rls({ target: 'prisma' }) and rls.dialect: 'supabase'
 // add @@rls to model Post; keep these blocks in their namespace
 policy_select post_read_member {
   target = Post
@@ -130,5 +130,5 @@ The file holds policy blocks only; add `@@rls` to each model named in the header
 
 - [Postgres RLS](/docs/standards/postgres-rls): policy semantics behind the `policy_*` blocks.
 - [Conditions](/docs/concepts/conditions): the operator set and the flattening rule.
-- [RLS adapter](/docs/adapters/rls): `generate --target prisma`, `import`, `verify`.
+- [RLS adapter](/docs/adapters/rls): `generate` with `rls({ target: 'prisma' })`, `import`, `verify`.
 - [Landscape](/docs/research/landscape): CASL's `accessibleBy`, `{ OR: [] }` and `createCaslExtension`.

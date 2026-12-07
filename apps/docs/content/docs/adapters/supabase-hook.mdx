@@ -1,9 +1,9 @@
 ---
 title: Supabase token hook
-description: permdock supabase hook generate compiles the app's membership sources into one custom_access_token_hook, with the active scope first, a size budget, an authorization version for sensitive permissions, and protection for memberships the identity provider owns.
+description: permdock generate --only supabaseHook compiles the app's membership sources into one custom_access_token_hook, with the active scope first, a size budget, an authorization version for sensitive permissions, and protection for memberships the identity provider owns.
 ---
 
-A Supabase app usually reads memberships in two places: the server asks its tables on every request, and the access token carries a copy so RLS and the browser do not have to. The two drift apart as soon as they are written by hand. `permdock supabase hook generate` removes the second copy of the logic: the app declares its membership sources once, passes them to `getPermDock` as `memberships`, and the generator compiles the same sources into the Custom Access Token Hook.
+A Supabase app usually reads memberships in two places: the server asks its tables on every request, and the access token carries a copy so RLS and the browser do not have to. The two drift apart as soon as they are written by hand. `permdock generate --only supabaseHook` (or `--only supabase` with the `supabase()` plugin) removes the second copy of the logic: the app declares its membership sources once, passes them to `getPermDock` as `memberships`, and the generator compiles the same sources into the Custom Access Token Hook.
 
 ## Sources
 
@@ -117,7 +117,7 @@ junctionMembershipSource({
 });
 ```
 
-The `select` joins the profile table and filters on its user column, so a row whose profile is missing or has no `user_id` holds no membership, and `suspension.users` checks the joined user id. A source may read both its user and its role through other tables. The hook declares the lookup variable with the profile column's type, so its index applies; `rls generate` indexes the profile's user column and the reference.
+The `select` joins the profile table and filters on its user column, so a row whose profile is missing or has no `user_id` holds no membership, and `suspension.users` checks the joined user id. A source may read both its user and its role through other tables. The hook declares the lookup variable with the profile column's type, so its index applies; `permdock generate --only rls` indexes the profile's user column and the reference.
 
 A source's deciding columns (the user, scope, id, `within`, role, `via` and expiry columns, the `id` and key columns of a roles table its role references, and the `id` and user columns of a table its user references) must not be client-writable, or a user can give themselves a membership: a portal contact who may edit their own `customer_contacts` row could set `user_id` on another row, or `customer_id` on their own. Revoke `insert` and `update` on the table from `anon` and `authenticated` and grant `update` back only on the columns clients edit:
 
@@ -154,7 +154,7 @@ const permdock = await getPermDock(
 
 The sources above run SQL through `SqlQuery`. A backend that reaches Postgres only through supabase-js reads the same answers from `subject_for(p_user uuid) returns jsonb`, which the hook file defines next to the hook: the global roles, the memberships of every source with their expiry and suspension filters, the authorization version, and in `database` mode with `rls.customRoles` the custom roles the user holds with their grants and includes. A suspended user comes back as `{ id, active: false }`, an unknown one as `null`. `execute` is revoked from `public`, `anon` and `authenticated`, because the caller names the user; grant it to the role your backend client uses. The hook file also defines `members_of(p_scope text, p_id text) returns jsonb`: every live membership of one scope instance as `[{ principal: { id }, membership }]`, from the same sources with the same expiry and suspension filters, under the same grants. It also defines `subject_for(p_user uuid, p_tenant <tenant type>) returns jsonb`, the same record cut down to one tenant (see [One tenant's subject](#one-tenants-subject)). It also defines `authz_version_for(p_user uuid) returns bigint`: the authorization version `subject_for` reports, `null` for an unknown or suspended user, read without the roles and memberships. The hook and `subject_for` read their rows from two shared functions in the hook schema: `memberships_for(p_user uuid) returns table(ord integer, entry jsonb)`, a `security definer` reader, for the membership entries of every source (with a second form, `memberships_for(p_user uuid, p_tenant text)`, that keeps one tenant's entries inside each source's read), and `global_roles_for(p_user uuid) returns jsonb` for the global roles (not written with `roles: false`). Each is revoked from `public`, `anon` and `authenticated`; an invoker hook gets `execute` for `supabase_auth_admin`, and a `security: 'definer'` hook calls them as its owner. A membership source is therefore written once per file, and `hook.budget` still applies in the hook's loop over the entries.
 
-The Data API serves only exposed schemas, and `permdock` is not one. Set `supabase.hook.api` and `hook generate` writes a wrapper for each reader in an exposed schema:
+The Data API serves only exposed schemas, and `permdock` is not one. Set `supabase.hook.api` and the hook plugin writes a wrapper for each reader in an exposed schema:
 
 ```ts title="permdock.config.ts"
 supabase: {
@@ -165,9 +165,9 @@ supabase: {
 },
 ```
 
-That writes `public.permdock_subject_for(p_user uuid)`, `public.permdock_subject_for(p_user uuid, p_tenant <tenant type>)`, `public.permdock_members_of(p_scope text, p_id text)` and `public.permdock_authz_version_for(p_user uuid)`. Each is a `security invoker` function with an empty `search_path` that calls the function in the hook schema, revoked from `public`, `anon` and `authenticated` and granted to `service_role`. The `security definer` readers stay in the `permdock` schema, which the Data API does not expose, so the API schema holds no definer function and a catalog test that forbids them passes without an allow-list. To let `service_role` reach them, `hook generate` also grants it `usage` on the hook schema and `execute` on each reader: the only grants the hook makes to `service_role`, and only with `api`. The trade-off: a role that can execute a wrapper needs the grant on the inner function too, so granting a wrapper to another role means granting the reader. Without `api`, no wrapper is written and nothing is granted to `service_role`. `generate` refuses an `api` that would replace the function it wraps (the hook schema with an empty prefix).
+That writes `public.permdock_subject_for(p_user uuid)`, `public.permdock_subject_for(p_user uuid, p_tenant <tenant type>)`, `public.permdock_members_of(p_scope text, p_id text)` and `public.permdock_authz_version_for(p_user uuid)`. Each is a `security invoker` function with an empty `search_path` that calls the function in the hook schema, revoked from `public`, `anon` and `authenticated` and granted to `service_role`. The `security definer` readers stay in the `permdock` schema, which the Data API does not expose, so the API schema holds no definer function and a catalog test that forbids them passes without an allow-list. To let `service_role` reach them, the hook plugin also grants it `usage` on the hook schema and `execute` on each reader: the only grants the hook makes to `service_role`, and only with `api`. The trade-off: a role that can execute a wrapper needs the grant on the inner function too, so granting a wrapper to another role means granting the reader. Without `api`, no wrapper is written and nothing is granted to `service_role`. `generate` refuses an `api` that would replace the function it wraps (the hook schema with an empty prefix).
 
-`postgrestSources(client, { api?, schema?, fn?, membersFn?, versionFn?, policy?, onSourceCall?, subjects?, tenantScoped? })` in `permdock/supabase` returns the three inputs `createPermDock` takes. It keeps no answers, so create it once at module scope and share it across requests, cache scopes and workers. Within one instance, `getPermDock` shares each call: `subject_for` runs at most once per user, whether `membershipsFor`, `globalRolesFor` or a custom-role read asks for it, and the next instance reads again. `sources.memberships.version` calls `authz_version_for` (or the record already read), so `claimsFirst(sources.memberships, { onStale: "reread" })` checks the token's freshness with one cheap call per request and reads `subject_for` only when the token is behind. When the version function does not exist, `version` throws and the check denies; `permdock doctor` PD083 reports a hook file without it, and `permdock supabase hook generate` writes it. Pass `policy` when the app has custom roles: `customRoles` then reads nothing while every role the subject holds is declared, and `version` calls `subject_for` instead of `authz_version_for` when the token claims a role the policy does not declare, because the custom roles need that record anyway. A current token with only declared roles costs one version call; a custom-role token costs one `subject_for` call, fresh or stale. `sources.memberships.list(query)` is the member list `countHolders` and `whoCan` read, so a role change can pass the holders `decideRoleChange` needs:
+`postgrestSources(client, { api?, schema?, fn?, membersFn?, versionFn?, policy?, onSourceCall?, subjects?, tenantScoped? })` in `permdock/supabase` returns the three inputs `createPermDock` takes. It keeps no answers, so create it once at module scope and share it across requests, cache scopes and workers. Within one instance, `getPermDock` shares each call: `subject_for` runs at most once per user, whether `membershipsFor`, `globalRolesFor` or a custom-role read asks for it, and the next instance reads again. `sources.memberships.version` calls `authz_version_for` (or the record already read), so `claimsFirst(sources.memberships, { onStale: "reread" })` checks the token's freshness with one cheap call per request and reads `subject_for` only when the token is behind. When the version function does not exist, `version` throws and the check denies; `permdock doctor` PD083 reports a hook file without it, and the hook plugin writes it. Pass `policy` when the app has custom roles: `customRoles` then reads nothing while every role the subject holds is declared, and `version` calls `subject_for` instead of `authz_version_for` when the token claims a role the policy does not declare, because the custom roles need that record anyway. A current token with only declared roles costs one version call; a custom-role token costs one `subject_for` call, fresh or stale. `sources.memberships.list(query)` is the member list `countHolders` and `whoCan` read, so a role change can pass the holders `decideRoleChange` needs:
 
 ```ts
 import { claimsFirst, countHolders, getPermDock } from "permdock";
@@ -231,7 +231,7 @@ The function fails closed. An unknown tenant, a tenant the user holds no members
 - The instance memo and a `memorySubjectCache` key the record by user and tenant, and `evict(id)` drops every tenant's record. A custom `SubjectCache` that ignores the `tenant` argument is never served another tenant's record, because the source discards a record whose `tenant` differs; it only misses.
 - The custom-role version is per tenant, so a scoped record carries the version of its tenant alone.
 
-The generated SQL does not change: the two-argument function already exists after `permdock generate --only rls` or `permdock supabase hook generate`, and no data migration is needed.
+The generated SQL does not change: the two-argument function already exists after `permdock generate --only rls` or `permdock generate --only supabaseHook`, and no data migration is needed.
 
 `<helpers schema>.permdock_subject()` is `subject_for` for the signed-in user: `security definer`, `stable`, executable by `authenticated` only, and `null` for an anonymous or suspended caller. A backend that holds the user's JWT calls it once and passes the record to `permdockFor` as the bootstrap `subject` ([better-supabase](/docs/adapters/better-supabase#bootstrap-seed)); it cannot name another user.
 
@@ -259,10 +259,26 @@ export default defineConfig({
 });
 ```
 
+```ts
+// permdock.config.ts
+import { defineConfig } from "permdock/cli";
+import { supabaseHook } from "permdock/cli/plugins/supabase-hook";
+
+export default defineConfig({
+  // ...
+  plugins: [
+    supabaseHook({
+      out: "supabase/migrations/20260929_permdock_hook.sql",
+      activeFrom: "profiles.active_organization_id",
+      budget: "2048",
+    }),
+  ],
+});
+```
+
 ```bash
-permdock supabase hook generate --out supabase/migrations/20260929_permdock_hook.sql
-permdock supabase hook generate --active-from profiles.active_organization_id --budget 2048
-permdock supabase hook generate --check
+permdock generate --only supabaseHook
+permdock generate --only supabaseHook --check
 ```
 
 The output is one idempotent migration:
@@ -270,7 +286,7 @@ The output is one idempotent migration:
 - `custom_access_token_hook(event jsonb)`, `stable`, `search_path = ''`, which writes:
   - `roles` (every global role) and `user_role` (a string for one role, an array for several; absent for none, so `app_metadata` still applies) from `supabase.hook.roles`, by default `rls.roles`, else `<schema>.user_roles (user_id, role)`. A `role` of `{ through: 'roles', on: { role_id: 'id' }, column: 'key' }` reads the key through a roles table, which also gets the auth-admin read. When `rls.customRoleWrites.roles` names that table with a `tenant` column, only its rows without a tenant are global roles;
   - `memberships`: a `union all` over every source, in the canonical `{ scope, id, within?, roles, via?, expires_at?, managed_by?, entitlements?, keep? }` claim form, `expires_at` in NumericDate seconds;
-  - the active tenant claim (`rls.tenantClaim`, default `tenant_id`), whenever the user holds a membership in it, also when the budget left that membership out of `memberships`. The generated RLS helpers narrow to it unless `rls.tenants` is `'all'` ([active tenant](/docs/cli/rls#active-tenant)). The active first-scope id comes from `app_metadata.active_<first scope>` by default, or in a project with a `better-supabase.config.*` from the claim better-supabase writes (`auth.tenant.claim`, then `rls.tenantClaim`, then `tenant_id`); `--active-from` (or `supabase.hook.activeFrom`) takes `app_metadata.<key>`, `<table>.<column>` joined on `id`, or `{ table, id, column }`; `supabase.hook.activeTenant: "request"` records in the manifest that the app resolves the tenant per request, which silences doctor PD078 and better-supabase's BS409 ([PD078](/docs/cli/doctor#pd078-active-tenant-read-from-another-place));
+  - the active tenant claim (`rls.tenantClaim`, default `tenant_id`), whenever the user holds a membership in it, also when the budget left that membership out of `memberships`. The generated RLS helpers narrow to it unless `rls.tenants` is `'all'` ([active tenant](/docs/cli/rls#active-tenant)). The active first-scope id comes from `app_metadata.active_<first scope>` by default, or in a project with a `better-supabase.config.*` from the claim better-supabase writes (`auth.tenant.claim`, then `rls.tenantClaim`, then `tenant_id`); `supabase.hook.activeFrom` (or the `activeFrom` option of `supabaseHook()`) takes `app_metadata.<key>`, `<table>.<column>` joined on `id`, or `{ table, id, column }`; `supabase.hook.activeTenant: "request"` records in the manifest that the app resolves the tenant per request, which silences doctor PD078 and better-supabase's BS409 ([PD078](/docs/cli/doctor#pd078-active-tenant-read-from-another-place));
   - `attrs`: the allow-listed attribute columns and `app_metadata` keys (below), never other columns;
   - `authz_ver`: the user's authorization version (below);
   - `custom_roles_ver`: the custom-role version of the active tenant, when `rls.customRoles` keeps the roles in the `permdock` tables (`database` mode). The hook reads it with `custom_roles_version_for(active tenant)`; the claim is absent without an active tenant or in `jwt` mode;
@@ -305,24 +321,30 @@ Supabase branching reapplies `config.toml` on every push, so a branch whose `[au
 
 ## Declarative schemas
 
-`hook generate` writes for Declarative Schemas 2.0 (pg-delta) unless the project opts out with `[experimental.pgdelta] enabled = false`, `supabase.schemas` or `--schemas` ([schema workflow](/docs/cli/rls#schema-workflow)). pg-delta's `supabase db schema declarative sync` keeps grants and policies, so the hook file keeps its grants. Without `--out`, `hook generate` writes it to `supabase/schemas/<schema>/functions/custom_access_token_hook.sql`, under `declarative_schema_path` when that is set. `supabase/config.toml` needs `[experimental.pgdelta]` with `enabled = true`, or the Supabase CLI diffs the file with migra; doctor PD068 fails until it does.
+The hook plugin writes for Declarative Schemas 2.0 (pg-delta) unless the project opts out with `[experimental.pgdelta] enabled = false`, `supabase.schemas` or the `schemas` option of `supabaseHook()` ([schema workflow](/docs/cli/rls#schema-workflow)). pg-delta's `supabase db schema declarative sync` keeps grants and policies, so the hook file keeps its grants. Without `out`, the plugin writes it to `supabase/schemas/<schema>/functions/custom_access_token_hook.sql`, under `declarative_schema_path` when that is set. `supabase/config.toml` needs `[experimental.pgdelta]` with `enabled = true`, or the Supabase CLI diffs the file with migra; doctor PD068 fails until it does.
 
 ```bash
-permdock supabase hook generate
+permdock generate --only supabaseHook
 supabase db schema declarative sync --no-apply -f permdock_hook
 ```
 
-A project on Declarative Schemas 1.0 (`--schemas migra`), which writes migrations with `supabase db diff`, cannot keep every privilege in the hook file: `db diff` drops schema and function privileges, so the hook would land executable by `public` and not by the auth server. `--grants-out` moves those statements to a migration of their own and leaves a comment in the hook file that says where they went:
+A project on Declarative Schemas 1.0 (`supabase.schemas: 'migra'`), which writes migrations with `supabase db diff`, cannot keep every privilege in the hook file: `db diff` drops schema and function privileges, so the hook would land executable by `public` and not by the auth server. `grantsOut` moves those statements to a migration of their own and leaves a comment in the hook file that says where they went:
 
-```bash
-permdock supabase hook generate --schemas migra --out supabase/schemas/identity/056_permdock_hook.sql --grants-out -
-supabase db diff -f permdock_hook
-supabase migration new permdock_hook_grants
-permdock supabase hook generate --schemas migra --out supabase/schemas/identity/056_permdock_hook.sql \
-  --grants-out supabase/migrations/<timestamp>_permdock_hook_grants.sql
+```ts
+// permdock.config.ts
+supabaseHook({
+  schemas: "migra",
+  out: "supabase/schemas/identity/056_permdock_hook.sql",
+  grantsOut: "supabase/migrations/<timestamp>_permdock_hook_grants.sql",
+});
 ```
 
-The grants file starts with `-- permdock:grants v1 schema=<schema>` and holds `usage` on each schema the hook reads, `execute` on the hook and on each `supabase.hook.claims` and `supabase.hook.before` function, the revokes on the hook and on those functions from `authenticated`, `anon` and `public`, the revokes on the version and protection trigger functions, and the revoke on the hook schema from `public`. The `select` grants and `permdock_auth_admin_read_*` policies on the tables the hook reads stay in the hook file, because `db diff` diffs table privileges and policies and would drop them from a migration that held them. `--check` compares both files. `permdock rls generate --split helpers,policies,hook` writes the hook as one part next to the helpers and policies and takes the same `--grants-out` under migra ([migra](/docs/cli/rls#migra)). Doctor PD042 errors while no migration from the one that creates the hook on carries the grants. A project without declarative schemas (`--schemas migrations`) gets `supabase/permdock-hook.sql` by default and keeps the grants in it.
+```bash
+permdock generate --only supabaseHook
+supabase db diff -f permdock_hook
+```
+
+The grants file starts with `-- permdock:grants v1 schema=<schema>` and holds `usage` on each schema the hook reads, `execute` on the hook and on each `supabase.hook.claims` and `supabase.hook.before` function, the revokes on the hook and on those functions from `authenticated`, `anon` and `public`, the revokes on the version and protection trigger functions, and the revoke on the hook schema from `public`. The `select` grants and `permdock_auth_admin_read_*` policies on the tables the hook reads stay in the hook file, because `db diff` diffs table privileges and policies and would drop them from a migration that held them. `permdock generate --check` compares both files. `rls.split: ['helpers', 'policies', 'hook']` makes the RLS generator write the hook as one part next to the helpers and policies, and it takes the same `grantsOut` under migra ([migra](/docs/cli/rls#migra)). Doctor PD042 errors while no migration from the one that creates the hook on carries the grants. A project without declarative schemas (`supabase.schemas: 'migrations'`) gets `supabase/permdock-hook.sql` by default and keeps the grants in it.
 
 ## Attributes
 
@@ -417,7 +439,7 @@ supabase: {
   $$;
   ```
 
-  `permdock rls generate` writes these helpers ([SQL helper contract](/docs/adapters/rls#sql-helper-contract)); with `supabase.hook.claims` set, the hook migration (or the `--grants-out` file) grants `supabase_auth_admin` `execute` on each, so apply the helpers migration first.
+  The RLS generator writes these helpers ([SQL helper contract](/docs/adapters/rls#sql-helper-contract)); with `supabase.hook.claims` set, the hook migration (or the `grantsOut` file) grants `supabase_auth_admin` `execute` on each, so apply the helpers migration first.
 
   **Why.** Auth runs the hook as `supabase_auth_admin` before a token exists, so `auth.uid()` and `auth.jwt()` are empty and `member_<scope>_ids()` returns nothing. A copy of the membership query in each package drifts from the hook's as soon as a source gains expiry or suspension; one helper that takes the user keeps a single rule. The grant only exists with `hook.claims`, so a hook with no claims of its own still installs before the helpers.
 
@@ -451,7 +473,7 @@ $$;
 - Each entry is a schema-qualified function `(event jsonb) returns jsonb`; the hook runs with `search_path = ''`, so an unqualified name is refused.
 - The hook calls each one first, in order, with the event it received. A result with an `error` key is returned as it is, so Supabase Auth refuses the token with that status and message, and no later function and no PermDock claim runs. A `null` or non-object result is refused the same way, with status 500 and `<function> returned no event`.
 - Otherwise the result is the event the hook continues with, so a check may also change incoming claims. PermDock still drops and writes the claims it owns afterwards, so a check cannot set `roles`, `memberships` or the tenant claim.
-- The migration (or the `--grants-out` file) grants `supabase_auth_admin` `usage` on each function's schema and `execute` on the function, after `revoke all on function <fn>(jsonb) from public, anon, authenticated`, so no client role can call a check with an event it made up. Doctor PD049 warns while a client role can execute one. Grant `supabase_auth_admin` whatever the function reads.
+- The migration (or the `grantsOut` file) grants `supabase_auth_admin` `usage` on each function's schema and `execute` on the function, after `revoke all on function <fn>(jsonb) from public, anon, authenticated`, so no client role can call a check with an event it made up. Doctor PD049 warns while a client role can execute one. Grant `supabase_auth_admin` whatever the function reads.
 - `permdock supabase inspect` lists the functions as `hook.before` in the manifest.
 
 **Why.** Supabase Auth calls one access token hook. A package that has to refuse a sign-in, such as single sign-on enforcement, would otherwise need its own hook and lose PermDock's claims, or ask the application to hand-edit the generated function on every regeneration. A check that runs first and can only refuse or pass the event keeps one hook and leaves the claims PermDock owns to PermDock. [supabase/auth#2971](https://github.com/supabase/auth/issues/2971) asks Supabase Auth to run more than one hook in order.
@@ -611,7 +633,7 @@ The fast path is compiled only when every change to what the claims read bumps `
 - a source that reads a scope suspension table: a change there does not bump the version;
 - `version: false`.
 
-`supabase.hook.refresh: 'reuse'` (the default) compiles the fast path where it holds. `'full'` never compiles it. An explicit `'reuse'` that cannot hold fails `hook generate` and names the source.
+`supabase.hook.refresh: 'reuse'` (the default) compiles the fast path where it holds. `'full'` never compiles it. An explicit `'reuse'` that cannot hold fails the hook plugin and names the source.
 
 Supabase Auth builds the claims of a refresh itself. The fast path runs only where the event's claims carry the previous token's `authz_ver`; where they do not, the hook reads as before and nothing is lost. `tests/integration/src/hook-refresh.test.ts` covers the cases and records, over 100 runs with 5 memberships, 0 calls to `memberships_for` on the fast path against 100 on the full path.
 

@@ -53,7 +53,7 @@ A request signed with [Web Bot Auth](/docs/standards/web-bot-auth) has actor kin
 
 With `fields`, the deny redacts: the server's `pick` drops those fields, and `useRedaction` on the client renders a placeholder in their place ([UI](/docs/concepts/ui#redacting-fields)). The snapshot is built per request, so a human's snapshot never carries the bot deny, and a bot's snapshot denies even when `context` filtering dropped the verdict.
 
-`bot()` is code-only. A hosted grant naming it is dropped as `unknown-grantee`, `permdock rls generate` refuses a grant limited to it (Postgres never sees the bot check), and `whoCan` reports such a grant as incomplete.
+`bot()` is code-only. A hosted grant naming it is dropped as `unknown-grantee`, `permdock generate --only rls` refuses a grant limited to it (Postgres never sees the bot check), and `whoCan` reports such a grant as incomplete.
 
 ## Why
 

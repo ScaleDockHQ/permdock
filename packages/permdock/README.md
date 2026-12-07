@@ -223,7 +223,7 @@ generateText({ model, tools, toolApproval }); // granted → approved, denied �
 ### Postgres RLS
 
 ```bash
-permdock rls generate --target drizzle --dialect supabase   # roles × grants → policies
+permdock generate --only rls   # roles × grants → policies, from rls({ target: 'drizzle' }) in permdock.config.ts
 printf %s "$DATABASE_URL" | permdock rls verify --db-url-stdin                      # can() vs database parity
 ```
 

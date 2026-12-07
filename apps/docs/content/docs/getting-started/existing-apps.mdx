@@ -8,10 +8,10 @@ An app with its own authorization adopts PermDock in steps. Each step leaves the
 | Step                    | What changes                                                    | What keeps working                                    |
 | ----------------------- | --------------------------------------------------------------- | ----------------------------------------------------- |
 | 1. Model the vocabulary | `definePermissions` with the app's own keys, names and verbs    | Everything; nothing is generated yet                  |
-| 2. Helpers beside SQL   | `rls generate --helpers-only --shims`                           | Every hand-written policy, function, view and trigger |
+| 2. Helpers beside SQL   | `rls.helpersOnly: true`, `rls.shims: true`                      | Every hand-written policy, function, view and trigger |
 | 3. Rewrite policies     | `rls migrate`                                                   | Function bodies, views and triggers, through shims    |
 | 4. Token cutover        | The Supabase token hook, `claimsFirst`, legacy claims           | Tokens issued before the deploy                       |
-| 5. Custom-role data     | `rls generate --backfill-out` copies the app's role tables      | Roles stored under old keys; the app's own tables     |
+| 5. Custom-role data     | `rls({ seeds: { backfill } })` copies the app's role tables     | Roles stored under old keys; the app's own tables     |
 | 6. Rename keys          | `renamed` aliases, then a deprecation window measured by doctor | Old keys in SQL, tokens and stored roles              |
 
 ## Find the checks you have
@@ -60,14 +60,28 @@ Keep the keys the app already uses. A key renamed on day one is a migration for 
 
 ## Generate helpers beside the existing SQL
 
-```bash
-permdock rls generate --target sql --rbac supabase --helpers-only --shims \
-  --out supabase/migrations/0056_permdock.sql
+```ts
+// permdock.config.ts
+import { rls } from "permdock/cli/plugins/rls";
+
+export default {
+  policy: "./src/policy.ts",
+  rls: {
+    helpersOnly: true,
+    shims: true,
+    out: "supabase/migrations/0056_permdock.sql",
+  },
+  plugins: [rls({ target: "sql", rbacScaffold: "supabase" })],
+};
 ```
 
-`--helpers-only` writes the helper functions, `role_permissions` and its seeds, and no policies, so the app's hand-written policies stay in charge ([helpers only](/docs/cli/rls#helpers-only)). `--shims` adds a wrapper under each legacy helper name listed in `rls.migrate.helpers`, which maps the old key and calls the generated helper ([shims](/docs/cli/rls#shims)). From this deploy on, legacy SQL answers from PermDock's grants.
+```bash
+permdock generate --only rls
+```
 
-A Supabase project with declarative schemas splits the same output instead: `--split helpers,seeds --seeds-out supabase/migrations/` writes the helpers under `supabase/schemas` for pg-delta, the default. A project still on `supabase db diff` adds `--schemas migra`, an `--out` with `{part}` and `--grants-out` ([schema workflow](/docs/cli/rls#schema-workflow)). Doctor PD068 and PD069 report a `config.toml` or a layout that does not match the workflow.
+`rls.helpersOnly: true` writes the helper functions, `role_permissions` and its seeds, and no policies, so the app's hand-written policies stay in charge ([helpers only](/docs/cli/rls#helpers-only)). `rls.shims: true` adds a wrapper under each legacy helper name listed in `rls.migrate.helpers`, which maps the old key and calls the generated helper ([shims](/docs/cli/rls#shims)). From this deploy on, legacy SQL answers from PermDock's grants.
+
+A Supabase project with declarative schemas splits the same output instead: `rls.split: ['helpers', 'seeds']` with `rls({ seeds: { out: 'supabase/migrations/' } })` writes the helpers under `supabase/schemas` for pg-delta, the default. A project still on `supabase db diff` adds `rls({ schemas: 'migra' })`, an `rls.out` with `{part}` and `rls({ grantsOut })` ([schema workflow](/docs/cli/rls#schema-workflow)). Doctor PD068 and PD069 report a `config.toml` or a layout that does not match the workflow.
 
 ## Rewrite policies
 
@@ -114,7 +128,7 @@ Pick `database` when a revoked role must stop working on the next request for ev
 
 To retire the table:
 
-1. Generate the helpers beside it with `--shims` and an `rls.migrate.helpers` entry for `has_permission` ([shims](/docs/cli/rls#shims)). The shim answers for function bodies and views that still call the old name.
+1. Generate the helpers beside it with `rls.shims: true` and an `rls.migrate.helpers` entry for `has_permission` ([shims](/docs/cli/rls#shims)). The shim answers for function bodies and views that still call the old name.
 2. Add `user_permissions` to `rls.migrate.tables` and run `rls migrate` to rewrite the policies. The report lists the refresh triggers and every view, function or policy that still reads the table; `permdock doctor` reports the same as PD066.
 3. Rewrite the remaining readers by hand. When the report shows none, run `rls migrate --retire-out supabase/migrations/`: it writes one migration that drops the refresh triggers and their functions, the uncalled shim and the table, without `cascade` ([retire a materialised table](/docs/cli/rls#retire-a-materialised-table)).
 
@@ -131,9 +145,25 @@ Keep the old claims for at least one `jwt_expiry` after the hook deploys, so eve
 
 In `database` mode, name the app's role tables in `rls.customRoles.from` and the roles table in `rls.customRoleWrites.roles`, then let `generate` write the copy:
 
+```ts
+// permdock.config.ts
+import { rls } from "permdock/cli/plugins/rls";
+
+export default {
+  policy: "./src/policy.ts",
+  rls: { out: "supabase/migrations/<n>_permdock_rls.sql" },
+  plugins: [
+    rls({
+      target: "sql",
+      rbacScaffold: "supabase",
+      seeds: { backfill: "supabase/migrations/" },
+    }),
+  ],
+};
+```
+
 ```bash
-permdock rls generate --target sql --rbac supabase --out supabase/migrations/<n>_permdock_rls.sql \
-  --backfill-out supabase/migrations/
+permdock generate --only rls
 ```
 
 The backfill migration saves each role through `permdock_trusted_replace_custom_role_grants`, mapping old keys the way `rls migrate` does, and skips a role that already has rows, so it is safe to apply again ([backfill](/docs/cli/rls#backfill-from-existing-tables)). Platform roles, the rows with no tenant, land with `scope = 'global'`. An entry outside the ceiling is dropped, never widened, and the migration's warning lists each one so an admin can fix it in the app's tables and apply the copy for that role again.
@@ -153,7 +183,7 @@ export const permissions = definePermissions(
 );
 ```
 
-1. Rename the leaf in code and add the old key to `renamed`. Code and new tokens use `customer.read`; stored roles, OAuth scopes, AuthZEN actions, hosted grants and `findPermission` still accept `organization.customers.view` ([renamed keys](/docs/concepts/permissions#renamed-keys)). `rls generate` seeds `role_permissions` under both keys, so SQL that passes the old key keeps its access. `permdock diff` reports the change as `renamed`, which is not breaking.
+1. Rename the leaf in code and add the old key to `renamed`. Code and new tokens use `customer.read`; stored roles, OAuth scopes, AuthZEN actions, hosted grants and `findPermission` still accept `organization.customers.view` ([renamed keys](/docs/concepts/permissions#renamed-keys)). The RLS generator seeds `role_permissions` under both keys, so SQL that passes the old key keeps its access. `permdock diff` reports the change as `renamed`, which is not breaking.
 2. Wait out the deprecation window. `permdock doctor` PD055 prints the `update` statements that rewrite stored custom roles still on the old key; PD056 counts SQL that still calls a legacy helper. Tokens carry the old key until they expire.
 3. Remove the alias once both checks are quiet and one `jwt_expiry` has passed. `permdock diff` reports `alias-removed` as breaking, so CI holds the pull request until someone confirms the window is over.
 

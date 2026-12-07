@@ -36,7 +36,7 @@ An object literal is an implicit `and` over its fields. A field value is either 
 | `contains`                      | array column contains value, or string contains substring (typed by the field)                                                                                                                                                                                           | `@>` or `LIKE`; RLS: `value = any(column)` or `LIKE`                                                                                                           |
 | `and`, `or`, `not`              | compound                                                                                                                                                                                                                                                                 | `AND`, `OR`, `NOT`                                                                                                                                             |
 | `memberOf`                      | the row's scope field names an instance of a named scope (or a resource) where the subject holds one of the listed roles, through a membership of exactly that scope; emitted by scoped role declarations, not written by hand                                           | `=` on the active tenant claim, or `EXISTS (select 1 from <membership table> ...)`                                                                             |
-| `sqlFunction`                   | a named Postgres function plus a portable `twin` the evaluator, `filter`, `where` and snapshots run; with `set`, a set-returning function called once per statement                                                                                                      | `name(args)`, or `"column" in (select name(args without row fields))` for `set` (`--inline-functions` emits the twin instead)                                  |
+| `sqlFunction`                   | a named Postgres function plus a portable `twin` the evaluator, `filter`, `where` and snapshots run; with `set`, a set-returning function called once per statement                                                                                                      | `name(args)`, or `"column" in (select name(args without row fields))` for `set` (`rls.inlineFunctions: true` emits the twin instead)                           |
 | `related`                       | the subject holds a relation on the object the row's field names, or on one of its ancestors within `depth` parent hops; emitted by `relation(..., { through: 'parent' })` and edge-table relations, not written by hand ([relationships](/docs/concepts/relationships)) | `field in (select descendant::<id type> from permdock_closure where ... and ancestor::<id type> = any (array(select permitted_<resource>_ids('<relation>'))))` |
 
 That is the whole list. It is deliberately the subset that round-trips to Postgres RLS ([research](/docs/standards/postgres-rls)); anything richer belongs in `context` or a closure. `memberOf` is the one node the evaluator adds for [scoped roles](/docs/concepts/tenancy): `role('viewer', grants, { on: 'tenant' })` wraps each grant's condition in `memberOf(tenant, roles: ['viewer'])`, so a tenant-scoped grant compiles, snapshots and filters like any other condition. `sqlFunction` is the node for SQL-authority policies whose database helper is the source of truth:
@@ -77,7 +77,7 @@ allow(permissions.job.read, {
 });
 ```
 
-`rls generate` writes `"id" in (select "job_ids_for"('read'))`; row-field args are not passed to the function, so `args` holds only the helper's own arguments. `--inline-functions` emits the twin instead, and the evaluator, `filter`, `where` and snapshots always use the twin. The helper must be `stable` or `immutable`, so Postgres plans it as a hashed SubPlan (or an InitPlan) rather than running it per row. `rls import` reads `col in (select fn(...))` and `col = any (select fn(...))` with no `FROM` or `WHERE` back as the same set form.
+`permdock generate --only rls` writes `"id" in (select "job_ids_for"('read'))`; row-field args are not passed to the function, so `args` holds only the helper's own arguments. `rls.inlineFunctions: true` emits the twin instead, and the evaluator, `filter`, `where` and snapshots always use the twin. The helper must be `stable` or `immutable`, so Postgres plans it as a hashed SubPlan (or an InitPlan) rather than running it per row. `rls import` reads `col in (select fn(...))` and `col = any (select fn(...))` with no `FROM` or `WHERE` back as the same set form.
 
 ### Subject references
 
@@ -98,7 +98,7 @@ import { claim } from "permdock";
 allow(permissions.job.read, { where: { teamId: { in: claim("team_ids") } } });
 ```
 
-`permdock rls generate` compiles a nested path to `(select auth.jwt()) -> 'attrs' ->> 'region'`, casts it to the column's type, and compiles `in` / `notIn` against an array claim ([subject attributes in RLS](/docs/adapters/rls#subject-attributes-abac)). A snapshot does not carry the claims; it carries each claim a grant reads as a literal in that grant's condition, bound when the snapshot is built. `context.*` refs are portable to snapshots and ORM `where` clauses but not to RLS, because the request context is not in the token (doctor PD027).
+The RLS generator compiles a nested path to `(select auth.jwt()) -> 'attrs' ->> 'region'`, casts it to the column's type, and compiles `in` / `notIn` against an array claim ([subject attributes in RLS](/docs/adapters/rls#subject-attributes-abac)). A snapshot does not carry the claims; it carries each claim a grant reads as a literal in that grant's condition, bound when the snapshot is built. `context.*` refs are portable to snapshots and ORM `where` clauses but not to RLS, because the request context is not in the token (doctor PD027).
 
 ### Live sessions
 
@@ -118,7 +118,7 @@ A signed JWT stays valid until `exp` after its session is revoked, so the claims
 | Snapshot, `where()` | The condition is bound to a constant when the snapshot or the filter is built                                                                                                                                                                                                                  |
 | Supabase RLS        | `"permdock".permdock_session_live()` finds the token's `session_id` in `auth.sessions` for the caller, with `not_after` unset or in the future                                                                                                                                                 |
 
-A failed check denies with reason `condition`. Only the `supabase` dialect compiles it: `rls generate` exits 2 on `neon` or `guc`, which have no `auth.sessions`. The key `subject` with any other value is a comparison on a row field named `subject`; a malformed `{ session: … }` throws when the policy is defined.
+A failed check denies with reason `condition`. Only the `supabase` dialect compiles it: the RLS generator exits 2 on `neon` or `guc`, which have no `auth.sessions`. The key `subject` with any other value is a comparison on a row field named `subject`; a malformed `{ session: … }` throws when the policy is defined.
 
 ### Common patterns
 
@@ -195,7 +195,7 @@ One AST, several interpreters:
 | Prisma         | `toWhere(...)` from `permdock/prisma`                         | A `WhereInput` object; fail-closed as `{ OR: [] }` when nothing is allowed; `memberOf` uses frozen membership ids            |
 | Kysely         | `toWhere(...)` from `permdock/kysely`                         | An expression builder callback; empty allow is `eb.lit(false)`; `memberOf` matches Drizzle                                   |
 | Prisma 8       | `toPredicate(...)` from `permdock/prisma`                     | A function of the model's field proxy                                                                                        |
-| Postgres RLS   | `permdock rls generate`                                       | `CREATE POLICY` statements, Drizzle `pgPolicy` entries or Prisma 8 `policy_*` blocks                                         |
+| Postgres RLS   | `permdock generate --only rls`                                | `CREATE POLICY` statements, Drizzle `pgPolicy` entries or Prisma 8 `policy_*` blocks                                         |
 
 `related` needs the graph tables, not only the row. `permdock.where()` keeps it; Drizzle and Kysely compile it to a subquery when `options.relations` says where the tables are, and Prisma needs `resolveRelated` to replace it with ids first. Without either, the compilers refuse it with `non-portable-condition`. A relation with a `period` stays out of `where()` (`partial: true`); re-check those rows with `filter` after `prefetchRelations`, or let RLS enforce them ([relationships](/docs/concepts/relationships#snapshots-clients-and-where)).
 
@@ -222,7 +222,7 @@ A closure is any function passed as the condition. It runs on the server with `(
 
 - `permdock.where` skips it and sets `partial`.
 - `permdock.snapshot()` emits the grant as `{ "portable": false }`; a client asking about that permission gets `status: 'server-only'` and the provider asks the decision endpoint, batched by permission key and resource id.
-- `permdock rls generate` lists it under "not generated"; `permdock usage` flags it.
+- The RLS generator lists it under "not generated"; `permdock usage` flags it.
 
 Closures are the right tool for calls to another system or logic that is not a comparison. They are the wrong tool for ownership and tenancy, which should be portable so the UI, query and database agree.
 
@@ -239,7 +239,7 @@ allow(permissions.post.read, {
 });
 ```
 
-An opaque condition keeps the SQL verbatim so `rls generate` can emit it back unchanged and the fingerprint (from the deparsed AST, not raw text, since `pg_get_expr` rewrites formatting) detects drift on re-import. In memory an opaque condition fails its grant, a deny with one denies, and the decision explains why (`reason: 'opaque-condition'`), so the client falls back to the decision endpoint and the endpoint falls back to the database. `permdock rls verify` reports opaque grants as untestable app-side. Prefer `sqlFunction` when the SQL is a named helper whose body you can twin. Supabase's `authorize('perm')` RBAC helper is imported the same way: list it in `rls.functions` and it becomes a `sqlFunction` node, not a dedicated op.
+An opaque condition keeps the SQL verbatim so the RLS generator can emit it back unchanged and the fingerprint (from the deparsed AST, not raw text, since `pg_get_expr` rewrites formatting) detects drift on re-import. In memory an opaque condition fails its grant, a deny with one denies, and the decision explains why (`reason: 'opaque-condition'`), so the client falls back to the decision endpoint and the endpoint falls back to the database. `permdock rls verify` reports opaque grants as untestable app-side. Prefer `sqlFunction` when the SQL is a named helper whose body you can twin. Supabase's `authorize('perm')` RBAC helper is imported the same way: list it in `rls.functions` and it becomes a `sqlFunction` node, not a dedicated op.
 
 ## Type safety
 
@@ -262,4 +262,4 @@ An opaque condition keeps the SQL verbatim so `rls generate` can emit it back un
 ## Why
 
 - **A deny on an update pair applies when either row matches.** Reading `where` and `check` with an allow's AND made `deny(invoice.update, { where: { locked: true } })` apply only when the invoice was locked before and after the write, so unlocking it, or locking it with other edits in the same write, got past the deny. Postgres has always checked a `RESTRICTIVE` policy's `USING` on the old row and its `WITH CHECK` on the new one, so the generated RLS refused both; the in-process and snapshot evaluators now agree with it. Allows keep AND: a grant to edit your own post must hold before and after, or the write could reassign it.
-- **A set-returning helper is one SubPlan, not one call per row.** `sqlFunction`'s `set` form compiles to `"column" in (select name(args without row fields))`; the call is uncorrelated, so Postgres runs it once per statement, while the twin keeps the in-memory, snapshot and `--inline-functions` semantics. Row-field args are dropped rather than passed, and PD086 warns when they are supplied, because a correlated call would defeat the plan.
+- **A set-returning helper is one SubPlan, not one call per row.** `sqlFunction`'s `set` form compiles to `"column" in (select name(args without row fields))`; the call is uncorrelated, so Postgres runs it once per statement, while the twin keeps the in-memory, snapshot and `rls.inlineFunctions` semantics. Row-field args are dropped rather than passed, and PD086 warns when they are supplied, because a correlated call would defeat the plan.
