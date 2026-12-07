@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AuthEvent } from "../../src/core/event-types.ts";
+import type { AuthEvent, DecisionEvent } from "../../src/core/event-types.ts";
 import type { Principal } from "../../src/core/subject.ts";
 
 import { BOUNDED_LIMIT } from "../../src/core/bounded-map.ts";
@@ -76,7 +76,8 @@ describe("what an instance remembers between calls", () => {
     expect(second).not.toBe(first);
     const heard: string[] = [];
     first.on("decision", (event) => {
-      heard.push(event.permission);
+      // SAFETY: the instance emits a DecisionEvent on every 'decision' event.
+      heard.push((event as DecisionEvent).permission);
     });
     expect(second.can(permissions.note.read, { orgId: "o1" })).toBe(true);
     expect(root.can(permissions.note.read, { orgId: "o1" })).toBe(false);
@@ -169,7 +170,8 @@ describe("what an instance remembers between calls", () => {
     const permdock = getPermDockSync(policy, { id: "u1", roles: ["ghost"] });
     const events: AuthEvent[] = [];
     permdock.on("auth", (event) => {
-      events.push(event);
+      // SAFETY: the instance emits an AuthEvent on every 'auth' event.
+      events.push(event as AuthEvent);
     });
     const before = events.length;
     permdock.can(permissions.note.read, { orgId: "o1" });

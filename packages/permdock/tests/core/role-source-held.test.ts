@@ -64,7 +64,7 @@ describe("CustomRoleSource.rolesFor receives the held role names", () => {
         return [];
       },
       sharedRoles(context): CustomRole[] {
-        calls.push(["shared", [...context.held]]);
+        calls.push(["shared", [...(context?.held ?? [])]]);
         return [];
       },
     };

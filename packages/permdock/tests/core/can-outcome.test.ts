@@ -21,7 +21,8 @@ describe("can() against decide()", () => {
       const heard = build();
       const events: DecisionEvent[] = [];
       heard.on("decision", (event) => {
-        events.push(event);
+        // SAFETY: the instance emits a DecisionEvent on every 'decision' event.
+        events.push(event as DecisionEvent);
       });
       for (const permission of permissions) {
         for (const row of rows) {
@@ -99,7 +100,8 @@ describe("can() against decide()", () => {
     const token = permdock.decide(permissions.note.read, row);
     const events: DecisionEvent[] = [];
     permdock.on("decision", (event) => {
-      events.push(event);
+      // SAFETY: the instance emits a DecisionEvent on every 'decision' event.
+      events.push(event as DecisionEvent);
     });
     expect(permdock.can(permissions.note.read, row)).toBe(true);
     expect(events[0]?.token).toBe(
