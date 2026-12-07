@@ -4,7 +4,7 @@ import { isRecord } from "../../core/compact.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { importFromApp } from "../shared/app-peer.ts";
 import { filesOf } from "../shared/doctor-files.ts";
-import { SqlSyntaxError, functionArgTypes, parseSqlFile } from "../sql/ast.ts";
+import { SqlSyntaxError, parseSqlFile } from "../sql/ast.ts";
 import { resolveSchemas } from "../supabase-schemas.ts";
 import { tableOf } from "./perf-sql.ts";
 import { underBetterSupabaseDoctor } from "./policy-count.ts";
@@ -67,63 +67,6 @@ function refKey(ref: TopoRef): string {
 function fileOf(files: readonly string[], filePath: string): string {
   const index = /^<input:(\d+)>$/u.exec(filePath)?.[1];
   return index === undefined ? filePath : (files[Number(index)] ?? filePath);
-}
-
-/**
- * Whether every key names one function, so the keys differ only in arguments.
- * Workaround for supabase/pg-toolbelt#610 (fixed on main, unreleased after
- * 1.0.0-alpha.8): remove once a pg-topo release keeps overloads apart.
- */
-function overloadsOnly(keys: readonly string[]): boolean {
-  const names = new Set(
-    keys.map((key) => {
-      const [kind, schema, name] = key.split(":");
-      return kind === "function" || kind === "procedure"
-        ? `${schema ?? ""}.${name ?? ""}`
-        : key;
-    }),
-  );
-  return (
-    names.size === 1 &&
-    keys.every((key) => /^(?:function|procedure):/u.test(key))
-  );
-}
-
-async function argTypes(sql: string): Promise<string | undefined> {
-  try {
-    const [node] = await parseSqlFile(sql);
-    const types = node === undefined ? undefined : functionArgTypes(node);
-    return types?.join(", ");
-  } catch (error) {
-    if (error instanceof SqlSyntaxError) {
-      return undefined;
-    }
-    throw error;
-  }
-}
-
-/**
- * Whether the producers of a function key declare different argument lists.
- * pg-topo 1.0.0-alpha.8 drops array bounds from a signature, so `f(text, uuid)`
- * and `f(text, uuid[])` share a key. Workaround for supabase/pg-toolbelt#610
- * (fixed on main, unreleased): remove once the pg-topo peer floor includes the
- * fix.
- */
-async function distinctOverloads(
-  ref: TopoRef,
-  producers: readonly TopoNode[],
-): Promise<boolean> {
-  if (ref.kind !== "function" && ref.kind !== "procedure") {
-    return false;
-  }
-  const signatures: (string | undefined)[] = [];
-  for (const node of producers) {
-    signatures.push(await argTypes(node.sql));
-  }
-  return (
-    signatures.every((signature) => signature !== undefined) &&
-    new Set(signatures).size === signatures.length
-  );
 }
 
 /**
@@ -193,10 +136,7 @@ async function duplicates(
     const producers = ordered.filter((node) =>
       node.provides.some((provided) => refKey(provided) === key),
     );
-    if (
-      (await distinctOverloads(ref, producers)) ||
-      (await allRepeatable(producers))
-    ) {
+    if (await allRepeatable(producers)) {
       continue;
     }
     const where = [
@@ -228,9 +168,6 @@ function cycles(
     const objects = Array.isArray(keys)
       ? keys.filter((key): key is string => typeof key === "string")
       : [];
-    if (objects.length > 0 && overloadsOnly(objects)) {
-      return [];
-    }
     const file =
       diagnostic.statementId === undefined
         ? ""
@@ -289,11 +226,9 @@ function unresolvedTables(
 /**
  * PD125: pg-topo's dependency analysis of the declarative schema directory. It
  * reports cycles, an object two statements create, and a table `rls.tables`
- * names that no schema file creates. Overloads of one function are left out:
- * pg-topo 1.0.0-alpha.8 cannot tell them apart (supabase/pg-toolbelt#610). So
- * is a schema that only `create schema if not exists` statements create
- * (supabase/pg-toolbelt#598). Under better-supabase's doctor, BS722 and BS723
- * report cycles and duplicates.
+ * names that no schema file creates. A schema that only `create schema if not
+ * exists` statements create is left out (supabase/pg-toolbelt#598). Under
+ * better-supabase's doctor, BS722 and BS723 report cycles and duplicates.
  */
 export async function pd125(
   input: DoctorInput,

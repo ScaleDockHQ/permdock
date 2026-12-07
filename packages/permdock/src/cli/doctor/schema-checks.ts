@@ -162,10 +162,10 @@ async function schemaProblems(text: string): Promise<readonly string[]> {
     if (statement.kind === "DoStmt" && /\bcreate\b/iu.test(doBody(statement))) {
       problems.add("a do block whose body contains create");
     }
-    // Workaround for supabase/pg-toolbelt#595 (fixed on main, unreleased) and
-    // supabase/pg-toolbelt#689 (a bulk grant can sort after a per-object revoke
-    // and re-open the object): allow `grant on all` once a pg-topo release
-    // fixes both.
+    // Workaround for supabase/pg-toolbelt#689 (a bulk grant can sort after a
+    // per-object revoke and re-open the object): allow `grant on all` once a
+    // pg-topo release fixes it. supabase/pg-toolbelt#595 shipped in pg-topo
+    // 1.0.0-alpha.9.
     if (
       statement.kind === "GrantStmt" &&
       statement.node["targtype"] === "ACL_TARGET_ALL_IN_SCHEMA"

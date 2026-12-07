@@ -143,11 +143,31 @@ console.log(JSON.stringify(await pd125({ cwd: ${JSON.stringify(cwd)}, config: {}
     );
   });
 
-  it("leaves out overloads pg-topo gives one key", async () => {
+  it("keeps apart overloads that differ by an array parameter", async () => {
     const cwd = project({
       "supabase/schemas/f.sql": `create schema app;
 create function app.f(p text, p_ids uuid[]) returns int language sql as $$ select 1 $$;
 create function app.f(p text, p_tenant uuid) returns int language sql as $$ select 2 $$;
+`,
+    });
+    expect(await pd125({ cwd, config: NONE })).toStrictEqual([]);
+  });
+
+  it("finds no cycle between overloads that call each other", async () => {
+    const cwd = project({
+      "supabase/schemas/f.sql": `create schema app;
+create function app.g(p jsonb, p_tenant text default null) returns boolean language plpgsql as $$
+declare v_item jsonb;
+begin
+  for v_item in select value from jsonb_array_elements(p) loop
+    if not app.g(v_item, p_tenant) then return false; end if;
+  end loop;
+  return true;
+end $$;
+create function app.g(p jsonb, p_tenant text, p_requester text) returns boolean language plpgsql as $$
+begin
+  return app.g(p, p_tenant);
+end $$;
 `,
     });
     expect(await pd125({ cwd, config: NONE })).toStrictEqual([]);
