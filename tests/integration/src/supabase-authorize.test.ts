@@ -267,8 +267,8 @@ describe("Supabase RBAC scaffold, database mode", () => {
     }
   });
 
-  it("emits no token hook, leaving the claims to permdock supabase hook generate", () => {
+  it("emits no token hook, leaving the claims to permdock generate --only supabaseHook", () => {
     expect(generated).not.toContain("custom_access_token_hook(event jsonb)");
-    expect(generated).toContain("permdock supabase hook generate");
+    expect(generated).toContain("permdock generate --only supabaseHook");
   });
 });
