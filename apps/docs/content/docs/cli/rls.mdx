@@ -7,6 +7,8 @@ description: Generate Postgres row-level security policies from a PermDock polic
 
 ## generate
 
+There is no `permdock rls generate` command: run `permdock generate --only rls`. It reads the `rls` config and the `rls()` plugin options; a flag below names the config key it stands for (`--dialect supabase` is `rls.dialect: 'supabase'`, `--helpers-only` is `rls.helpersOnly: true`, `--out` is `rls.out`). The examples keep the flag spelling as a short way to name each option.
+
 ```bash
 permdock rls generate --target drizzle --dialect supabase --out src/db/policies.ts
 permdock rls generate --target sql     --dialect neon     --out migrations/0007_rls.sql
@@ -109,7 +111,7 @@ Every generated file starts with the helper functions and the table they read, a
 
 ```sql
 create policy "organizations_select" on "organizations" as permissive for select to authenticated
-  using ("id" in (select "permdock".member_organization_ids()));
+  using ("id" = any(array(select "permdock".member_organization_ids())));
 ```
 
 It drops expired memberships, suspended users and suspended instances by the same rules as `permitted_<scope>_ids`. A portal contact on `customer` is not in `member_organization_ids()`, because a membership of a child scope is not one of its parent. A `memberOf` condition with no roles compiles to the same call when the scope's memberships come from `rls.membershipSources`.
@@ -124,12 +126,12 @@ select user_id from "permdock".permitted_organization_users('billing.view', $1) 
 
 `execute` is revoked from `public`, `anon` and `authenticated`, because the result lists other users. Grant it to the Postgres role your backend connects as. A scope with neither a table nor a table source gets a comment instead of the function, and `jwt` mode writes none: the holders' roles are in their tokens, not the database.
 
-The helpers are `stable security definer set search_path = ''` with fully qualified names; `execute` is revoked from `public` and `anon` and granted to `authenticated`, except that `anon` also gets it when a [field view](#field-views) that `anon` reads calls them. Policies call them uncorrelated, so Postgres evaluates each call once per statement instead of once per row:
+The helpers are `stable security definer set search_path = ''` with fully qualified names; `execute` is revoked from `public` and `anon` and granted to `authenticated`, except that `anon` also gets it when a [field view](#field-views) that `anon` reads calls them. Policies call them uncorrelated, so Postgres evaluates each call once per statement instead of once per row. A set helper is tested as `col = any(array(select ...))`, which Postgres matches against the index on `col`; `col in (select ...)` stays a filter on every row of the table ([PD146](/docs/cli/doctor#pd146-a-tenant-predicate-postgres-cannot-index)):
 
 ```sql
 create policy "post_select" on "post" as permissive for select to authenticated
   using ((select "permdock".permdock_has('post.read'))
-      or ("orgId" in (select "permdock".permitted_tenant_ids('post.read'))));
+      or ("orgId" = any(array(select "permdock".permitted_tenant_ids('post.read')))));
 ```
 
 The membership, permission-set and for-user helpers (`member_<scope>_ids`, `permitted_<scope>_ids_by_permission`, `permitted_<scope>_permission_keys`, `permdock_has_for` and the like), `grant_keys`, `permitted_<resource>_match` and the ceiling checks `permdock_api_key_allows`, `permdock_token_scope_allows` and `permdock_interactive_allows` are `language plpgsql`. Postgres never inlines a function with a `set` clause, so a SQL body is parsed and planned again in every statement that calls it: `can_<resource>(row, permission)` calls the match once per row, a payload function calls `member_<scope>_ids()` in dozens of statements, the ceiling checks run once for every grant key a helper reads, and planning `permdock_token_scope_allows` also folded the whole scope map each time. A PL/pgSQL function keeps its parsed statements for the session, so a call costs one execution of a cached plan. Each body starts with `#variable_conflict use_column`, so a column that shares a parameter's name means the column, as it does in SQL. On CentraKit's local stack, writing `member_organization_ids()` in PL/pgSQL alone took the median of nine warm calls of its dashboard activity payload from 137 to 109 ms, and of its app chrome from 33 to 24 ms.
@@ -448,8 +450,8 @@ create policy "permdock_realtime_org_organization_chat_select"
 | Bucket `write`  | `insert` and `update`: upload, overwrite | `permdock_storage_<bucket>_insert`, `_update` |
 | Bucket `delete` | `delete`                                 | `permdock_storage_<bucket>_delete`            |
 
-- A topic pattern is `:`-separated segments with exactly one `{<scope>}` segment naming a declared scope. Other segments match literally. Realtime authorises the channel being joined, `realtime.topic()`, and the policies cover only the `broadcast` and `presence` extensions.
-- A bucket's `folder` is the 1-based `storage.foldername(name)` entry that holds the id, default 1. An `update` checks the new name too, so an object cannot move into another instance's folder.
+- A topic pattern is `:`-separated segments with exactly one `{<scope>}` segment naming a declared scope. Other segments match literally. Realtime authorises the channel being joined, `realtime.topic()`, and the policies cover only the `broadcast` and `presence` extensions. They never test `payload` or `event`: Realtime checks the policies against a probe row with only the topic and the extension ([PD153](/docs/cli/doctor#pd153-a-realtime-policy-on-payload-or-event)).
+- A bucket's `folder` is the 1-based folder of the object name that holds the id, the entry `storage.foldername(name)` returns, default 1. The policies read it with `split_part`, null when the name has fewer folders, instead of calling `storage.foldername` for every object ([PD154](/docs/cli/doctor#pd154-storagefoldername-in-a-storage-policy)). An `update` checks the new name too, so an object cannot move into another instance's folder.
 - A topic needs `read`; a bucket needs at least one of `read`, `write` and `delete`.
 - Each permission is a reference from your definitions. A topic calls `permitted_<scope>_ids_by_permission`, which counts only the allows without a row condition, minus any deny: a topic has no resource columns to check a condition against. A bucket calls `can_<resource>` with the folder cast to the resource id type and to the scope column's type, so a row condition applies. A permission that also has a relationship grant or a `where` (a chat thread shared with one person) is accepted with a warning, and its topic admits only the holders whose role reaches the instance; the share keeps applying in the table policies.
 - An undeclared scope, a dialect other than `supabase`, a duplicate policy name or one over 63 bytes exits 2.
@@ -816,8 +818,8 @@ The claim is the `Capability` object ([wire formats](/docs/concepts/wire-formats
 create or replace view "invoice_visible" with (security_invoker = true) as
 select
   "id",
-  case when ("orgId" in (select "permdock".permitted_tenant_ids('invoice.read#1')))
-         or ("orgId" in (select "permdock".permitted_tenant_ids('invoice.read#2')))
+  case when ("orgId" = any(array(select "permdock".permitted_tenant_ids('invoice.read#1'))))
+         or ("orgId" = any(array(select "permdock".permitted_tenant_ids('invoice.read#2'))))
     then "amount" end as "amount",
   "title"
 from "invoice";
@@ -987,7 +989,7 @@ PERMDOCK_CLOUD_TOKEN=... permdock rls generate --project production --check
 
 ### Helpers only
 
-`--helpers-only` (or `rls.helpersOnly: true`) writes the helpers, their `role_permissions` seeds and the scaffold, and no table grants or `enable row level security`. The only table policies it writes are the restrictive [read-only actor](#read-only-actors) ones on the tables `rls.tables` names, with `rls.readOnlyActors`. Add `rls.rowHelpers: true` (or a list of resources) for `permitted_<resource>_rows('<permission>')`, the rows one permission reaches with every graph and `requires` rule applied, so the hand-written policies call it instead of restating closure walks and link hops ([row helpers](/docs/adapters/rls#row-helpers)). It is for a project whose policies stay hand-written and call `permdock_has`, `permitted_<scope>_ids` and `member_<scope>_ids` directly, usually after [`migrate`](#migrate) has moved them off a home-grown set of helpers. It needs `--target sql` and combines with `--split helpers` (a `policies` part is an error). With `--fields views` it also writes the [field views](/docs/adapters/rls#field-security), in the output or the `helpers` part, so a portal role whose grants list `fields` reads its columns through `<table>_visible` while the row policies stay hand-written; `--revoke-columns` is refused, because the table grants are yours, so revoke the restricted columns from client roles in them. With `rls.readOnlyActors`, call `permdock_actor_may_write()` from each hand-written write policy ([read-only actors](#read-only-actors)). `verify --introspect` then checks the helpers and the hand-written policies' keys instead of the generated policies.
+`--helpers-only` (or `rls.helpersOnly: true`) writes the helpers, their `role_permissions` seeds and the scaffold, and no table grants or `enable row level security`. The only table policies it writes are the restrictive [read-only actor](#read-only-actors) ones on the tables `rls.tables` names, with `rls.readOnlyActors`. Add `rls.rowHelpers: true` (or a list of resources) for `permitted_<resource>_rows('<permission>')`, the rows one permission reaches with every graph and `requires` rule applied, so the hand-written policies call it instead of restating closure walks and link hops ([row helpers](/docs/adapters/rls#row-helpers)). It is for a project whose policies stay hand-written and call `permdock_has`, `permitted_<scope>_ids` and `member_<scope>_ids` directly, usually after [`migrate`](#migrate) has moved them off a home-grown set of helpers. It needs `--target sql` and combines with `--split helpers` (a `policies` part is an error). With `--fields views` it also writes the [field views](/docs/adapters/rls#field-security), in the output or the `helpers` part, so a portal role whose grants list `fields` reads its columns through `<table>_visible` while the row policies stay hand-written; `--revoke-columns` is refused, because the table grants are yours, so revoke the restricted columns from client roles in them. With `rls.readOnlyActors`, call `permdock_actor_may_write()` from each hand-written write policy ([read-only actors](#read-only-actors)). `verify --introspect` then checks the helpers and the hand-written policies' keys instead of the generated policies. Helpers-only output also writes, into its indexes part, a `create index if not exists` for each column a hand-written policy in `supabase/schemas`, the migration folders or `rls.out` tests against a PermDock ids helper when no full btree index there leads with it, a partial one not counting ([PD147](/docs/cli/doctor#pd147-a-tenant-predicate-without-an-index)).
 
 To write the hand-written policies themselves, `permdock/rls` builds them from the database types and has presets for owner, tenant member, tenant role, public read, soft delete and Storage folder tables ([Postgres RLS](/docs/adapters/rls#hand-written-policies-permdockrls)).
 
@@ -998,6 +1000,7 @@ permdock rls migrate --rbac supabase --sql supabase --dry-run         # every re
 permdock rls migrate --rbac supabase --sql supabase                   # apply them
 permdock rls migrate --rbac supabase --sql supabase --dry-run --json  # { rewrites, skipped, retire }
 permdock rls migrate --rbac supabase --sql supabase --retire-out supabase/migrations/   # drop rls.migrate.tables once unread
+permdock rls migrate --rewrite-shape --sql supabase/schemas --dry-run   # col in (select ...) to col = any(array(select ...))
 ```
 
 `migrate` rewrites calls to a project's own SQL helpers in `create policy` and `alter policy` statements onto the generated ones, file by file, under `--sql` (a file or a directory of `.sql` files). It parses each file with `pgsql-parser` (the same optional peer as `import`) and splices only the call's text, so comments and formatting around it are kept. It takes the generate flags, because it checks every key against what `generate` would seed. Without `--write` it only prints. `rls.migrate` names the helpers and how keys map:
@@ -1022,16 +1025,16 @@ rls: {
 | Form             | Before                                      | After                                                                                     |
 | ---------------- | ------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | `ids`            | `org_ids_with_permission('k')`              | `permdock.permitted_organization_ids('k2')`                                               |
-| `row`            | `has_org_permission(col, 'k')`              | `(col in (select permdock.permitted_organization_ids('k2')))`                             |
+| `row`            | `has_org_permission(col, 'k')`              | `(col = any(array(select permdock.permitted_organization_ids('k2'))))`                    |
 | `scoped`         | `authorize_scope('organization', col, 'k')` | the `row` form, on the named scope (`rls.migrate.scopes` renames a literal)               |
 | `scoped`, global | `authorize_scope('system', null, 'k')`      | `(select permdock.permdock_has('k2'))`                                                    |
 | `global`         | `is_system_user_with('k')`                  | `(select permdock.permdock_has('k2'))`, without the `select` when the call already is one |
-| `membership`     | `is_org_member(col)`                        | `(col in (select permdock.member_organization_ids()))`                                    |
-| `role`           | `has_org_role(col, 'org_admin', 'member')`  | `(col in (select permdock.member_organization_ids(array['owner', 'member'])))`            |
+| `membership`     | `is_org_member(col)`                        | `(col = any(array(select permdock.member_organization_ids())))`                           |
+| `role`           | `has_org_role(col, 'org_admin', 'member')`  | `(col = any(array(select permdock.member_organization_ids(array['owner', 'member']))))`   |
 
 A `role` helper checks role names, not permissions. `rls.roleValues` maps each value the legacy SQL compares against (a string literal or an enum label) to the PermDock role it is: `roleValues: { org_admin: 'owner' }`. An unmapped value must already name a role that `role_permissions` lists. `generate` writes the role-filtered overload `member_<scope>_ids(p_roles text[])` for every scope a `role` helper names; it returns the instances whose live membership holds one of `p_roles`. A global role helper such as `is_admin()` has no PermDock helper to rewrite to: move it to a permission and use the `global` form.
 
-The rewritten forms are uncorrelated, so Postgres runs each helper once per statement. A call is reported and left as written, with its file, line and reason, when the rewrite could change what it admits:
+The rewritten forms are uncorrelated, so Postgres runs each helper once per statement, and the array form lets the index on `col` serve it. Before 0.43 they were written `(col in (select ...))`; `--rewrite-shape` moves policies written that way to the array form ([rewrite the tenant predicate](#rewrite-the-tenant-predicate)). A call is reported and left as written, with its file, line and reason, when the rewrite could change what it admits:
 
 | Reason                 | When                                                                                                                                                                            |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1050,6 +1053,24 @@ The rewritten forms are uncorrelated, so Postgres runs each helper once per stat
 An id that is an expression (`org_ids_with_permission` called as `has_org_permission(coalesce(a, b), 'k')`) is rewritten with the expression wrapped in parentheses, as written. `pnpm exec permdock rls migrate` only reads the pgsql-parser 18 AST, so an older `pgsql-parser` is refused with `needs pgsql-parser 18 or later` (`rls import` likewise).
 
 A key renamed with `definePermissions(..., { renamed })` maps to its current key without a `keys` entry: `keys` wins, then `renamed`, then `prefixes`. `generate` also seeds every `role_permissions` row again under each former key, so SQL that still passes an old key keeps the access the current key has until the alias is removed.
+
+### Rewrite the tenant predicate
+
+```bash
+permdock rls migrate --rewrite-shape --sql supabase/schemas --dry-run   # the diff and the count, nothing written
+permdock rls migrate --rewrite-shape --sql supabase/schemas             # apply them
+```
+
+`--rewrite-shape` moves hand-written policies from `col in (select permdock.permitted_<scope>_ids('k'))` to `col = any(array(select permdock.permitted_<scope>_ids('k')))`, the form `generate` and `migrate` write since 0.43. Inside a policy, Postgres keeps the first as a hashed filter over every row of the table and turns the second into one helper call and an index condition ([PD146](/docs/cli/doctor#pd146-a-tenant-predicate-postgres-cannot-index) has the measurements). It reads `create policy` and `alter policy` statements in `using` and `with check`, for `permitted_<scope>_ids`, `permitted_<scope>_ids_by_permission` and `member_<scope>_ids` in `rls.schema`. Only the `in (...)` is replaced: the subquery's text and comments move into `array(...)` unchanged, and the other conditions of the clause stay as written. Files `permdock generate` writes are skipped. With `--dry-run` it prints each change as a `-` and `+` line under the file, line and policy, then the count; without it, it writes the files and refuses one with uncommitted changes unless `--yes` is given. A predicate is reported and left as written when:
+
+| Reason      | When                                                                                                                                                                                                                                         |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `no-index`  | No btree index, primary key or unique key under `--sql` or the migration folders leads with the column. A partial index counts only when its predicate is `<column> is not null`. Without one, the array form is slower; add the index first |
+| `not-plain` | The subquery does more than select the helper: a `from`, `where`, `union` or second column                                                                                                                                                   |
+| `not-in`    | The test is written `= any (select ...)`, which plans like `in`; rewrite it by hand                                                                                                                                                          |
+| `unparsed`  | The statement does not parse, or its subquery cannot be delimited                                                                                                                                                                            |
+
+**Migration note for 0.43.** `generate` and `migrate` now write the array form, so the next `permdock generate --only rls` changes every generated tenant policy, and a `migrate` run writes `(col = any(array(...)))` where it wrote `(col in (select ...))`. Both forms admit the same rows. Run `permdock rls check` to list the hand-written policies still in the old form (PD146) and the scoped columns with no index (PD147), add the indexes it names, then run `--rewrite-shape`. A graph helper over a resource's own ids (`"id" in (select permitted_folder_ids('k'))`) keeps the `in` form, because its set can hold every row of the table.
 
 ### Shims
 
@@ -1092,6 +1113,33 @@ permdock rls migrate --rbac supabase --sql supabase --retire-out supabase/migrat
 | `retire <table>: no longer created by --sql`                               | A later file already drops it                           |
 
 While any listed table still has a reader, `--retire-out` writes nothing and the command exits `1`. Otherwise the migration starts with `-- permdock:retire v1 table=<tables>` and drops, in order, the refresh triggers, the refresh functions, the uncalled legacy helpers and the tables, each with `if exists` and without `cascade`, so a dependant the analysis missed fails the migration instead of disappearing. A directory output gets a versioned file only when the newest `permdock:retire` file differs, and once that file is under `--sql` the next run prints `nothing to retire`. `--json` adds a `retire` object with `tables` and `helpers`. [`doctor`](/docs/cli/doctor#pd066-a-materialised-table-still-created) reports each table the migrations still create as PD066.
+
+## check
+
+```bash
+permdock rls check                                   # the migration and schema folders
+permdock rls check --sql supabase/schemas --sql db   # these files or folders
+permdock rls check --json                            # { files, findings, errors, warnings }
+```
+
+`check` runs the doctor's policy rules over SQL files alone, with no database and no policy module, so it fits a pre-commit hook or a project that writes its policies by hand. It reads every `create policy` and reports:
+
+| Code    | Finding                                                                                           | Severity |
+| ------- | ------------------------------------------------------------------------------------------------- | -------- |
+| `PD146` | A tenant predicate written `col in (select permitted_<scope>_ids(...))`, which no index serves    | warning  |
+| `PD147` | A column tested against an ids helper that no index leads with                                    | warning  |
+| `PD148` | `using` on an insert policy, or `with check` on a select or delete policy, which Postgres rejects | error    |
+| `PD149` | A permissive policy without the clause its command needs, which grants nothing                    | warning  |
+| `PD150` | A second policy of the same name on one table                                                     | error    |
+| `PD151` | A policy that reads its own table, which fails every query with 42P17                             | error    |
+| `PD152` | A policy for a role that holds no table privilege for its command                                 | warning  |
+| `PD153` | A `realtime.messages` policy that tests `payload` or `event`, which Realtime never fills          | error    |
+| `PD154` | A `storage.objects` policy that calls `storage.foldername(name)` for every object                 | warning  |
+| `PD051` | `auth.uid()` or `auth.jwt()` called per row instead of `(select auth.uid())`                      | warning  |
+| `PD052` | An update policy without `with check`                                                             | warning  |
+| `PD047` | A policy or helper that reads `user_metadata`, which the user can change                          | warning  |
+
+Without `--sql` it reads `doctor.migrations` (default `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations`, `db/migrations`). It needs the optional `pgsql-parser` peer, as `import` and `migrate` do. It exits `1` when a finding is an error and `2` when a `--sql` path does not exist. [doctor](/docs/cli/doctor#pd146-to-pd154-policy-shape-clauses-and-privileges) explains each code.
 
 ## import
 
@@ -1340,6 +1388,7 @@ What each command may change; [side effects](/docs/cli#side-effects) explains ea
 | `permdock rls import`  | `files`, `database:read` |
 | `permdock rls verify`  | `files`, `database:read` |
 | `permdock rls migrate` | `rewrite`, `files`       |
+| `permdock rls check`   | None                     |
 | `permdock rls explain` | `database:read`          |
 | `permdock rls measure` | `database:read`          |
 | `permdock rls report`  | `database:read`          |

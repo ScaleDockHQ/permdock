@@ -72,7 +72,7 @@ describe("rls realtime storage", () => {
     scopeType: string,
     scopeField: string,
   ): string => {
-    const folderPath = `(storage.foldername(name))[${String(folder)}]`;
+    const folderPath = `(case when length(name) - length(replace(name, '/', '')) >= ${String(folder)} then split_part(name, '/', ${String(folder)}) end)`;
     return `json_populate_record(null::"public"."${resource}", json_build_object('id', ${folderPath}::${idType}, '${scopeField}', ${folderPath}::${scopeType}))`;
   };
 

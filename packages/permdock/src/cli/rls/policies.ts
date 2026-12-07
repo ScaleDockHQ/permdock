@@ -231,9 +231,41 @@ export function assemblePolicies(
   const template =
     shape.name ?? (shape.perRole ? DEFAULT_PER_ROLE_NAME : DEFAULT_POLICY_NAME);
   assertPolicyName(template, shape.perRole);
-  return shape.perRole
-    ? perRolePolicies(branches, template)
-    : collapsedPolicies(branches, template);
+  return withoutUngrantedDenies(
+    shape.perRole
+      ? perRolePolicies(branches, template)
+      : collapsedPolicies(branches, template),
+  );
+}
+
+/**
+ * Drops each role from a deny that no allow on the same table and command
+ * names. The table grants follow the allows, so such a role holds no privilege
+ * for the command and Postgres refuses it before any policy runs: the
+ * restrictive policy would never apply (PD152).
+ */
+function withoutUngrantedDenies(
+  policies: readonly CompiledPolicy[],
+): CompiledPolicy[] {
+  const granted = new Set(
+    policies
+      .filter((item) => item.effect === "allow")
+      .flatMap((item) =>
+        item.roles.map((role) => `${item.table}\0${item.command}\0${role}`),
+      ),
+  );
+  return policies.flatMap((item) => {
+    if (item.effect !== "deny") {
+      return [item];
+    }
+    const roles = item.roles.filter((role) =>
+      granted.has(`${item.table}\0${item.command}\0${role}`),
+    );
+    if (roles.length === 0) {
+      return [];
+    }
+    return [roles.length === item.roles.length ? item : { ...item, roles }];
+  });
 }
 
 const DEFAULT_READ_ONLY_ACTORS = ["support", "impersonation"] as const;

@@ -270,7 +270,7 @@ drop table if exists scratch;`);
           code: "PD050",
           severity: "error",
           message: `${MIGRATION}:1 creates public.doc without row level security, so the Data API serves every row to anon and authenticated`,
-          fix: "alter table public.doc enable row level security; permdock rls generate writes its policies",
+          fix: "alter table public.doc enable row level security; permdock generate --only rls writes its policies",
         },
       ]);
     });

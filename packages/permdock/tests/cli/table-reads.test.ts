@@ -305,6 +305,59 @@ alter table public.before_rename rename to after_rename;
     expect(explain.stdout).toContain(`public.notes: form; ${reason}`);
   });
 
+  it.each([
+    [
+      "= any(array(select ...))",
+      "organization_id = any(array(select permdock.permitted_organization_ids_by_permission('invoice.read')))",
+      "organization_id = any(array(select permdock.permitted_organization_ids('note.read')))",
+    ],
+    [
+      "= any (select ...)",
+      "organization_id = any (select permdock.permitted_organization_ids_by_permission('invoice.read'))",
+      "organization_id = any((select permdock.permitted_organization_id_array('note.read'))::uuid[])",
+    ],
+  ])(
+    "reads the tenant form written as %s like the in form",
+    async (_form, invoices, notes) => {
+      const cwd = project();
+      const file = join(cwd, "supabase/schemas/app.sql");
+      writeFileSync(
+        file,
+        SCHEMA.replace(
+          "organization_id in (select permdock.permitted_organization_ids_by_permission('invoice.read'))",
+          invoices,
+        ).replace(
+          "organization_id in (select permdock.permitted_organization_ids('note.read'))",
+          notes,
+        ),
+      );
+      const config = {
+        policy: "./policy.ts",
+        rls: { dialect: "supabase" },
+      } as const;
+      const found = await configuredTableReads(cwd, config);
+      expect(
+        found.filter(
+          (read) =>
+            read.table === "public.invoices" || read.table === "public.notes",
+        ),
+      ).toStrictEqual([
+        {
+          table: "public.invoices",
+          share: "tenant",
+          column: "organization_id",
+          permissions: ["invoice.read"],
+        },
+        {
+          table: "public.notes",
+          share: "tenant",
+          column: "organization_id",
+          permissions: ["note.read"],
+        },
+      ]);
+    },
+  );
+
   it("moves a plain-form table to tenant after codemod bsb-access-tags", async () => {
     const cwd = project();
     const moved = await run(["codemod", "bsb-access-tags", "--force"], { cwd });

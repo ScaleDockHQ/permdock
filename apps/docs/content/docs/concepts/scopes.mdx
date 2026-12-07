@@ -172,12 +172,12 @@ permdock.can(permissions.quote.list); // any membership in the active tenant
 
 ## RLS
 
-`permdock rls generate` emits `permdock_has(p_grant)` plus one `permitted_<scope>_ids(p_grant)` and one `member_<scope>_ids()` per declared scope, each `stable security definer` with `search_path = ''`, called uncorrelated so Postgres runs it once per statement:
+`permdock generate --only rls` emits `permdock_has(p_grant)` plus one `permitted_<scope>_ids(p_grant)` and one `member_<scope>_ids()` per declared scope, each `stable security definer` with `search_path = ''`, called uncorrelated so Postgres runs it once per statement:
 
 ```sql
 create policy quote_select on public.quote for select to authenticated using (
-  organization_id in (select permdock.permitted_organization_ids('quote.read#1'))
-  or (customer_id in (select permdock.permitted_customer_ids('quote.read#2')) and status = any (array['sent', 'accepted']))
+  organization_id = any(array(select permdock.permitted_organization_ids('quote.read#1')))
+  or (customer_id = any(array(select permdock.permitted_customer_ids('quote.read#2'))) and status = any (array['sent', 'accepted']))
 );
 ```
 

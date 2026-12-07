@@ -366,7 +366,9 @@ class Rewriter {
       return column;
     }
     const ids = this.#ids(scope, keyArg);
-    return "to" in ids ? { to: `(${column.to} in (select ${ids.to}))` } : ids;
+    return "to" in ids
+      ? { to: `(${column.to} = any(array(select ${ids.to})))` }
+      : ids;
   }
 
   #global(keyArg: unknown, selected: boolean): Outcome {
@@ -392,7 +394,7 @@ class Rewriter {
     }
     const column = this.#column(idArg, 0);
     return "to" in column
-      ? { to: `(${column.to} in (select ${helper}()))` }
+      ? { to: `(${column.to} = any(array(select ${helper}())))` }
       : column;
   }
 
@@ -431,7 +433,7 @@ class Rewriter {
     const column = this.#column(idArg, 0);
     return "to" in column
       ? {
-          to: `(${column.to} in (select ${helper}(array[${mapped.map(literal).join(", ")}])))`,
+          to: `(${column.to} = any(array(select ${helper}(array[${mapped.map(literal).join(", ")}]))))`,
         }
       : column;
   }

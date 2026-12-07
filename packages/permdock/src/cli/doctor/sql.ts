@@ -429,7 +429,7 @@ export function pd050(
       code: "PD050",
       severity: "error",
       message: `${statement.file}:${String(statement.line)} creates ${key} without row level security, so the Data API serves every row to anon and authenticated`,
-      fix: `alter table ${key} enable row level security; permdock rls generate writes its policies`,
+      fix: `alter table ${key} enable row level security; permdock generate --only rls writes its policies`,
     }));
 }
 
