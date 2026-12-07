@@ -64,7 +64,7 @@ export async function pd128(
         severity: "error" as const,
         target: `${MANIFEST_FILE}:rls.tableReads:${read.table}`,
         message: `${MANIFEST_FILE} marks ${read.table} share: 'tenant', but ${why}`,
-        fix: "run permdock generate to rewrite the manifest, or restore the select policy to <column> in (select permitted_<scope>_ids_by_permission('<key>'))",
+        fix: "run permdock generate to rewrite the manifest, or restore the select policy to <column> = any(array(select permitted_<scope>_ids_by_permission('<key>')))",
       },
     ];
   });

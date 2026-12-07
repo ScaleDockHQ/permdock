@@ -441,6 +441,7 @@ export const SECTIONS: readonly Section[] = [
               examples: [
                 "permdock rls migrate --sql supabase/migrations --dry-run",
                 "permdock rls migrate --sql supabase/migrations",
+                "permdock rls migrate --rewrite-shape --sql supabase/schemas --dry-run",
               ],
               docs: "rls",
               effects: ["rewrite", "files"],
@@ -448,6 +449,17 @@ export const SECTIONS: readonly Section[] = [
               load: async () => (await import("../commands/rls.ts")).migrate,
             },
           ),
+          leaf("check", "Check the policies in SQL files without a database", {
+            examples: [
+              "permdock rls check",
+              "permdock rls check --sql supabase/schemas --format github",
+            ],
+            docs: "rls",
+            effects: [],
+            config: true,
+            findings: true,
+            load: async () => (await import("../commands/rls.ts")).check,
+          }),
           leaf(
             "explain",
             "Show the tables, membership sources and triggers the SQL binds to",

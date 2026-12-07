@@ -311,6 +311,10 @@
       "types": "./dist/compile/index.d.ts",
       "default": "./dist/compile/index.js"
     },
+    "./rls": {
+      "types": "./dist/rls/index.d.ts",
+      "default": "./dist/rls/index.js"
+    },
     "./catalog": {
       "types": "./dist/catalog/index.d.ts",
       "default": "./dist/catalog/index.js"

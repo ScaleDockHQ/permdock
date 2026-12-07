@@ -168,13 +168,13 @@ describe("rls migrate on CentraKit, then verify --introspect with --helpers-only
       /org_ids_with_permission|has_org_permission|authorize_scope|is_system_user_with|is_org_member|has_org_role/u,
     );
     expect(migrated).toContain(
-      "(organizations.id in (select permdock.member_organization_ids(array['member'])))",
+      "(organizations.id = any(array(select permdock.member_organization_ids(array['member']))))",
     );
     expect(migrated).toContain(
       "(select permdock.permitted_organization_ids('customers.read'))",
     );
     expect(migrated).toContain(
-      "(organizations.id in (select permdock.member_organization_ids()))",
+      "(organizations.id = any(array(select permdock.member_organization_ids())))",
     );
     expect(migrated).toContain(
       "(select permdock.permdock_has('organizations.read'))",

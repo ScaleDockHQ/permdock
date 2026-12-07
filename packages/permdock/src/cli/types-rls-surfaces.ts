@@ -20,7 +20,10 @@ export type RlsRealtime = {
 /** One Storage bucket whose object paths start with a scope instance id. */
 export type RlsStorageBucket = {
   readonly scope: string;
-  /** The 1-based `storage.foldername(name)` entry that holds the id. Default 1. */
+  /**
+   * The 1-based folder of the object name that holds the id, the entry
+   * `storage.foldername(name)` would return. Default 1.
+   */
   readonly folder?: number;
   /** Download and list: `select` on `storage.objects`. */
   readonly read?: RlsPermissionRef;

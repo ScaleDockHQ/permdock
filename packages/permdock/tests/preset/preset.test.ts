@@ -255,6 +255,36 @@ describe("generated presets", () => {
     expect(hono.some((file) => file.path.endsWith("proxy.ts"))).toBe(false);
   });
 
+  it("build server supabase-js clients once, with no session and no refresh timer", () => {
+    const options =
+      "auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }";
+    const files = generatePreset(
+      resolvePreset({
+        archetype: "b2b",
+        framework: "hono",
+        auth: "supabase",
+        backend: "supabase",
+      }),
+    ).files;
+    const text = (end: string): string =>
+      files.find((file) => file.path.endsWith(end))?.contents ?? "";
+    const session = text("session.ts");
+    expect(session).toContain(options);
+    expect(session).toContain("verifier ??= createClient(");
+    // The client is built outside currentSubject, so a request never makes one.
+    const body = session.slice(session.indexOf("export async function"));
+    expect(body).not.toContain("createClient(");
+    expect(text("permdock.ts")).toContain(options);
+    for (const file of files) {
+      const calls = file.contents.split("createClient(").length - 1;
+      const configured = file.contents.split(options).length - 1;
+      expect({ path: file.path, calls }).toStrictEqual({
+        path: file.path,
+        calls: configured,
+      });
+    }
+  });
+
   it("pass clientInfo to every Supabase client the files read through, and none without it", () => {
     const clientInfo = { via: "permdock/9.9.9" };
     const stamped = 'global: { clientInfo: { via: "permdock/9.9.9" } }';

@@ -169,7 +169,7 @@ export default {
       const migrated = await report(cwd);
       expect(migrated.skipped).toStrictEqual([]);
       expect(migrated.rewrites.map((item) => item.to)).toStrictEqual([
-        "(quote.organization_id in (select permdock.member_organization_ids(array['admin'])))",
+        "(quote.organization_id = any(array(select permdock.member_organization_ids(array['admin']))))",
       ]);
     });
   });
@@ -205,12 +205,12 @@ export default {
 create policy "assets_select" on public.asset for select to authenticated
   using (
     organization_id in (select permdock.permitted_organization_ids('asset.update'))
-    or (asset.organization_id in (select permdock.member_organization_ids()))
+    or (asset.organization_id = any(array(select permdock.member_organization_ids())))
   );
 
 create policy "assets_update" on public.asset for update to authenticated
-  using ((asset.organization_id in (select permdock.permitted_organization_ids('asset.update'))))
-  with check ((organization_id in (select permdock.permitted_organization_ids('asset.update'))));
+  using ((asset.organization_id = any(array(select permdock.permitted_organization_ids('asset.update')))))
+  with check ((organization_id = any(array(select permdock.permitted_organization_ids('asset.update')))));
 
 create policy "orgs_disable" on public.organization for update to authenticated
   using ((select permdock.permdock_has('organization.read'))

@@ -77,7 +77,7 @@ supabase.storage
 await sql`select ${sql.unsafe(permittedOrganizationIds)}()`;
 ```
 
-`constants.ts` has both sides of the app in mind: it holds no state and no server name. A topic builder exists per `rls.realtime.topics` pattern (`org:{organization}:projects` becomes `orgProjectsTopic`) and a path builder per `rls.storage.buckets` entry (`folder - 1` leading segments, the scope id, then `name`, the path `storage.foldername(name)` reads). `ScopeName`, `RoleName`, `PermissionKey` and `OperationName` are literal unions; the matching `*Names` and `permissionKeys` tuples satisfy them.
+`constants.ts` has both sides of the app in mind: it holds no state and no server name. A topic builder exists per `rls.realtime.topics` pattern (`org:{organization}:projects` becomes `orgProjectsTopic`) and a path builder per `rls.storage.buckets` entry (`folder - 1` leading segments, the scope id, then `name`, the path the generated Storage policies read the folder from). `ScopeName`, `RoleName`, `PermissionKey` and `OperationName` are literal unions; the matching `*Names` and `permissionKeys` tuples satisfy them.
 
 `types.ts` holds the `<Resource>Row` types, erased at runtime. Validators and factories import them; none re-declares one. A Zod or Valibot row schema ends in `satisfies z.ZodType<ProjectRow>` (`z.ZodMiniType` for `zod/mini`, `v.GenericSchema<unknown, ProjectRow>` for Valibot), so a schema that drifts from its row type fails `tsc`. An optional field is typed `field?: T | undefined`, which is what both libraries infer under `exactOptionalPropertyTypes`.
 

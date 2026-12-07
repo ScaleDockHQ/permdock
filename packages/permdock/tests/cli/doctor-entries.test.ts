@@ -9,7 +9,7 @@ import {
 
 /**
  * Entries a client component may import: the definitions, client stores, wire
- * readers and the condition lowering.
+ * readers, the condition lowering and the RLS policy builder.
  */
 const CLIENT_SAFE = new Set([
   "permdock",
@@ -20,6 +20,7 @@ const CLIENT_SAFE = new Set([
   "permdock/react",
   "permdock/react/lazy",
   "permdock/react-native",
+  "permdock/rls",
   "permdock/solid",
   "permdock/supabase/client",
   "permdock/svelte",

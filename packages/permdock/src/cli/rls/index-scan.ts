@@ -41,6 +41,35 @@ function indexColumns(params: unknown): string[] {
   return columns;
 }
 
+/**
+ * Whether a btree index can serve a read of any row by its first column: it is
+ * not partial, or its only predicate is `<first column> is not null`, which
+ * drops no row an equality on that column can match. A partial index such as
+ * `where active` cannot serve an unfiltered `= any(array(...))`.
+ */
+function servesEveryRow(
+  node: Readonly<Record<string, unknown>>,
+  first: string | undefined,
+): boolean {
+  const method = node["accessMethod"];
+  if (typeof method === "string" && method.toLowerCase() !== "btree") {
+    return false;
+  }
+  const where: unknown = node["whereClause"];
+  if (where === undefined) {
+    return true;
+  }
+  const test: unknown = isRecord(where) ? where["NullTest"] : undefined;
+  if (!isRecord(test) || test["nulltesttype"] !== "IS_NOT_NULL") {
+    return false;
+  }
+  const ref: unknown = isRecord(test["arg"])
+    ? test["arg"]["ColumnRef"]
+    : undefined;
+  const fields = isRecord(ref) ? stringValues(ref["fields"]) : [];
+  return fields.length === 1 && fields[0] === first;
+}
+
 /** The key columns of a `primary key` or `unique` constraint node. */
 function constraintKeys(value: unknown): string[] | undefined {
   const constraint: unknown = isRecord(value) ? value["Constraint"] : undefined;
@@ -66,9 +95,11 @@ function statementKeys(
   switch (statement.kind) {
     case "IndexStmt": {
       const name = node["idxname"];
-      return typeof name === "string" && GENERATED_INDEX.test(name)
+      const columns = indexColumns(node["indexParams"]);
+      return (typeof name === "string" && GENERATED_INDEX.test(name)) ||
+        !servesEveryRow(node, columns[0])
         ? []
-        : [[table, indexColumns(node["indexParams"])]];
+        : [[table, columns]];
     }
     case "AlterTableStmt": {
       const commands = Array.isArray(node["cmds"]) ? node["cmds"] : [];

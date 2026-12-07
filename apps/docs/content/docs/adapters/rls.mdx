@@ -3,7 +3,7 @@ title: Postgres RLS
 description: permdock rls generate, import and verify round-trip PermDock policies and Postgres row-level security across Drizzle, raw SQL and Prisma 8 targets for Supabase, Neon and generic Postgres.
 ---
 
-`permdock rls` is the CLI surface (with a `permdock/rls` runtime for the parity runner) that compiles roles and grants to Postgres row-level security policies, imports existing policies back into generated definitions, and verifies that in-process decisions and database outcomes agree.
+`permdock rls` is the CLI surface that compiles roles and grants to Postgres row-level security policies, imports existing policies back into generated definitions, and verifies that in-process decisions and database outcomes agree. `permdock/rls` is the runtime entry for hand-written policies on top of `--helpers-only` ([below](#hand-written-policies-permdockrls)).
 
 Write the SQL with `permdock generate --only rls`. Both `permitted_<resource>_row` overloads are `can_<resource>`. A resource that shares the owner's table is `also` on that owner. `follows` writes the child table's policies to their own `follows` part, with or without the `policies` part ([PD101](/docs/cli/doctor#pd101-app-policies-on-a-follows-child-table) flags an app policy that duplicates them). A `follows` policy matches the foreign key against one set of parent rows that Postgres reads once per statement, never a `can_<resource>` call per child row. For a permission held through root-scope roles the set is `permitted_<resource>_rows(p, t)` over the tenants where the caller holds it; a global role adds `permitted_<resource>_rows(p)` for a caller who holds one of its grant keys; any other grantee reads `permitted_<resource>_rows(p)`. `walk: "recursive"` starts at the caller's own row, the one whose `rls.tables.<resource>.user` column (the id column by default) is the caller, and returns every row below it in that row's tenant, with a path guard and a depth cap of 32; an active approval cover adds the delegator's row and every row below it. `rls.seeds: "view"` makes `role_permissions` a view. A verb with no `rls.actions` entry and no inferred command fails generate.
 
@@ -40,7 +40,7 @@ Semantics the generator applies:
 | `allow`                                                         | `AS PERMISSIVE`, one policy per table and command (`{table}_{op}`)                                                                                                                                                                              |
 | `deny`                                                          | `AS RESTRICTIVE` with `NOT (cond)`, one policy per table and command (`deny_{table}_{op}`)                                                                                                                                                      |
 | global role                                                     | `(select <schema>.permdock_has('<grant key>'))`                                                                                                                                                                                                 |
-| role on a named scope                                           | `"<scope key>" in (select <schema>.permitted_<scope>_ids('<grant key>'))`                                                                                                                                                                       |
+| role on a named scope                                           | `"<scope key>" = any(array(select <schema>.permitted_<scope>_ids('<grant key>')))`                                                                                                                                                              |
 | relation through the parent chain                               | `"<field>" in (select descendant::<id type> from <schema>.permdock_closure where resource = '<resource>' and ancestor::<id type> = any (array(select <schema>.permitted_<resource>_ids('<relation>'))))` ([closure table](#closure-table))      |
 | role, no public grant                                           | `TO authenticated` (default)                                                                                                                                                                                                                    |
 | `anyone()` grant                                                | ORed into the `TO authenticated` policy, and a `{table}_{op}_anon` policy `TO anon` (`anonymous` on `neon`)                                                                                                                                     |
@@ -152,7 +152,7 @@ rls: {
 }
 ```
 
-`rls generate` then writes `<schema>.permitted_environment_ids(p_grant text) returns setof uuid`, a `stable security definer` helper with `search_path = ''` that selects the parent's `id` where its `organization_id` is in `permitted_organization_ids(p_grant)`. The policies filter `environment_id in (select permitted_environment_ids('deployment.read'))`, uncorrelated, and the helper has the same grants as `permitted_<scope>_ids`. The caller needs no read on the parent table.
+`rls generate` then writes `<schema>.permitted_environment_ids(p_grant text) returns setof uuid`, a `stable security definer` helper with `search_path = ''` that selects the parent's `id` where its `organization_id` is in `permitted_organization_ids(p_grant)`. The policies filter `environment_id = any(array(select permitted_environment_ids('deployment.read')))`, uncorrelated, and the helper has the same grants as `permitted_<scope>_ids`. The caller needs no read on the parent table.
 
 | `via` field | Default                                            |
 | ----------- | -------------------------------------------------- |
@@ -275,7 +275,7 @@ Portable subset compiled by `generate` and recognised by `import`:
 | `sqlFunction('job_permitted', { args, twin })`                                                                                            | `job_permitted("id")` (`--inline-functions` emits the twin)                                                                                                                                                                                                                                                                                                                          | same                                | same                                                                                     |
 | `sqlFunction('job_ids_for', { args, set: { column: 'id' }, twin })`                                                                       | `"id" in (select job_ids_for('read'))`, called once per statement; row-field args are not passed (`--inline-functions` emits the twin)                                                                                                                                                                                                                                               | same                                | same                                                                                     |
 | `{ subject: { session: { live: true } } }`                                                                                                | `(select permdock.permdock_session_live())`; the helper finds the token's `session_id` in `auth.sessions` ([live sessions](/docs/concepts/conditions#live-sessions))                                                                                                                                                                                                                 | Refused: `rls generate` exits 2     | Refused: `rls generate` exits 2                                                          |
-| A scoped role's grant                                                                                                                     | `org_id in (select permdock.permitted_tenant_ids('post.read'))`, `customer_id in (select permdock.permitted_customer_ids('quote.read'))`; the helper reads that scope's membership table (`database`) or the `memberships` claim (`jwt`)                                                                                                                                             | same                                | same, user and claims from GUCs                                                          |
+| A scoped role's grant                                                                                                                     | `org_id = any(array(select permdock.permitted_tenant_ids('post.read')))`, `customer_id = any(array(select permdock.permitted_customer_ids('quote.read')))`; the helper reads that scope's membership table (`database`) or the `memberships` claim (`jwt`)                                                                                                                           | same                                | same, user and claims from GUCs                                                          |
 | A global role's grant                                                                                                                     | `(select permdock.permdock_has('post.read'))`; the helper reads `user_roles` (`database`) or the role claim (`jwt`)                                                                                                                                                                                                                                                                  | same                                | same                                                                                     |
 | A grant with `validFrom` / `validUntil`                                                                                                   | `now() >= to_timestamp(<from>) and now() < to_timestamp(<until>)` ANDed into the grant's access check, on allow and deny branches alike; a one-sided window emits one comparison                                                                                                                                                                                                     | same                                | same                                                                                     |
 | A custom role (`--custom-roles`)                                                                                                          | No policy change: each `permitted_<scope>_ids` also returns the instances where a held custom role's keys, bounded by `permdock_ceiling`, include the grant key                                                                                                                                                                                                                      | same                                | same                                                                                     |
@@ -330,9 +330,9 @@ A graph grant then compiles to the subquery in the table above. The helper sits 
 create or replace view "invoice_visible" with (security_invoker = true) as
 select
   "id",
-  case when ("orgId" in (select "permdock".permitted_tenant_ids('invoice.read#1')))
-         or ("orgId" in (select "permdock".permitted_tenant_ids('invoice.read#2')))
-         or (("orgId" in (select "permdock".permitted_tenant_ids('invoice.read#4')))
+  case when ("orgId" = any(array(select "permdock".permitted_tenant_ids('invoice.read#1'))))
+         or ("orgId" = any(array(select "permdock".permitted_tenant_ids('invoice.read#2'))))
+         or (("orgId" = any(array(select "permdock".permitted_tenant_ids('invoice.read#4'))))
              and ("authorId" = (select "permdock".permdock_user_id())))
     then "amount" end as "amount",
   case when (...) and not (select "permdock".permdock_has('invoice.read#5'))
@@ -454,6 +454,69 @@ The in-process side answers with a [Decision](/docs/concepts/decisions), so a `d
 
 `permdock rls` is Postgres-only because `CREATE POLICY` is. SQLite and its hosted forms (Cloudflare D1, Turso and libSQL, Expo SQLite and op-sqlite on device), MySQL and PlanetScale, and document stores have no RLS to generate or verify. The rest of the data story still applies to them: `permdock.where` compiles the same portable condition to Drizzle, Kysely or Prisma `where` clauses for those dialects, and `filter` runs in memory. The parity suite runs on Postgres and PGlite only; `testOrmParity` in `permdock/testing` takes a `run` callback that queries any database, so an app on SQLite can run it against its own schema. What these targets lose is the second, database-enforced line of defence; the [threat model](/docs/security/threat-model) lists RLS as defence in depth, not as the primary control, so a D1 or Turso deployment is complete without it. On-device SQLite in React Native additionally uses the client snapshot for `filter`; the `where` compiler is the same one the server uses ([React Native](/docs/adapters/react-native)). MongoDB and local-first sync engines with their own permission languages are not `where` targets ([ecosystem index](/docs/research/ecosystem-index)).
 
+## Hand-written policies (`permdock/rls`)
+
+With [`--helpers-only`](/docs/cli/rls#helpers-only) PermDock writes the helpers and the app writes the table policies. `permdock/rls` builds those policies from the generated database types, so a column, table or value the schema does not have is a type error, and it writes the helper calls in the form the doctor and the planner expect.
+
+```ts
+import { writeFileSync } from "node:fs";
+import type { Database } from "./database.types";
+import { rlsPolicies, softDeleteTenant, tenantRole } from "permdock/rls";
+import { permissions } from "./permissions";
+
+const { invoice } = permissions;
+const rls = rlsPolicies<Database>({ scope: "organization" });
+
+const policies = [
+  rls.policy("public.invoices", {
+    name: "invoices_update_draft",
+    command: "update",
+    using: (row) =>
+      row.and(
+        row.permitted("organization_id", invoice.update),
+        row.eq("status", "draft"),
+      ),
+    check: (row) => row.permitted("organization_id", invoice.update),
+  }),
+  ...tenantRole(rls, "public.payments", {
+    column: "organization_id",
+    permissions: { select: invoice.read, insert: invoice.create },
+  }),
+];
+
+writeFileSync("supabase/schemas/policies.sql", rls.sql(policies));
+```
+
+The `update` policy above is written as:
+
+```sql
+create policy "invoices_update_draft" on "public"."invoices"
+  as permissive
+  for update
+  to authenticated
+  using (("organization_id" = any(array(select "permdock".permitted_organization_ids('invoice.update')))) and ("status" = 'draft'))
+  with check ("organization_id" = any(array(select "permdock".permitted_organization_ids('invoice.update'))));
+```
+
+`rlsPolicies<Database>(options)` returns `policy(table, input)` and `sql(policies)`. The options are `scope` (default `tenant`), `helpers` (the helper schema, default `permdock`), `user` (`'auth'` for `auth.uid()`, `'permdock'` for `permdock_user_id()`), `idSet` (`'array'` for `permitted_<scope>_ids`, `'id-array'` for `permitted_<scope>_id_array`) and `drop` (adds `drop policy if exists` before each policy). Without a type argument every table and column is accepted, for apps without generated types.
+
+A condition comes from the row object the clause callback receives: `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `oneOf`, `isNull`, `isNotNull`, `isUser`, `permitted(column, permission, { scope, grant })`, `member(column, { scope })`, `has(permission, { grant })`, `and`, `or`, `not` and `always`. A permission is the reference from `definePolicy`, never a key string. Each command takes the clauses Postgres reads for it: `select` and `delete` take `using`, `insert` takes `check`, `update` takes both. A policy is a frozen JSON object with its `sql`, so a test can snapshot it.
+
+### Presets
+
+Each preset takes the builder first and returns an array of policies, one per command.
+
+| Preset                                                             | Policies                                                                                                                                                         |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ownerOnly(rls, table, { column })`                                | `<table>_<command>_owner`: the row's column is the caller.                                                                                                       |
+| `tenantMember(rls, table, { column })`                             | `<table>_<command>_member`: the caller is a member of the row's tenant, whatever the role.                                                                       |
+| `tenantRole(rls, table, { column, permissions })`                  | `<table>_<command>`: the caller holds that command's permission in the row's tenant. A command without a permission gets no policy.                              |
+| `publicReadTenantWrite(rls, table, { column, permissions })`       | `<table>_select_public` for `anon` and `authenticated`, and `tenantRole` writes for the commands given.                                                          |
+| `softDeleteTenant(rls, table, { column, deletedAt, permissions })` | Readers see rows whose `deleted_at` is null, holders of the update permission also see deleted rows, inserts must not be deleted, and there is no delete policy. |
+| `storageTenantFolder(rls, { bucket, permissions })`                | `<bucket>_objects_<command>` on `storage.objects`: the bucket matches and the first path segment is a tenant where the caller holds the permission.              |
+
+`tests/integration/src/rls-presets.test.ts` applies every preset to Postgres 17 with the generated helpers and checks an allowed and a denied actor for each.
+
 ## Example app
 
 `apps/examples/supabase-rls`: a Hono server on `127.0.0.1:3469` that boots without a database. `GET /rls/authorize` checks that generated SQL never contains `service_role`; `PATCH /posts/:id` uses `subjectFromSupabase` with fixed claims.
@@ -483,6 +546,15 @@ The in-process side answers with a [Decision](/docs/concepts/decisions), so a `d
 - **A single-key helper probes `role_permissions` by its primary key.** Calling `permdock_role_grant_keys` for every membership and filtering afterwards read every key of the role, about 200 rows for a full role, once per membership, and the claim branch joined the user's active row once per membership too. On a user with eleven memberships `permitted_organization_ids` took 1.76 ms warm on a local Postgres; the primary key probe and the once-per-statement user check bring it to 1.24 ms, and a page of 25 customers under RLS from 1.82 ms to 1.42 ms. Every RLS policy and payload function pays this once per grant key and statement, so the listing helpers keep the function, where they need every key.
 - **`--helpers-only` exists for hand-written policies.** Some tables keep policies that a grant cannot express, and a team adopting PermDock table by table should not have to choose between generated policies everywhere and none. With only the helpers generated, `verify --introspect` cannot compare policies, so it checks what still can go wrong: the seeds exactly, and every key a hand-written policy passes.
 - **`rls import` proposes, never assumes, a membership table.** An `EXISTS` join over a table that `rls.memberships` does not name stays `opaque`, and the command prints a commented stanza to paste. Guessing that a table holds memberships would turn an unknown join into a grant.
+
+- **`permdock/rls` is free functions with an options object, not a fluent builder.** A chain hides which clauses a command reads, and `update` without `with check` falls back to `using` for the new row in a way a reviewer rarely sees. Typing each command's input makes the missing clause a type error, and the builder still refuses it at run time for untyped callers.
+- **Every identifier and literal is escaped, and a condition is never SQL text.** A column or table name comes from the database types, but a role, a bucket or a value can come from config, so the builder quotes all of them. A condition is a branded object only the builder makes, so a string cannot reach the policy body.
+- **`eq` refuses `null`.** `column = null` is never true, so a policy written that way silently denies every row. `isNull` and `isNotNull` say what was meant.
+- **The tenant set is `= any(array(select ...))`.** That form is always an InitPlan, so Postgres calls the helper once per statement and keeps an index condition on the column. `in (select ...)` becomes a semi join that rescans the table. On 100,000 invoices on Postgres 17, counting a viewer's visible invoices took 3.53 ms of CPU with `in (select ...)` and 0.09 ms with the array form the generated policies use, and the newest 50 took 4.60 ms against 0.15 ms.
+- **The user and every helper call sit in a scalar subquery.** `(select auth.uid())` runs once per statement; bare, it runs per row, which is the `auth_rls_initplan` lint and PD051.
+- **The storage preset reads `split_part(name, '/', 1)`, not `storage.foldername(name)[1]`.** `foldername` is a function call per row that the planner cannot see through, and `split_part` is a plain expression. The segment is compared as text against the tenant ids, so a path whose first segment is not an id matches nothing instead of raising a cast error.
+- **The soft delete preset lets the updater see deleted rows.** Postgres checks the row an `UPDATE ... WHERE` writes against the `select` policies too, so a select policy that hides deleted rows makes the soft delete itself fail with `42501`. There is no delete policy, so a hard delete affects no rows.
+- **Presets never target `service_role`.** It bypasses row level security, so a policy for it is dead code that suggests otherwise; the builder refuses it.
 
 ## Related standards
 

@@ -391,7 +391,7 @@ async function measure(input: MeasureInput): Promise<MeasureReport> {
     }
     if (tables.length === 0) {
       notes.push(
-        "rls.tableReads names no table, so a request reads nothing: run permdock rls generate first",
+        "rls.tableReads names no table, so a request reads nothing: run permdock generate --only rls first",
       );
     }
     const functionsAfter = (await counts(client, schema)).counts;

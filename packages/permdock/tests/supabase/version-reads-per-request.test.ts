@@ -18,10 +18,13 @@ const VERSION_FUNCTIONS = new Set([
   "authz_versions_for",
 ]);
 
-function database(options: { readonly combined: boolean }): {
-  readonly client: SupabaseRpcClient;
-  readonly calls: string[];
-} {
+function database(options: {
+  readonly combined: boolean;
+  /** The combined call's answer when `combined` is false; PGRST202 by default. */
+  readonly combinedError?: { readonly message: string; readonly code?: string };
+  /** The combined call's data when `combined` is true. */
+  readonly combinedData?: unknown;
+}): { readonly client: SupabaseRpcClient; readonly calls: string[] } {
   const calls: string[] = [];
   return {
     calls,
@@ -32,8 +35,17 @@ function database(options: { readonly combined: boolean }): {
             calls.push(fn);
             if (fn === "authz_versions_for") {
               return options.combined
-                ? { data: { authz: 4, custom_roles: 7 }, error: null }
-                : { data: null, error: { message: "not found" } };
+                ? {
+                    data: options.combinedData ?? { authz: 4, custom_roles: 7 },
+                    error: null,
+                  }
+                : {
+                    data: null,
+                    error: options.combinedError ?? {
+                      message: "Could not find the function",
+                      code: "PGRST202",
+                    },
+                  };
             }
             if (fn === "authz_version_for") {
               return { data: 4, error: null };
@@ -133,6 +145,31 @@ describe("version reads for a member with a custom role", () => {
     expect(
       calls.filter((call) => call === "custom_roles_version_for"),
     ).toHaveLength(1);
+  });
+
+  it("keeps the combined function after an error that is not PGRST202", async () => {
+    const { client, calls } = database({
+      combined: false,
+      combinedError: { message: "upstream timed out", code: "PGRST003" },
+    });
+    const sources = postgrestSources(client, { policy });
+    await page(sources, memoryVersionCache({ maxStaleMs: 0 }), 0);
+    await page(sources, memoryVersionCache({ maxStaleMs: 0 }), 0);
+    expect(
+      calls.filter((call) => call === "authz_versions_for").length,
+    ).toBeGreaterThan(1);
+  });
+
+  it("takes a combined answer whose versions are null as an answer", async () => {
+    const { client, calls } = database({
+      combined: true,
+      combinedData: { authz: null, custom_roles: null },
+    });
+    const sources = postgrestSources(client, { policy });
+    await page(sources, memoryVersionCache({ maxStaleMs: 0 }), 0);
+    await page(sources, memoryVersionCache({ maxStaleMs: 0 }), 0);
+    expect(calls).not.toContain("authz_version_for");
+    expect(calls).not.toContain("custom_roles_version_for");
   });
 
   it("reads both versions in one call when neither is cached", async () => {
