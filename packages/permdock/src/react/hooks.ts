@@ -2,7 +2,12 @@ import { use, useEffect, useMemo, useSyncExternalStore } from "react";
 
 import type { RefreshTrigger } from "../client/refresh-on.ts";
 import type { ClientStore } from "../client/store.ts";
-import type { GateMode, GateView } from "../client/types.ts";
+import type {
+  GateMode,
+  GateView,
+  RedactedRow,
+  RedactionView,
+} from "../client/types.ts";
 import type { Decision } from "../core/decision.ts";
 import type { DecisionDescription, DescribeOptions } from "../core/describe.ts";
 import type { RowData, UncheckedData } from "../core/permdock.ts";
@@ -30,6 +35,7 @@ import {
   filterResult,
   gateView,
   permissionSet,
+  redactionView,
   rolesView,
   subjectView,
   tenantView,
@@ -182,6 +188,26 @@ export function useFilter<T>(
   return useMemo(
     () => filterResult(permdock, permission, rows),
     [permdock, permission, rows],
+  );
+}
+
+/**
+ * Which fields of `row` the subject may see, decided per field against the
+ * snapshot; render a placeholder where `visible(field)` is false. Pass the row
+ * the server already ran through `pick`, so a hidden value is never sent.
+ */
+export function useRedaction<T, R extends Partial<T>>(
+  permission: Permission<string, T, "instance">,
+  row: R,
+): RedactionView<RedactedRow<T, R>> {
+  const permdock = usePermDock();
+  const describeDecision = useDescribe();
+  return useMemo(
+    () =>
+      redactionView(permdock, permission, row, (decision) =>
+        describeDecision(decision, { permission }),
+      ),
+    [permdock, permission, row, describeDecision],
   );
 }
 

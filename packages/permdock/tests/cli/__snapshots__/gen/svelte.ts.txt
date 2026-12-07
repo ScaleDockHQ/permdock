@@ -51,6 +51,7 @@ export {
   permission,
   permissions,
   protectedAction,
+  redaction,
   requiredPlans,
   setPermDock,
   subject,

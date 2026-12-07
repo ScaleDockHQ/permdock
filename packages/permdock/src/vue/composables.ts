@@ -27,6 +27,8 @@ import type {
   GateView,
   PermissionSet,
   PermissionState,
+  RedactedRow,
+  RedactionView,
   ProtectedActionRefs,
   SubjectView,
   TenantView,
@@ -43,6 +45,7 @@ import {
   gateView,
   livePermDock,
   permissionSet,
+  redactionView,
   rolesView,
   subjectView,
   tenantView,
@@ -173,6 +176,23 @@ export function useFilter<T>(
   const permdock = useTick(useStore());
   return computed(() =>
     filterResult(permdock.value, permission, toValue(rows)),
+  );
+}
+
+/**
+ * Which fields of `row` the subject may see, as `useRedaction` in React; render
+ * a placeholder where `visible(field)` is false.
+ */
+export function useRedaction<T, R extends Partial<T>>(
+  permission: Permission<string, T, "instance">,
+  row: MaybeRefOrGetter<R>,
+): ComputedRef<RedactionView<RedactedRow<T, R>>> {
+  const permdock = useTick(useStore());
+  const describeDecision = useDescribe();
+  return computed(() =>
+    redactionView(permdock.value, permission, toValue(row), (decision) =>
+      describeDecision(decision, { permission }),
+    ),
   );
 }
 

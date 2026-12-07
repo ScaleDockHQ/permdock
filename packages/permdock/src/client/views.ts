@@ -15,11 +15,14 @@ import type { ClientStore } from "./store.ts";
 import type {
   ApprovalHandle,
   ClientPermDock,
+  FieldView,
   FilterResult,
   GateMode,
   GateView,
   PermissionSet,
   PermissionState,
+  RedactedRow,
+  RedactionView,
   SubjectView,
   TenantView,
   RolesOptions,
@@ -321,4 +324,37 @@ export function gateView(
     reason: describeDecision(state.decision),
     decision: state.decision,
   };
+}
+
+/**
+ * The `RedactionView` of one row: each field is decided with `{ field }`
+ * against the snapshot, once, on first read. A pending snapshot or a decision
+ * the server must make hides the field.
+ */
+export function redactionView<T, R extends Partial<T>>(
+  permdock: ClientPermDock,
+  permission: Permission<string, T, "instance">,
+  row: R,
+  describeDecision: (decision: Decision) => DecisionDescription,
+): RedactionView<RedactedRow<T, R>> {
+  const pending = permdock.status(permission, row) === "pending";
+  const allowed = !pending && permdock.can(permission, row);
+  const fields = new Map<string, FieldView>();
+  const field = (name: string): FieldView => {
+    const known = fields.get(name);
+    if (known !== undefined) {
+      return known;
+    }
+    const decision = permdock.decide(permission, row, { field: name });
+    const view: FieldView = {
+      visible: allowed && decision.outcome === "granted",
+      pending,
+      upgrade: requiredPlans(decision),
+      reason: describeDecision(decision),
+      decision,
+    };
+    fields.set(name, view);
+    return view;
+  };
+  return { allowed, pending, visible: (name) => field(name).visible, field };
 }

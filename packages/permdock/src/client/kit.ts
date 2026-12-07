@@ -29,6 +29,7 @@ export {
   livePermDock,
   permissionSet,
   protectedView,
+  redactionView,
   rolesView,
   scopedTenant,
   slotContent,
