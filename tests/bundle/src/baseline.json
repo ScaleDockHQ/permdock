@@ -71,13 +71,13 @@
   "./cli/plugins/supabase-hook": 486871,
   "./cli/plugins/powersync": 1062012,
   "./cli/plugins/supabase": 1064873,
-  "./cli/plugins/better-supabase": 4566,
+  "./cli/plugins/better-supabase": 4834,
   "./cli/plugins/openapi": 1062671,
-  "./cli/plugins/scim": 18587,
+  "./cli/plugins/scim": 18855,
   "./cli/plugins/schemas": 296591,
   "./cli/plugins/ui": 296532,
   "./cli/plugins/app": 296769,
-  "./unplugin": 66992,
-  "./next/plugin": 67098,
+  "./unplugin": 68025,
+  "./next/plugin": 68131,
   "./next/client": 3001
 }
