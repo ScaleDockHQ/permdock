@@ -1,8 +1,9 @@
 import type { Decision } from "./decision.ts";
 
 /**
- * The outcome a screen branches on: a `Decision` with the three denials an app
- * answers differently (sign in, pick an organisation, ask for access) named.
+ * The outcome a screen branches on: a `Decision` with the four denials an app
+ * answers differently (sign in, pick an organisation, say the organisation is
+ * suspended, ask for access) named.
  */
 export type AccessOutcome =
   | "granted"
@@ -15,8 +16,9 @@ export type AccessOutcome =
 
 /**
  * `decision` as an `AccessOutcome`. A denied decision is `anonymous`,
- * `no-tenant` or `no-membership` when one of its denials has that reason, in
- * that order, unless a `deny` is among them; every other denial is `denied`.
+ * `no-tenant`, `suspended` or `no-membership` when one of its denials has that
+ * reason, in that order, unless a `deny` is among them; every other denial is
+ * `denied`.
  */
 export function accessOutcome(decision: Decision): AccessOutcome {
   switch (decision.outcome) {

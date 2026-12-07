@@ -8,6 +8,7 @@ import type { Intent } from "../core/interfaces.ts";
 import type { DecideOptions, PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
+import type { Subject } from "../core/subject.ts";
 import type {
   SubmissionClaim,
   SubmissionStore,
@@ -20,8 +21,10 @@ import type {
 } from "./types.ts";
 
 import { resumeDecision } from "../approvals/helpers.ts";
+import { accessOutcome } from "../core/access-outcome.ts";
 import { compact } from "../core/compact.ts";
 import { LOAD_FAILED, NO_GRANT } from "../core/decision.ts";
+import { readOnlyActorRefuses } from "../core/delegation.ts";
 import { notFoundDetails } from "../core/problem-details.ts";
 import { statusProblem } from "../core/problem-types.ts";
 import { resourceRef } from "../core/resource-ref.ts";
@@ -48,6 +51,45 @@ export type ActionDeps<V extends PolicyVocabulary> = {
 
 function refused(problem: ProblemDetails): ActionResult<never> {
   return { ok: false, problem };
+}
+
+/** The refusal for a subject or a row that could not be loaded. */
+function unresolved(
+  decision: Extract<Decision, { readonly outcome: "denied" }>,
+  permission: Permission,
+): ActionResult<never> {
+  return {
+    ok: false,
+    problem: decisionProblem(decision, permission),
+    outcome: "denied",
+  };
+}
+
+/**
+ * A refusal by `decision`, with its outcome. A `404` hides that the row exists
+ * and a validation problem is not an access answer, so neither carries one.
+ */
+function refusedBy(
+  decision: Exclude<Decision, { readonly outcome: "granted" }>,
+  problem: ProblemDetails,
+  subject: Subject,
+  permission: Permission,
+): ActionResult<never> {
+  const outcome = accessOutcome(decision);
+  if (
+    outcome === "granted" ||
+    problem.status === 404 ||
+    problem.issues !== undefined
+  ) {
+    return refused(problem);
+  }
+  const readOnly =
+    decision.outcome === "denied" &&
+    readOnlyActorRefuses(subject.actor, permission) &&
+    decision.denials.some((denial) => denial.reason === "not-delegated");
+  return readOnly
+    ? { ok: false, problem, outcome, code: "read-only-actor" }
+    : { ok: false, problem, outcome };
 }
 
 /** Issues reduced to JSON a server action can return: a symbol path is lost. */
@@ -178,14 +220,14 @@ export function protectActionOf<V extends PolicyVocabulary>(
         );
       } catch (error) {
         deps.rethrow(error);
-        return refused(decisionProblem(NO_GRANT, permission));
+        return unresolved(NO_GRANT, permission);
       }
       if (options.data !== undefined) {
         try {
           data = (await options.data(input, args)) ?? undefined;
         } catch (error) {
           deps.rethrow(error);
-          return refused(decisionProblem(LOAD_FAILED, permission));
+          return unresolved(LOAD_FAILED, permission);
         }
         if (data === undefined) {
           return refused(notFoundDetails());
@@ -211,7 +253,8 @@ export function protectActionOf<V extends PolicyVocabulary>(
         token: approval,
       });
       if (decision.outcome !== "granted") {
-        return refused(
+        return refusedBy(
+          decision,
           decisionProblem(
             decision,
             permission,
@@ -222,6 +265,8 @@ export function protectActionOf<V extends PolicyVocabulary>(
                   : deps.policy.resources.get(permission.resource)?.disclosure,
             }),
           ),
+          permdock.subject,
+          permission,
         );
       }
       const context = { permdock, decision, data, args };
