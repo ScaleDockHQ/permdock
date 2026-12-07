@@ -1,0 +1,16 @@
+permdock rls check: Check the policies in SQL files without a database
+
+Usage  permdock rls check [flags]
+
+Flags
+  --sql <path>  SQL file or folder to read (default doctor.migrations, else the migration and schema folders) (repeatable)
+
+Global flags
+  --cwd --config --json --format --yes --effects-digest --agent --debug --color --help; see permdock --help
+
+Examples
+  permdock rls check
+  permdock rls check --sql supabase/schemas --format github
+
+Side effects  none: reads only
+Docs  https://permdock.com/docs/cli/rls

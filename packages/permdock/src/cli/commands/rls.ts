@@ -519,6 +519,11 @@ export const migrate: Leaf = defineLeaf({
         "File dropping the rls.migrate.tables once nothing reads them",
       valueHint: "file",
     },
+    "rewrite-shape": {
+      type: "boolean",
+      description:
+        "Rewrite col in (select helper()) to col = any(array(select helper())) where an index leads with col",
+    },
   },
   async run(ctx, { flags }) {
     const sql = given(flags.sql);
@@ -529,6 +534,18 @@ export const migrate: Leaf = defineLeaf({
         "the folder of SQL files to rewrite",
       );
     }
+    if (flags["rewrite-shape"]) {
+      // Lazy: the rewrite and the WASM parser load only for this flag.
+      const { runRewriteShape } = await import("../rls/rewrite-shape.ts");
+      return runRewriteShape({
+        cwd: ctx.cwd,
+        sql,
+        schema: ctx.config.rls?.schema ?? "permdock",
+        write: !flags["dry-run"],
+        force: flags.force,
+        json: ctx.json,
+      });
+    }
     const retireOut = given(flags["retire-out"]);
     return runRls({
       ...(await rlsInput(ctx, "migrate", flags)),
@@ -536,6 +553,28 @@ export const migrate: Leaf = defineLeaf({
       write: !flags["dry-run"],
       forceRewrite: flags.force,
       ...(retireOut === undefined ? {} : { retireOut }),
+    });
+  },
+});
+
+export const check: Leaf = defineLeaf({
+  flags: {
+    sql: {
+      type: "string",
+      repeatable: true,
+      description:
+        "SQL file or folder to read (default doctor.migrations, else the migration and schema folders)",
+      valueHint: "path",
+    },
+  },
+  async run(ctx, { flags }) {
+    // Lazy: the rules and the WASM parser load only when this command runs.
+    const { runRlsCheck } = await import("../rls/check.ts");
+    return runRlsCheck({
+      cwd: ctx.cwd,
+      config: ctx.config,
+      sql: flags.sql ?? [],
+      json: ctx.json,
     });
   },
 });
