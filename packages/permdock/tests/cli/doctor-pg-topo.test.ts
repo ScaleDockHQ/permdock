@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import {
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -15,6 +16,7 @@ import type { PermDockConfig } from "../../src/cli/types.ts";
 
 import { pd125 } from "../../src/cli/doctor/pg-topo.ts";
 import { resolveFromApp } from "../../src/cli/shared/app-peer.ts";
+import { withSqlMemo } from "../../src/cli/sql/memo.ts";
 
 const EXAMPLE = resolve(
   import.meta.dirname,
@@ -129,6 +131,33 @@ console.log(JSON.stringify(await pd125({ cwd: ${JSON.stringify(cwd)}, config: {}
     expect(
       (await pd125({ cwd, config: NONE })).map((finding) => finding.target),
     ).toStrictEqual(["schema::app:"]);
+  });
+
+  it("reads pg-topo's analysis back from the facts cache until a file changes", async () => {
+    const cwd = project({
+      "supabase/schemas/a.sql": "create table public.t (id int);",
+      "supabase/schemas/b.sql": "create table public.t (id int);",
+    });
+    const cacheDir = join(cwd, "cache");
+    const run = (): Promise<readonly string[]> =>
+      withSqlMemo({ cacheDir }, async () =>
+        (await pd125({ cwd, config: NONE })).map((finding) => finding.target),
+      );
+    expect(await run()).toStrictEqual(["table:public:t:"]);
+    const kinds = join(cacheDir, "sql-facts");
+    const [version] = readdirSync(kinds);
+    const dir = join(kinds, version ?? "", "pg-topo-1");
+    const [file] = readdirSync(dir);
+    writeFileSync(
+      join(dir, file ?? ""),
+      JSON.stringify({ diagnostics: [], producers: {} }),
+    );
+    expect(await run()).toStrictEqual([]);
+    writeFileSync(
+      join(cwd, "supabase/schemas/b.sql"),
+      "create table public.t (id int);\n",
+    );
+    expect(await run()).toStrictEqual(["table:public:t:"]);
   });
 
   it("names both files of an object two statements create", async () => {
