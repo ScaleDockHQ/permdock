@@ -3,11 +3,13 @@ import { join } from "node:path";
 
 import type { Policy } from "../../index.ts";
 import type { PermDockConfig, RlsTable } from "../types.ts";
+import type { SqlFactsReader } from "./memo.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { scopeList } from "../../core/scopes.ts";
 import { supabaseDir } from "../supabase-dir.ts";
 import { SqlSyntaxError, parseSqlFile } from "./ast.ts";
+import { sqlFacts } from "./memo.ts";
 
 /** Each table the schema files create, as `schema.table`, with its column types. */
 export type SchemaTables = ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -58,6 +60,64 @@ function columnTypes(elements: unknown): Map<string, string> {
   return columns;
 }
 
+/** The `create table` statements of one file, in order, as name and columns. */
+type FileTables = readonly (readonly [
+  string,
+  readonly (readonly [string, string])[],
+])[];
+
+function isFileTables(value: unknown): value is FileTables {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (entry: unknown) =>
+        Array.isArray(entry) &&
+        typeof entry[0] === "string" &&
+        Array.isArray(entry[1]) &&
+        entry[1].every(
+          (column: unknown) =>
+            Array.isArray(column) &&
+            typeof column[0] === "string" &&
+            typeof column[1] === "string",
+        ),
+    )
+  );
+}
+
+/** A file the parser rejects creates no table here. */
+const FILE_TABLES: SqlFactsReader<FileTables> = {
+  name: "schema-tables",
+  version: 1,
+  read: async (text) => {
+    let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
+    try {
+      nodes = await parseSqlFile(text);
+    } catch (error) {
+      if (error instanceof SqlSyntaxError) {
+        return [];
+      }
+      throw error;
+    }
+    return nodes.flatMap((node): FileTables => {
+      const relation = node.node["relation"];
+      if (node.kind !== "CreateStmt" || !isRecord(relation)) {
+        return [];
+      }
+      const schema =
+        typeof relation["schemaname"] === "string"
+          ? relation["schemaname"]
+          : "public";
+      return [
+        [
+          `${schema}.${String(relation["relname"])}`,
+          [...columnTypes(node.node["tableElts"])],
+        ],
+      ];
+    });
+  },
+  revive: (value) => (isFileTables(value) ? value : undefined),
+};
+
 /**
  * The tables `supabase/schemas` and `supabase/migrations` create, read from the
  * parsed `CreateStmt` nodes, in the nearest Supabase project at or above `cwd`.
@@ -69,27 +129,9 @@ export async function schemaTables(cwd: string): Promise<SchemaTables> {
   const supabase = supabaseDir(cwd);
   for (const dir of ["schemas", "migrations"]) {
     for (const file of sqlFiles(join(cwd, supabase, dir))) {
-      let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
-      try {
-        nodes = await parseSqlFile(readFileSync(file, "utf8"));
-      } catch (error) {
-        if (error instanceof SqlSyntaxError) {
-          continue;
-        }
-        throw error;
-      }
-      for (const node of nodes) {
-        const relation = node.node["relation"];
-        if (node.kind !== "CreateStmt" || !isRecord(relation)) {
-          continue;
-        }
-        const schema =
-          typeof relation["schemaname"] === "string"
-            ? relation["schemaname"]
-            : "public";
-        const name = `${schema}.${String(relation["relname"])}`;
-        const columns = columnTypes(node.node["tableElts"]);
-        tables.set(name, columns);
+      const created = await sqlFacts(FILE_TABLES, readFileSync(file, "utf8"));
+      for (const [name, columns] of created) {
+        tables.set(name, new Map(columns));
       }
     }
   }
