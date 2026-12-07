@@ -70,7 +70,7 @@ export default {
     tables: { doc: "docs" },
     memberships: { scopes: { tenant: { table: "memberships", user: "user_id", role: "role", columns: { tenant: "org_id" } } } },
   },
-  supabase: { hook: { memberships: [source] } },
+  supabase: { hook: { memberships: [source], budget: 1024 } },
 };
 `;
 }

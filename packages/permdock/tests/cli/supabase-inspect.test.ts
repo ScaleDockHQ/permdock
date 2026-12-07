@@ -97,7 +97,7 @@ describe("supabase inspect", () => {
         cwd,
       });
       expect(drift.code).toBe(1);
-      expect(drift.stdout + drift.stderr).toContain("budget 2048 -> 1024");
+      expect(drift.stdout + drift.stderr).toContain("budget 2048 -> 384");
       const otherSchema = await hookGenerate(
         [
           "--out",
@@ -146,7 +146,7 @@ describe("supabase inspect", () => {
         },
         tenantClaim: "tenant_id",
         budget: {
-          bytes: 1024,
+          bytes: 384,
           measure:
             "octet_length(roles::text) + octet_length(user_role::text) + octet_length(memberships::text) + octet_length(team_ids::text) + octet_length(attrs::text) + octet_length(active_tenant::text) + 20 + octet_length(authz_ver::text)",
         },
@@ -945,7 +945,7 @@ create or replace function "permdock".member_organization_ids_for(p_user uuid) r
       };
       expect(report.findings.map((item) => item.message)).toStrictEqual([
         "schema permdock has no permdock_has, permitted_organization_ids, member_organization_ids, member_organization_ids_for, permitted_customer_ids, member_customer_ids, member_customer_ids_for: the hook's claims are read by these helpers; run permdock generate --only rls and apply its migration",
-        "claim features is 2012 bytes of JSON in ./claims.json, more than the 1024-byte memberships budget",
+        "claim features is 2012 bytes of JSON in ./claims.json, more than the 384-byte memberships budget",
         "sample 2 in ./claims.json has memberships [1] that subjectFromSupabase drops (membership-dropped)",
       ]);
     });

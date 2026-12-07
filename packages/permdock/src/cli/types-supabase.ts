@@ -97,7 +97,7 @@ export type SupabaseHookConfig = {
   readonly oauth?: "full" | "slim";
   /**
    * Bytes of JSON the `memberships` claim may use. Default
-   * `supabaseMembershipsBudget` (1024).
+   * `supabaseMembershipsBudget` (384).
    */
   readonly budget?: number;
   /**

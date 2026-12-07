@@ -138,10 +138,10 @@ describe("Supabase RBAC hook claims", () => {
   });
 
   it("documents the memberships claim budget", () => {
-    expect(memberships(12).length).toBeLessThanOrEqual(
+    expect(memberships(4).length).toBeLessThanOrEqual(
       supabaseMembershipsBudget,
     );
-    expect(memberships(13).length).toBeGreaterThan(supabaseMembershipsBudget);
+    expect(memberships(5).length).toBeGreaterThan(supabaseMembershipsBudget);
   });
 });
 
