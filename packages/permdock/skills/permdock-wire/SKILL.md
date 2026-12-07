@@ -56,7 +56,7 @@ Three files and one guard: `src/permissions.ts` (definitions), `src/policy.ts` (
 
    ✓ Every resource the first guard needs has a leaf; instance actions sit in `actions`, list and create in `collection`.
 
-4. **Policy.** Create `src/policy.ts`. Prefer `grants` with `to:` selectors (`anyone()`, `authenticated()`, `relation()`, a role or plan leaf, `actor()`, `assurance()`); `role(roles.member, …)` sugar also works.
+4. **Policy.** Create `src/policy.ts`. Prefer `grants` with `to:` selectors (`anyone()`, `authenticated()`, `relation()`, a role or plan leaf, `actor()`, `assurance()`, `bot()`); `role(roles.member, …)` sugar also works.
 
    ```ts
    import { definePolicy, role, allow, principal, relation } from "permdock";
@@ -85,7 +85,7 @@ Three files and one guard: `src/permissions.ts` (definitions), `src/policy.ts` (
    );
    ```
 
-   Short policy features that need no other skill -> [references/policy-options.md](references/policy-options.md): usage limits, `disclosure: 'hide'`, plan gates, `validFrom` / `validUntil`, step-up with `assurance()`.
+   Short policy features that need no other skill -> [references/policy-options.md](references/policy-options.md): usage limits, `disclosure: 'hide'`, plan gates, `validFrom` / `validUntil`, step-up with `assurance()`, bot redaction with `bot()` and `permdock/botid`.
    ✓ At least one role grants the first guard's permission, and no client entry imports `policy.ts`.
 
 5. **Factory.** Create `src/permdock/server.ts` (or the adapter's documented factory file) with `createPermDock` from `permdock/<framework>`. Copy the exact return names. -> [references/adapters.md](references/adapters.md)

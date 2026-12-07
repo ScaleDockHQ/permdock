@@ -133,6 +133,32 @@ const editable = useFilter(permissions.post.update, posts);
 
 For rows with a closure-backed grant the hook returns `{ rows, partial: true }` and the list should render a `pending` state for the excluded rows or ask the server for the filtered page; a list should never be assembled client-side from an unfiltered query the server would have refused. Server components use `permdock.filter` directly.
 
+## Redacting fields
+
+A grant with `fields` limits which fields of a row a role may read. Redact in two places: the server drops the fields with `pick`, and the client draws a placeholder where each one was.
+
+```tsx
+// Server: the hidden values are never sent.
+const invoice = permdock.pick(permissions.invoice.read, row);
+
+// Client: decide per field against the snapshot.
+const redaction = useRedaction(permissions.invoice.read, invoice);
+
+<dd>
+  {redaction.visible("margin") ? (
+    invoice.margin
+  ) : (
+    <Redacted reason={redaction.field("margin").reason} />
+  )}
+</dd>;
+```
+
+`useRedaction(permission, row)` returns `allowed` (the row is readable), `pending`, `visible(field)` and `field(field)`. `field` returns `{ visible, pending, upgrade, reason, decision }`; `reason` is `describe(decision)` in the provider's `messages`, and `upgrade` lists the plans that would show the field. Field names come from the resource schema, or from the row when the resource has none. Each field is decided once per snapshot. A pending snapshot or a field only the server can decide is hidden. Vue and Solid export `useRedaction` with a ref or an accessor for the row; Svelte's is the `redaction` store.
+
+Blur is presentation, never protection. A value that reaches the browser is in the HTML, the props or the Flight payload, and a scraper or an AI agent reads it there. Render a placeholder, not the real value with a CSS blur; the [`redacted-field` and `redacted-block` recipes](/docs/concepts/recipes) do that.
+
+Redact for bots with a `bot()` deny that lists `fields`; [BotID](/docs/adapters/botid) sets the verdict it reads.
+
 ## Tenant switcher
 
 ```tsx

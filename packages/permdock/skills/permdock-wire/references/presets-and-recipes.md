@@ -51,6 +51,8 @@ npx shadcn@latest add https://permdock.com/r/preset-<code>.json
 | `role-picker`                                  | Only the roles the user may hand out                                    |
 | `custom-role-editor`                           | Only the permissions the editor holds                                   |
 | `upgrade-prompt`                               | The plans that would grant the action                                   |
+| `redacted-field`                               | One field, or a blurred placeholder where `useRedaction` hides it       |
+| `redacted-block`                               | Content when granted, else a blurred stand-in with the reason           |
 | `gated-button-native`, `upgrade-prompt-native` | The same on React Native Reusables                                      |
 
 Each recipe needs `PermDockProvider` from `permdock/react` or `permdock/react-native`. A recipe hides or disables a control; the server checks the action again, so the guard from the Guard step stays.

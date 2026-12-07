@@ -28,6 +28,16 @@ Access that ends on a date (a contractor's engagement, a change freeze until lau
 
 Hardware-key step-up is `to: assurance({ amr: ['hwk'], maxAge: 300 })` and renders `/step-up-required`.
 
+## Bots and redaction
+
+Hide fields from scrapers and AI agents with a deny on `bot()` that lists `fields`, and set the verdict from Vercel BotID with `context: () => botContext(checkBotId)` (`permdock/botid`, `checkBotId` from `botid/server`). A request with no verdict counts as a bot, so wire the context before adding the deny. `bot({ verified: false })` lets search engines through. Redact on the server with `pick`; on the client, `useRedaction(permission, row).visible(field)` says where to draw a placeholder. Never render the real value under a CSS blur: it is still in the page.
+
+```ts
+deny(permissions.profile.read, { to: bot(), fields: ["email", "phone"] });
+```
+
+`permdock rls generate` refuses a grant limited to `bot()`; enforce it in the application.
+
 ## Existing apps
 
 Adopting PermDock in an app with its own keys, SQL helpers and tokens is a step-by-step guide ([existing apps](https://permdock.com/docs/getting-started/existing-apps)):
