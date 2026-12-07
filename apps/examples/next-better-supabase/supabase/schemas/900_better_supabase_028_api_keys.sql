@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@5 managed
--- @bsb-hash sha256:25647bba79fd56d6e4af097ab348d410de65fa7f4935101a7957b08d8ce2613b
+-- @bsb-hash sha256:9516852bacbcec8fcd4bbaeda83fdbd092997fe5d7d2e35325d6bb2b54d7c707
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -130,10 +130,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from unnest('{access_requests.create,access_requests.emergency,access_requests.manage,access_requests.read,access_requests.review,api_keys.manage,api_keys.own,approvals.manage,approvals.read,approvals.request,audit.read,audit.revert,automations.manage,automations.publish,automations.read,automations.write,billing.read,impersonation.read,impersonation.revoke,impersonation.start,members.invite,members.read,members.remove,members.update_role,organization.delete,organization.transfer_ownership,organization.update,quotes.approve,quotes.create,quotes.delete,quotes.list,quotes.read,quotes.send,quotes.update,relations.manage,relations.read,roles.manage,service_accounts.manage,service_accounts.read,settings.manage,settings.read,settings.update,sso.manage,staff.list,staff.read,teams.manage,teams.read,usage.read,usage.record}'::text[]) c(scope_key) where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
@@ -897,10 +897,10 @@ begin
         ) t(id)
         where not (case
           when s = '*' or right(s, 2) = '.*' then (
-            select coalesce(bool_and(coalesce(better_supabase.can('tenant', t.id, k.scope_key), false)), false)
+            select coalesce(bool_and(coalesce(better_supabase.can_reach('tenant', t.id, k.scope_key), false)), false)
             from (select scope_key from unnest('{access_requests.create,access_requests.emergency,access_requests.manage,access_requests.read,access_requests.review,api_keys.manage,api_keys.own,approvals.manage,approvals.read,approvals.request,audit.read,audit.revert,automations.manage,automations.publish,automations.read,automations.write,billing.read,impersonation.read,impersonation.revoke,impersonation.start,members.invite,members.read,members.remove,members.update_role,organization.delete,organization.transfer_ownership,organization.update,quotes.approve,quotes.create,quotes.delete,quotes.list,quotes.read,quotes.send,quotes.update,relations.manage,relations.read,roles.manage,service_accounts.manage,service_accounts.read,settings.manage,settings.read,settings.update,sso.manage,staff.list,staff.read,teams.manage,teams.read,usage.read,usage.record}'::text[]) c(scope_key) where scope_key <> all ('{impersonation.start,organization.delete,organization.transfer_ownership,platform.invite,sso.manage}'::text[])) k where better_supabase.permission_matches(s, k.scope_key)
           )
-          else coalesce(better_supabase.can('tenant', t.id, s), false)
+          else coalesce(better_supabase.can_reach('tenant', t.id, s), false)
         end)
       )
   ) then
