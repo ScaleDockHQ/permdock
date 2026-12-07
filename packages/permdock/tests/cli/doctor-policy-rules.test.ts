@@ -1,0 +1,181 @@
+import { afterAll, describe, expect, it } from "vitest";
+
+import type { DoctorFinding } from "../../src/cli/shared/doctor-types.ts";
+import type { PermDockConfig } from "../../src/cli/types.ts";
+
+import { policyRule } from "../../src/cli/doctor/policy-rules.ts";
+import { project, removeProjects } from "./doctor-kit.ts";
+
+describe("doctor policy rules", () => {
+  afterAll(removeProjects);
+
+  const config: PermDockConfig = {};
+  const MIGRATION = "supabase/migrations/20260101000000_app.sql";
+  const TABLE = `create table public.doc (id uuid primary key, org_id uuid not null, owner_id uuid);\n`;
+  const INDEX = `create index doc_org_id_idx on public.doc (org_id);\n`;
+
+  const migration = (sql: string): string => project({ [MIGRATION]: sql });
+  const messages = (findings: readonly DoctorFinding[]): readonly string[] =>
+    findings.map((item) => item.message);
+
+  describe("PD146 tenant predicate as a subquery", () => {
+    it("reports in (select permitted_*_ids()) and fixes it with the array form", async () => {
+      const cwd = migration(
+        `${TABLE}${INDEX}create policy doc_read on public.doc for select to authenticated\n  using (org_id in (select permdock.permitted_organization_ids('doc.read')));`,
+      );
+      const findings = await policyRule("PD146", cwd, config);
+      expect(messages(findings)).toStrictEqual([
+        `${MIGRATION}:4 policy doc_read on public.doc tests org_id in (select permitted_organization_ids(...)), which Postgres plans as a hashed SubPlan filter, so a read without its own org_id filter scans the table`,
+      ]);
+      expect(findings[0]?.fix).toContain(
+        "org_id = any(array(select permitted_organization_ids(...)))",
+      );
+    });
+
+    it("accepts the array forms, member and by-permission helpers included", async () => {
+      const cwd = migration(
+        `${TABLE}${INDEX}create policy doc_read on public.doc for select to authenticated
+  using (org_id = any(array(select permdock.permitted_organization_ids('doc.read')))
+    or org_id = any((select permdock.permitted_organization_id_array('doc.list'))::uuid[])
+    or org_id = any(array(select permdock.member_organization_ids()))
+    or org_id = any(array(select permdock.permitted_organization_ids_by_permission('doc.read'))));`,
+      );
+      expect(await policyRule("PD146", cwd, config)).toStrictEqual([]);
+    });
+
+    it("leaves helpers of another schema and generated output alone", async () => {
+      const cwd = project({
+        [MIGRATION]: `${TABLE}${INDEX}create policy doc_read on public.doc for select to authenticated using (org_id in (select app.permitted_organization_ids('doc.read')));`,
+        "supabase/schemas/permdock/policies.sql": `create policy gen on public.doc for select to authenticated using (org_id in (select permdock.member_organization_ids()));`,
+      });
+      expect(await policyRule("PD146", cwd, config)).toStrictEqual([]);
+    });
+
+    it("tells to create the index first when none leads with the column", async () => {
+      const cwd = migration(
+        `${TABLE}create policy doc_read on public.doc for select to authenticated using (org_id in (select permdock.member_organization_ids()));`,
+      );
+      const [finding] = await policyRule("PD146", cwd, config);
+      expect(finding?.fix).toMatch(
+        /^create index on public\.doc \(org_id\), then/u,
+      );
+    });
+  });
+
+  describe("PD147 tenant predicate without an index", () => {
+    const policy = `create policy doc_read on public.doc for select to authenticated using (org_id = any(array(select permdock.permitted_organization_ids('doc.read'))));`;
+
+    it("reports a tested column no index leads with", async () => {
+      expect(
+        messages(
+          await policyRule("PD147", migration(`${TABLE}${policy}`), config),
+        ),
+      ).toStrictEqual([
+        `${MIGRATION}:2 policy doc_read on public.doc tests org_id against a PermDock helper, and no index leads with org_id, so Postgres filters every row`,
+      ]);
+    });
+
+    it("counts an index, a unique key or a primary key that leads with the column", async () => {
+      for (const keyed of [
+        `${TABLE}${INDEX}`,
+        `create table public.doc (id uuid primary key, org_id uuid not null, unique (org_id, id));\n`,
+        `create table public.doc (org_id uuid primary key);\n`,
+        `${TABLE}alter table public.doc add constraint doc_org unique (org_id, owner_id);\n`,
+      ]) {
+        expect(
+          await policyRule("PD147", migration(`${keyed}${policy}`), config),
+        ).toStrictEqual([]);
+      }
+    });
+  });
+
+  describe("PD148 clauses Postgres rejects", () => {
+    it("reports using on insert and with check on select or delete", async () => {
+      const cwd =
+        migration(`create policy a on public.doc for insert to authenticated using (true);
+create policy b on public.doc for select to authenticated using (true) with check (true);
+create policy c on public.doc for delete to authenticated using (true) with check (true);`);
+      expect(messages(await policyRule("PD148", cwd, config))).toStrictEqual([
+        `${MIGRATION}:1 insert policy a on public.doc has using, which Postgres rejects: only with check applies to insert`,
+        `${MIGRATION}:2 select policy b on public.doc has with check, which Postgres rejects for select`,
+        `${MIGRATION}:3 delete policy c on public.doc has with check, which Postgres rejects for delete`,
+      ]);
+    });
+
+    it("accepts the clauses each command takes", async () => {
+      const cwd =
+        migration(`create policy a on public.doc for insert to authenticated with check (true);
+create policy b on public.doc for select to authenticated using (true);
+create policy c on public.doc for update to authenticated using (true) with check (true);
+create policy d on public.doc to authenticated using (true) with check (true);`);
+      expect(await policyRule("PD148", cwd, config)).toStrictEqual([]);
+    });
+  });
+
+  describe("PD149 a policy without a condition", () => {
+    it("reports a permissive policy that grants nothing and a restrictive one that restricts nothing", async () => {
+      const cwd =
+        migration(`create policy a on public.doc for select to authenticated;
+create policy b on public.doc for update to authenticated with check (true);
+create policy c on public.doc for insert to authenticated;
+create policy d on public.doc as restrictive for all to authenticated;`);
+      expect(messages(await policyRule("PD149", cwd, config))).toStrictEqual([
+        `${MIGRATION}:1 permissive select policy a on public.doc has no using, so it grants nothing`,
+        `${MIGRATION}:2 permissive update policy b on public.doc has no using, so it grants nothing`,
+        `${MIGRATION}:3 permissive insert policy c on public.doc has no with check, so it grants nothing`,
+        `${MIGRATION}:4 restrictive all policy d on public.doc has no using, so it restricts nothing`,
+      ]);
+    });
+
+    it("accepts a restrictive update with only with check and a for all with only using", async () => {
+      const cwd =
+        migration(`create policy a on public.doc as restrictive for update to authenticated with check (owner_id is not null);
+create policy b on public.doc for all to authenticated using (true);`);
+      expect(await policyRule("PD149", cwd, config)).toStrictEqual([]);
+    });
+  });
+
+  describe("PD150 duplicate policy names", () => {
+    it("reports a second create policy of one name on one table", async () => {
+      const cwd =
+        migration(`create policy doc_read on public.doc for select to authenticated using (true);
+create policy doc_read on doc for select to authenticated using (false);`);
+      expect(messages(await policyRule("PD150", cwd, config))).toStrictEqual([
+        `${MIGRATION}:2 creates policy doc_read on public.doc, which ${MIGRATION}:1 already created, so the migration fails with policy already exists`,
+      ]);
+    });
+
+    it("accepts a drop, a rename, another table and the schema files beside the migrations", async () => {
+      const cwd = project({
+        [MIGRATION]: `create policy doc_read on public.doc for select to authenticated using (true);
+drop policy if exists doc_read on public.doc;
+create policy doc_read on public.doc for select to authenticated using (true);
+alter policy doc_read on public.doc rename to doc_read_old;
+create policy doc_read on public.doc for select to authenticated using (true);
+create policy doc_read on public.note for select to authenticated using (true);`,
+        "supabase/schemas/doc.sql": `create policy doc_read on public.doc for select to authenticated using (true);`,
+      });
+      expect(await policyRule("PD150", cwd, config)).toStrictEqual([]);
+    });
+  });
+
+  describe("PD151 a policy that reads its own table", () => {
+    it("reports a read of the policy's table in a subquery", async () => {
+      const cwd =
+        migration(`create policy members_read on public.organization_members for select to authenticated
+  using (organization_id in (select m.organization_id from organization_members m where m.user_id = (select auth.uid())));`);
+      expect(messages(await policyRule("PD151", cwd, config))).toStrictEqual([
+        `${MIGRATION}:1 policy members_read on public.organization_members reads public.organization_members itself, so every query on it fails with 42P17 infinite recursion detected in policy`,
+      ]);
+    });
+
+    it("accepts a read through a security definer helper and a read of another table", async () => {
+      const cwd =
+        migration(`create policy members_read on public.organization_members for select to authenticated
+  using (organization_id = any(array(select permdock.member_organization_ids())));
+create policy doc_read on public.doc for select to authenticated
+  using (exists (select 1 from public.organization_members m where m.organization_id = doc.org_id));`);
+      expect(await policyRule("PD151", cwd, config)).toStrictEqual([]);
+    });
+  });
+});

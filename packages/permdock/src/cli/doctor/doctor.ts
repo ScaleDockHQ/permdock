@@ -61,6 +61,7 @@ import { pd103, pd104, pd105, pd106, pd107, pd108, pd139 } from "./perf-sql.ts";
 import { pd109, pd110, pd114 } from "./perf-token.ts";
 import { pd125 } from "./pg-topo.ts";
 import { pd131 } from "./policy-count.ts";
+import { policyRule } from "./policy-rules.ts";
 import { pd017, pd019, pd021, pd024, pd026, pd033, pd035 } from "./policy.ts";
 import { pd083 } from "./postgrest.ts";
 import { pd058, pd084, pd102 } from "./powersync.ts";
@@ -518,6 +519,21 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     code,
     groups: ["rls", "sql", "performance"],
     run: (project) => check(project.cwd, project.config, project.files),
+  })),
+  ...(
+    [
+      ["PD146", ["rls", "sql", "performance"]],
+      ["PD147", ["rls", "sql", "performance"]],
+      ["PD148", ["rls", "sql", "policies"]],
+      ["PD149", ["rls", "sql", "policies"]],
+      ["PD150", ["rls", "sql", "policies"]],
+      ["PD151", ["rls", "sql", "policies"]],
+    ] as const
+  ).map(([code, groups]): DoctorCheck => ({
+    code,
+    groups,
+    run: (project) =>
+      policyRule(code, project.cwd, project.config, project.files),
   })),
   {
     code: "PD115",

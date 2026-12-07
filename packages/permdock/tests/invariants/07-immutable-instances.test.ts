@@ -31,6 +31,8 @@ const MEMO_CACHES: Readonly<Record<string, string>> = {
     "the generated factories' id sequence, reset by `resetFactories`; `permdock/testing` is no runtime entry",
   [path.join("better-supabase", "version-cache.ts")]:
     "one adapter per better-supabase cache, keyed weakly by the caller's cache",
+  [path.join("cli", "doctor", "policy-rules.ts")]:
+    "the policy rule findings of one doctor run, keyed weakly by that run's file reader",
 };
 
 function moduleState(file: string): string[] {
