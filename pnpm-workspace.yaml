@@ -162,7 +162,7 @@ catalog:
   "@ai-sdk/otel": 1.0.184
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.98.0
+  better-supabase: 0.99.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.9.0
   supabase: 3.4.0
@@ -279,10 +279,11 @@ minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
 # turbo 2.11.14 (published 2026-12-06 08:17 UTC) is taken before its release age (decision 0088).
 # Drop these entries after 2026-12-07 08:17 UTC.
-# better-supabase 0.98.0 (published 2026-12-06 23:40 UTC) is taken before its release age (decision 0089).
-# Drop that entry after 2026-12-07 23:40 UTC.
+# better-supabase 0.99.0 (published 2026-12-07 11:19 UTC) is taken before its release age (decision 0090):
+# its functions.idsReaching slot is what the provider fills from reachable_<root>_ids_by_permission.
+# Drop that entry after 2026-12-08 11:19 UTC.
 minimumReleaseAgeExclude:
-  - better-supabase@0.98.0
+  - better-supabase@0.99.0
   - turbo@2.11.14
   - eslint-plugin-turbo@2.11.14
   - "@turbo/linux-64@2.11.14"

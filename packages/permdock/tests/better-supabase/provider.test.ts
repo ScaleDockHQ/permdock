@@ -107,6 +107,11 @@ describe(authorizationProvider, () => {
         args: "uuid",
         role: "supabase_auth_admin",
       },
+      {
+        function: "permdock.reachable_tenant_ids_by_permission",
+        args: "text",
+        role: "authenticated",
+      },
       { function: "permdock.permdock_subject", role: "authenticated" },
       {
         function: "permdock.permdock_subject",
@@ -124,6 +129,25 @@ describe(authorizationProvider, () => {
         role: "postgres",
       },
     ]);
+  });
+
+  it("fills idsReaching from the reachable helper at the root scope", () => {
+    const provider = authorizationProvider({
+      manifest: supabaseHookManifestFixture,
+      catalog: emptyCatalog,
+    });
+    expect(provider.functions.idsReaching).toBe(
+      "permdock.reachable_tenant_ids_by_permission({permission})",
+    );
+    const older = authorizationProvider({
+      manifest: withRls({
+        helpers: supabaseHookManifestFixture.rls.helpers.filter(
+          (helper) => helper.name !== "reachable_tenant_ids_by_permission",
+        ),
+      }),
+      catalog: emptyCatalog,
+    });
+    expect(older.functions).not.toHaveProperty("idsReaching");
   });
 
   it("fills subjectForTenant, bootstrapPermissions and canIn at the root scope", () => {
@@ -191,6 +215,7 @@ describe(authorizationProvider, () => {
     });
     expect(provider.functions).not.toHaveProperty("subjectForTenant");
     expect(provider.functions).not.toHaveProperty("bootstrapPermissions");
+    expect(provider.functions).not.toHaveProperty("idsReaching");
     expect(provider.functions.canIn).toBe(
       "{tenant} in (select permdock.permitted_team_ids_by_permission({permission}))",
     );

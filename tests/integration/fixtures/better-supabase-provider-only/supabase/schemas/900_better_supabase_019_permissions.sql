@@ -1,6 +1,6 @@
 -- better-supabase module: permissions
 -- @bsb-block permissions@1 managed
--- @bsb-hash sha256:c0dadc38b50416b6a8f7a197a83fd55e7b8dec789dad8a4833e5f115da59d761
+-- @bsb-hash sha256:186dc22dd685afc9abb670d6979503b9c14e5572b0209d84b5d02eb1e5b4d9d3
 -- can(), tenant_ids_with() and is_platform(): one permission contract for policies and SQL modules, over a roles list, a role and permission catalog, an authorization provider or the app's own functions (blocks.permissions.model).
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -323,6 +323,25 @@ as $$
   end
 $$;
 
+-- can() for minting: whether the caller could hold the permission on some
+-- row, through a share or a row condition as well as a role. The api-keys
+-- module refuses a key scope the creator can't reach.
+create or replace function better_supabase.can_reach(scope text, scope_id text, permission text)
+returns boolean
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+  select better_supabase.can(can_reach.scope, can_reach.scope_id, can_reach.permission)
+    or (can_reach.scope in ('organization', 'tenant')
+      and not better_supabase.user_disabled(auth.uid())
+      and not better_supabase.tenant_disabled(can_reach.scope_id)
+      and better_supabase.cap_allows(can_reach.permission)
+      and can_reach.scope_id::text in (select t.id::text from permdock.reachable_organization_ids_by_permission(can_reach.permission) as t(id)))
+$$;
+
 -- The same question for another user, for checks such as an inviter's
 -- authority at accept time. The provider model answers through the provider's idsWithFor and isPlatformFor.
 create or replace function better_supabase.can_user(member uuid, scope text, scope_id text, permission text)
@@ -409,6 +428,8 @@ revoke execute on function better_supabase.operation_permission(text) from publi
 grant execute on function better_supabase.operation_permission(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.can(text, text, text) from public;
 grant execute on function better_supabase.can(text, text, text) to anon, authenticated, service_role;
+revoke execute on function better_supabase.can_reach(text, text, text) from public;
+grant execute on function better_supabase.can_reach(text, text, text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.tenant_ids_with(text) from public;
 grant execute on function better_supabase.tenant_ids_with(text) to anon, authenticated, service_role;
 revoke execute on function better_supabase.is_platform(text) from public;

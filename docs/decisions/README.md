@@ -95,3 +95,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0087](./0087-workflow-5-9-0-and-vercel-trust-excludes.md)        | workflow 5.9.0 is the catalog pin, with exact trust excludes for four Vercel packages, amending 0073 and 0074                        |
 | [0088](./0088-turbo-2-11-14-release-age.md)                       | turbo 2.11.14 skips the one-day release age                                                                                          |
 | [0089](./0089-better-supabase-0-98-0-pin-and-release-age.md)      | better-supabase 0.98.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0086                           |
+| [0090](./0090-better-supabase-0-99-0-pin-and-release-age.md)      | better-supabase 0.99.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0089                           |

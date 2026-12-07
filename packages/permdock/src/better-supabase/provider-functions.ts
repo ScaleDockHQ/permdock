@@ -48,6 +48,7 @@ type Template = Exclude<
   | "canIn"
   | "roleIn"
   | "roleOn"
+  | "idsReaching"
   | RowTemplate
 >;
 
@@ -176,6 +177,11 @@ const REQUEST_APPROVERS = "permdock_request_approver_ids";
  * trigger.
  */
 const ROLE_IN = "permdock_role_in";
+/**
+ * The root scope ids where the caller could hold a permission on some row,
+ * which better-supabase's `can_reach` reads to mint API keys against.
+ */
+const REACHABLE = "reachable_{scope}_ids_by_permission";
 
 const OPTIONAL: readonly Template[] = [
   "idsWithFor",
@@ -322,7 +328,7 @@ export type ProviderFunctions = {
  * unless `subject: false`; `subjectForTenant`, `bootstrapPermissions`
  * (`permdock_bootstrap_permissions(p_tenant)`), `canIn` (the tenant scope's ids
  * by permission, as a set) and `roleIn` (`permdock_role_in`) answer at the root
- * scope only.
+ * scope only, as does `idsReaching` (`reachable_<root>_ids_by_permission`).
  */
 export function providerFunctions(
   input: ProviderFunctionsInput,
@@ -449,6 +455,18 @@ export function providerFunctions(
   const canIn = listed("idsWith", tenantScope)
     ? `{tenant} in (select ${schema}.${sqlIdent(`permitted_${tenantScope}_ids_by_permission`)}({permission}))`
     : undefined;
+  const reachable = rootTenant
+    ? helpers.get(REACHABLE.replace("{scope}", tenantScope))
+    : undefined;
+  const idsReaching =
+    reachable === undefined
+      ? undefined
+      : call(
+          reachable.name,
+          "{permission}",
+          "authenticated",
+          argTypes(reachable.args),
+        );
   const rowTemplates =
     options.rowHelpers === true
       ? rowTemplatesOf(schema, manifest, requires, problems)
@@ -529,6 +547,7 @@ export function providerFunctions(
     ...(isApproverMany === undefined ? {} : { isApproverMany }),
     ...(permitted === undefined ? {} : { permitted }),
     ...(canIn === undefined ? {} : { canIn }),
+    ...(idsReaching === undefined ? {} : { idsReaching }),
     ...(subject === undefined ? {} : { subject }),
     ...(subjectForTenant === undefined ? {} : { subjectForTenant }),
     ...(bootstrapPermissions === undefined ? {} : { bootstrapPermissions }),
