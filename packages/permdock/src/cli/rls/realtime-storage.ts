@@ -231,6 +231,17 @@ function memberField(
   return undefined;
 }
 
+/**
+ * The `folder`-th folder of an object's `name`, null when the name has fewer
+ * folders: the value `(storage.foldername(name))[folder]` returns, without the
+ * PL/pgSQL call Postgres cannot inline. On 100,000 objects it takes about 8 ms
+ * against about 98 ms for `storage.foldername` (PD154).
+ */
+function folderSql(folder: number): string {
+  const n = String(folder);
+  return `(case when length(name) - length(replace(name, '/', '')) >= ${n} then split_part(name, '/', ${n}) end)`;
+}
+
 function storagePolicies(
   ctx: RlsSqlContext,
   facts: HelperTableFacts,
@@ -250,7 +261,7 @@ function storagePolicies(
           `PermDock CLI: ${where} permission '${key}' does not name a SQL resource`,
         );
       }
-      const path = `(storage.foldername(name))[${String(folder)}]`;
+      const path = folderSql(folder);
       const idType = idTypeOf(ctx, resource);
       const node = policy?.resources.get(resource);
       const idName = node?.id ?? "id";
