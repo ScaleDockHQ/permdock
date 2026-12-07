@@ -29,6 +29,7 @@ import type {
   PermittedScopeIdsOptions,
 } from "./may-use.ts";
 import type { MembershipFilter } from "./membership-filter.ts";
+import type { OpenUnion } from "./open-union.ts";
 import type { AdapterId } from "./open-union.ts";
 import type { Operation } from "./operations.ts";
 import type { Permission, ResourceNode, RowOf } from "./permission-types.ts";
@@ -63,7 +64,11 @@ import {
 import { scopeList } from "./scopes.ts";
 import { parseSnapshot } from "./snapshot.ts";
 import { sourceMemo } from "./source-memo.ts";
-import { heldRoleNamesIn, tenantsOf } from "./tenancy.ts";
+import {
+  customRoleOwnersOf,
+  heldRoleNamesForOwner,
+  tenantsOf,
+} from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -503,17 +508,17 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
    */
   readonly assignableRoles: (options?: {
     readonly tenant?: string;
-    readonly scope?: "global";
+    readonly scope?: OpenUnion<"global">;
   }) => readonly Role[];
   /**
    * The custom-role ceiling the subject may hand out: in a tenant (empty
-   * without one), or with `scope: 'global'` for platform custom roles, the
-   * allows of assignable global roles the subject holds. A snapshot answers
-   * only the tenant form.
+   * without one), at a managing scope (`scope` plus `tenant`), or with `scope:
+   * 'global'` for platform custom roles, the allows of assignable global roles
+   * the subject holds. A snapshot answers only the tenant form.
    */
   readonly assignablePermissions: (options?: {
     readonly tenant?: string;
-    readonly scope?: "global";
+    readonly scope?: OpenUnion<"global">;
   }) => readonly Permission[];
   /**
    * The levels of `permission` (`resource(…, { levels })`) the subject may hand
@@ -522,7 +527,10 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
    */
   readonly assignableLevels: (
     permission: Permission,
-    options?: { readonly tenant?: string; readonly scope?: "global" },
+    options?: {
+      readonly tenant?: string;
+      readonly scope?: OpenUnion<"global">;
+    },
   ) => readonly string[];
   /**
    * Whether `permission` could be granted to the subject for some row, within
@@ -697,16 +705,17 @@ function instantiate(
   };
   const scopes = scopeList(policy.scopes);
   const tenants = tenantsOf(subject.principal, scopes);
+  const roleOwners = customRoleOwnersOf(subject.principal, scopes);
   const roleSource = roleSourceFor(options.customRoles, subject, auth);
   const customRoles = customRolesFor(
     roleSource,
-    tenants,
+    roleOwners,
     auth,
     subject.principal === null ? undefined : (subject.principal.roles ?? []),
-    (tenant) => heldRoleNamesIn(subject.principal, scopes, tenant),
+    (owner) => heldRoleNamesForOwner(subject.principal, scopes, owner),
     memo,
   );
-  const assignable = assignableNamesFor(roleSource, tenants, auth);
+  const assignable = assignableNamesFor(roleSource, roleOwners, auth);
   const approvals = options.approvalPolicies?.load(policy, tenants, auth);
   const build = (
     roles: readonly CustomRole[],

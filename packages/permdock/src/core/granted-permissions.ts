@@ -146,7 +146,9 @@ function teamOf(
   options: GrantedPermissionsOptions,
 ): string | undefined {
   const second = scopeList(policy.scopes)[1];
-  return second !== undefined && options.scope === second.name
+  return second !== undefined &&
+    second.manages === undefined &&
+    options.scope === second.name
     ? options.id
     : undefined;
 }

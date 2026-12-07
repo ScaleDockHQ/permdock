@@ -384,6 +384,9 @@ function checkActKind(
     (value) => typeof value === "boolean",
     "a boolean",
   );
+  optional(level, "session_kind", path, issues, isString, "a string");
+  optional(level, "tenant_id", path, issues, isString, "a string");
+  optional(level, "grant_ref", path, issues, isString, "a string");
 }
 
 function checkAct(value: unknown, issues: Issues): void {

@@ -5,6 +5,7 @@ import type { EvalEnv } from "./events.ts";
 import type { GrantedPermissionsOptions } from "./granted-permissions.ts";
 import type { InstanceEnv } from "./instance-env.ts";
 import type { MembershipFilter } from "./membership-filter.ts";
+import type { OpenUnion } from "./open-union.ts";
 import type {
   DecideIdsOptions,
   DecideOptions,
@@ -96,7 +97,10 @@ export function buildInstance(
     relationCache,
     policy.resources,
   );
-  const assignableAt = (tenant: string | undefined): Assignable =>
+  const assignableAt = (
+    tenant: string | undefined,
+    scope?: string,
+  ): Assignable =>
     assignableIn(
       policy,
       subject,
@@ -104,6 +108,9 @@ export function buildInstance(
       customGrants,
       tenant,
       tenant === undefined ? undefined : envBase.assignable?.get(tenant),
+      nowSeconds(),
+      false,
+      scope,
     );
   const assignableGlobal = (): Assignable =>
     assignableIn(
@@ -661,26 +668,34 @@ export function buildInstance(
     },
     assignableRoles(options?: {
       readonly tenant?: string;
-      readonly scope?: "global";
+      readonly scope?: OpenUnion<"global">;
     }): readonly Role[] {
       if (options?.scope === "global") {
         return assignableGlobal().roles.filter((leaf) => leaf.on === undefined);
       }
-      return assignableAt(options?.tenant ?? subject.principal?.tenant).roles;
+      return assignableAt(
+        options?.tenant ?? subject.principal?.tenant,
+        options?.scope,
+      ).roles;
     },
     assignablePermissions(options?: {
       readonly tenant?: string;
-      readonly scope?: "global";
+      readonly scope?: OpenUnion<"global">;
     }): readonly Permission[] {
       if (options?.scope === "global") {
         return assignableGlobal().permissions;
       }
       const tenant = options?.tenant ?? subject.principal?.tenant;
-      return tenant === undefined ? [] : assignableAt(tenant).permissions;
+      return tenant === undefined
+        ? []
+        : assignableAt(tenant, options?.scope).permissions;
     },
     assignableLevels(
       permission: Permission,
-      options?: { readonly tenant?: string; readonly scope?: "global" },
+      options?: {
+        readonly tenant?: string;
+        readonly scope?: OpenUnion<"global">;
+      },
     ): readonly string[] {
       const of = (found: Assignable): readonly string[] =>
         (Object.hasOwn(found.levels, permission.key)
@@ -690,7 +705,9 @@ export function buildInstance(
         return of(assignableGlobal());
       }
       const tenant = options?.tenant ?? subject.principal?.tenant;
-      return tenant === undefined ? [] : of(assignableAt(tenant));
+      return tenant === undefined
+        ? []
+        : of(assignableAt(tenant, options?.scope));
     },
     mayUse(permission) {
       mayUseFor ??= mayUseOf(instance);
@@ -731,8 +748,8 @@ export function buildInstance(
     customGrants,
     relations,
     relationCache,
-    assignable: (tenant) =>
-      tenant === undefined ? assignableGlobal() : assignableAt(tenant),
+    assignable: (tenant, scope) =>
+      tenant === undefined ? assignableGlobal() : assignableAt(tenant, scope),
     now: () => nowSeconds(),
     simulateWith: (run) => {
       const evaluated: (readonly [Permission, unknown, Decision])[] = [];

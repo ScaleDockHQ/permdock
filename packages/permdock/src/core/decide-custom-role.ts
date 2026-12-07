@@ -9,6 +9,7 @@ import type { CustomRole } from "./subject.ts";
 
 import { isReadonlyArray, isRecord } from "./compact.ts";
 import {
+  customRoleScope,
   isGlobalCustomRole,
   isSharedCustomRole,
   validateCustomRole,
@@ -16,6 +17,7 @@ import {
 import { freezeDeep } from "./freeze.ts";
 import { internalsOf } from "./internals.ts";
 import { findPermission } from "./permission-registry.ts";
+import { findScope, isManagingScope, scopeList } from "./scopes.ts";
 
 /**
  * `granted`: the editor may save the role as written, and `permissions` lists
@@ -134,9 +136,15 @@ export function decideCustomRole(
   if (!validation.ok) {
     return denied("validation", { dropped: validation.dropped });
   }
+  const scopes = scopeList(policy.scopes);
+  const roleScope = customRoleScope(role, scopes);
+  const managing =
+    roleScope !== undefined && isManagingScope(findScope(scopes, roleScope));
   const at = isGlobalCustomRole(role)
     ? ({ scope: "global" } as const)
-    : { tenant: role.tenant ?? "" };
+    : managing
+      ? { scope: roleScope, tenant: role.tenant ?? "" }
+      : { tenant: role.tenant ?? "" };
   const offered = new Set(
     instance.assignablePermissions(at).map((leaf) => leaf.key),
   );

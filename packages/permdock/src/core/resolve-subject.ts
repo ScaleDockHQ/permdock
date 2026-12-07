@@ -30,6 +30,7 @@ import { normalizeMemberships, scopeList, tenantOf } from "./scopes.ts";
 import { sourceMemo } from "./source-memo.ts";
 import { sourceName } from "./source-name.ts";
 import { anonymousSubject, isSubject } from "./subject.ts";
+import { supportTenantOf } from "./support-tenant.ts";
 import { resolveActiveTenant } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 
@@ -373,6 +374,8 @@ function finishSubject(
   }
   const scopes = scopeList(policy.scopes);
   const held = heldTenantOf(assembled.principal);
+  const supportBound = supportTenantOf(assembled.actor);
+  const bound = supportBound ?? held;
   const contact = isContact(assembled.principal);
   const normalized = checkMembershipX(
     normalizeMemberships(input, scopes),
@@ -384,21 +387,30 @@ function finishSubject(
     contact ? [] : assembled.principal.roles,
     contact ? contactMemberships(normalized) : normalized,
   );
-  const roles = held === undefined ? kinds.roles : [];
+  const roles = bound === undefined ? kinds.roles : [];
   const memberships =
-    held === undefined
+    bound === undefined
       ? kinds.memberships
-      : outsideHeld(held, options)
+      : outsideHeld(bound, options)
         ? []
         : kinds.memberships.filter(
-            (membership) => tenantOf(membership, scopes) === held,
+            (membership) => tenantOf(membership, scopes) === bound,
           );
   const plans = contact
     ? []
     : [...new Set([...(assembled.principal.plans ?? []), ...extra.plans])];
   const activeTenant = contact
     ? undefined
-    : activeTenantOf(policy, assembled, memberships, options);
+    : supportBound === undefined
+      ? activeTenantOf(policy, assembled, memberships, options)
+      : activeTenantOf(
+          policy,
+          assembled,
+          memberships,
+          options.tenant === undefined
+            ? { ...options, tenant: supportBound }
+            : options,
+        );
   const withMemberships: Principal = freezeCopy(
     compact<Principal>({
       ...assembled.principal,

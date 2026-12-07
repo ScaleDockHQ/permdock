@@ -10,7 +10,7 @@ import { holdsCustomRole, holdsGlobalCustomRole } from "./custom-roles.ts";
 import { flattenGrantee } from "./grantee.ts";
 import { declaredRoleNames } from "./policy.ts";
 import { expandRoleNames } from "./role-loading.ts";
-import { keepsPermission, scopeList, tenantOf } from "./scopes.ts";
+import { customRoleOwnerOf, keepsPermission, scopeList } from "./scopes.ts";
 import { placeRequirements } from "./snapshot-requires.ts";
 import { isMembershipExpired, partitionsOf, scopeField } from "./tenancy.ts";
 import { isActive } from "./validity.ts";
@@ -90,7 +90,7 @@ export function keyHolding(
           membership.roles,
           declared,
           customRoles,
-          tenantOf(membership, scopes),
+          customRoleOwnerOf(membership, scopes),
         ).roles,
       ),
     }));
