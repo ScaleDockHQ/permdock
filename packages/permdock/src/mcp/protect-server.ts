@@ -4,8 +4,9 @@ import type {
   ScopeChallengeHandler,
 } from "@modelcontextprotocol/server";
 
+import type { Operation } from "../core/operations.ts";
 import type { Permission, ToolHints } from "../core/permission-types.ts";
-import type { Access, McpChecks } from "./call-check.ts";
+import type { Access, CalledOperation, McpChecks } from "./call-check.ts";
 import type { ChallengeInput, Context, Reach } from "./mcp-auth.ts";
 import type {
   GuardedMcpServer,
@@ -119,6 +120,63 @@ function annotationsOf(access: Access): ToolHints {
       ? { idempotentHint: true }
       : {}),
   };
+}
+
+/**
+ * The entry of the `operations` option a tool config names with `operation`.
+ * Throws for anything else, and for a config that also sets `permission` or
+ * `anyOf`: an operation has one permission.
+ */
+function operationOf(
+  checks: McpChecks,
+  name: string,
+  config: Readonly<Record<string, unknown>>,
+): Operation {
+  const given = config["operation"];
+  if (config["permission"] !== undefined) {
+    throw new TypeError(
+      `permdock/mcp: tool ${name} sets both operation and permission; the operation supplies the permission.`,
+    );
+  }
+  if (config["anyOf"] !== undefined) {
+    throw new TypeError(
+      `permdock/mcp: tool ${name} sets anyOf, which an operation's one permission cannot take.`,
+    );
+  }
+  const operationName = isRecord(given) ? given["name"] : undefined;
+  if (typeof operationName !== "string") {
+    throw new TypeError(
+      `permdock/mcp: tool ${name} needs operation to be an entry of the operations option.`,
+    );
+  }
+  const operations = checks.options.operations ?? {};
+  const listed = Object.hasOwn(operations, operationName)
+    ? operations[operationName]
+    : undefined;
+  const permission = isRecord(given) ? given["permission"] : undefined;
+  if (
+    listed === undefined ||
+    !isRecord(permission) ||
+    permission["key"] !== listed.permission.key
+  ) {
+    throw new TypeError(
+      `permdock/mcp: tool ${name} names operation ${operationName}, which the operations option does not list.`,
+    );
+  }
+  return listed;
+}
+
+/**
+ * `openWorldHint` of a tool that names an operation: whether it lists
+ * `external`.
+ */
+function openWorld(operation: CalledOperation | undefined): {
+  readonly openWorldHint?: boolean;
+} {
+  const effects = operation?.meta.effects;
+  return effects === undefined
+    ? {}
+    : { openWorldHint: effects.includes("external") };
 }
 
 const UI_SCHEME = "ui://";
@@ -335,9 +393,16 @@ export function protectServer(
     loaders: ToolLoaders,
     handler: Handler,
     longRunning: boolean,
+    operation: CalledOperation | undefined,
   ): Handler => {
     const [only, ...rest] = access.permissions;
-    const extra = { after: announce, capabilities, tool, name: tool };
+    const extra = compact({
+      after: announce,
+      capabilities,
+      tool,
+      name: tool,
+      operation,
+    });
     if (only !== undefined && rest.length === 0 && loaders.rows === undefined) {
       return guard(checks, only, loaders.data, handler, toolArgs, toolRefusal, {
         ...extra,
@@ -362,7 +427,13 @@ export function protectServer(
     name: string,
     config: Readonly<Record<string, unknown>>,
   ): Access | null => {
-    const fields = ["data", "rows", "longRunning", "anyOf"] as const;
+    const fields = [
+      "data",
+      "rows",
+      "longRunning",
+      "anyOf",
+      "operation",
+    ] as const;
     if (enforcement !== undefined) {
       for (const field of fields) {
         if (config[field] !== undefined) {
@@ -419,9 +490,19 @@ export function protectServer(
     loaders: ToolLoaders,
     handler: Handler,
     longRunning: boolean,
+    operation: CalledOperation | undefined,
   ): Handler =>
     enforcement === undefined && access !== null && reach !== undefined
-      ? guardTool(tool, access, reach, declared, loaders, handler, longRunning)
+      ? guardTool(
+          tool,
+          access,
+          reach,
+          declared,
+          loaders,
+          handler,
+          longRunning,
+          operation,
+        )
       : async (...params: unknown[]): Promise<unknown> => {
           const result: unknown = await handler(...params);
           await announce(contextOf(params.at(-1)));
@@ -429,9 +510,25 @@ export function protectServer(
         };
   const registerTool = (
     name: string,
-    config: Readonly<Record<string, unknown>>,
+    given: Readonly<Record<string, unknown>>,
     handler: Handler,
   ): Registered => {
+    const operation =
+      enforcement === undefined && given["operation"] !== undefined
+        ? operationOf(checks, name, given)
+        : undefined;
+    const config: Readonly<Record<string, unknown>> =
+      operation === undefined
+        ? given
+        : compact<Record<string, unknown>>({
+            ...given,
+            operation: undefined,
+            permission: operation.permission,
+            data:
+              given["data"] === undefined && given["rows"] === undefined
+                ? operation.data
+                : given["data"],
+          });
     const access = toolAccessFor(name, config);
     const [lead, ...others] = access?.permissions ?? [];
     const permission = others.length === 0 ? lead : undefined;
@@ -448,6 +545,7 @@ export function protectServer(
     }
     const {
       permission: _permission,
+      operation: _operation,
       anyOf: _anyOf,
       data,
       rows,
@@ -481,7 +579,11 @@ export function protectServer(
         annotations:
           access === null
             ? ownAnnotations
-            : { ...annotationsOf(access), ...ownAnnotations },
+            : {
+                ...annotationsOf(access),
+                ...openWorld(operation),
+                ...ownAnnotations,
+              },
         scopeChallenge:
           reach === undefined
             ? ownChallenge
@@ -492,7 +594,16 @@ export function protectServer(
                 challengeInput(checks),
               ),
       }),
-      wrapTool(tool, access, reach, declared, loaders, handler, longRunning),
+      wrapTool(
+        tool,
+        access,
+        reach,
+        declared,
+        loaders,
+        handler,
+        longRunning,
+        operation,
+      ),
     );
     tools.set(name, access);
     if (declared !== undefined) {
@@ -508,7 +619,16 @@ export function protectServer(
     guardUpdates(
       registered,
       (callback) =>
-        wrapTool(tool, access, reach, declared, loaders, callback, longRunning),
+        wrapTool(
+          tool,
+          access,
+          reach,
+          declared,
+          loaders,
+          callback,
+          longRunning,
+          operation,
+        ),
       (from, to) => {
         tools.delete(from);
         toolScopes.delete(from);

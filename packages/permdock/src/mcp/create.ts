@@ -72,6 +72,7 @@ export function createPermDock<TUser, TPrincipal extends Principal = Principal>(
       },
       tenant: tenantOf(options.tenant),
       store: options.store,
+      tools: options.operations,
       adapter: "mcp",
       boundary: "mcp-args" as const,
       wrap: composeWraps(options.otel, options.wrap),
