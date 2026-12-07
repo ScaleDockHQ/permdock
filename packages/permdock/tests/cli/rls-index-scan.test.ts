@@ -1,4 +1,10 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
@@ -9,6 +15,7 @@ import {
   tablesFromSql,
   withoutServedTargets,
 } from "../../src/cli/rls/index-scan.ts";
+import { withSqlMemo } from "../../src/cli/sql/memo.ts";
 
 const SQL = `
 -- create index on public.ignored (x);
@@ -145,6 +152,36 @@ CREATE INDEX permdock_notes_user_id_idx ON public.notes USING btree (user_id);
       );
       expect(await indexKeysFromProject(own)).toStrictEqual({});
       expect([...(await tablesFromProject(own))]).toStrictEqual([]);
+    } finally {
+      rmSync(own, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps each file's keys and tables in the facts cache between runs", async () => {
+    const own = mkdtempSync(path.join(TMP, "index-scan-cache-"));
+    const cacheDir = path.join(own, "cache");
+    try {
+      const dir = path.join(own, "supabase/schemas");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        path.join(dir, "jobs.sql"),
+        "create table public.jobs (id uuid primary key, owner_id uuid);\ncreate index jobs_owner on public.jobs (owner_id);\n",
+      );
+      const scan = () =>
+        withSqlMemo({ cacheDir }, async () => ({
+          keys: await indexKeysFromProject(own),
+          tables: [...(await tablesFromProject(own))],
+        }));
+      const first = await scan();
+      expect(first).toStrictEqual({
+        keys: { "public.jobs": [["id"], ["owner_id"]] },
+        tables: ["public.jobs"],
+      });
+      const stored = readdirSync(cacheDir, { recursive: true }).filter((file) =>
+        String(file).includes("index-scan-1"),
+      );
+      expect(stored.length).toBeGreaterThan(0);
+      expect(await scan()).toStrictEqual(first);
     } finally {
       rmSync(own, { recursive: true, force: true });
     }

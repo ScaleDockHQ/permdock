@@ -2,12 +2,14 @@ import { readFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 
 import type { SqlNode, SqlRelation } from "../sql/ast.ts";
+import type { SqlFactsReader } from "../sql/memo.ts";
 import type { IndexTarget } from "./indexes.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { sqlFiles } from "../files.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
 import { parseSqlLenient, readRelation, stringValues } from "../sql/ast.ts";
+import { sqlFacts } from "../sql/memo.ts";
 
 /**
  * An index PermDock generated (`permdock_<table>_<columns>_idx`), in the
@@ -117,8 +119,14 @@ function statementKeys(
 export async function indexKeysFromSql(
   sql: string,
 ): Promise<Readonly<Record<string, readonly (readonly string[])[]>>> {
-  const keys: Record<string, string[][]> = {};
-  for (const statement of await parseSqlLenient(sql)) {
+  return keysOf(await parseSqlLenient(sql));
+}
+
+function keysOf(
+  statements: readonly SqlNode[],
+): Record<string, (readonly string[])[]> {
+  const keys: Record<string, (readonly string[])[]> = {};
+  for (const statement of statements) {
     for (const [table, columns] of statementKeys(statement)) {
       if (columns.length > 0) {
         (keys[table] ??= []).push(columns);
@@ -127,6 +135,45 @@ export async function indexKeysFromSql(
   }
   return keys;
 }
+
+/** What one SQL file adds to the project's index keys and tables. */
+interface FileScan {
+  readonly keys: Readonly<Record<string, readonly (readonly string[])[]>>;
+  readonly tables: readonly string[];
+}
+
+function isStrings(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((item: unknown) => typeof item === "string")
+  );
+}
+
+function isFileScan(value: unknown): value is FileScan {
+  if (!isRecord(value) || !isRecord(value["keys"])) {
+    return false;
+  }
+  return (
+    isStrings(value["tables"]) &&
+    Object.values(value["keys"]).every(
+      (list: unknown) => Array.isArray(list) && list.every(isStrings),
+    )
+  );
+}
+
+/**
+ * One parse of a file for both project scans, kept on disk between runs, so a
+ * warm `generate` parses no unchanged file.
+ */
+const FILE_SCAN: SqlFactsReader<FileScan> = {
+  name: "index-scan",
+  version: 1,
+  read: async (text) => {
+    const statements = await parseSqlLenient(text);
+    return { keys: keysOf(statements), tables: [...tablesOf(statements)] };
+  },
+  revive: (value) => (isFileScan(value) ? value : undefined),
+};
 
 /**
  * The SQL files under the migration and schema folders of `cwd`, without the
@@ -148,7 +195,7 @@ export async function indexKeysFromProject(
 ): Promise<Readonly<Record<string, readonly (readonly string[])[]>>> {
   const all: Record<string, (readonly string[])[]> = {};
   for (const file of appSqlFiles(cwd)) {
-    const keys = await indexKeysFromSql(readFileSync(file, "utf8"));
+    const { keys } = await sqlFacts(FILE_SCAN, readFileSync(file, "utf8"));
     for (const [table, list] of Object.entries(keys)) {
       (all[table] ??= []).push(...list);
     }
@@ -158,8 +205,12 @@ export async function indexKeysFromProject(
 
 /** Every `schema.table` the SQL creates, temporary tables left out. */
 export async function tablesFromSql(sql: string): Promise<ReadonlySet<string>> {
+  return tablesOf(await parseSqlLenient(sql));
+}
+
+function tablesOf(statements: readonly SqlNode[]): Set<string> {
   const tables = new Set<string>();
-  for (const statement of await parseSqlLenient(sql)) {
+  for (const statement of statements) {
     const into: unknown = statement.node["into"];
     const relation =
       statement.kind === "CreateStmt"
@@ -183,7 +234,8 @@ export async function tablesFromProject(
 ): Promise<ReadonlySet<string>> {
   const all = new Set<string>();
   for (const file of appSqlFiles(cwd)) {
-    for (const table of await tablesFromSql(readFileSync(file, "utf8"))) {
+    const { tables } = await sqlFacts(FILE_SCAN, readFileSync(file, "utf8"));
+    for (const table of tables) {
       all.add(table);
     }
   }
