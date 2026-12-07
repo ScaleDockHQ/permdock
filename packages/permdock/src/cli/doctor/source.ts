@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
-import { createVisitor, jiti, parseSync, parseTree } from "../core/optional.ts";
+import { jiti, parseSync, parseTree } from "../core/optional.ts";
+import { visitTree } from "../core/visit.ts";
 
 /**
  * Entries a client file must not import; `tests/cli/doctor-entries.test.ts`
@@ -299,7 +300,7 @@ function permdockOptionObjects(
   const namespaces = new Set<string>();
   const constants = new Map<string, ObjectExpression>();
   const calls: CallExpression[] = [];
-  createVisitor({
+  visitTree(program, {
     ImportDeclaration(node) {
       if (
         node.importKind === "type" ||
@@ -333,7 +334,7 @@ function permdockOptionObjects(
     CallExpression(node) {
       calls.push(node);
     },
-  }).visit(program);
+  });
   const objects: ObjectExpression[] = [];
   const collect = (node: OptionExpression): void => {
     const value = unwrapped(node);

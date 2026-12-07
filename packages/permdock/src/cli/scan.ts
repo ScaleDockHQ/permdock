@@ -1,4 +1,4 @@
-import type { Program, VisitorObject } from "oxc-parser";
+import type { Program } from "oxc-parser";
 
 import { readFileSync } from "node:fs";
 
@@ -11,7 +11,8 @@ import type {
 } from "./types.ts";
 
 import { CliError, describeError } from "./core/errors.ts";
-import { createVisitor, parseTree, visitorKeyTypes } from "./core/optional.ts";
+import { parseTree } from "./core/optional.ts";
+import { walkNodes } from "./core/visit.ts";
 import { rel } from "./files.ts";
 import { mayName } from "./source/program.ts";
 
@@ -724,10 +725,7 @@ function collectObjectKeys(node: Estree | undefined, into: Set<string>): void {
   }
 }
 
-/**
- * Every node in source order, with its parent: Oxc nodes carry none, so enter
- * and exit keep a stack.
- */
+/** Every node in source order, with its parent and ancestors. */
 function walk(
   program: Program,
   visit: (
@@ -736,17 +734,5 @@ function walk(
     ancestors: readonly Estree[],
   ) => void,
 ): void {
-  const stack: Estree[] = [];
-  const handlers: Record<string, (node: Estree) => void> = {};
-  for (const type of visitorKeyTypes()) {
-    handlers[type] = (node) => {
-      visit(node, stack.at(-1), stack);
-      stack.push(node);
-    };
-    handlers[`${type}:exit`] = () => {
-      stack.pop();
-    };
-  }
-  // SAFETY: one handler per type in the visitor keys; Estree is an all-optional view of every Oxc node.
-  createVisitor(handlers as VisitorObject).visit(program);
+  walkNodes<Estree>(program, visit);
 }
