@@ -989,6 +989,8 @@ PERMDOCK_CLOUD_TOKEN=... permdock rls generate --project production --check
 
 `--helpers-only` (or `rls.helpersOnly: true`) writes the helpers, their `role_permissions` seeds and the scaffold, and no table grants or `enable row level security`. The only table policies it writes are the restrictive [read-only actor](#read-only-actors) ones on the tables `rls.tables` names, with `rls.readOnlyActors`. Add `rls.rowHelpers: true` (or a list of resources) for `permitted_<resource>_rows('<permission>')`, the rows one permission reaches with every graph and `requires` rule applied, so the hand-written policies call it instead of restating closure walks and link hops ([row helpers](/docs/adapters/rls#row-helpers)). It is for a project whose policies stay hand-written and call `permdock_has`, `permitted_<scope>_ids` and `member_<scope>_ids` directly, usually after [`migrate`](#migrate) has moved them off a home-grown set of helpers. It needs `--target sql` and combines with `--split helpers` (a `policies` part is an error). With `--fields views` it also writes the [field views](/docs/adapters/rls#field-security), in the output or the `helpers` part, so a portal role whose grants list `fields` reads its columns through `<table>_visible` while the row policies stay hand-written; `--revoke-columns` is refused, because the table grants are yours, so revoke the restricted columns from client roles in them. With `rls.readOnlyActors`, call `permdock_actor_may_write()` from each hand-written write policy ([read-only actors](#read-only-actors)). `verify --introspect` then checks the helpers and the hand-written policies' keys instead of the generated policies.
 
+To write the hand-written policies themselves, `permdock/rls` builds them from the database types and has presets for owner, tenant member, tenant role, public read, soft delete and Storage folder tables ([Postgres RLS](/docs/adapters/rls#hand-written-policies-permdockrls)).
+
 ## migrate
 
 ```bash
@@ -1232,6 +1234,51 @@ supabase test db
 ```
 
 `permdock/testing` exposes the same runner for Vitest.
+
+### Personas
+
+`rls.verify.personas` names the actors a team reasons about, and every fixture then also runs as each of them. A persona is a subject, with the same `id`, `roles`, `tenant`, `memberships` and `claims` a fixture subject takes, or `'anonymous'`, which runs as `anon` with no claims. A fixture's `personas` map states the outcome for some of them; a persona the map leaves out is still checked for parity between `can()` and the database.
+
+```ts title="permdock.config.ts"
+export default defineConfig({
+  rls: {
+    verify: {
+      personas: {
+        owner: {
+          id: "u1",
+          memberships: [{ scope: "organization", id: "o1", roles: ["owner"] }],
+        },
+        viewer: {
+          id: "u2",
+          memberships: [{ scope: "organization", id: "o1", roles: ["viewer"] }],
+        },
+        outsider: { id: "u3" },
+        anon: "anonymous",
+      },
+    },
+  },
+});
+```
+
+```json title="rls.fixtures.json"
+[
+  {
+    "subject": { "id": "u1" },
+    "row": { "id": "i1", "organization_id": "o1" },
+    "action": "invoice.update",
+    "personas": { "owner": "granted", "viewer": "denied", "anon": "denied" }
+  }
+]
+```
+
+The run prints the access matrix after the summary, one line per fixture row and action with the outcome `can()` gave for each persona, and a cell the database decides differently is a `parity-mismatch` finding:
+
+```text
+access matrix (in process; a parity-mismatch finding marks a cell the database decides differently):
+  invoice.update i1: owner granted, viewer denied, outsider denied, anon denied
+```
+
+A stated outcome that `can()` contradicts fails as `invoice.update as viewer: in-process granted, expected denied`. A fixture that names a persona the config does not declare is a config error, so a typo cannot pass. `--kind pgtap` writes one check per persona, the anonymous one under `set local role "anon"`. This differs from `--personas roles`, which adds one `select` per role the fixtures already hold.
 
 ### Accepted findings
 
