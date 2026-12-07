@@ -427,6 +427,7 @@ function discover(grant: Grant, item: Grantee, ctx: Discovery): Promise<void> {
     case "plan":
     case "actor":
     case "assurance":
+    case "bot":
     case "inherit":
       ctx.incomplete();
       return Promise.resolve();

@@ -155,8 +155,8 @@ function accessOf(
 /**
  * Every grant RLS must enforce: role grants and top-level `definePolicy({
  * grants })` alike (`policy.grants` holds both). A grantee Postgres cannot see
- * (plan, actor) fails with the permission named. An `assurance()` grantee on an
- * allow is returned in `assurance` when the caller can compile it (`{
+ * (plan, actor, bot) fails with the permission named. An `assurance()` grantee
+ * on an allow is returned in `assurance` when the caller can compile it (`{
  * assurance: true }`, the supabase table policies); otherwise it fails too.
  */
 export function collectGrants(
@@ -199,6 +199,10 @@ export function collectGrants(
           }
           throw configError(
             `PermDock CLI: grant ${grant.permission.key} is limited to an assurance grantee, which RLS compiles only on an allow in the supabase dialect's table policies; enforce it in the application`,
+          );
+        case "bot":
+          throw configError(
+            `PermDock CLI: grant ${grant.permission.key} is limited to a bot grantee, which reads the request's bot check that Postgres never sees; enforce it in the application`,
           );
         case "plan":
           throw configError(

@@ -4,6 +4,7 @@ import type { ResourceNode } from "./permission-types.ts";
 import type { Scope } from "./scopes.ts";
 import type { Subject } from "./subject.ts";
 
+import { botVerdict } from "./bot.ts";
 import { compact } from "./compact.ts";
 import { inheritCondition, relationCondition } from "./grantee-conditions.ts";
 import { flattenGrantee } from "./grantee.ts";
@@ -99,6 +100,23 @@ function matchOne(
         if (authTime === undefined || now - authTime > grantee.maxAge) {
           return { matched: false, reason: "insufficient-user-authentication" };
         }
+      }
+      return { matched: true };
+    }
+    case "bot": {
+      // A verified Web Bot Auth signature is a verified bot, whatever the bot check said.
+      const verdict =
+        subject.actor?.kind === "web-bot-auth"
+          ? "verified-bot"
+          : botVerdict(subject.context);
+      if (verdict === "human") {
+        return { matched: false, reason: "no-grant" };
+      }
+      if (grantee.verified === false && verdict === "verified-bot") {
+        return { matched: false, reason: "no-grant" };
+      }
+      if (grantee.verified === true && verdict !== "verified-bot") {
+        return { matched: false, reason: "no-grant" };
       }
       return { matched: true };
     }

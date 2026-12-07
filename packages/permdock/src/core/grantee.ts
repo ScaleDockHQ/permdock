@@ -48,6 +48,16 @@ export type AssuranceGrantee = {
   readonly maxAge?: number;
 };
 
+/**
+ * Who the request came from, as a bot check judged it (`context.bot`, set by
+ * `botContext` in `permdock/botid`), or a verified Web Bot Auth signer (actor
+ * kind `web-bot-auth`), which counts as a verified bot. Matches every request
+ * not judged `human`, a missing or malformed verdict included. `verified:
+ * false` leaves out verified bots (search engines, signed AI assistants);
+ * `verified: true` matches only them.
+ */
+export type BotGrantee = { readonly kind: "bot"; readonly verified?: boolean };
+
 export type InheritGrantee = {
   readonly kind: "inherit";
   readonly permission: string;
@@ -63,7 +73,8 @@ export type Grantee =
   | RelationGrantee
   | PlanGrantee
   | ActorGrantee
-  | AssuranceGrantee;
+  | AssuranceGrantee
+  | BotGrantee;
 
 export type GranteeInput =
   | Grantee
@@ -227,6 +238,16 @@ export function assurance(options: {
       amr,
       maxAge: options.maxAge,
     }),
+  );
+}
+
+/**
+ * A grantee for automated visitors, read from `context.bot`. A request with no
+ * verdict counts as a bot, so `deny(..., { to: bot() })` fails closed.
+ */
+export function bot(options: { readonly verified?: boolean } = {}): BotGrantee {
+  return freezeDeep(
+    compact<BotGrantee>({ kind: "bot" as const, verified: options.verified }),
   );
 }
 

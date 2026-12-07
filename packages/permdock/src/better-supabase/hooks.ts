@@ -216,6 +216,7 @@ function matches(
         case "anyone":
         case "assurance":
         case "authenticated":
+        case "bot":
         case "inherit":
         case "plan":
         case "relation":

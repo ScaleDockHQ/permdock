@@ -58,7 +58,8 @@ function walk(
         case "role":
         case "plan":
         case "actor":
-        case "assurance": {
+        case "assurance":
+        case "bot": {
           break;
         }
         default: {

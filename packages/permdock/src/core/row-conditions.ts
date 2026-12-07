@@ -5,6 +5,7 @@ const ROW_GRANTEES: ReadonlySet<string> = new Set([
   "plan",
   "actor",
   "assurance",
+  "bot",
   "inherit",
 ]);
 
