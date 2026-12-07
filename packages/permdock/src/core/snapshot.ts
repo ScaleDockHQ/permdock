@@ -20,6 +20,7 @@ import { freezeDeep } from "./freeze.ts";
 import { isForbiddenKey } from "./paths.ts";
 import { scopeList, tenantOf } from "./scopes.ts";
 import { checkHeader, expandGrants } from "./snapshot-compact.ts";
+import { withGrantIndex } from "./snapshot-index.ts";
 import { requiresTable } from "./snapshot-requires.ts";
 import { tenantsOf } from "./tenancy.ts";
 import { isRfc3339, nowSeconds, rfc3339 } from "./time.ts";
@@ -298,53 +299,55 @@ export function buildSnapshot(input: {
           });
         });
   const snapshot = freezeDeep(
-    compact<ExpandedSnapshot>({
-      v: 2 as const,
-      issuedAt: rfc3339(now),
-      subject: compact<ExpandedSnapshot["subject"]>({
-        principal:
-          principal === null
-            ? null
-            : compact<NonNullable<ExpandedSnapshot["subject"]["principal"]>>({
-                id: principal.id,
-                roles: principal.roles ?? [],
-                plans: principal.plans,
-                tenant: principal.tenant,
-                memberships: principal.memberships,
-              }),
-        delegation: toWireDelegation(
-          snapshotDelegation(input.subject, input.delegated !== undefined),
+    withGrantIndex(
+      compact<ExpandedSnapshot>({
+        v: 2 as const,
+        issuedAt: rfc3339(now),
+        subject: compact<ExpandedSnapshot["subject"]>({
+          principal:
+            principal === null
+              ? null
+              : compact<NonNullable<ExpandedSnapshot["subject"]["principal"]>>({
+                  id: principal.id,
+                  roles: principal.roles ?? [],
+                  plans: principal.plans,
+                  tenant: principal.tenant,
+                  memberships: principal.memberships,
+                }),
+          delegation: toWireDelegation(
+            snapshotDelegation(input.subject, input.delegated !== undefined),
+          ),
+          context: input.subject.context,
+        }),
+        roles: input.roles,
+        audiences: input.audiences,
+        grants,
+        tenants,
+        include,
+        truncated: truncated.size === 0 ? undefined : [...truncated].toSorted(),
+        requires,
+        simulated: input.simulated === true ? true : undefined,
+        expiresAt:
+          input.subject.expiresAt === undefined
+            ? undefined
+            : rfc3339(input.subject.expiresAt),
+        authzVersion: principal?.authzVersion,
+        sessionId: input.subject.session,
+        scopes: input.scopes,
+        ids: Object.keys(ids).length === 0 ? undefined : ids,
+        assignable: assignable.length > 0 ? assignable : undefined,
+        delegated:
+          input.delegated === undefined
+            ? undefined
+            : [...input.delegated].toSorted(),
+        notEntitled: notEntitledOf(
+          (input.notEntitled ?? []).filter((item) =>
+            included(item.grant.permission),
+          ),
         ),
-        context: input.subject.context,
+        vocabulary: snapshotVocabulary(input.vocabulary),
       }),
-      roles: input.roles,
-      audiences: input.audiences,
-      grants,
-      tenants,
-      include,
-      truncated: truncated.size === 0 ? undefined : [...truncated].toSorted(),
-      requires,
-      simulated: input.simulated === true ? true : undefined,
-      expiresAt:
-        input.subject.expiresAt === undefined
-          ? undefined
-          : rfc3339(input.subject.expiresAt),
-      authzVersion: principal?.authzVersion,
-      sessionId: input.subject.session,
-      scopes: input.scopes,
-      ids: Object.keys(ids).length === 0 ? undefined : ids,
-      assignable: assignable.length > 0 ? assignable : undefined,
-      delegated:
-        input.delegated === undefined
-          ? undefined
-          : [...input.delegated].toSorted(),
-      notEntitled: notEntitledOf(
-        (input.notEntitled ?? []).filter((item) =>
-          included(item.grant.permission),
-        ),
-      ),
-      vocabulary: snapshotVocabulary(input.vocabulary),
-    }),
+    ),
   );
   return snapshot;
 }

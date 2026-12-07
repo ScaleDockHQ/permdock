@@ -26,6 +26,7 @@ import { matchGrantee } from "./grantee-match.ts";
 import { resourceIdOf } from "./resource-ref.ts";
 import { rowIdOf, rowValues } from "./row-pair.ts";
 import { scopeList } from "./scopes.ts";
+import { grantsOf } from "./snapshot-index.ts";
 import {
   activeFor,
   inTeam,
@@ -312,10 +313,7 @@ export function evaluateSnapshot(
   const scopes = scopeList(snapshot.scopes);
   const denials: Denial[] = [];
   const allows: SnapshotGrant[] = [];
-  for (const grant of snapshot.grants) {
-    if (grant.permission !== permission.key) {
-      continue;
-    }
+  for (const grant of grantsOf(snapshot, permission.key)) {
     if (tracer !== undefined) {
       tracer.evaluated += 1;
     }
@@ -533,20 +531,17 @@ export function whereFromSnapshot(
   permission: Permission,
   team?: string,
 ): WhereResult {
-  return whereFromGrants(
-    snapshot.grants.filter((grant) => grant.permission === permission.key),
-    {
-      resource: permission.resource,
-      scopes: scopeList(snapshot.scopes),
-      partitioned: (name) =>
-        snapshot.scopes
-          ?.find((entry) => entry.name === name)
-          ?.resources?.includes(permission.resource) === true,
-      fieldOf: (name) => snapshotField(snapshot, name, permission.resource),
-      tenant: subject.principal?.tenant,
-      team,
-      now: nowSeconds(),
-      subject,
-    },
-  );
+  return whereFromGrants(grantsOf(snapshot, permission.key), {
+    resource: permission.resource,
+    scopes: scopeList(snapshot.scopes),
+    partitioned: (name) =>
+      snapshot.scopes
+        ?.find((entry) => entry.name === name)
+        ?.resources?.includes(permission.resource) === true,
+    fieldOf: (name) => snapshotField(snapshot, name, permission.resource),
+    tenant: subject.principal?.tenant,
+    team,
+    now: nowSeconds(),
+    subject,
+  });
 }
