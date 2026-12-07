@@ -32,7 +32,7 @@ export type RlsSqlOptions = {
 export type RlsGrantOptions = {
   /** The scope whose helper answers; defaults to the builder's `scope`. */
   readonly scope?: string;
-  /** The `#n` grant key of a conditional allow, as `rls generate` seeds it. */
+  /** The `#n` grant key of a conditional allow, as the RLS generator seeds it. */
   readonly grant?: number;
 };
 

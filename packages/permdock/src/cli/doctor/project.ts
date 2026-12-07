@@ -248,7 +248,7 @@ export function pd022(
       code: "PD022",
       severity: "warning",
       message: `view ${key} in ${file} is not security_invoker, so it reads past row level security`,
-      fix: `create the view with (security_invoker = true), or alter view ${key} set (security_invoker = true); Postgres 15 or later. For column-level reads, generate field views with permdock rls generate --fields views`,
+      fix: `create the view with (security_invoker = true), or alter view ${key} set (security_invoker = true); Postgres 15 or later. For column-level reads, generate field views with rls.fields: 'views' and permdock generate --only rls`,
     }));
 }
 

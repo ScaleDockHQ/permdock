@@ -164,7 +164,7 @@ export async function runRlsGenerate(
       const missing = missingBindings(bindings, facts.columns);
       if (missing.length > 0) {
         return refused(
-          `rls generate: ${missing.map((binding) => `resource ${binding.resource} is bound to ${binding.table}, which the database does not have`).join("; ")}; name the table in rls.tables, or set rls.tables.<resource>: false for a resource with no table`,
+          `generate --only rls: ${missing.map((binding) => `resource ${binding.resource} is bound to ${binding.table}, which the database does not have`).join("; ")}; name the table in rls.tables, or set rls.tables.<resource>: false for a resource with no table`,
         );
       }
       const pruned = pruneIndexTargets(indexes, facts);
@@ -190,7 +190,7 @@ export async function runRlsGenerate(
   if (!splitsPart(input.split, "indexes")) {
     for (const target of indexes) {
       warnings.push(
-        `index suggestion: create index on ${target.table} (${target.columns.join(", ")}), or add indexes to --split`,
+        `index suggestion: create index on ${target.table} (${target.columns.join(", ")}), or add indexes to rls.split`,
       );
     }
   }

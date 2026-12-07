@@ -181,7 +181,7 @@ describe("rls generate cases", () => {
   describe("rls generate policy loading", () => {
     it("reads the config policy for --from drizzle and needs one", async () => {
       await expect(generate({ from: "drizzle" })).rejects.toThrow(
-        "rls generate needs policy in permdock.config.ts or --policy",
+        "generate needs policy in permdock.config.ts or --policy",
       );
       const outcome = await generate({
         from: "drizzle",
@@ -304,7 +304,7 @@ describe("rls generate cases", () => {
       ).toStrictEqual({
         code: 2,
         output:
-          "rls generate --helpers-only needs --target sql and no --revoke-columns: the table grants are hand-written, so revoke the restricted columns there",
+          "rls.helpersOnly needs rls({ target: 'sql' }) and no rls.revokeColumns: the table grants are hand-written, so revoke the restricted columns there",
         text: "",
       });
     });
@@ -318,7 +318,7 @@ describe("rls generate cases", () => {
         write: true,
       });
       expect(outcome.code).toBe(2);
-      expect(outcome.output).toBe("rls generate --split needs --target sql");
+      expect(outcome.output).toBe("rls.split needs rls({ target: 'sql' })");
     });
   });
 
@@ -327,7 +327,7 @@ describe("rls generate cases", () => {
       const result = await generate({ from: "roles.ts", shims: true });
       expect(result.code).toBe(2);
       expect(result.output).toBe(
-        "PermDock CLI: rls generate --shims needs rls.migrate.helpers in permdock.config.ts",
+        "PermDock CLI: rls.shims needs rls.migrate.helpers in permdock.config.ts",
       );
     });
 

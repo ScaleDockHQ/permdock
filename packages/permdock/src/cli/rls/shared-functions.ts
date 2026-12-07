@@ -522,8 +522,8 @@ function rowReason(
  * `permitted_<root>_ids_by_permission`, `permitted_<root>_id_array`,
  * `permdock_has`), a decision of one row (`permitted_<resource>_rows`) or the
  * caller (`permdock_subject`, `permdock_bootstrap_permissions`), and is left
- * out. `rls generate` writes both for every scope, so the manifest names them
- * whenever it has an `rls` block.
+ * out. the RLS generator writes both for every scope, so the manifest names
+ * them whenever it has an `rls` block.
  */
 export function tenantPureHelpersOf(
   rls: Pick<SupabaseManifestRls, "schema" | "scopes">,

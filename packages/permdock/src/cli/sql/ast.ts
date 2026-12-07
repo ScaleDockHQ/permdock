@@ -80,9 +80,9 @@ function skipTrivia(text: string, from: number, to: number): number {
 }
 
 /**
- * Loads libpg_query on the first parse, not at import: `rls generate` imports
- * this layer, and a cold `permdock generate` that parses no SQL measured 60 to
- * 160 ms slower and 30 to 110 MB larger with the static import.
+ * Loads libpg_query on the first parse, not at import: the RLS generator
+ * imports this layer, and a cold `permdock generate` that parses no SQL
+ * measured 60 to 160 ms slower and 30 to 110 MB larger with the static import.
  */
 async function libpgParse(text: string): ReturnType<typeof parse> {
   const parser = await import("pgsql-parser");

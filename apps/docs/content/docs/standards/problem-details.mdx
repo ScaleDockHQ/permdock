@@ -253,7 +253,7 @@ Each `type` URI dereferences here: `https://permdock.com/problems/<type>` redire
 
 ### policy-not-published
 
-404. The [projects read API](/docs/adapters/cloud#projects-read-api) of PermDock Cloud answers it for a project that exists but has no pushed catalog yet; the package never emits it. `permdock cloud pull` and `rls generate --project` print it and exit `1`.
+404. The [projects read API](/docs/adapters/cloud#projects-read-api) of PermDock Cloud answers it for a project that exists but has no pushed catalog yet; the package never emits it. `permdock cloud pull` prints it and exits `1`.
 
 ```json
 {

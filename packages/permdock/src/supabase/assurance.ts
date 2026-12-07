@@ -103,7 +103,7 @@ type FreshnessOptions = {
  * An `assurance()` grantee for a Supabase session that completed MFA (`aal2`),
  * optionally within `maxAge` seconds. Use it in `to`, an approval's `by`, or a
  * break-glass `requires.assurance`; a subject without it is denied with
- * `insufficient-user-authentication`. `rls generate` compiles it on the
+ * `insufficient-user-authentication`. the RLS generator compiles it on the
  * supabase dialect.
  */
 export function supabaseMfa(options: FreshnessOptions = {}): AssuranceGrantee {

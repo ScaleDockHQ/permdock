@@ -158,7 +158,7 @@ describe("fieldViews skips and warnings", () => {
     const result = views([read({ fields: ["title"], using: "a" })]);
     expect(result.warnings).toStrictEqual([
       "field view doc_visible: the key id passes through, although a read grant on doc omits it",
-      "field view doc_visible: doc still returns body, secret to direct reads; add --revoke-columns so clients read through the view",
+      "field view doc_visible: doc still returns body, secret to direct reads; set rls.revokeColumns: true so clients read through the view",
     ]);
   });
 
@@ -182,14 +182,14 @@ describe("fieldViews skips and warnings", () => {
   it("needs a JSON Schema to list the columns", () => {
     expect(() =>
       views([read({ table: "blob", resource: "blob", fields: ["id"] })]),
-    ).toThrow("--fields views needs the blob schema's JSON Schema");
+    ).toThrow("rls.fields: 'views' needs the blob schema's JSON Schema");
     expect(() =>
       views(
         [read({ table: "blob", resource: "blob", fields: ["id"] })],
         false,
         { mask: true },
       ),
-    ).toThrow("--fields mask needs the blob schema's JSON Schema");
+    ).toThrow("rls.fields: 'mask' needs the blob schema's JSON Schema");
   });
 
   it("tells helpersOnly users to revoke the hidden columns in their own grants", () => {

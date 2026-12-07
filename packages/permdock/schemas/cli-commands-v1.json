@@ -52,7 +52,7 @@
         },
         "path": {
           "type": "string",
-          "description": "The words after `permdock`, such as `rls generate`."
+          "description": "The words after `permdock`, such as `rls verify`."
         },
         "description": {
           "type": "string"

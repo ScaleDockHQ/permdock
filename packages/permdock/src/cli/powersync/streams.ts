@@ -49,7 +49,7 @@ const QUOTED_TABLE = /"(\w+)"\."(\w+)"/gu;
 type Ctx = StreamCtx;
 
 /**
- * The membership sources as `rls generate` reads them: a tenant row of the
+ * The membership sources as the RLS generator reads them: a tenant row of the
  * custom roles table named like a declared role is no role.
  */
 function guardedSources(

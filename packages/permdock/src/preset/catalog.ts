@@ -149,7 +149,7 @@ export const FEATURES: readonly Choice<FeatureId>[] = [
     id: "rls",
     title: "Row-level security",
     description:
-      "Postgres RLS policies generated from the same policy, with permdock rls generate.",
+      "Postgres RLS policies generated from the same policy, with permdock generate --only rls.",
   },
 ];
 

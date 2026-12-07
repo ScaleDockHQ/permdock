@@ -944,7 +944,7 @@ create or replace function "permdock".member_organization_ids_for(p_user uuid) r
         }[];
       };
       expect(report.findings.map((item) => item.message)).toStrictEqual([
-        "schema permdock has no permdock_has, permitted_organization_ids, member_organization_ids, member_organization_ids_for, permitted_customer_ids, member_customer_ids, member_customer_ids_for: the hook's claims are read by these helpers; run permdock rls generate and apply its migration",
+        "schema permdock has no permdock_has, permitted_organization_ids, member_organization_ids, member_organization_ids_for, permitted_customer_ids, member_customer_ids, member_customer_ids_for: the hook's claims are read by these helpers; run permdock generate --only rls and apply its migration",
         "claim features is 2012 bytes of JSON in ./claims.json, more than the 1024-byte memberships budget",
         "sample 2 in ./claims.json has memberships [1] that subjectFromSupabase drops (membership-dropped)",
       ]);

@@ -161,7 +161,7 @@ export function pd046(
       message: `the PermDock helper schema ${schema} is in [api] schemas in ${supabaseConfigName(cwd)}, so the Data API serves its security definer helpers as RPCs`,
       fix:
         schema === "public"
-          ? `drop rls.schema: 'public' so the helpers move to the private ${PERMDOCK_SCHEMA} schema, regenerate with permdock rls generate, and keep ${PERMDOCK_SCHEMA} out of [api] schemas`
+          ? `drop rls.schema: 'public' so the helpers move to the private ${PERMDOCK_SCHEMA} schema, regenerate with permdock generate --only rls, and keep ${PERMDOCK_SCHEMA} out of [api] schemas`
           : `remove ${schema} from [api] schemas; policies reach the helpers through grant usage, not the Data API`,
     },
   ];
@@ -364,7 +364,7 @@ export function pd049(
         code: "PD049",
         severity: "warning",
         message: `${fn.file}:${String(fn.line)} hook claim function ${fn.key} returns any user's claims and can be executed by ${missing.join(" and ")}`,
-        fix: `regenerate the hook (permdock rls generate), which revokes it, or add revoke all on function ${fn.key}(${hookArgument}) from public, anon, authenticated;`,
+        fix: `regenerate the hook (permdock generate --only rls), which revokes it, or add revoke all on function ${fn.key}(${hookArgument}) from public, anon, authenticated;`,
       });
       continue;
     }
@@ -812,7 +812,7 @@ export function pd088(
             code: "PD088",
             severity: "warning" as const,
             message: `${statement.file}:${String(firstLine(statement, match.index))} casts to text around a permitted_*_rows or can_<resource> call`,
-            fix: "compare the id column to the helper's own type (uuid by default) and set rls.idTypes when the column is not uuid, then run permdock rls generate",
+            fix: "compare the id column to the helper's own type (uuid by default) and set rls.idTypes when the column is not uuid, then run permdock generate --only rls",
           },
         ];
   });
@@ -848,7 +848,10 @@ export function pd089(
   });
 }
 
-/** The expression `rls generate` inlined into the policies of 0.24 and earlier. */
+/**
+ * The expression the RLS generator inlined into the policies of 0.24 and
+ * earlier.
+ */
 const INLINED_ACTOR_GUARD = /'act'[\s\S]*'read_only'/iu;
 
 function guarded(policy: FilePolicy): boolean {
@@ -884,8 +887,8 @@ function guardFiles(cwd: string, config: PermDockConfig): readonly string[] {
 /**
  * PD090: a hand-written policy calls `permdock_actor_may_write()`, or inlines
  * the guard expression of 0.24 and earlier, on a table and command where
- * `permdock rls generate` already writes a restrictive `*_read_only_actors`
- * policy, so the guard runs twice.
+ * `permdock generate --only rls` already writes a restrictive
+ * `*_read_only_actors` policy, so the guard runs twice.
  */
 export async function pd090(
   cwd: string,

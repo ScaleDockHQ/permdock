@@ -156,7 +156,7 @@ role(roles.contractor, [
 
 `validFrom` and `validUntil` bound a grant in time without a membership: a contractor's read access for the length of an engagement, a change freeze that lifts itself at launch, a permission that opens on a release date. `definePolicy` normalises both to `Grant.validity` as `{ from?, until? }` in seconds since the epoch (snapshots and catalogs carry them as RFC 3339), and throws on a bound that does not parse or a window that ends before it starts, so a typo never widens a grant.
 
-Outside its window a grant contributes nothing. An inactive allow adds an `inactive-grant` denial carrying the window as `detail: { from, until }`, so a UI can say "from 1 March" instead of "no access"; an inactive deny does not apply, and `explain` lists it under `skipped` with `why: 'validity'`. The window is read against the decision clock: `now` on `decide`, `can` and `simulate` (`simulate(checks, { now })` reads a whole batch as of one instant), so a test or a review screen asks "what will this role do after launch?" without changing the policy. Validity is portable: `where()` and `filter` drop inactive grants, the [snapshot](/docs/concepts/snapshots) carries `validity` and the client evaluator checks it against its own clock, and `permdock rls generate` ANDs `now() >= to_timestamp(from) and now() < to_timestamp(until)` into the grant's access check, so the database agrees with the application to the second.
+Outside its window a grant contributes nothing. An inactive allow adds an `inactive-grant` denial carrying the window as `detail: { from, until }`, so a UI can say "from 1 March" instead of "no access"; an inactive deny does not apply, and `explain` lists it under `skipped` with `why: 'validity'`. The window is read against the decision clock: `now` on `decide`, `can` and `simulate` (`simulate(checks, { now })` reads a whole batch as of one instant), so a test or a review screen asks "what will this role do after launch?" without changing the policy. Validity is portable: `where()` and `filter` drop inactive grants, the [snapshot](/docs/concepts/snapshots) carries `validity` and the client evaluator checks it against its own clock, and `permdock generate --only rls` ANDs `now() >= to_timestamp(from) and now() < to_timestamp(until)` into the grant's access check, so the database agrees with the application to the second.
 
 ### Why
 
@@ -175,7 +175,7 @@ allow(permissions.drive.read, {
 
 A list requires every permission in it: `requires: [permissions.file.read, permissions.file.download]` counts a share only on rows whose organization grants the subject both. Each permission is checked on its own, so the subject may hold one globally and the other in the row's organization. An empty list is rejected.
 
-The check folds into the grant's row condition as `{ op: 'in', field: '<scope key>', value: [<instance ids>] }`, so `where()`, `filter` and the [snapshot](/docs/concepts/snapshots) carry it, and a client decides it like any portable condition. `permdock rls generate` ANDs `(select permdock_has_permission('<key>')) or "<scope key>" in (select permitted_<scope>_ids_by_permission('<key>'))` into the grant's access check, one such check per listed permission, and the grant's key counts as conditioned in `grant_keys`.
+The check folds into the grant's row condition as `{ op: 'in', field: '<scope key>', value: [<instance ids>] }`, so `where()`, `filter` and the [snapshot](/docs/concepts/snapshots) carry it, and a client decides it like any portable condition. The RLS generator ANDs `(select permdock_has_permission('<key>')) or "<scope key>" in (select permitted_<scope>_ids_by_permission('<key>'))` into the grant's access check, one such check per listed permission, and the grant's key counts as conditioned in `grant_keys`.
 
 A delegated caller (an OAuth client, an API key) uses an allow with `requires` only when its scopes cover every required permission, as the database decides it: the requirement is checked through helpers that apply the same key ceiling. Its scopes must also cover the granted permission, with one exception: a read-only granted permission (`meta.readOnly`, or the `read` and `list` actions) on an allow that is not a role grant. A key stored with the feature scope `file:read` therefore keeps reading the drives its shares reach after `drive.read` moves to relation grants with `requires: file.read`, without reissuing keys, and it reaches no other grant of `drive.read`. It cannot use an editor share's `node.update` grant that requires `file.read`, nor a grant with `requires: [file.read, file.update]`, unless it also names `node.update` and every required key. A key scoped to `drive:read` alone reaches the other grants of `drive.read` but not the shares that require `file.read`. `can()`, `where()`, snapshots and `rls.apiKeys` apply the same rule.
 
@@ -366,7 +366,7 @@ A denial's `alternatives` peek rather than consume because they are advice, not 
 - `permdock.pick(permission, row)` returns the own keys the subject may read; a denied row yields an empty object. Redact with `pick` after `filter`.
 - Collection grants take no `fields`, and there are no `*` or `**` patterns.
 
-`fields` is plain JSON on the grant and in the snapshot, so a client can redact without asking the server. `where` stays row-level, and so does generated RLS by default. `permdock rls generate --fields views` adds a `security_invoker` view `<table>_visible` whose restricted columns are `case when <permitted> then col end`, the database form of `pick`; `--revoke-columns` also closes those columns on the table itself, so a client that skips the view cannot read them, and `--fields mask` adds a `<table>_mask(row)` function for `security definer` SQL that reads the table past both ([field security](/docs/adapters/rls#field-security)). Postgres column privileges were rejected for this: they belong to a database role, not to a row or a tenant, so they cannot say that finance reads `amount` only in its own organization. A permission per field (`post.read.title`) was rejected because it multiplies catalog and RLS keys and `post.read` would stop meaning the row; CASL-style globs were rejected because they are string keys that can grant fields nobody listed, when the schema already names them.
+`fields` is plain JSON on the grant and in the snapshot, so a client can redact without asking the server. `where` stays row-level, and so does generated RLS by default. `rls.fields: 'views'` makes the RLS generator add a `security_invoker` view `<table>_visible` whose restricted columns are `case when <permitted> then col end`, the database form of `pick`; `rls.revokeColumns: true` also closes those columns on the table itself, so a client that skips the view cannot read them, and `rls.fields: 'mask'` adds a `<table>_mask(row)` function for `security definer` SQL that reads the table past both ([field security](/docs/adapters/rls#field-security)). Postgres column privileges were rejected for this: they belong to a database role, not to a row or a tenant, so they cannot say that finance reads `amount` only in its own organization. A permission per field (`post.read.title`) was rejected because it multiplies catalog and RLS keys and `post.read` would stop meaning the row; CASL-style globs were rejected because they are string keys that can grant fields nobody listed, when the schema already names them.
 
 ## definePolicy options
 
@@ -391,7 +391,7 @@ A closure grant is `(data, ctx) => boolean`, where `ctx` contains `subject`, `ac
 
 - `permdock.where(permission)` returns a condition that excludes closure grants and marks the result `partial`.
 - `permdock.snapshot()` serialises the grant as `{ portable: false }` so the client knows to ask the decision endpoint.
-- `permdock rls generate` reports the grant as not generated.
+- The RLS generator reports the grant as not generated.
 
 Use a closure when the check needs something a portable condition cannot express (a call to another service, a computed value). Prefer loading the data in `context` and writing a portable `where` when you can, so the UI, the query layer and the database all agree.
 
@@ -507,7 +507,7 @@ app.patch(
 );
 ```
 
-`pick` returns only own keys the grant lists, so a column added to the table later stays out of the response until a grant names it. The write check runs against the stored row, not the body, so the grant's `where` sees the real owner. `permdock rls generate --fields views` gives a direct database read the same answer as `pick` ([field security](/docs/adapters/rls#field-security)).
+`pick` returns only own keys the grant lists, so a column added to the table later stays out of the response until a grant names it. The write check runs against the stored row, not the body, so the grant's `where` sees the real owner. `rls.fields: 'views'` gives a direct database read the same answer as `pick` ([field security](/docs/adapters/rls#field-security)).
 
 ## Why
 

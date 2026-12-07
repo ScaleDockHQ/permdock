@@ -145,7 +145,7 @@ describe("rls verify --introspect", () => {
         },
       }),
     ).toStrictEqual([
-      "app.memberships: no index starts with user_id, which the policies or helpers filter on; add it, or write it with rls generate --split ...,indexes",
+      "app.memberships: no index starts with user_id, which the policies or helpers filter on; add it, or write it with rls.split including indexes",
     ]);
   });
 
@@ -161,7 +161,7 @@ describe("rls verify --introspect", () => {
         columns: { "public.post": ["id", "author_id"] },
       }),
     ).toStrictEqual([
-      "public.post: no index starts with author_id, which the policies or helpers filter on; add it, or write it with rls generate --split ...,indexes",
+      "public.post: no index starts with author_id, which the policies or helpers filter on; add it, or write it with rls.split including indexes",
     ]);
   });
 

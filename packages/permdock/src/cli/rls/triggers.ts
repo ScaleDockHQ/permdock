@@ -50,7 +50,7 @@ function knownTable(
 ): void {
   if (!tables.includes(table)) {
     throw configError(
-      `${PREFIX}: ${label} names ${table}, which rls generate does not create with this config; it creates ${tables.join(", ")}`,
+      `${PREFIX}: ${label} names ${table}, which the RLS generator does not create with this config; it creates ${tables.join(", ")}`,
     );
   }
 }

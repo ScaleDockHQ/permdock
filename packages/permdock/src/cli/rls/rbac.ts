@@ -133,9 +133,9 @@ create policy ${policy} on ${t}
 /**
  * Supabase's Custom Claims and RBAC scaffold on top of the PermDock helpers:
  * enums, `user_roles` and `authorize()` over the shared `role_permissions`. The
- * token hook comes only from `permdock supabase hook generate`, so one function
- * writes the claims. Policies never call `authorize()` per row; they call the
- * helpers. Never grants anything to `service_role`.
+ * token hook comes only from `permdock generate --only supabaseHook`, so one
+ * function writes the claims. Policies never call `authorize()` per row; they
+ * call the helpers. Never grants anything to `service_role`.
  */
 export function rbacScaffold(
   policy: Policy,
@@ -163,7 +163,7 @@ export function rbacScaffold(
   });
   const head = `-- rbac scaffold (Supabase Custom Claims and RBAC)
 -- authorize: ${options.authorize}${options.authorize === "jwt" ? " (reads the hook claims; stale until the token refreshes)" : " (reads user_roles on every statement)"}
--- the custom access token hook that writes user_role${options.authorize === "jwt" ? " and memberships" : ""}: permdock supabase hook generate
+-- the custom access token hook that writes user_role${options.authorize === "jwt" ? " and memberships" : ""}: permdock generate --only supabaseHook
 ${schema === "public" ? "" : `create schema if not exists ${s};\n`}${createEnum(schema, "app_role", roleNames(policy))}
 ${createEnum(schema, "app_permission", permissions)}
 

@@ -2,7 +2,7 @@ import type { SqlMembershipSource } from "../supabase/sources.ts";
 import type { GlobalRoles } from "./types-rls-roles.ts";
 import type { RlsSuspension } from "./types-rls.ts";
 
-/** `permdock supabase hook generate` input. */
+/** `permdock generate --only supabaseHook` input. */
 export type SupabaseHookConfig = {
   /**
    * The same `tableMembershipSource` / `junctionMembershipSource` sources the
@@ -180,8 +180,8 @@ export type SupabaseSchemas = "pg-delta" | "migra" | "migrations";
 export type SupabaseConfig = {
   readonly hook?: SupabaseHookConfig;
   /**
-   * The schema workflow `rls generate --split`, `supabase hook generate` and
-   * doctor follow. Default: `'migra'` when `supabase/config.toml` sets
+   * The schema workflow `rls.split`, `generate --only supabaseHook` and doctor
+   * follow. Default: `'migra'` when `supabase/config.toml` sets
    * `[experimental.pgdelta] enabled = false`, else `'pg-delta'`.
    */
   readonly schemas?: SupabaseSchemas;

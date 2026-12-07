@@ -207,7 +207,7 @@ export async function readTableIndexFacts(
   db: string,
   tables: readonly string[],
   connect: SqlConnect = (url) =>
-    connectPgPool(url, "permdock rls generate --db-url-stdin"),
+    connectPgPool(url, "permdock generate --only rls --db-url-stdin"),
 ): Promise<TableIndexFacts> {
   const client = await connect(db);
   try {

@@ -7,7 +7,7 @@ export type OutputFormat = "text" | "json" | "github" | "sarif" | "findings";
 
 /** One invocation's resolved globals, shared by every leaf. */
 export type CliContext = {
-  /** The leaf's path, such as `rls generate`. */
+  /** The leaf's path, such as the RLS generator. */
   readonly command: string;
   readonly cwd: string;
   readonly config: PermDockConfig;

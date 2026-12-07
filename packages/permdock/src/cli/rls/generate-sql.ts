@@ -101,7 +101,7 @@ function preflight(
   if (input.backfillOut !== undefined && from === undefined) {
     return {
       refusal:
-        "rls generate --backfill-out needs rls.customRoles.from in permdock.config.ts",
+        "rls({ seeds: { backfill } }) needs rls.customRoles.from in permdock.config.ts",
     };
   }
   let backfill: string | undefined;
@@ -174,7 +174,7 @@ function rbacPart(
   }
   if (input.rbac) {
     warnings.push(
-      "the token hook that writes user_role and memberships comes from permdock supabase hook generate",
+      "the token hook that writes user_role and memberships comes from permdock generate --only supabaseHook",
     );
   }
   return rbac;
@@ -347,7 +347,7 @@ function preambleSql(
   if (shimsConfig !== undefined && rls?.migrate === undefined) {
     return {
       refusal:
-        "PermDock CLI: rls generate --shims needs rls.migrate.helpers in permdock.config.ts",
+        "PermDock CLI: rls.shims needs rls.migrate.helpers in permdock.config.ts",
     };
   }
   const renamed = Object.fromEntries(

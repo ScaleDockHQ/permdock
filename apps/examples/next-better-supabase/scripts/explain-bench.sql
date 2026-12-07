@@ -1,5 +1,5 @@
 -- Tables, seed and the query the explain bench plans. The helpers and policies
--- come from `permdock rls generate` over explain-bench/permdock.config.ts, applied after this file.
+-- come from `permdock generate --only rls` over explain-bench/permdock.config.ts, applied after this file.
 -- 50 organisations of 200 rows per table; the bench user is a member of five.
 
 create table public.bench_members (

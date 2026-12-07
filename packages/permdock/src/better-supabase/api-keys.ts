@@ -186,7 +186,7 @@ export function apiKeyVerifier(
 /**
  * The `claim` and `tenantClaim` options of better-supabase's `apiKeyClaims()`,
  * from the manifest's `rls.apiKeys`, so a key's token carries the scopes
- * ceiling, tenant and roles the `rls generate` helpers read. Throws when the
+ * ceiling, tenant and roles the the RLS generator helpers read. Throws when the
  * manifest has no `rls.apiKeys`.
  */
 export function apiKeyClaimOptions(
@@ -196,7 +196,7 @@ export function apiKeyClaimOptions(
   const apiKeys = rls.apiKeys;
   if (!apiKeys) {
     throw new TypeError(
-      "PermDock: the manifest has no rls.apiKeys. Set rls.apiKeys in permdock.config.ts, then run `permdock rls generate` and `permdock supabase inspect --out`.",
+      "PermDock: the manifest has no rls.apiKeys. Set rls.apiKeys in permdock.config.ts, then run `permdock generate --only rls` and `permdock supabase inspect --out`.",
     );
   }
   return freezeDeep({

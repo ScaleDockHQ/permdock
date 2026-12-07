@@ -212,7 +212,7 @@ describe("runSupabase dispatch", () => {
         "supabase --schemas must be pg-delta, migra, migrations (got flyway)",
     });
     await expect(loadScopes(".", {})).rejects.toThrow(
-      "supabase hook generate needs policy in permdock.config.ts",
+      "the supabaseHook plugin needs policy in permdock.config.ts",
     );
   });
 });

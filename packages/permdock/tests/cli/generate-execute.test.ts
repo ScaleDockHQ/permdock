@@ -366,14 +366,14 @@ describe(executeGenerate, () => {
         model,
         source,
       ),
-    ).rejects.toThrow("--grants-out needs --split");
+    ).rejects.toThrow("rls({ grantsOut }) needs rls.split");
     await expect(
       rls({ seeds: { out: "seeds.sql" } }).emit(
         { id: "sql", out: "rls.sql" },
         model,
         source,
       ),
-    ).rejects.toThrow("--seeds-out needs --split");
+    ).rejects.toThrow("rls({ seeds: { out } }) needs rls.split");
     const seeded = await rls({
       out: "rls.sql",
       schemas: "migra",

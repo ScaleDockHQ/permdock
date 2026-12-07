@@ -140,4 +140,4 @@ const accessToken = await exchangeCapability(subject, {
 });
 ```
 
-`accessToken` is `role: 'anon'` with a `capability` claim and no `sub`, or `undefined` for anything but a live link. Generate the matching policies with `permdock rls generate --capabilities`.
+`accessToken` is `role: 'anon'` with a `capability` claim and no `sub`, or `undefined` for anything but a live link. Generate the matching policies with `rls.capabilities: true` and `permdock generate --only rls`.
