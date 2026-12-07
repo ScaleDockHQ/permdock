@@ -15,6 +15,7 @@ import type {
 import type { Membership } from "./subject.ts";
 import type { Role } from "./vocabulary.ts";
 
+import { boundedGet } from "./bounded-map.ts";
 import { canAllWith, decideAllWith } from "./checks.ts";
 import { compact } from "./compact.ts";
 import { deniedFor } from "./decide-for.ts";
@@ -186,7 +187,8 @@ function scopedInstance(
   let mayUseFor: ((permission: Permission) => boolean) | undefined;
   // The instance of each tenant `tenant()` built, so a page that checks many
   // permissions against one tenant builds its subject and reads once. Owned by
-  // this instance, which never changes, and dropped with it.
+  // this instance, which never changes, and dropped with it. It keeps
+  // BOUNDED_LIMIT tenants and builds an older one again.
   const tenantViews = new Map<string, PermDock>();
   const instance: PermDock = {
     ...snapshotReads(snapshot, subject),
@@ -316,20 +318,18 @@ function scopedInstance(
       return (): void => undefined;
     },
     tenant(id: string): PermDock {
-      const known = tenantViews.get(id);
-      if (known !== undefined) return known;
-      const view = scopedInstance(
-        wire,
-        snapshot,
-        compact({
-          tenant: id,
-          team,
-          bundle: options.bundle,
-          customRoles: options.customRoles,
-        }),
+      return boundedGet(tenantViews, id, () =>
+        scopedInstance(
+          wire,
+          snapshot,
+          compact({
+            tenant: id,
+            team,
+            bundle: options.bundle,
+            customRoles: options.customRoles,
+          }),
+        ),
       );
-      tenantViews.set(id, view);
-      return view;
     },
     team(id: string): PermDock {
       return scopedInstance(

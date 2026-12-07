@@ -81,6 +81,15 @@ export function heldRoles(
       env.listeners,
     );
   }
+  const slot = env.held?.subject === subject ? env.held : undefined;
+  const known = slot?.roles;
+  if (known !== undefined) {
+    return {
+      global: known.global,
+      matching: known.matching,
+      denials: known.denials.map((denial) => ({ ...denial })),
+    };
+  }
   const matching = new Set<string>(global.roles);
   const denials: HeldRoles["denials"] = [];
   for (const membership of subject.principal?.memberships ?? []) {
@@ -100,6 +109,13 @@ export function heldRoles(
     for (const name of expanded.unknown) {
       denials.push({ role: name, reason: "unknown-role" });
     }
+  }
+  if (slot !== undefined) {
+    slot.roles = {
+      global,
+      matching,
+      denials: denials.map((denial) => ({ ...denial })),
+    };
   }
   return { global, matching, denials };
 }

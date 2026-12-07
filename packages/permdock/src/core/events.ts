@@ -1,6 +1,7 @@
 import type { LoadedApprovalPolicies } from "./approval-policies.ts";
 import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { Decision } from "./decision.ts";
+import type { HeldSlot } from "./evaluate/state.ts";
 import type { AuthEvent, DecisionEvent } from "./event-types.ts";
 import type { DecisionSink } from "./interfaces.ts";
 import type { Limits } from "./limits.ts";
@@ -74,6 +75,11 @@ export type EvalEnv = {
    * `customRoles` and `customGrants`.
    */
   readonly customLookup?: CustomRoleLookup;
+  /**
+   * Where the instance keeps the held roles of its own subject. Its roles do
+   * not depend on the clock, so one call computes them for the next.
+   */
+  readonly held?: HeldSlot;
   readonly listeners: ListenerMap;
   readonly sink: DecisionSink | undefined;
   /**

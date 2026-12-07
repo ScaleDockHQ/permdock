@@ -39,6 +39,12 @@ import { freezeDeep } from "./freeze.ts";
 import { grantedPermissionsOfExpanded } from "./granted-permissions.ts";
 import { heldRoleNames, roleLeaf } from "./held-roles.ts";
 import { deriveEnv } from "./instance-env.ts";
+import {
+  heldSlot,
+  scopedSubject,
+  sharedFor,
+  teamShared,
+} from "./instance-shared.ts";
 import { snapshotOf } from "./instance-snapshot.ts";
 import { attachInternals } from "./internals.ts";
 import {
@@ -87,6 +93,14 @@ export function buildInstance(
   const customGrants = customLookup.grants;
   const unknownLevels = customLookup.unknownLevels;
   const relationCache: RelationCache = envBase.relationCache ?? new Map();
+  const shared = sharedFor(envBase.shared, customLookup);
+  const held = heldSlot(teamShared(shared, team), subject);
+  const childEnv: InstanceEnv = {
+    ...envBase,
+    relationCache,
+    customLookup,
+    shared,
+  };
   // Every tenant's grants, built on the first `grantedPermissions()` call. The
   // subject, custom grants and simulation flag are fixed for an instance and a
   // snapshot carries no relations, so listing many tenants builds it once.
@@ -123,6 +137,7 @@ export function buildInstance(
     customRoles: envBase.customRoles,
     customGrants,
     customLookup,
+    held,
     listeners,
     sink: envBase.sink,
     limits: envBase.limits,
@@ -514,7 +529,7 @@ export function buildInstance(
       return buildInstance(
         policy,
         previewSubject(policy, subject, preview),
-        { ...envBase, simulated: true, relationCache },
+        { ...childEnv, simulated: true },
         team,
       );
     }) as PermDock["simulate"],
@@ -576,32 +591,30 @@ export function buildInstance(
     },
     tenant(id: string): PermDock {
       if (subject.principal === null) {
-        return buildInstance(
-          policy,
-          subject,
-          { ...envBase, relationCache },
-          team,
-        );
+        return buildInstance(policy, subject, childEnv, team);
       }
-      const activeTenant = resolveActiveTenant(
-        subject.principal,
-        id,
-        scopeList(policy.scopes),
-      );
-      const next = freezeDeep(
-        compact<Subject>({
-          ...subject,
-          principal: compact<Principal>({
-            ...subject.principal,
-            tenant: activeTenant,
-            unheldTenant: activeTenant === undefined ? id : undefined,
+      const principal = subject.principal;
+      const next = scopedSubject(shared, subject, id, () => {
+        const activeTenant = resolveActiveTenant(
+          principal,
+          id,
+          scopeList(policy.scopes),
+        );
+        return freezeDeep(
+          compact<Subject>({
+            ...subject,
+            principal: compact<Principal>({
+              ...principal,
+              tenant: activeTenant,
+              unheldTenant: activeTenant === undefined ? id : undefined,
+            }),
           }),
-        }),
-      );
-      return buildInstance(policy, next, { ...envBase, relationCache }, team);
+        );
+      });
+      return buildInstance(policy, next, childEnv, team);
     },
     team(id: string): PermDock {
-      return buildInstance(policy, subject, { ...envBase, relationCache }, id);
+      return buildInstance(policy, subject, childEnv, id);
     },
     memberships(filter?: MembershipFilter): readonly Membership[] {
       return filterMemberships(subject.principal?.memberships ?? [], filter);
@@ -718,7 +731,7 @@ export function buildInstance(
         relationCache,
         options,
       );
-      return buildInstance(policy, subject, env, team);
+      return buildInstance(policy, subject, { ...env, shared }, team);
     },
     subject,
   };

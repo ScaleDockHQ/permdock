@@ -2,6 +2,7 @@ import type { LoadedApprovalPolicies } from "./approval-policies.ts";
 import type { CustomRoleLookup } from "./custom-roles.ts";
 import type { TargetFactory } from "./decide-for.ts";
 import type { AuthEvent } from "./event-types.ts";
+import type { InstanceShared } from "./instance-shared.ts";
 import type {
   DecisionSink,
   MembershipSource,
@@ -70,6 +71,11 @@ export type InstanceEnv = {
    * for the same key is not made again.
    */
   readonly memo?: SourceMemo;
+  /**
+   * What the instance this one was built from derived; `buildInstance` starts a
+   * new store when absent or derived with other custom roles.
+   */
+  readonly shared?: InstanceShared;
 };
 
 /**
