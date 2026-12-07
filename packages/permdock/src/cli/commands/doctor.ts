@@ -45,6 +45,21 @@ export const doctor: Leaf = defineLeaf({
       description:
         "Lowest finding severity that exits 1 (default doctor.failOn, else error)",
     },
+    profile: {
+      type: "boolean",
+      description:
+        "Print each check's time and the heap after it to stderr, slowest first",
+    },
+    "no-cache": {
+      type: "boolean",
+      description: "Parse every SQL file again instead of reading cached facts",
+    },
+    "cache-dir": {
+      type: "string",
+      description:
+        "Cache directory (default node_modules/.cache/permdock or PERMDOCK_CACHE_DIR)",
+      valueHint: "dir",
+    },
     ...dbUrlFlags,
   },
   async run(ctx, { flags }) {
@@ -66,7 +81,11 @@ export const doctor: Leaf = defineLeaf({
       fix = answer;
     }
     // Lazy: the implementation loads only when this command runs, not for --help.
-    return (await import("../doctor/doctor.ts")).runDoctor({
+    const [{ runDoctor }, { cacheDirectory }] = await Promise.all([
+      import("../doctor/doctor.ts"),
+      import("../generate/cache.ts"),
+    ]);
+    return runDoctor({
       cwd: ctx.cwd,
       config: ctx.config,
       only: flags.only,
@@ -78,6 +97,10 @@ export const doctor: Leaf = defineLeaf({
       color: ctx.color,
       now: ctx.now,
       io: ctx.io,
+      profile: flags.profile,
+      ...(flags["no-cache"]
+        ? {}
+        : { cacheDir: cacheDirectory(ctx.cwd, flags["cache-dir"]) }),
       ...(db === undefined ? {} : { db }),
     });
   },

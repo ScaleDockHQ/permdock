@@ -10,7 +10,7 @@ Flags
   --local            Connect to the local Supabase stack: DB_URL from supabase status in this project
   --stack <name>     With --local, the named stack of this worktree
   --only <plugin>    Run this plugin; repeat for more than one (repeatable)
-  --no-cache         Emit and write even when a cache entry matches
+  --no-cache         Emit and write even when a cache entry matches, and parse every SQL file again
   --cache-dir <dir>  Cache directory (default node_modules/.cache/permdock or PERMDOCK_CACHE_DIR)
   --concurrency <n>  How many tasks run at once. 1 runs them one at a time. Default is one less than the CPU count.
   --watch            Generate again when a policy, config or plugin input changes
