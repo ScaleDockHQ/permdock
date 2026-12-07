@@ -133,6 +133,35 @@ describe(operationFindings, () => {
     ]);
   });
 
+  it("reports an operation that stopped being reversible", () => {
+    const reversible = (meta: CatalogOperation["meta"]): CatalogDocument =>
+      catalog([{ name: "refundInvoice", permission: "invoice.refund", meta }]);
+    const finding = {
+      code: "operation-reversibility-removed",
+      operation: "refundInvoice",
+      permission: "invoice.refund",
+    };
+    expect(
+      operationFindings(
+        reversible({ reversible: true }),
+        reversible({ reversible: false }),
+      ),
+    ).toStrictEqual([finding]);
+    expect(
+      operationFindings(reversible({ undoWindow: 600 }), reversible({})),
+    ).toStrictEqual([finding]);
+    for (const [before, after] of [
+      [{}, { reversible: false }],
+      [{ reversible: false }, { reversible: true }],
+      [{ reversible: true }, { undoWindow: 60 }],
+      [{ undoWindow: 600 }, { undoWindow: 60, reversible: true }],
+    ] satisfies [CatalogOperation["meta"], CatalogOperation["meta"]][]) {
+      expect(
+        operationFindings(reversible(before), reversible(after)),
+      ).toStrictEqual([]);
+    }
+  });
+
   it("returns nothing for catalogs without operations", () => {
     expect(
       operationFindings(catalog(undefined), catalog(undefined)),

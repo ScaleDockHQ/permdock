@@ -115,7 +115,8 @@ export type CatalogFindingCode =
   | "grantee-removed"
   | "approval-tightened"
   | "operation-risk-raised"
-  | "operation-approval-removed";
+  | "operation-approval-removed"
+  | "operation-reversibility-removed";
 
 /**
  * One drift finding: the permission key and, when one broke, the hosted grant
