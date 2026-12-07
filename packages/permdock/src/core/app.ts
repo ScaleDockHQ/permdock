@@ -1,5 +1,6 @@
 import type { ApprovalStore } from "../approvals/types.ts";
 import type { ApiKeySubjectOptions } from "../server/credentials.ts";
+import type { AppCacheOptions } from "./app-caches.ts";
 import type { ClaimsMap } from "./claims-map.ts";
 import type { InstanceOptions } from "./instance-options.ts";
 import type { PermDockOptions } from "./permdock.ts";
@@ -37,6 +38,11 @@ export type AppOptions<TClient extends object = object> = InstanceOptions &
     /** The process-wide `subject_for` record cache, for the Supabase sources. */
     readonly subjects?: SubjectCache;
     /**
+     * Builds `versions`, `instances` and `subjects` together, on one staleness
+     * window. A cache the app passes itself is kept.
+     */
+    readonly cache?: AppCacheOptions;
+    /**
      * How verified claims map to a principal, for `fromClaims`. Adapters do not
      * read it: `authorizationHooks` has its own `claims` loader.
      */
@@ -55,7 +61,7 @@ export type ClientSources = Pick<
  * The app definition `definePermDock` attached to a policy, as read back by
  * core and adapters.
  */
-export type AppDefinition = Omit<AppOptions, "sources"> & {
+export type AppDefinition = Omit<AppOptions, "sources" | "cache"> & {
   readonly profile: AppProfile;
   readonly sources?: (client: never) => ClientSources;
 };

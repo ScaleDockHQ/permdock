@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { SupabaseRpcClient } from "../../src/supabase/index.ts";
 
+import { appOf } from "../../src/core/app.ts";
 import {
   allow,
   definePermissions,
@@ -71,6 +72,39 @@ describe(definePermDock, () => {
     await first.client();
     expect(loads).toBe(1);
     expect(() => definePermDock(policy).client()).toThrow(/client option/u);
+  });
+
+  it("builds its caches from the cache option, on maxStaleMs when the option names no window", async () => {
+    const pending: Promise<unknown>[] = [];
+    const stored = new Map<string, number>();
+    const app = definePermDock(policy, {
+      maxStaleMs: 4000,
+      cache: {
+        store: {
+          get: () => undefined,
+          set: (id, version) => {
+            stored.set(id, version);
+          },
+          delete: (id) => {
+            stored.delete(id);
+          },
+        },
+        waitUntil: (promise) => {
+          pending.push(promise);
+        },
+      },
+    });
+    const definition = appOf(app);
+    expect(definition?.versions?.maxStaleMs).toBe(4000);
+    expect(definition?.instances?.maxAgeMs).toBe(4000);
+    expect(definition).not.toHaveProperty("cache");
+    await app.seed({ principal: "u1", version: 2, fresh: true });
+    await Promise.all(pending);
+    expect(stored.get("u1")).toBe(2);
+    expect(
+      appOf(definePermDock(policy, { cache: { maxStaleMs: 2000 } }))?.versions
+        ?.maxStaleMs,
+    ).toBe(2000);
   });
 
   it("checks a token's authz_ver against the database instead of trusting it", async () => {

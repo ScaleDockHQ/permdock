@@ -178,6 +178,7 @@ export function definePermDock<
     sources: given,
     clients: _clients,
     maxStaleMs: _maxStaleMs,
+    cache: _cache,
     onSourceCall: _onSourceCall,
     ...appOptions
   } = options;
