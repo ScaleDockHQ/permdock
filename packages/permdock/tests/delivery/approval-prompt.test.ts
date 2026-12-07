@@ -53,6 +53,33 @@ describe(approvalPrompt, () => {
     expect(Object.isFrozen(prompt.resource)).toBe(true);
   });
 
+  it("carries what the operation says an approver should read, never x", () => {
+    const prompt = approvalPrompt(request, {
+      operation: {
+        name: "invoice.pay",
+        meta: {
+          title: "Pay an invoice",
+          description: "Pays the invoice from the main account.",
+          reversible: true,
+          undoWindow: 3600,
+          explanation: { intent: "Settle a due invoice.", rollback: "Recall." },
+          tags: ["finance"],
+          x: { ledger: "4000" },
+        },
+      },
+    });
+    expect(prompt.operation).toStrictEqual({
+      name: "invoice.pay",
+      title: "Pay an invoice",
+      description: "Pays the invoice from the main account.",
+      reversible: true,
+      undoWindow: 3600,
+      explanation: { intent: "Settle a due invoice.", rollback: "Recall." },
+      tags: ["finance"],
+    });
+    expect(Object.isFrozen(prompt.operation?.explanation)).toBe(true);
+  });
+
   it("throws for a request that is no longer pending", () => {
     expect(() => approvalPrompt({ ...request, status: "approved" })).toThrow(
       TypeError,

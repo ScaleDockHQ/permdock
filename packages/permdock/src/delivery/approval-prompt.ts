@@ -31,6 +31,12 @@ export type ApprovalPrompt = {
     readonly title?: string;
     readonly risk?: OperationMeta["risk"];
     readonly effects?: OperationMeta["effects"];
+    readonly description?: string;
+    readonly reversible?: boolean;
+    /** Seconds after the call in which it can be undone. */
+    readonly undoWindow?: number;
+    readonly explanation?: OperationMeta["explanation"];
+    readonly tags?: readonly string[];
   };
 };
 
@@ -86,6 +92,11 @@ export function approvalPrompt(
               title: operation.meta.title,
               risk: operation.meta.risk,
               effects: operation.meta.effects,
+              description: operation.meta.description,
+              reversible: operation.meta.reversible,
+              undoWindow: operation.meta.undoWindow,
+              explanation: operation.meta.explanation,
+              tags: operation.meta.tags,
             }),
     }),
   );

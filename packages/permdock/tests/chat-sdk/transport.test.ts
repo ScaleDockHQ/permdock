@@ -219,6 +219,33 @@ describe(approvalCard, () => {
     expect(json).not.toMatch(/token/iu);
   });
 
+  it("adds a field for each thing the operation says about itself", () => {
+    const card = approvalCard(
+      {
+        ...prompt,
+        operation: {
+          name: "invoice.pay",
+          risk: "high",
+          description: "Pays the invoice.",
+          reversible: false,
+          explanation: { impact: "Money leaves the account." },
+          tags: ["finance"],
+        },
+      },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    const json = JSON.stringify(card);
+    for (const [label, value] of [
+      ["Description", "Pays the invoice."],
+      ["Risk", "high"],
+      ["Reversible", "no"],
+      ["Impact", "Money leaves the account."],
+      ["Tags", "finance"],
+    ]) {
+      expect(json).toContain(`"label":"${label}","value":"${value}"`);
+    }
+  });
+
   it("leaves out the buttons when buttons is false", () => {
     const card = approvalCard(prompt, {
       approvalUrl: "https://acme.test/approvals",

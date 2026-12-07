@@ -5,6 +5,7 @@ import type {
 } from "../delivery/index.ts";
 
 import { approvalUrlFor } from "../delivery/index.ts";
+import { operationFacts } from "../delivery/operation-facts.ts";
 
 export type ApprovalEmailOptions = {
   /**
@@ -62,9 +63,9 @@ export function approvalEmail(
     "",
     `${requesterLine(prompt)}.`,
     `Permission: ${prompt.permission} on ${resource}`,
-    ...(prompt.operation?.risk === undefined
-      ? []
-      : [`Risk: ${prompt.operation.risk}`]),
+    ...operationFacts(prompt.operation).map(
+      (fact) => `${fact.label}: ${fact.value}`,
+    ),
     `Expires ${prompt.expiresAt}`,
     "",
     `Review the request: ${url}`,
