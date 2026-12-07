@@ -60,9 +60,26 @@ describe(rlsPolicies, () => {
         row.permitted("organization_id", invoice.read, { grant: 2 }),
     });
     expect(array.using).toBe(
-      `"organization_id" = any((select "authz".permitted_organization_id_array('invoice.read#2')))`,
+      `"organization_id" = any((select "authz".permitted_organization_id_array('invoice.read#2'))::uuid[])`,
     );
     expect(array.sql).not.toMatch(/\bin\s*\(\s*select/iu);
+    // `any((select ...))` without the cast parses as `= any (subquery)`.
+    expect(array.sql).not.toMatch(/any\(\(select[^)]*\)\)\)/iu);
+    const bigint = rlsPolicies<Database>({
+      idSet: "id-array",
+      idType: "bigint",
+      scope: "organization",
+    }).policy("public.invoices", {
+      name: "invoices_select",
+      command: "select",
+      using: (row) => row.permitted("organization_id", invoice.read),
+    });
+    expect(bigint.using).toBe(
+      `"organization_id" = any((select "permdock".permitted_organization_id_array('invoice.read'))::bigint[])`,
+    );
+    expect(() =>
+      rlsPolicies({ idSet: "id-array", idType: "uuid[]; drop table x" }),
+    ).toThrow(/idType must be a type name/u);
   });
 
   it("wraps the user and the helpers in scalar subqueries", () => {
