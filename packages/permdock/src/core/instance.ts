@@ -49,6 +49,7 @@ import {
 } from "./may-use.ts";
 import { filterMemberships } from "./membership-filter.ts";
 import { getResource, listPermissions } from "./permission-registry.ts";
+import { reachablePermissionsOf } from "./reach.ts";
 import { pendingRelations, relationReader } from "./relations.ts";
 import { audiencesOf } from "./role-rank.ts";
 import { scopeList } from "./scopes.ts";
@@ -617,7 +618,22 @@ export function buildInstance(
           ? {}
           : { simulated: envBase.simulated }),
       });
-      return grantedPermissionsOfExpanded(policy, grantedSnapshot, options);
+      const granted = grantedPermissionsOfExpanded(
+        policy,
+        grantedSnapshot,
+        options,
+      );
+      const tenant = options?.tenant ?? subject.principal?.tenant;
+      if (options?.reachable !== true || tenant === undefined) {
+        return granted;
+      }
+      return reachablePermissionsOf(policy, grantedSnapshot, granted, {
+        subject,
+        tenant,
+        now: nowSeconds(),
+        customRoles: envBase.customRoles,
+        customGrants,
+      });
     },
     tenants(): readonly string[] {
       return tenantsOf(subject.principal, scopeList(policy.scopes));

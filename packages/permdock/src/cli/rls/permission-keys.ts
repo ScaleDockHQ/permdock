@@ -193,7 +193,11 @@ $$;
 ${grantsSql(fn, "text, text, text", anonExecute)}`;
 }
 
-function grantsSql(fn: string, args: string, anonExecute: boolean): string {
+export function grantsSql(
+  fn: string,
+  args: string,
+  anonExecute: boolean,
+): string {
   return anonExecute
     ? `revoke execute on function ${fn}(${args}) from public;
 grant execute on function ${fn}(${args}) to anon, authenticated;`
@@ -201,7 +205,7 @@ grant execute on function ${fn}(${args}) to anon, authenticated;`
 grant execute on function ${fn}(${args}) to authenticated;`;
 }
 
-function definerSql(
+export function definerSql(
   fn: string,
   params: string,
   returns: string,

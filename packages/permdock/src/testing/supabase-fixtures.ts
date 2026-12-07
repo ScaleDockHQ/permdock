@@ -549,6 +549,12 @@ export const supabaseHookManifestFixture: SupabaseHookManifest = {
         returns: "jsonb",
         execute: ["authenticated"],
       },
+      {
+        name: "reachable_tenant_ids_by_permission",
+        args: "p_permission text",
+        returns: "setof uuid",
+        execute: ["authenticated"],
+      },
     ],
     memberships: [
       {
