@@ -128,7 +128,7 @@ import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
 import { pd138 } from "./truncated-users.ts";
 
-export type { DoctorFinding, DoctorSeverity } from "../shared/doctor-types.ts";
+export type { DoctorFinding } from "../shared/doctor-types.ts";
 
 /** Static checks over the Supabase migrations; `--only sql` runs them alone. */
 const SQL_CHECKS = [
