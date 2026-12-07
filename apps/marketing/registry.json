@@ -92,6 +92,36 @@
       ]
     },
     {
+      "name": "redacted-field",
+      "type": "registry:component",
+      "title": "Redacted field",
+      "description": "One field of a row, or a blurred placeholder with the reason when the user may not see it: field-level grants, plans or a bot() deny.",
+      "dependencies": ["permdock"],
+      "registryDependencies": [],
+      "files": [
+        {
+          "path": "registry/permdock/redacted-field.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "Run the row through pick on the server first, so a hidden value is never sent (https://permdock.com/docs/concepts/ui#redacting-fields)."
+    },
+    {
+      "name": "redacted-block",
+      "type": "registry:component",
+      "title": "Redacted block",
+      "description": "Content for users who may see it; for everyone else a blurred stand-in with the reason and an upgrade button.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["button", "skeleton"],
+      "files": [
+        {
+          "path": "registry/permdock/redacted-block.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "The content is not rendered when hidden; check the same permission on the server before loading it (https://permdock.com/docs/concepts/ui#redacting-fields)."
+    },
+    {
       "name": "gated-button-native",
       "type": "registry:component",
       "title": "Gated button (React Native)",
