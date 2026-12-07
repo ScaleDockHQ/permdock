@@ -63,7 +63,7 @@ import {
 import { scopeList } from "./scopes.ts";
 import { parseSnapshot } from "./snapshot.ts";
 import { sourceMemo } from "./source-memo.ts";
-import { heldRoleNamesIn, tenantsOf } from "./tenancy.ts";
+import { heldRoleNamesByTenant, tenantsOf } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -703,7 +703,7 @@ function instantiate(
     tenants,
     auth,
     subject.principal === null ? undefined : (subject.principal.roles ?? []),
-    (tenant) => heldRoleNamesIn(subject.principal, scopes, tenant),
+    heldRoleNamesByTenant(subject.principal, scopes),
     memo,
   );
   const assignable = assignableNamesFor(roleSource, tenants, auth);

@@ -25,7 +25,7 @@ import {
   roleSourceFor,
 } from "./role-loading.ts";
 import { scopeList } from "./scopes.ts";
-import { heldRoleNamesIn, tenantsOf } from "./tenancy.ts";
+import { heldRoleNamesByTenant, tenantsOf } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -108,7 +108,7 @@ export function deriveEnv(
           subject.principal === null
             ? undefined
             : (subject.principal.roles ?? []),
-          (tenant) => heldRoleNamesIn(subject.principal, scopes, tenant),
+          heldRoleNamesByTenant(subject.principal, scopes),
           base.memo,
         );
   const names =

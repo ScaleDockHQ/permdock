@@ -52,25 +52,43 @@ export function tenantsOf(
   return [...tenants];
 }
 
-export function heldRoleNamesIn(
+/**
+ * The role names a subject holds in a tenant, for every tenant: the memberships
+ * are read once, on the first question, at one instant. Each answer is a new
+ * list.
+ */
+export function heldRoleNamesByTenant(
   principal: Principal | null,
   scopes: readonly Scope[],
-  tenant: string,
-  now?: number,
-): readonly string[] {
-  const names = new Set<string>();
-  for (const membership of principal?.memberships ?? []) {
-    if (
-      !isMembershipExpired(membership, now) &&
-      membership.keep === undefined &&
-      tenantOf(membership, scopes) === tenant
-    ) {
-      for (const name of membership.roles) {
-        names.add(name);
+): (tenant: string) => readonly string[] {
+  let byTenant: Map<string, Set<string>> | undefined;
+  return (tenant) => {
+    if (byTenant === undefined) {
+      const now = nowSeconds();
+      byTenant = new Map();
+      for (const membership of principal?.memberships ?? []) {
+        if (
+          isMembershipExpired(membership, now) ||
+          membership.keep !== undefined
+        ) {
+          continue;
+        }
+        const held = tenantOf(membership, scopes);
+        if (held === undefined) {
+          continue;
+        }
+        let names = byTenant.get(held);
+        if (names === undefined) {
+          names = new Set();
+          byTenant.set(held, names);
+        }
+        for (const name of membership.roles) {
+          names.add(name);
+        }
       }
     }
-  }
-  return [...names];
+    return [...(byTenant.get(tenant) ?? [])];
+  };
 }
 
 /**
