@@ -2,11 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import type { SqlNode } from "./ast.ts";
+import type { SqlFactsReader } from "./memo.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { supabaseDir } from "../supabase-dir.ts";
 import { SqlSyntaxError, parseSqlFile } from "./ast.ts";
 import { loadBsbSql, schemaSqlFiles } from "./bsb-access.ts";
+import { sqlFacts } from "./memo.ts";
 
 export type WriteCommand = "insert" | "update" | "delete";
 
@@ -59,6 +61,54 @@ function writePolicy(
   return { table: `${schema}.${String(relation["relname"])}`, commands };
 }
 
+type FileWrites = readonly {
+  readonly table: string;
+  readonly commands: readonly WriteCommand[];
+}[];
+
+const WRITE_COMMANDS: ReadonlySet<unknown> = new Set([
+  "insert",
+  "update",
+  "delete",
+]);
+
+function isFileWrites(value: unknown): value is FileWrites {
+  return (
+    Array.isArray(value) &&
+    value.every(
+      (item: unknown) =>
+        isRecord(item) &&
+        typeof item["table"] === "string" &&
+        Array.isArray(item["commands"]) &&
+        item["commands"].every((command: unknown) =>
+          WRITE_COMMANDS.has(command),
+        ),
+    )
+  );
+}
+
+/** The client write policies of one file; a file that does not parse has none. */
+const FILE_WRITES: SqlFactsReader<FileWrites> = {
+  name: "schema-writes",
+  version: 1,
+  read: async (text) => {
+    let nodes: readonly SqlNode[];
+    try {
+      nodes = await parseSqlFile(text);
+    } catch (cause) {
+      if (cause instanceof SqlSyntaxError) {
+        return [];
+      }
+      throw cause;
+    }
+    return nodes.flatMap((node) => {
+      const write = writePolicy(node);
+      return write === undefined ? [] : [write];
+    });
+  },
+  revive: (value) => (isFileWrites(value) ? value : undefined),
+};
+
 /** The tables whose `@bsb access` tag sets `actor-guard`. */
 async function guardedByTag(
   cwd: string,
@@ -97,23 +147,14 @@ export async function schemaWrites(
   const files = schemaSqlFiles(join(cwd, dir));
   const found = new Map<string, Set<WriteCommand>>();
   for (const file of files) {
-    let nodes: readonly SqlNode[];
-    try {
-      nodes = await parseSqlFile(readFileSync(file, "utf8"));
-    } catch (cause) {
-      if (cause instanceof SqlSyntaxError) {
-        continue;
-      }
-      throw cause;
-    }
-    for (const node of nodes) {
-      const write = writePolicy(node);
-      if (write !== undefined) {
-        found.set(
-          write.table,
-          new Set([...(found.get(write.table) ?? []), ...write.commands]),
-        );
-      }
+    for (const write of await sqlFacts(
+      FILE_WRITES,
+      readFileSync(file, "utf8"),
+    )) {
+      found.set(
+        write.table,
+        new Set([...(found.get(write.table) ?? []), ...write.commands]),
+      );
     }
   }
   const tagged = await guardedByTag(cwd, files);

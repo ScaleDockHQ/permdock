@@ -1,6 +1,10 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { localDbUrl } from "../../src/cli/core/local-stack.ts";
+import { supabaseConfig } from "../../src/cli/supabase-config.ts";
 
 const URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
 
@@ -44,5 +48,62 @@ describe(localDbUrl, () => {
         },
       }),
     ).rejects.toThrow("Install the Supabase CLI 3.2.0 or later");
+  });
+
+  it.each([
+    ["[experimental]\nstack = true\n", { SUPABASE_EXPERIMENTAL_STACK: "1" }],
+    [
+      "[experimental.stack]\nenabled = true\n",
+      { SUPABASE_EXPERIMENTAL_STACK: "1" },
+    ],
+    ["[experimental.stack]\nenabled = false\n", {}],
+    ["[api]\nport = 54321\n", {}],
+  ])("selects the stack backend for %j", async (toml, expected) => {
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-local-stack-"));
+    try {
+      mkdirSync(join(cwd, "supabase"));
+      writeFileSync(join(cwd, "supabase", "config.toml"), toml);
+      const seen: Readonly<Record<string, string>>[] = [];
+      await localDbUrl(cwd, {
+        env: {},
+        run: async (_args, _cwd, env = {}) => {
+          seen.push(env);
+          return JSON.stringify({ env: { DB_URL: URL } });
+        },
+      });
+      expect(seen).toStrictEqual([expected]);
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  it("leaves a SUPABASE_EXPERIMENTAL_STACK the caller set alone", async () => {
+    const seen: Readonly<Record<string, string>>[] = [];
+    await localDbUrl("/project", {
+      env: { SUPABASE_EXPERIMENTAL_STACK: "0" },
+      run: async (_args, _cwd, env = {}) => {
+        seen.push(env);
+        return JSON.stringify({ env: { DB_URL: URL } });
+      },
+    });
+    expect(seen).toStrictEqual([{}]);
+  });
+});
+
+describe(supabaseConfig, () => {
+  it("reads the stack flag in both shapes", () => {
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-stack-config-"));
+    try {
+      mkdirSync(join(cwd, "supabase"));
+      const config = join(cwd, "supabase", "config.toml");
+      writeFileSync(config, "[experimental]\nstack = true\n");
+      expect(supabaseConfig(cwd).stack).toBe(true);
+      writeFileSync(config, "[experimental.stack]\nenabled = false\n");
+      expect(supabaseConfig(cwd).stack).toBe(false);
+      writeFileSync(config, "[experimental.pgdelta]\nenabled = true\n");
+      expect(supabaseConfig(cwd).stack).toBeUndefined();
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

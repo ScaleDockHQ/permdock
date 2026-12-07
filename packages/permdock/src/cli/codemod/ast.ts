@@ -1,6 +1,4 @@
-import type { VisitorObject } from "oxc-parser";
-
-import { createVisitor, visitorKeyTypes } from "../core/optional.ts";
+import { walkNodes } from "../core/visit.ts";
 
 /**
  * An all-optional view of an Oxc ESTree node; Oxc sets `start` and `end` on
@@ -110,10 +108,7 @@ export function lineIndex(source: string): LineAt {
   };
 }
 
-/**
- * Every node in source order with its parent and ancestors: Oxc nodes carry no
- * parent, so enter and exit keep a stack.
- */
+/** Every node in source order with its parent and ancestors. */
 export function walk(
   program: Estree,
   visit: (
@@ -122,17 +117,5 @@ export function walk(
     ancestors: readonly Estree[],
   ) => void,
 ): void {
-  const stack: Estree[] = [];
-  const handlers: Record<string, (node: Estree) => void> = {};
-  for (const type of visitorKeyTypes()) {
-    handlers[type] = (node) => {
-      visit(node, stack.at(-1), stack);
-      stack.push(node);
-    };
-    handlers[`${type}:exit`] = () => {
-      stack.pop();
-    };
-  }
-  // SAFETY: one handler per type in the visitor keys; Estree is an all-optional view of every Oxc node, and `program` is the parse result.
-  createVisitor(handlers as VisitorObject).visit(program as never);
+  walkNodes<Estree>(program, visit);
 }

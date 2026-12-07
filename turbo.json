@@ -219,7 +219,9 @@
       "dependsOn": ["permdock#build"],
       "inputs": [
         "scripts/generate-perf.*",
+        "scripts/scale-fixture.ts",
         "tests/integration/fixtures/generate-perf/**",
+        "tests/integration/fixtures/generate-perf-large/**",
         "packages/permdock/src/cli/**"
       ],
       "outputs": [],

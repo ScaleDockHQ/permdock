@@ -49,8 +49,9 @@ export type DoctorConfig = {
   /**
    * Functions of the app that check a permission before a Server Action runs,
    * such as a wrapper around `protectAction`. PD116 passes an export that calls
-   * one, by name or as a member, next to PermDock's own guards. The doctor
-   * trusts the list: it does not read what the function does.
+   * one, by name or as a member, next to PermDock's own guards. `*` matches any
+   * identifier characters: `"tenant*Action"`. The doctor trusts the list: it
+   * does not read what the function does.
    */
   readonly actionGuards?: readonly string[];
   /**

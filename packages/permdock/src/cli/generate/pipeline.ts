@@ -15,6 +15,7 @@ import type {
 
 import { canonicalJson } from "../../core/canonical-json.ts";
 import { applyFiles, planFiles } from "../core/files.ts";
+import { withSqlMemo } from "../sql/memo.ts";
 import {
   cacheDirectory,
   cacheHit,
@@ -133,11 +134,7 @@ function diffOf(files: readonly GeneratedFile[]): string {
   return rows.join("\n");
 }
 
-/**
- * Plans and emits every plugin before the first write. `--check` and
- * `--dry-run` write nothing. Output order follows plugin order.
- */
-export async function runGenerate(input: {
+type GenerateInput = {
   readonly cwd: string;
   readonly policy: Policy;
   readonly plugins: readonly PermDockPlugin[];
@@ -152,7 +149,25 @@ export async function runGenerate(input: {
   readonly db?: string;
   /** Module URLs recorded while the policy loaded. Part of the cache key. */
   readonly importGraph?: readonly string[];
-}): Promise<GenerateRun> {
+};
+
+/**
+ * Plans and emits every plugin before the first write. `--check` and
+ * `--dry-run` write no project file. Output order follows plugin order. The
+ * plugins read SQL through one memo; without `--no-cache` the facts they derive
+ * from it persist in the cache directory, keyed on each file's content, which
+ * `--check` and `--dry-run` also use.
+ */
+export function runGenerate(input: GenerateInput): Promise<GenerateRun> {
+  return withSqlMemo(
+    input.noCache === true
+      ? {}
+      : { cacheDir: cacheDirectory(input.cwd, input.cacheDir) },
+    () => generateRun(input),
+  );
+}
+
+async function generateRun(input: GenerateInput): Promise<GenerateRun> {
   const model = policyModel(input.policy);
   const plugins = orderPlugins(input.plugins);
   const useCache = input.noCache !== true && !input.check && !input.dryRun;
