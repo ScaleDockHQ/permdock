@@ -145,6 +145,12 @@
         "execute": ["authenticated"]
       },
       {
+        "name": "reachable_organization_ids_by_permission",
+        "args": "p_permission text",
+        "returns": "setof text",
+        "execute": ["authenticated"]
+      },
+      {
         "name": "permdock_is_approver",
         "args": "p_approvers jsonb, p_tenant text, p_requester text, p_resource text",
         "returns": "boolean",
