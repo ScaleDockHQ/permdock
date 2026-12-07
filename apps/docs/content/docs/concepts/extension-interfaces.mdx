@@ -496,27 +496,27 @@ interface DirectoryStore {
 `ApprovalStore`, `DecisionSink` and `SnapshotSource` are defined on their own pages ([approvals](/docs/adapters/approvals), [audit and observability](/docs/concepts/audit-and-observability), [snapshots](/docs/concepts/snapshots)) and summarised here for the trust rule only. An `ApprovalStore`'s `create` replaces a record only when its `status` is `expired` or its `expiresAt` has passed; a pending or resolved record stays, and nothing returns to `pending`. `LimitStore` is the one operational interface whose answer produces a `denied`: exhausted remaining is reason `limit`, and a missing store, a throw, or a thenable from `consume` or `remaining` is `limit-unavailable`. `can` never consumes. See [extension interfaces](/docs/concepts/extension-interfaces).
 
 ```ts
+type LimitConsumeInput = {
+  key: string;
+  subjectId: string;
+  count: number;
+  per: number; // the window in seconds
+  now?: Instant;
+  tenant?: string;
+  by?: "principal" | "actor" | "credential";
+  actorId?: string;
+  credentialId?: string;
+};
+
 interface LimitStore {
-  consume: (input: {
-    key: string;
-    subjectId: string;
-    count: number;
-    per: string;
-    now?: number;
-    tenant?: string;
-  }) => { remaining: number } | Promise<{ remaining: number }>;
-  remaining: (input: {
-    key: string;
-    subjectId: string;
-    count: number;
-    per: string;
-    now?: number;
-    tenant?: string;
-  }) => { remaining: number } | undefined;
+  consume: (
+    input: LimitConsumeInput,
+  ) => { remaining: number } | Promise<{ remaining: number }>;
+  remaining: (input: LimitConsumeInput) => { remaining: number } | undefined;
 }
 ```
 
-`remaining` must be synchronous. A Promise from either method is denied, never awaited. A store counts per `subjectId` and `tenant` (the active tenant, absent without one). `per` is a duration such as `'hour'`, `'15 min'` or `'1 d'`, validated when the grant is defined; `memoryLimitStore()` forgets ended windows. Pass `limits: limits(memoryLimitStore())` to `createPermDock`; omitting it fails closed on every quota grant. `limits()` is a feature: the counting code ships only with an app that imports it.
+`remaining` must be synchronous. A Promise from either method is denied, never awaited. A store counts per `subjectId` and `tenant` (the active tenant, absent without one), and inside them per `by`: `'principal'` (or absent) is the principal's own count, `'actor'` one count per `actorId` and `'credential'` one count per `credentialId` ([limits](/docs/concepts/policies#limits)). Core always sets `by`, with the id it names when the subject has one; a store answers a negative `remaining` when that id is absent, and core denies such a call with `limit-unavailable` before it reaches the store. `per` is a whole number of seconds, validated when the grant is defined; `memoryLimitStore()` forgets ended windows. Pass `limits: limits(memoryLimitStore())` to `createPermDock`; omitting it fails closed on every quota grant. `limits()` is a feature: the counting code ships only with an app that imports it.
 
 The rules follow from synchronous evaluation. `can`, `filter`, `simulate` and an `approval-required` outcome only peek `remaining`, because UI paths call `can` on every render and consuming there would spend quota on a hover; `decide` and `assert` consume, since mutations call them. A Promise is truthy, so reading an async `consume` as a remaining count would fail open; the store is never awaited and a thenable is `limit-unavailable`. An async store (Redis, a database) sits behind a synchronous cache or implements only a synchronous `remaining` for UI peeks. Exhausted (`limit`) and store-down (`limit-unavailable`) are separate reasons so operators can tell them apart. If the first matching allow is over quota, the next matching allow is tried, as allows OR together. `limits` is never filled in automatically: a forgotten production store would otherwise count silently in process memory, and falling back to unlimited on a store failure would fail open.
 
@@ -692,7 +692,7 @@ testWhereCompiler(toMongo, { fixtures: conditionFixtures });
 | `testReplayStore`              | A remembered key is seen; an expired key is not; with `claim` and `release`, two concurrent claims succeed once and a released key can be claimed again                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `testSetQueue`                 | Pending SETs come back oldest first, at most `max`, per stream; an acknowledged or failed SET is no longer pending                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | `testRevocationFeed`           | Every subscriber receives each event until it unsubscribes; a throwing listener does not stop the others; an event without a principal or with an unknown `kind` is rejected with a `TypeError` and delivered to no one. Delivery may be asynchronous                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
-| `testLimitStore`               | `consume` counts down; remaining after the cap is less than zero; `remaining` when present is not a thenable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| `testLimitStore`               | `consume` counts down; remaining after the cap is less than zero; `remaining` when present is not a thenable; `by: 'actor'` and `by: 'credential'` count per id, apart from the principal; a missing id answers below zero                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | `testVersionStore`             | A store answers the version it was given and nothing for an unknown id; `set` overwrites and `delete` forgets, including an id it never held                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `testVersionCache`             | A live read always runs and leaves an entry a later read answers from; concurrent reads share one call; a rejected read is not stored; a seed answers a read and never lowers a version; `evict` forces a read                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | `testSubjectCache`             | A record answers at its own version only and is dropped when a newer version is asked for; a lower or unversioned record never replaces a versioned one; `evict` removes it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |

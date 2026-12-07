@@ -127,6 +127,8 @@ describe("limits() peeking", () => {
       JSON.stringify([
         null,
         "u1",
+        "principal",
+        null,
         "report.export",
         3600,
         String(Math.floor(NOW / 3600)),

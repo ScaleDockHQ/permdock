@@ -90,6 +90,23 @@ describe("testLimitStore rejects a thenable peek", () => {
   });
 });
 
+describe("testLimitStore rejects a store that ignores by", () => {
+  const store = memoryLimitStore();
+  const principalOnly = (input: Parameters<typeof store.consume>[0]) => ({
+    key: input.key,
+    subjectId: input.subjectId,
+    count: input.count,
+    per: input.per,
+    ...(input.now === undefined ? {} : { now: input.now }),
+  });
+  brokenFor(/by actor and by credential|the id by names is absent/u, () => {
+    testLimitStore({
+      consume: (input) => store.consume(principalOnly(input)),
+      remaining: (input) => store.remaining(principalOnly(input)),
+    });
+  });
+});
+
 describe("testPolicySource rejects an async current()", () => {
   const source = memoryPolicySource();
   const broken: PolicySource = {
