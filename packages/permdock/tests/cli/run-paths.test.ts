@@ -33,16 +33,14 @@ describe("run plugins option", () => {
 
 describe("removed generate commands", () => {
   it.each([
-    [["powersync", "generate"], "generate --only powersync"],
-    [["gen"], "generate"],
-    [["scim"], "generate --only scim"],
-    [["scim", "generate"], "generate --only scim"],
-    [["supabase", "hook"], "generate --only supabaseHook"],
-    [["supabase", "hook", "generate"], "generate --only supabaseHook"],
-  ])("points %j at %s", async (argv, hint) => {
+    [["powersync", "generate"]],
+    [["gen"]],
+    [["scim"]],
+    [["supabase", "hook", "generate"]],
+  ])("answers %j as an unknown command", async (argv) => {
     const result = await run(argv, { cwd: FIXTURE });
     expect(result.code).toBe(2);
-    expect(result.stderr).toContain(hint);
+    expect(result.stderr).toContain("unknown command");
   });
 });
 

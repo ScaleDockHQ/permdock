@@ -184,7 +184,7 @@ create policy leave_read on public.leave for select
       expect(rewritten(cwd)).toBe(false);
     });
 
-    it("answers the removed --confirm with flag_renamed", async () => {
+    it("answers the removed --confirm as an unknown flag", async () => {
       const cwd = project();
       const result = await run(
         ["codemod", "manager-chain", "--confirm", "abc"],
@@ -192,11 +192,7 @@ create policy leave_read on public.leave for select
       );
       expect(result.code).toBe(2);
       expect(JSON.parse(result.stderr)).toMatchObject({
-        reason: "flag_renamed",
-        data: {
-          flag: "--confirm",
-          suggestion: "--yes --effects-digest <digest>",
-        },
+        reason: "unknown_flag",
       });
       expect(rewritten(cwd)).toBe(false);
     });

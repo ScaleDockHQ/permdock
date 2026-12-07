@@ -85,7 +85,7 @@ The first run exits `2` with `confirmation_required`. Its `data.effects` says wh
 }
 ```
 
-The digest is the first 16 hex characters of a SHA-256 of the reasons, the working directory and the command line without the global flags. A digest for one command line or directory does not confirm another, and the message says so; `--yes` alone, or the digest without `--yes`, does not confirm either. The removed `--confirm` flag fails with `flag_renamed`. A secret only arrives on stdin (`--db-url-stdin`, `--key-stdin`, `--token-stdin`) or from the environment, so the digest never depends on it and the line in `next` never prints it.
+The digest is the first 16 hex characters of a SHA-256 of the reasons, the working directory and the command line without the global flags. A digest for one command line or directory does not confirm another, and the message says so; `--yes` alone, or the digest without `--yes`, does not confirm either. The removed `--confirm` flag fails with `unknown_flag`. A secret only arrives on stdin (`--db-url-stdin`, `--key-stdin`, `--token-stdin`) or from the environment, so the digest never depends on it and the line in `next` never prints it.
 
 `auth_required` follows the same shape: a `401` or `403` from the Cloud exits `2` with `permdock login` in `next`.
 
