@@ -1,4 +1,5 @@
 import {
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -463,11 +464,11 @@ describe(executeGenerate, () => {
       out: "hook.sql",
       schemas: "migra",
     }).emit({ id: "hook", out: "hook.sql" }, model, hooked);
-    expect(written).toHaveLength(0);
-    expect(written.notes?.join("\n")).toContain("wrote hook.sql");
-    expect(readFileSync(join(cwd, "hook.sql"), "utf8")).toContain(
-      "custom_access_token",
-    );
+    // emit hands the hook to the pipeline and writes nothing itself.
+    expect(written.map((file) => file.path)).toStrictEqual(["hook.sql"]);
+    expect(written[0]?.contents).toContain("custom_access_token");
+    expect(written.notes?.join("\n")).toContain("add to supabase/config.toml");
+    expect(existsSync(join(cwd, "hook.sql"))).toBe(false);
     await expect(
       supabaseHook().emit({ id: "hook", out: "hook.sql" }, model, {
         ...hooked,

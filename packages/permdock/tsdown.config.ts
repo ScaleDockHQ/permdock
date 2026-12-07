@@ -141,6 +141,7 @@ export default defineConfig({
     "src/convex/index.ts",
     "src/pdp/index.ts",
     "src/compile/index.ts",
+    "src/rls/index.ts",
     "src/catalog/index.ts",
     "src/preset/index.ts",
     "src/cli/index.ts",

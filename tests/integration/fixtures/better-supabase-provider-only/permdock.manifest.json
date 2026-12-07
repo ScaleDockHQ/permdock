@@ -306,7 +306,7 @@
         "table": "public.projects",
         "share": "row",
         "rules": ["form"],
-        "reason": "policy projects_select in supabase/schemas/public/policies/permdock.sql uses permdock.permitted_organization_ids inside a larger expression, not as \"<column> in (select permdock.permitted_organization_ids('<key>'))\"; key projects.list: every grant of it is unconditional; key projects.read: every grant of it is unconditional"
+        "reason": "policy projects_select in supabase/schemas/public/policies/permdock.sql uses permdock.permitted_organization_ids inside a larger expression, not as \"<column> = any(array(select permdock.permitted_organization_ids('<key>')))\" or \"<column> in (select permdock.permitted_organization_ids('<key>'))\"; key projects.list: every grant of it is unconditional; key projects.read: every grant of it is unconditional"
       },
       {
         "table": "public.reporting_lines",

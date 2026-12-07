@@ -125,17 +125,17 @@ describe("rls migrate cases", () => {
       [
         "a cast of an indirection",
         `create policy p on storage.objects using (has_org((storage.foldername(name))[1]::uuid, 'doc.read'));`,
-        `create policy p on storage.objects using ((((storage.foldername(name))[1]::uuid) in (select public.permitted_org_ids('doc.read'))));`,
+        `create policy p on storage.objects using ((((storage.foldername(name))[1]::uuid) = any(array(select public.permitted_org_ids('doc.read')))));`,
       ],
       [
         "a function call with commas",
         `create policy p on t using (is_member(coalesce(org_id, other_id)));`,
-        `create policy p on t using (((coalesce(org_id, other_id)) in (select public.member_org_ids())));`,
+        `create policy p on t using (((coalesce(org_id, other_id)) = any(array(select public.member_org_ids()))));`,
       ],
       [
         "a scoped id",
         `create policy p on t using (authorize('organization', lower(org_id), 'doc.read'));`,
-        `create policy p on t using (((lower(org_id)) in (select public.permitted_org_ids('doc.read'))));`,
+        `create policy p on t using (((lower(org_id)) = any(array(select public.permitted_org_ids('doc.read')))));`,
       ],
     ])("is copied into the rewrite: %s", async (_label, sql, expected) => {
       const { report, text } = await migrate(sql);
@@ -152,7 +152,7 @@ describe("rls migrate cases", () => {
       expect(report.skipped).toStrictEqual([
         expect.objectContaining({
           reason: "function-body",
-          suggestion: "(org_id in (select public.member_org_ids()))",
+          suggestion: "(org_id = any(array(select public.member_org_ids())))",
         }),
       ]);
     });
@@ -162,13 +162,13 @@ describe("rls migrate cases", () => {
         `create function f() returns boolean language sql as $$ select authorize('organization', (ids)[1], 'doc.read') $$;`,
       );
       expect(report.skipped[0]?.suggestion).toBe(
-        "(((ids)[1]) in (select public.permitted_org_ids('doc.read')))",
+        "(((ids)[1]) = any(array(select public.permitted_org_ids('doc.read'))))",
       );
       const quoted = await migrate(
         `create function f() returns boolean language sql as $$ select is_member(coalesce(org_id, 'a,b)')) $$;`,
       );
       expect(quoted.report.skipped[0]?.suggestion).toBe(
-        "((coalesce(org_id, 'a,b)')) in (select public.member_org_ids()))",
+        "((coalesce(org_id, 'a,b)')) = any(array(select public.member_org_ids())))",
       );
     });
 
@@ -328,7 +328,7 @@ do $$ begin perform org_ids('doc.read'); end $$;`;
       );
       expect({ code, text }).toStrictEqual({
         code: 0,
-        text: `create policy p on t using ((org_id in (select public.member_org_ids(array['owner', 'member']))));`,
+        text: `create policy p on t using ((org_id = any(array(select public.member_org_ids(array['owner', 'member'])))));`,
       });
       expect(report.skipped).toStrictEqual([]);
     });
@@ -387,15 +387,21 @@ create policy p on t using (
       expect(code).toBe(0);
       expect(report.rewrites.map((item) => [item.line, item.to])).toStrictEqual(
         [
-          [3, `(org_id in (select "App".permitted_org_ids('doc.read')))`],
-          [5, `(org_id in (select "App".permitted_org_ids('doc.update')))`],
+          [
+            3,
+            `(org_id = any(array(select "App".permitted_org_ids('doc.read'))))`,
+          ],
+          [
+            5,
+            `(org_id = any(array(select "App".permitted_org_ids('doc.update'))))`,
+          ],
           [6, `(select "App".permdock_has('doc.read'))`],
         ],
       );
       expect(text).toBe(`-- é and 😀 shift byte offsets
 create policy p on t using (
-  (org_id in (select "App".permitted_org_ids('doc.read')))
-  or (org_id in (select "App".permitted_org_ids('doc.update')))
+  (org_id = any(array(select "App".permitted_org_ids('doc.read'))))
+  or (org_id = any(array(select "App".permitted_org_ids('doc.update'))))
   or (select "App".permdock_has('doc.read'))
 );`);
     });
@@ -408,7 +414,7 @@ create policy p on t using (
           file: "policies.sql",
           line: 1,
           from: "is_member(org_id)",
-          to: "(org_id in (select public.member_org_ids()))",
+          to: "(org_id = any(array(select public.member_org_ids())))",
         },
       ]);
       expect(text).toBe(sql);

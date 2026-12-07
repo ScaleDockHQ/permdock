@@ -288,7 +288,7 @@ export async function pd103(
               severity: "warning",
               target: `${policy.file}:${policy.table}:${policy.name}`,
               message: `${policy.file}:${String(policy.line)} policy ${policy.name} on ${policy.table} calls a PermDock helper once per row${detail}`,
-              fix: "lead with the tenant: <tenant column> = any((select permdock.permitted_<scope>_id_array('<key>'))); run permdock rls generate for a generated policy, which writes a set helper that states each key's arm",
+              fix: "lead with the tenant: <tenant column> = any(array(select permdock.permitted_<scope>_ids('<key>'))); run permdock generate --only rls for a generated policy, which writes a set helper that states each key's arm",
             },
           ]
         : [];
@@ -428,7 +428,7 @@ export function pd105(
         severity: "warning",
         target: `${item.table}.${item.column}`,
         message: `${item.table}.${item.column} (${item.role}) leads no index, so the policies that read it scan the table`,
-        fix: `create index on ${item.table} (${item.column}); permdock rls generate writes it into indexes.sql`,
+        fix: `create index on ${item.table} (${item.column}); permdock generate --only rls writes it into indexes.sql`,
       },
     ];
   });
@@ -518,7 +518,7 @@ export function pd107(
         severity: "warning" as const,
         target: `${statement.file}:${String(statement.line)}`,
         message: `${statement.file}:${String(statement.line)} probes a custom-role table with ${match[0].trim()}, which cannot use the tenant index`,
-        fix: "compare tenant_id = $tenant::uuid with explicit null branches; permdock rls generate writes that form",
+        fix: "compare tenant_id = $tenant::uuid with explicit null branches; permdock generate --only rls writes that form",
       },
     ];
   });
@@ -526,7 +526,7 @@ export function pd107(
 
 const ROWS_CALL = /\bpermitted_\w+_rows\s*\(\s*([^()]*?)\s*\)/giu;
 const TENANT_LEAD =
-  /\bpermitted_\w+_id_array\s*\(|\bpermitted_\w+_ids_by_permission\s*\(|\bpermdock_tenant_has\s*\(/iu;
+  /\bpermitted_\w+_id_array\s*\(|\bpermitted_\w+_ids_by_permission\s*\(|\bpermdock_tenant_has\s*\(|=\s*any\s*\(\s*array\s*\(\s*select\s+[\w."]*\bpermitted_\w+_ids\s*\(/iu;
 
 /**
  * PD108: an app policy calls `permitted_<resource>_rows(p)` with no tenant
@@ -558,7 +558,7 @@ export async function pd108(
           severity: "warning",
           target: `${policy.file}:${policy.table}:${policy.name}`,
           message: `${policy.file}:${String(policy.line)} policy ${policy.name} on ${policy.table} reads permitted_*_rows without a tenant, so it covers every tenant the caller can read`,
-          fix: "lead with <tenant column> = any((select permdock.permitted_<scope>_id_array(p))); a tenant argument read from the row, permitted_<resource>_rows(p, <tenant column>), runs once per row (PD103)",
+          fix: "lead with <tenant column> = any(array(select permdock.permitted_<scope>_ids_by_permission(p))); a tenant argument read from the row, permitted_<resource>_rows(p, <tenant column>), runs once per row (PD103)",
         },
       ];
     },

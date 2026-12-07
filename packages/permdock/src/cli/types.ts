@@ -53,6 +53,7 @@ export type {
   RlsManagesEntry,
   RlsMembershipTable,
   RlsMemberships,
+  RlsPersona,
   RlsSupportSessions,
   RlsSupportSessionsTable,
   RlsSuspendedMembership,

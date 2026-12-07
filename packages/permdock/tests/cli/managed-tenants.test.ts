@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import type { DoctorFiles } from "../../src/cli/shared/doctor-types.ts";
 import type { PermDockConfig } from "../../src/cli/types.ts";
 
-import { pd146, pd147 } from "../../src/cli/doctor/managed-tenants.ts";
+import { pd155, pd156 } from "../../src/cli/doctor/managed-tenants.ts";
 import { buildContext } from "../../src/cli/rls/generate-context.ts";
 import {
   generateOptions,
@@ -276,7 +276,7 @@ describe("managing-scope RLS, hook and manifest", () => {
   });
 });
 
-describe("PD146: managing-scope helpers in tenant table policies", () => {
+describe("PD155: managing-scope helpers in tenant table policies", () => {
   it("flags managed_organization_ids, managed_organization_rows and permitted_partner_ids on a tenant table, and allows them on partner tables", async () => {
     const badSql = `
 create policy invoices_partner_read on public.invoices
@@ -293,7 +293,7 @@ create policy partner_members_read on public.partner_members
 `;
     const cwd = "/repo";
     const file = "/repo/rls.sql";
-    const findings = await pd146({
+    const findings = await pd155({
       cwd,
       config: { ...baseConfig, rls: { ...baseConfig.rls, out: "rls.sql" } },
       policy: () => Promise.resolve(policy),
@@ -301,7 +301,7 @@ create policy partner_members_read on public.partner_members
     });
     expect(findings).toHaveLength(2);
     expect(
-      findings.every((f) => f.code === "PD146" && f.severity === "error"),
+      findings.every((f) => f.code === "PD155" && f.severity === "error"),
     ).toBe(true);
     expect(
       findings
@@ -320,7 +320,7 @@ create policy invoices_partner_read on public.invoices
   using (organization_id in (select permdock.managed_organization_ids('partner.tenant.read')));
 drop policy invoices_partner_read on public.invoices;
 `;
-    const findings = await pd146({
+    const findings = await pd155({
       cwd: "/repo",
       config: { ...baseConfig, rls: { ...baseConfig.rls, out: "rls.sql" } },
       policy: () => Promise.resolve(policy),
@@ -330,21 +330,21 @@ drop policy invoices_partner_read on public.invoices;
   });
 });
 
-describe("PD147: support-session liveness and forbid parity", () => {
+describe("PD156: support-session liveness and forbid parity", () => {
   it("warns when support or rls.manages is configured without rls.supportSessions", async () => {
     const { supportSessions: _s, ...rlsWithoutSupport } = baseConfig.rls ?? {};
-    const findings = await pd147({
+    const findings = await pd156({
       cwd: "/repo",
       config: { ...baseConfig, rls: rlsWithoutSupport },
       policy: () => Promise.resolve(policy),
     });
     expect(findings).toHaveLength(1);
-    expect(findings[0]?.code).toBe("PD147");
+    expect(findings[0]?.code).toBe("PD156");
     expect(findings[0]?.severity).toBe("warning");
   });
 
   it("does not warn when rls.supportSessions is set to a table", async () => {
-    const findings = await pd147({
+    const findings = await pd156({
       cwd: "/repo",
       config: baseConfig,
       policy: () => Promise.resolve(policy),
@@ -353,7 +353,7 @@ describe("PD147: support-session liveness and forbid parity", () => {
   });
 
   it("warns in better-supabase mode when support.forbid differs from blocks.impersonation.options.kinds.<kind>.deny.permissions", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "permdock-pd147-"));
+    const dir = mkdtempSync(join(tmpdir(), "permdock-pd156-"));
     try {
       const cfgPath = join(dir, "better-supabase.config.mjs");
       writeFileSync(
@@ -365,13 +365,13 @@ describe("PD147: support-session liveness and forbid parity", () => {
         rls: { ...baseConfig.rls, supportSessions: "better-supabase" },
         betterSupabase: { config: "better-supabase.config.mjs" },
       };
-      const mismatch = await pd147({
+      const mismatch = await pd156({
         cwd: dir,
         config: bsbConfig,
         policy: () => Promise.resolve(policy),
       });
       expect(mismatch).toHaveLength(1);
-      expect(mismatch[0]?.code).toBe("PD147");
+      expect(mismatch[0]?.code).toBe("PD156");
       expect(mismatch[0]?.message).toContain("billing.manage");
       expect(mismatch[0]?.message).toContain("invoice.create");
 
@@ -380,7 +380,7 @@ describe("PD147: support-session liveness and forbid parity", () => {
         matchedPath,
         `export default { blocks: { impersonation: { options: { kinds: { reseller_support: { deny: { permissions: ["billing.manage"] } } } } } } };\n`,
       );
-      const matched = await pd147({
+      const matched = await pd156({
         cwd: dir,
         config: {
           ...bsbConfig,

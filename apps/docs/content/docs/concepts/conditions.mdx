@@ -245,7 +245,7 @@ An opaque condition keeps the SQL verbatim so `rls generate` can emit it back un
 
 - Field names, literal types and reference types come from the resource schema output. `{ where: { authorId: principal.orgId } }` compiles only if both are strings; a mismatch is an error.
 - `in` requires an array on the right-hand side and a scalar field on the left.
-- `check` on a `read` or `delete` grant is a type error, as is `where` on a collection action. Collection grants may carry `check`.
+- `where` on a collection action is a type error. `check` on a `read` or `delete` grant compiles, but nothing applies it: a read has no new row to check, and the RLS generator writes no `with check` for select or delete, which Postgres would refuse. Collection grants may carry `check`.
 - Closures require the exact `(data: Post, ctx) => boolean` signature; the `data` type is the schema output. A thenable from a closure is a `closure-error` denial.
 
 ## Semantics to keep in mind

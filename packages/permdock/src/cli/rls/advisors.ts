@@ -113,9 +113,9 @@ const ADVISOR_TYPES = ["security", "performance"] as const;
 
 /**
  * `supabase db advisors --type security` and `--type performance` against
- * `--db-url` or the local stack, from the project's `node_modules/.bin` first,
- * then `PATH`. Exit 1 on a WARN or ERROR row, 2 when the CLI is missing or
- * fails.
+ * `--remote=<url>` or the local stack, from the project's `node_modules/.bin`
+ * first, then `PATH`. Exit 1 on a WARN or ERROR row, 2 when the CLI is missing
+ * or fails.
  */
 export async function runRlsAdvisors(input: {
   readonly cwd: string;
@@ -141,7 +141,9 @@ export async function runRlsAdvisors(input: {
       [
         "db",
         "advisors",
-        ...(input.db === undefined ? ["--local"] : ["--db-url", input.db]),
+        // Supabase CLI 3.0 made the local stack the default target and
+        // deprecated `--local` and `--db-url`; v4 removes both for `--remote`.
+        ...(input.db === undefined ? [] : [`--remote=${input.db}`]),
         "--type",
         type,
         "--output-format",

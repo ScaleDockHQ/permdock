@@ -554,7 +554,24 @@ A table that changes what a user may do without being a hook source, such as bet
 - the user is unknown or suspended;
 - the token carries `custom_roles_ver` and a tenant claim, and the version differs from `custom_roles_version_for(<tenant>)`.
 
-A request without a `sub` passes: `anon`, a secret key, `service_role`. So does a slim OAuth token. The client refreshes its session and retries. Register the function once, or `perform` it from the pre-request function the project already has:
+A request without a `sub` passes: `anon`, a secret key, `service_role`. So does a slim OAuth token.
+
+Neither supabase-js nor PermDock retries a refused request. supabase-js sends each request once, so the call resolves with `error.code === 'PT401'` and HTTP status 401. Refresh the session, which runs the hook again and writes the current `authz_ver`, then retry once:
+
+```ts
+async function createPayout(payout: Payout) {
+  const first = await supabase.from("payouts").insert(payout);
+  if (first.error?.code !== "PT401") {
+    return first;
+  }
+  const refreshed = await supabase.auth.refreshSession();
+  return refreshed.error === null
+    ? supabase.from("payouts").insert(payout)
+    : first;
+}
+```
+
+Retry only once. A second `PT401` means the user is suspended or lost the role, and a loop would hide that. Register the function once, or `perform` it from the pre-request function the project already has:
 
 ```sql
 alter role authenticator set pgrst.db_pre_request = 'permdock.refuse_stale_token';

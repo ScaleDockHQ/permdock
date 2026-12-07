@@ -56,7 +56,7 @@ Nothing changes for applications that do not declare a managing scope (`manages`
    better-supabase doctor
    ```
 
-   `authorizationProvider` now populates `versions.bump` (`permdock_bump_authz_version_for`) and includes `partner` in `scopes` while keeping `tenantScope` set to the root scope. Doctor `PD146` checks that no tenant-table policy calls partner helpers, and `PD147` checks that `support.forbid` agrees with `blocks.impersonation.options.kinds.<kind>.deny.permissions`.
+   `authorizationProvider` now populates `versions.bump` (`permdock_bump_authz_version_for`) and includes `partner` in `scopes` while keeping `tenantScope` set to the root scope. Doctor `PD155` checks that no tenant-table policy calls partner helpers, and `PD156` checks that `support.forbid` agrees with `blocks.impersonation.options.kinds.<kind>.deny.permissions`.
 
 ## Plain Supabase apps
 

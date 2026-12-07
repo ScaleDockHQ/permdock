@@ -92,7 +92,7 @@ The call takes a row column, so Postgres runs the function once per row, and a `
 The generated helpers read the grants where they live and return the permitted ids once per statement. `rls migrate` rewrites the call above (the `row` form in [`rls.migrate.helpers`](/docs/cli/rls#migrate)) to:
 
 ```sql
-using ("orgId" in (select permdock.permitted_organization_ids('post.read')))
+using ("orgId" = any(array(select permdock.permitted_organization_ids('post.read'))))
 ```
 
 Where the helpers read roles and memberships is the `--authorize` mode ([modes](/docs/cli/rls#role-checks-per-statement-helpers)):

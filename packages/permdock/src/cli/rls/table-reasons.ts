@@ -101,7 +101,7 @@ export function formBlockers(
   const check = tenantCheck(policy.using, helpers.plain);
   if (check === undefined) {
     blockers.push(
-      `${label} uses ${helpers.plain} inside a larger expression, not as "<column> in (select ${helpers.plain}('<key>'))"`,
+      `${label} uses ${helpers.plain} inside a larger expression, not as "<column> = any(array(select ${helpers.plain}('<key>')))" or "<column> in (select ${helpers.plain}('<key>'))"`,
     );
   }
   const selects = others.filter(

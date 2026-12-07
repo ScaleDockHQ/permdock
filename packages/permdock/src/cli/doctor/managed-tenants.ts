@@ -211,7 +211,7 @@ function compareForbidKeys(
       return undefined;
     }
     return {
-      code: "PD147",
+      code: "PD156",
       severity: "warning",
       target: `scopes.${scopeName}.support`,
       message: `scope '${scopeName}' forbids [${permdockKeys.join(", ")}] for support session kind '${kind}', but blocks.impersonation.options.kinds.${kind} is not configured in better-supabase`,
@@ -232,7 +232,7 @@ function compareForbidKeys(
     parts.push(`only in better-supabase: ${onlyBsb.join(", ")}`);
   }
   return {
-    code: "PD147",
+    code: "PD156",
     severity: "warning",
     target: `scopes.${scopeName}.support`,
     message: `scope '${scopeName}' support.forbid for kind '${kind}' differs from blocks.impersonation.options.kinds.${kind}.deny.permissions (${parts.join("; ")})`,
@@ -241,11 +241,11 @@ function compareForbidKeys(
 }
 
 /**
- * PD146: fails when any active `CREATE POLICY` on a tenant-tree table (or the
+ * PD155: fails when any active `CREATE POLICY` on a tenant-tree table (or the
  * `rls.manages` table) calls `managed_<root>_ids`, `managed_<root>_rows`, or
  * `permitted_<managing>_ids`.
  */
-export async function pd146(
+export async function pd155(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   const policy = await policyOf(input);
@@ -307,7 +307,7 @@ export async function pd146(
     }
   }
   return [...active.values()].map((hit) => ({
-    code: "PD146",
+    code: "PD155",
     severity: "error" as const,
     target: `${hit.table}:${hit.name}`,
     message: `policy ${hit.name} on tenant table ${hit.table} (${hit.file}:${String(hit.line)}) calls ${hit.calls.join(", ")}, which grants a managing-party member direct access to tenant rows without a tenant-bound support session`,
@@ -349,7 +349,7 @@ function lookupOf(
 }
 
 /**
- * PD147 (warning):
+ * PD156 (warning):
  *
  * 1. A scope declares `support` or `rls.manages` is set, and `rls.supportSessions`
  *    is unset (so support-session liveness is not checked in SQL).
@@ -357,7 +357,7 @@ function lookupOf(
  *    keys differ from
  *    `blocks.impersonation.options.kinds.<kind>.deny.permissions`.
  */
-export async function pd147(
+export async function pd156(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   const policy = await policyOf(input);
@@ -373,7 +373,7 @@ export async function pd147(
     input.config.rls?.supportSessions === undefined
   ) {
     findings.push({
-      code: "PD147",
+      code: "PD156",
       severity: "warning",
       target: "rls.supportSessions",
       message:

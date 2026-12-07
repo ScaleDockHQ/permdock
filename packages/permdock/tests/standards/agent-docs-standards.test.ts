@@ -79,6 +79,19 @@ describe("Agent Skills specification: SKILL.md", () => {
   );
 
   it.each(skillNames)(
+    "%s keeps its body under the spec's 500 lines and 5,000 tokens",
+    (folder) => {
+      const text = readFileSync(path.join(SKILLS, folder, "SKILL.md"), "utf8");
+      const body = text.replace(/^---\n[\s\S]*?\n---\n/u, "");
+      // About 4 characters a token for English prose with code identifiers.
+      expect({
+        lines: body.split("\n").length <= 500,
+        tokens: Math.ceil(body.length / 4) <= 5000,
+      }).toStrictEqual({ lines: true, tokens: true });
+    },
+  );
+
+  it.each(skillNames)(
     "%s carries license MIT and a string-to-string metadata map",
     (folder) => {
       const meta = frontmatter(

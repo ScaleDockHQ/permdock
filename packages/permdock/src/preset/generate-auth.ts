@@ -1,6 +1,11 @@
 import type { Context, GeneratedFile } from "./generate-shared.ts";
 
-import { env, ownedFile, supabaseGlobal } from "./generate-shared.ts";
+import {
+  env,
+  ownedFile,
+  supabaseGlobal,
+  supabaseServerOptions,
+} from "./generate-shared.ts";
 
 /**
  * How the framework and agent files reach the signed-in caller through
@@ -137,14 +142,29 @@ function supabaseSession(ctx: Context): string {
     return supabaseCookieSession(ctx);
   }
   const h = headersOf(ctx);
-  const global = supabaseGlobal(ctx);
   return moduleText(
     [
+      `import type { SupabaseClient } from "@supabase/supabase-js";`,
       `import { createClient } from "@supabase/supabase-js";`,
       ...h.imports,
       `import { subjectFromSupabase } from "permdock/supabase";`,
     ],
-    `/**
+    `let verifier: SupabaseClient | undefined;
+
+/**
+ * One client for every request: it only verifies tokens, caches the project's
+ * signing keys, and keeps no session and no refresh timer.
+ */
+function tokenVerifier(): SupabaseClient {
+  verifier ??= createClient(
+    ${env("SUPABASE_URL")} ?? "",
+    ${env("SUPABASE_PUBLISHABLE_KEY")} ?? "",
+    ${supabaseServerOptions(ctx)},
+  );
+  return verifier;
+}
+
+/**
  * The subject the Supabase access token in the Authorization header proves;
  * anonymous without a valid one.
  */
@@ -154,11 +174,7 @@ export async function currentSubject(${h.param}) {
   if (token === undefined) {
     return subjectFromSupabase(null);
   }
-  const supabase = createClient(
-    ${env("SUPABASE_URL")} ?? "",
-    ${env("SUPABASE_PUBLISHABLE_KEY")} ?? "",${global === undefined ? "" : `\n    { ${global} },`}
-  );
-  const { data, error } = await supabase.auth.getClaims(token);
+  const { data, error } = await tokenVerifier().auth.getClaims(token);
   return subjectFromSupabase(error ? null : (data?.claims ?? null));
 }
 `,

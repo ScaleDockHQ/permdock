@@ -21,6 +21,7 @@ import {
   partPath,
   pgDeltaPath,
   serviceRel,
+  STDOUT,
   underSchemaDir,
   writeOutputFiles,
 } from "../core/output-files.ts";
@@ -217,13 +218,32 @@ function withProject<T extends SupabaseDatabaseManifest | SupabaseHookManifest>(
   return { ...manifest, project: { dir } };
 }
 
+/** A file `runSupabase` hands to `permdock generate` instead of writing it. */
+export type SupabaseEmittedFile = {
+  readonly path: string;
+  readonly contents: string;
+};
+
+export type SupabaseOutcome = CommandResult & {
+  /** With `emit`, the files to write; nothing is written. */
+  readonly files?: readonly SupabaseEmittedFile[];
+};
+
 function manifestFile(
   cwd: string,
   rel: string,
   manifest: SupabaseDatabaseManifest | SupabaseHookManifest,
   check: boolean,
-): { readonly code: 0 | 1; readonly output: string } {
+  emit = false,
+): SupabaseOutcome {
   const path = resolve(cwd, rel);
+  if (emit) {
+    return {
+      code: 0,
+      output: "",
+      files: [{ path: rel, contents: formatManifestJson(manifest) }],
+    };
+  }
   if (!check) {
     writeFileEnsuringDir(path, formatManifestJson(manifest));
     return { code: 0, output: `wrote ${rel}` };
@@ -284,8 +304,14 @@ export async function runSupabase(input: {
   readonly grantsOut?: string;
   /** `--schemas`: `pg-delta`, `migra` or `migrations`. */
   readonly schemas?: string;
+  /**
+   * Return the files in `files` and write nothing, for `permdock generate`,
+   * whose pipeline writes, compares them for `--check` or plans them for
+   * `--dry-run`.
+   */
+  readonly emit?: boolean;
   readonly io: CliIo;
-}): Promise<CommandResult> {
+}): Promise<SupabaseOutcome> {
   const [area, action] = input.rest;
   const badSchemas = schemasRefusal("supabase", input.schemas);
   if (badSchemas !== undefined) {
@@ -319,12 +345,13 @@ export async function runSupabase(input: {
           reasons,
         ),
       );
-      if (input.out !== undefined || input.check) {
+      if (input.out !== undefined || input.check || input.emit === true) {
         return manifestFile(
           input.cwd,
           typeof input.out === "string" ? input.out : MANIFEST_FILE,
           bare,
           input.check,
+          input.emit,
         );
       }
       return {
@@ -354,12 +381,13 @@ export async function runSupabase(input: {
       ),
     );
     const api = managementApi(input.cwd, manifest);
-    if (input.out !== undefined || input.check) {
+    if (input.out !== undefined || input.check || input.emit === true) {
       return manifestFile(
         input.cwd,
         typeof input.out === "string" ? input.out : MANIFEST_FILE,
         { ...manifest, managementApi: api },
         input.check,
+        input.emit,
       );
     }
     return {
@@ -438,12 +466,38 @@ export async function runSupabase(input: {
       ? { code: 0, output: "supabase hook up to date" }
       : { code: 1, output: `supabase hook drift: ${drift.join("; ")}` };
   }
+  const placed = { ...manifest, hook: { ...manifest.hook, out: outRel } };
+  if (input.emit === true) {
+    const extra = [...receiveFile, ...grantsFile];
+    const missing =
+      input.db === undefined
+        ? missingHelpersInFiles(input.cwd, input.config, placed)
+        : await missingHelpersInDb(input.db, placed);
+    return {
+      code: 0,
+      output: [
+        ...extra
+          .filter((file) => file.rel === STDOUT)
+          .map((file) => file.text.trimEnd()),
+        "add to supabase/config.toml:",
+        toml,
+        ...(missing.length === 0
+          ? []
+          : [missingHelpersMessage(placed, missing)]),
+      ].join("\n"),
+      files: [
+        { path: outRel, contents: sql },
+        ...extra
+          .filter((file) => file.rel !== STDOUT)
+          .map((file) => ({ path: file.rel, contents: file.text })),
+      ],
+    };
+  }
   writeFileEnsuringDir(outPath, sql);
   const grantsWritten = writeOutputFiles(input.cwd, [
     ...receiveFile,
     ...grantsFile,
   ]);
-  const placed = { ...manifest, hook: { ...manifest.hook, out: outRel } };
   const missing =
     input.db === undefined
       ? missingHelpersInFiles(input.cwd, input.config, placed)

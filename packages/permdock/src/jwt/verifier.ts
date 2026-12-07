@@ -4,6 +4,7 @@ import type {
   VerificationFailure,
   VerifiedToken,
 } from "../core/interfaces.ts";
+import type { JoseModule } from "./load-jose.ts";
 import type {
   JoseTokenVerifier,
   JoseTokenVerifierOptions,
@@ -141,6 +142,27 @@ export function joseTokenVerifier(
   assertVerifierConfig(options);
   const algorithms = resolveAlgorithms(options);
   const cache = createKeyCache(options);
+  // One jose key set per fetched key list, so each JWK is imported to a
+  // CryptoKey once per `kid` and algorithm instead of on every verification.
+  // Keyed weakly on the list the key cache holds: a refetch or purge replaces
+  // the list, and the old set is collected with it.
+  const keySets = new WeakMap<
+    readonly Record<string, unknown>[],
+    ReturnType<JoseModule["createLocalJWKSet"]>
+  >();
+  const keySetFor = (
+    jose: JoseModule,
+    keys: readonly Record<string, unknown>[],
+  ): ReturnType<JoseModule["createLocalJWKSet"]> => {
+    const cached = keySets.get(keys);
+    if (cached !== undefined) {
+      return cached;
+    }
+    // SAFETY: keys is the configured or fetched JWKS key list; jose validates each JWK as it imports it.
+    const created = jose.createLocalJWKSet({ keys: keys as never });
+    keySets.set(keys, created);
+    return created;
+  };
   const issuer =
     options.issuer ??
     (options.discovery === undefined
@@ -172,11 +194,7 @@ export function joseTokenVerifier(
       ? [...algorithms, "EdDSA"]
       : [...algorithms];
     try {
-      // SAFETY: keys is the configured JWKS key list; jose validates each JWK as it imports it.
-      const getKey =
-        keys instanceof Uint8Array
-          ? keys
-          : jose.createLocalJWKSet({ keys: keys as never });
+      const getKey = keys instanceof Uint8Array ? keys : keySetFor(jose, keys);
       const result = await jose.jwtVerify(
         token,
         getKey,

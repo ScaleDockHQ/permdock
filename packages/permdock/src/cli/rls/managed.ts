@@ -81,7 +81,7 @@ export function managedIdsBody(
 /**
  * `managed_<root>_ids(p_grant)` and, when `rls.manages.<scope>.columns` is
  * configured, `managed_<root>_rows(p_grant)`. Neither may be called from a
- * tenant-table policy (doctor PD146).
+ * tenant-table policy (doctor PD155).
  */
 export function managedHelpersSql(
   ctx: RlsSqlContext,

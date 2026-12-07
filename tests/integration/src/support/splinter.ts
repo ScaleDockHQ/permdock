@@ -1,10 +1,19 @@
 import type { Client } from "pg";
 
+import { createHash } from "node:crypto";
+
 /**
  * The Splinter release the oracle runs; `splinter.json` is fetched, never
- * vendored.
+ * vendored, and refused unless it matches `SPLINTER_SHA256`. The tag resolves
+ * to `SPLINTER_COMMIT`, the commit better-supabase pins its `splinter.sql` to.
  */
 const SPLINTER_VERSION = "2026.11.0";
+
+const SPLINTER_COMMIT = "cc529aa9d3eeffd2e64576c7591e60b22abd205c";
+
+/** SHA-256 of the `splinter.json` release asset of `SPLINTER_VERSION`. */
+const SPLINTER_SHA256 =
+  "53a6c607ec2d9ba894981224cad3068f3074661fad0888a00ca1c4294c08f979";
 
 const SPLINTER_URL = `https://github.com/supabase/splinter/releases/download/${SPLINTER_VERSION}/splinter.json`;
 
@@ -63,7 +72,14 @@ function splinter(): Promise<Splinter> {
         `PermDock: fetching ${SPLINTER_URL} answered ${String(response.status)}`,
       );
     }
-    return parseSplinter(await response.json());
+    const text = await response.text();
+    const digest = createHash("sha256").update(text).digest("hex");
+    if (digest !== SPLINTER_SHA256) {
+      throw new Error(
+        `PermDock: splinter.json from ${SPLINTER_URL} (commit ${SPLINTER_COMMIT.slice(0, 7)}) has sha-256 ${digest}, not the pinned ${SPLINTER_SHA256}; refusing to run it`,
+      );
+    }
+    return parseSplinter(JSON.parse(text));
   });
   return release;
 }

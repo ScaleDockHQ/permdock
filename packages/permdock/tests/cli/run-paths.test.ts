@@ -66,6 +66,7 @@ describe("run: groups", () => {
             "import",
             "verify",
             "migrate",
+            "check",
             "explain",
             "measure",
             "report",

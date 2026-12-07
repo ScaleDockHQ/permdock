@@ -174,12 +174,12 @@ permdock.can(permissions.quote.list); // any membership in the active tenant
 
 ## RLS
 
-`permdock rls generate` emits `permdock_has(p_grant)` plus one `permitted_<scope>_ids(p_grant)` and one `member_<scope>_ids()` per declared scope, each `stable security definer` with `search_path = ''`, called uncorrelated so Postgres runs it once per statement:
+`permdock generate --only rls` emits `permdock_has(p_grant)` plus one `permitted_<scope>_ids(p_grant)` and one `member_<scope>_ids()` per declared scope, each `stable security definer` with `search_path = ''`, called uncorrelated so Postgres runs it once per statement:
 
 ```sql
 create policy quote_select on public.quote for select to authenticated using (
-  organization_id in (select permdock.permitted_organization_ids('quote.read#1'))
-  or (customer_id in (select permdock.permitted_customer_ids('quote.read#2')) and status = any (array['sent', 'accepted']))
+  organization_id = any(array(select permdock.permitted_organization_ids('quote.read#1')))
+  or (customer_id = any(array(select permdock.permitted_customer_ids('quote.read#2'))) and status = any (array['sent', 'accepted']))
 );
 ```
 
@@ -214,7 +214,7 @@ export const policy = definePolicy(permissions, {
 ```
 
 - **Separate from the tenant tree.** A managing-scope membership (`{ scope: 'partner', id: 'P1', roles: ['partner_owner'] }`) has no `within`, does not require an active tenant (`principal.tenant`), and never grants any role on the root scope or on any scope nested under it. A partner member reads zero rows from tenant tables (`invoices`, `projects`) unless they open a [support session](/docs/concepts/support-sessions#tenant-bound-sessions) on one tenant.
-- **Managed rows.** A partner-facing resource (or an `organizations` directory query) reaches managed tenants through the managing scope's own key (`partner_id`), never through `organization_id`. In SQL, `rls.manages` emits `managed_<root>_ids(p_grant)` and optional `managed_<root>_rows(p_grant)` with a fixed column allow-list; doctor `PD146` refuses any policy on a tenant table that calls them ([RLS](/docs/adapters/rls#managing-scopes-and-support-sessions)).
+- **Managed rows.** A partner-facing resource (or an `organizations` directory query) reaches managed tenants through the managing scope's own key (`partner_id`), never through `organization_id`. In SQL, `rls.manages` emits `managed_<root>_ids(p_grant)` and optional `managed_<root>_rows(p_grant)` with a fixed column allow-list; doctor `PD155` refuses any policy on a tenant table that calls them ([RLS](/docs/adapters/rls#managing-scopes-and-support-sessions)).
 - **Role assignment.** A global role's `assigns` may name roles on a managing scope (such as `platform_admin` assigning `partner_owner`), evaluated by `decideRoleChange` and `permdock_can_assign` with the partner id as the scope instance.
 - **Support sessions.** `support: { kind, forbid }` denies the listed permission keys whenever the active actor is a support session with that `session_kind`, in `can()`, `where()`, snapshots and generated RLS helpers.
 
