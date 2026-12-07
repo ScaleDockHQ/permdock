@@ -178,4 +178,106 @@ create policy doc_read on public.doc for select to authenticated
       expect(await policyRule("PD151", cwd, config)).toStrictEqual([]);
     });
   });
+
+  describe("PD152 a policy for a role without the table privilege", () => {
+    const POLICIES = `create policy doc_read on public.doc for select to authenticated using (true);
+create policy doc_write on public.doc for insert to authenticated with check (true);
+create policy doc_any on public.doc for all to anon using (true);
+`;
+
+    it("reports a role whose privileges a revoke took away", async () => {
+      const cwd = migration(
+        `${TABLE}revoke all on table public.doc from anon, authenticated;
+grant select on table public.doc to authenticated;
+${POLICIES}`,
+      );
+      expect(messages(await policyRule("PD152", cwd, config))).toStrictEqual([
+        `${MIGRATION}:5 permissive insert policy doc_write on public.doc is for authenticated, which holds no insert privilege on public.doc, so Postgres refuses the command before the policy applies`,
+        `${MIGRATION}:6 permissive all policy doc_any on public.doc is for anon, which holds no select, insert, update or delete privilege on public.doc, so Postgres refuses the command before the policy applies`,
+      ]);
+    });
+
+    it("reports a table outside Supabase's defaults and one whose default privileges were revoked", async () => {
+      const cwd = migration(
+        `alter default privileges in schema public revoke all on tables from anon, authenticated;
+${TABLE}create policy doc_read on public.doc for select to authenticated using (true);
+create table app.note (id uuid primary key);
+grant select on app.note to anon;
+create policy note_read on app.note for select to authenticated using (true);`,
+      );
+      expect(
+        (await policyRule("PD152", cwd, config)).map((item) => item.target),
+      ).toStrictEqual([
+        `${MIGRATION}:public.doc:doc_read:authenticated`,
+        `${MIGRATION}:app.note:note_read:authenticated`,
+      ]);
+    });
+
+    it("accepts Supabase's defaults, grants, a grant to public or on all tables, and role members", async () => {
+      const cwd = migration(
+        `${TABLE}${POLICIES}create table app.a (id uuid primary key);
+create table app.b (id uuid primary key);
+create table app.c (id uuid primary key);
+revoke all on app.a, app.b, app.c from anon;
+grant select (id) on table app.a to anon;
+grant select on all tables in schema app to authenticated;
+grant insert on app.b to public;
+grant authenticated to app_user;
+create policy a_read on app.a for select to anon, authenticated using (true);
+create policy b_write on app.b for insert to anon with check (true);
+create policy c_read on app.c for select to app_user, service_role using (true);
+create table app.d (id uuid primary key);
+create policy d_read on app.d for select to authenticated using (true);`,
+      );
+      expect(await policyRule("PD152", cwd, config)).toStrictEqual([]);
+    });
+  });
+
+  describe("PD153 a Realtime policy on payload or event", () => {
+    it("reports a condition on payload or event", async () => {
+      const cwd =
+        migration(`create policy rt_read on realtime.messages for select to authenticated
+  using ((select realtime.topic()) = 'room' and realtime.messages.payload ->> 'kind' = 'chat');
+create policy rt_send on realtime.messages for insert to authenticated
+  with check (event = 'typing');`);
+      expect(messages(await policyRule("PD153", cwd, config))).toStrictEqual([
+        `${MIGRATION}:1 policy rt_read on realtime.messages tests payload, which Realtime never fills: it authorizes a channel with a probe row that holds only topic and extension, so the condition never sees a message`,
+        `${MIGRATION}:3 policy rt_send on realtime.messages tests event, which Realtime never fills: it authorizes a channel with a probe row that holds only topic and extension, so the condition never sees a message`,
+      ]);
+    });
+
+    it("accepts the topic and extension, and payload on another table", async () => {
+      const cwd =
+        migration(`create policy rt_read on realtime.messages for select to authenticated
+  using (extension in ('broadcast', 'presence') and split_part((select realtime.topic()), ':', 2) = any(array(select permdock.member_organization_ids()::text)));
+create policy log_read on public.log for select to authenticated using (payload ->> 'kind' = 'chat');`);
+      expect(await policyRule("PD153", cwd, config)).toStrictEqual([]);
+    });
+  });
+
+  describe("PD154 storage.foldername in a Storage policy", () => {
+    it("reports storage.foldername with a fix per origin", async () => {
+      const cwd = project({
+        [MIGRATION]: `create policy files_read on storage.objects for select to authenticated
+  using (bucket_id = 'files' and (storage.foldername(name))[1] = any(array(select permdock.member_organization_ids()::text)));`,
+        "supabase/schemas/permdock/policies.sql": `create policy gen on storage.objects for insert to authenticated with check ((storage.foldername(name))[2] = 'x');`,
+      });
+      const findings = await policyRule("PD154", cwd, config);
+      expect(findings.map((item) => item.target)).toStrictEqual([
+        `${MIGRATION}:storage.objects:files_read`,
+        "supabase/schemas/permdock/policies.sql:storage.objects:gen",
+      ]);
+      expect(findings[0]?.fix).toMatch(/^write split_part\(name, '\/', n\)/u);
+      expect(findings[1]?.fix).toMatch(
+        /^regenerate with permdock generate --only rls/u,
+      );
+    });
+
+    it("accepts split_part and path_tokens", async () => {
+      const cwd =
+        migration(`create policy files_read on storage.objects for select to authenticated
+  using (bucket_id = 'files' and (split_part(name, '/', 1) = 'a' or path_tokens[2] = 'b'));`);
+      expect(await policyRule("PD154", cwd, config)).toStrictEqual([]);
+    });
+  });
 });

@@ -32,9 +32,10 @@ export type RlsCheckReport = {
  * with no database and no policy module. It reads each `create policy` and
  * reports the shape of its tenant predicate (PD146), the index under it
  * (PD147), the clauses of its command (PD148), a policy that grants nothing
- * (PD149), a duplicate name (PD150), a read of its own table (PD151), per-row
- * `auth.uid()` (PD051), an update without `with check` (PD052) and reads of
- * `user_metadata` (PD047). Exits 1 on an error.
+ * (PD149), a duplicate name (PD150), a read of its own table (PD151), a role
+ * without the table privilege its command needs (PD152), per-row `auth.uid()`
+ * (PD051), an update without `with check` (PD052) and reads of `user_metadata`
+ * (PD047). Exits 1 on an error.
  */
 export async function runRlsCheck(
   input: RlsCheckInput,
@@ -68,6 +69,7 @@ export async function runRlsCheck(
     ...(await policyRuleFindings(
       sources,
       input.config.rls?.schema ?? PERMDOCK_SCHEMA,
+      { supabaseDefaults: scoped.rls?.dialect === "supabase" },
     )),
   ];
   const errors = findings.filter((item) => item.severity === "error").length;

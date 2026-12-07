@@ -1,3 +1,5 @@
+import { resolve } from "node:path";
+
 import type { DoctorFiles, DoctorFinding } from "../shared/doctor-types.ts";
 import type { SqlNode, SqlPolicy } from "../sql/ast.ts";
 import type { TenantPredicate } from "../sql/tenant-predicates.ts";
@@ -38,6 +40,9 @@ export const POLICY_RULE_CODES = [
   "PD149",
   "PD150",
   "PD151",
+  "PD152",
+  "PD153",
+  "PD154",
 ] as const;
 export type PolicyRuleCode = (typeof POLICY_RULE_CODES)[number];
 
@@ -82,6 +87,56 @@ const DROP_TABLE = new RegExp(
   String.raw`^drop\s+table\s+(?:if\s+exists\s+)?${NAME}`,
   "iu",
 );
+
+const PRIVILEGES = String.raw`((?:all(?:\s+privileges)?|select|insert|update|delete|truncate|references|trigger)(?:\s*\([^)]*\))?(?:\s*,\s*(?:all(?:\s+privileges)?|select|insert|update|delete|truncate|references|trigger)(?:\s*\([^)]*\))?)*)`;
+const GRANT_TABLE = new RegExp(
+  String.raw`^grant\s+${PRIVILEGES}\s+on\s+(?:table\s+)?((?!all\s+tables\b)[^;]+?)\s+to\s+([^;]+?)(?:\s+with\s+grant\s+option)?\s*;?\s*$`,
+  "iu",
+);
+const REVOKE_TABLE = new RegExp(
+  String.raw`^revoke\s+(?:grant\s+option\s+for\s+)?${PRIVILEGES}\s+on\s+(?:table\s+)?((?!all\s+tables\b)[^;]+?)\s+from\s+([^;]+?)(?:\s+(?:cascade|restrict))?\s*;?\s*$`,
+  "iu",
+);
+const ALL_TABLES = new RegExp(
+  String.raw`^(grant|revoke)\s+(?:grant\s+option\s+for\s+)?${PRIVILEGES}\s+on\s+all\s+tables\s+in\s+schema\s+([^;]+?)\s+(?:to|from)\s+([^;]+?)(?:\s+(?:with\s+grant\s+option|cascade|restrict))?\s*;?\s*$`,
+  "iu",
+);
+const DEFAULT_PRIVILEGES = new RegExp(
+  String.raw`^alter\s+default\s+privileges\s+(?:for\s+(?:role|user)\s+[^;]+?\s+)?in\s+schema\s+([^;]+?)\s+(grant|revoke)\s+(?:grant\s+option\s+for\s+)?${PRIVILEGES}\s+on\s+tables\s+(?:to|from)\s+([^;]+?)(?:\s+(?:with\s+grant\s+option|cascade|restrict))?\s*;?\s*$`,
+  "iu",
+);
+/** `grant <role> to <member>`: the member inherits what the role holds. */
+const GRANT_ROLE =
+  /^grant\s+(?!.*\bon\b)[^;]+?\s+to\s+([^;]+?)(?:\s+with\s+\w+\s+option)?\s*;?\s*$/iu;
+
+/** The roles Supabase's default privileges give every table in `public`. */
+const SUPABASE_DEFAULT_ROLES = ["anon", "authenticated", "service_role"];
+const TABLE_COMMANDS = ["select", "insert", "update", "delete"] as const;
+/** Roles a privilege rule never reports: they bypass RLS or own the tables. */
+const UNCHECKED_ROLES = new Set([
+  "public",
+  "postgres",
+  "service_role",
+  "supabase_admin",
+  "current_user",
+  "session_user",
+  "current_role",
+]);
+
+function privilegeSet(list: string): readonly string[] {
+  const names = list
+    .replaceAll(/\([^)]*\)/gu, "")
+    .split(",")
+    .map((item) => item.trim().toLowerCase().split(/\s+/u)[0] ?? "");
+  return names.includes("all") ? [...TABLE_COMMANDS] : names;
+}
+
+function nameList(list: string): readonly string[] {
+  return list
+    .split(",")
+    .map((item) => unquote(item.replace(/^\s*group\s+/iu, "")))
+    .filter((item) => item !== "");
+}
 
 function unquote(name: string): string {
   return name.replaceAll(/[\s"]/gu, "").toLowerCase();
@@ -161,8 +216,188 @@ function lineAt(statement: SqlNode, base: number, byte: number): number {
   return base + statement.text.slice(0, index).split("\n").length - 1;
 }
 
+/** Who may run which table command, as far as the scanned SQL says. */
+type Privileges = {
+  /** Per `schema.table`, per role, the commands granted. */
+  readonly tables: Map<string, Map<string, Set<string>>>;
+  /** Tables a `create table` in the scanned files creates. */
+  readonly created: Set<string>;
+  /** Tables a `grant` or `revoke` names, so their privileges are stated. */
+  readonly stated: Set<string>;
+  /** Roles another role is granted to; they inherit what it holds. */
+  readonly members: Set<string>;
+  /** Per schema, the default privileges a new table gets. */
+  readonly defaults: Map<string, Map<string, Set<string>>>;
+};
+
+/** Options for the policy rules. */
+export type PolicyRuleOptions = {
+  /**
+   * Supabase grants every command on each new `public` table to `anon`,
+   * `authenticated` and `service_role` unless default privileges say
+   * otherwise.
+   */
+  readonly supabaseDefaults?: boolean;
+};
+
+function rolesOf(
+  privileges: Privileges["tables"],
+  table: string,
+): Map<string, Set<string>> {
+  let roles = privileges.get(table);
+  if (roles === undefined) {
+    roles = new Map();
+    privileges.set(table, roles);
+  }
+  return roles;
+}
+
+function change(
+  roles: Map<string, Set<string>>,
+  grantees: readonly string[],
+  commands: readonly string[],
+  grant: boolean,
+): void {
+  for (const role of grantees) {
+    let held = roles.get(role);
+    if (held === undefined) {
+      held = new Set();
+      roles.set(role, held);
+    }
+    for (const command of commands) {
+      if (grant) {
+        held.add(command);
+      } else {
+        held.delete(command);
+      }
+    }
+  }
+}
+
+/**
+ * Applies one statement to `privileges`; true when it was a privilege
+ * statement.
+ */
+function trackPrivileges(text: string, privileges: Privileges): boolean {
+  const created = CREATE_TABLE.exec(text);
+  if (created !== null) {
+    const table = tableKey(unquote(group(created, 1)));
+    const schema = table.slice(0, table.indexOf("."));
+    privileges.created.add(table);
+    const roles = rolesOf(privileges.tables, table);
+    for (const [role, held] of privileges.defaults.get(schema) ?? []) {
+      change(roles, [role], [...held], true);
+    }
+    return false;
+  }
+  const defaults = DEFAULT_PRIVILEGES.exec(text);
+  if (defaults !== null) {
+    for (const schema of nameList(group(defaults, 1))) {
+      let roles = privileges.defaults.get(schema);
+      if (roles === undefined) {
+        roles = new Map();
+        privileges.defaults.set(schema, roles);
+      }
+      change(
+        roles,
+        nameList(group(defaults, 4)),
+        privilegeSet(group(defaults, 3)),
+        group(defaults, 2).toLowerCase() === "grant",
+      );
+    }
+    return true;
+  }
+  const all = ALL_TABLES.exec(text);
+  if (all !== null) {
+    const schemas = new Set(nameList(group(all, 3)));
+    for (const table of privileges.created) {
+      if (schemas.has(table.slice(0, table.indexOf(".")))) {
+        privileges.stated.add(table);
+        change(
+          rolesOf(privileges.tables, table),
+          nameList(group(all, 4)),
+          privilegeSet(group(all, 2)),
+          group(all, 1).toLowerCase() === "grant",
+        );
+      }
+    }
+    return true;
+  }
+  const grant = GRANT_TABLE.exec(text);
+  const revoke = grant === null ? REVOKE_TABLE.exec(text) : null;
+  const statement = grant ?? revoke;
+  if (statement !== null) {
+    for (const name of statement[2]?.split(",") ?? []) {
+      const table = tableKey(unquote(name));
+      privileges.stated.add(table);
+      change(
+        rolesOf(privileges.tables, table),
+        nameList(group(statement, 3)),
+        privilegeSet(group(statement, 1)),
+        grant !== null,
+      );
+    }
+    return true;
+  }
+  const member = GRANT_ROLE.exec(text);
+  if (member !== null) {
+    for (const role of nameList(group(member, 1))) {
+      privileges.members.add(role);
+    }
+    return true;
+  }
+  return false;
+}
+
+/** The table command a policy's command needs the role to hold. */
+function neededCommands(command: SqlPolicy["command"]): readonly string[] {
+  return command === "all" ? TABLE_COMMANDS : [command];
+}
+
+function privilegeFindings(
+  policy: FoundPolicy,
+  privileges: Privileges,
+  supabase: boolean,
+): DoctorFinding[] {
+  const known =
+    privileges.created.has(policy.key) &&
+    (privileges.stated.has(policy.key) ||
+      (supabase && policy.key.startsWith("public.")));
+  if (!known) {
+    return [];
+  }
+  const roles = privileges.tables.get(policy.key);
+  const everyone = roles?.get("public") ?? new Set<string>();
+  const needed = neededCommands(policy.command);
+  return policy.roles
+    .map((role) => role.toLowerCase())
+    .filter(
+      (role) =>
+        !UNCHECKED_ROLES.has(role) &&
+        !privileges.members.has(role) &&
+        !needed.some(
+          (command) =>
+            everyone.has(command) || roles?.get(role)?.has(command) === true,
+        ),
+    )
+    .map((role) => {
+      const what =
+        policy.command === "all"
+          ? "select, insert, update or delete"
+          : policy.command;
+      return {
+        code: "PD152",
+        severity: "warning" as const,
+        target: `${policy.file}:${policy.key}:${policy.name}:${role}`,
+        message: `${policy.file}:${String(policy.line)} ${policy.permissive ? "permissive" : "restrictive"} ${policy.command} policy ${policy.name} on ${policy.key} is for ${role}, which holds no ${what} privilege on ${policy.key}, so Postgres refuses the command before the policy applies`,
+        fix: `grant ${policy.command === "all" ? "the commands the policy is for" : policy.command} on table ${policy.key} to ${role}, or drop ${role} from the policy`,
+      };
+    });
+}
+
 type Scan = {
   readonly policies: readonly FoundPolicy[];
+  readonly privileges: Privileges;
   /** The first column of each index, primary key and unique key, per table. */
   readonly leads: ReadonlyMap<string, ReadonlySet<string>>;
   readonly duplicates: readonly DoctorFinding[];
@@ -249,7 +484,29 @@ function forgetTable(names: Map<string, unknown>, table: string): void {
 async function scan(
   sources: readonly PolicySource[],
   schema: string,
+  supabase: boolean,
 ): Promise<Scan> {
+  const privileges: Privileges = {
+    tables: new Map(),
+    created: new Set(),
+    stated: new Set(),
+    members: new Set(),
+    defaults: new Map(
+      supabase
+        ? [
+            [
+              "public",
+              new Map(
+                SUPABASE_DEFAULT_ROLES.map((role) => [
+                  role,
+                  new Set<string>(TABLE_COMMANDS),
+                ]),
+              ),
+            ],
+          ]
+        : [],
+    ),
+  };
   const policies: FoundPolicy[] = [];
   const leads = new Map<string, Set<string>>();
   const duplicates: DoctorFinding[] = [];
@@ -264,6 +521,9 @@ async function scan(
     for (const statement of sqlStatements(source.text)) {
       const text = statement.text.trimStart();
       keyLeads(text, leads);
+      if (trackPrivileges(text, privileges)) {
+        continue;
+      }
       const drop = DROP_POLICY.exec(text);
       if (drop !== null) {
         names.delete(
@@ -341,7 +601,7 @@ async function scan(
       });
     }
   }
-  return { policies, leads, duplicates };
+  return { policies, privileges, leads, duplicates };
 }
 
 function shapeFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
@@ -462,16 +722,139 @@ function selfReadFindings(policy: FoundPolicy): DoctorFinding[] {
     : [];
 }
 
+/** Every column a clause names, without its table, lower case. */
+function columnsRead(expr: unknown): ReadonlySet<string> {
+  const out = new Set<string>();
+  const visit = (value: unknown): void => {
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        visit(item);
+      }
+      return;
+    }
+    if (!isRecord(value)) {
+      return;
+    }
+    for (const [kind, node] of Object.entries(value)) {
+      if (
+        kind === "ColumnRef" &&
+        isRecord(node) &&
+        Array.isArray(node["fields"])
+      ) {
+        const last: unknown = node["fields"].at(-1);
+        const string: unknown = isRecord(last) ? last["String"] : undefined;
+        if (isRecord(string) && typeof string["sval"] === "string") {
+          out.add(string["sval"].toLowerCase());
+        }
+        continue;
+      }
+      visit(node);
+    }
+  };
+  visit(expr);
+  return out;
+}
+
+/** Whether a clause calls `storage.foldername(...)`. */
+function callsFoldername(expr: unknown): boolean {
+  let found = false;
+  const visit = (value: unknown): void => {
+    if (found) {
+      return;
+    }
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        visit(item);
+      }
+      return;
+    }
+    if (!isRecord(value)) {
+      return;
+    }
+    for (const [kind, node] of Object.entries(value)) {
+      if (
+        kind === "FuncCall" &&
+        isRecord(node) &&
+        Array.isArray(node["funcname"])
+      ) {
+        const parts = node["funcname"].flatMap((part: unknown) => {
+          const string: unknown = isRecord(part) ? part["String"] : undefined;
+          return isRecord(string) && typeof string["sval"] === "string"
+            ? [string["sval"].toLowerCase()]
+            : [];
+        });
+        if (parts.join(".") === "storage.foldername") {
+          found = true;
+          return;
+        }
+      }
+      visit(node);
+    }
+  };
+  visit(expr);
+  return found;
+}
+
 /**
- * PD146 to PD151 over `sources`: the policy shape, the index under a tenant
+ * Realtime checks a channel against a probe row that carries only `topic` and
+ * `extension`, so a condition on `payload` or `event` never sees a message.
+ */
+function realtimeFindings(policy: FoundPolicy): DoctorFinding[] {
+  if (policy.key !== "realtime.messages") {
+    return [];
+  }
+  const read = new Set([
+    ...columnsRead(policy.using),
+    ...columnsRead(policy.check),
+  ]);
+  const columns = ["payload", "event"].filter((column) => read.has(column));
+  return columns.length === 0
+    ? []
+    : [
+        {
+          code: "PD153",
+          severity: "error",
+          target: `${policy.file}:${policy.key}:${policy.name}`,
+          message: `${policy.file}:${String(policy.line)} policy ${policy.name} on realtime.messages tests ${columns.join(" and ")}, which Realtime never fills: it authorizes a channel with a probe row that holds only topic and extension, so the condition never sees a message`,
+          fix: "decide on (select realtime.topic()) and extension alone, and put what payload or event would select into the topic, such as 'org:<id>:<feature>'",
+        },
+      ];
+}
+
+function foldernameFindings(policy: FoundPolicy): DoctorFinding[] {
+  if (
+    policy.key !== "storage.objects" ||
+    !(callsFoldername(policy.using) || callsFoldername(policy.check))
+  ) {
+    return [];
+  }
+  return [
+    {
+      code: "PD154",
+      severity: "warning",
+      target: `${policy.file}:${policy.key}:${policy.name}`,
+      message: `${policy.file}:${String(policy.line)} policy ${policy.name} on storage.objects calls storage.foldername(name), a PL/pgSQL function Postgres cannot inline, so every object a query reads pays a call: about 98 ms per 100,000 objects against 8 ms for split_part`,
+      fix: policy.generated
+        ? "regenerate with permdock generate --only rls, which writes split_part(name, '/', n)"
+        : "write split_part(name, '/', n) for (storage.foldername(name))[n] when the name always has a folder there, or path_tokens[n]; (case when length(name) - length(replace(name, '/', '')) >= n then split_part(name, '/', n) end) returns null for a shallower name, as foldername does",
+    },
+  ];
+}
+
+/**
+ * PD146 to PD154 over `sources`: the policy shape, the index under a tenant
  * predicate, the clauses of each command, a policy that grants nothing,
- * duplicate names and a policy that reads its own table.
+ * duplicate names, a policy that reads its own table, a policy for a role
+ * without the table privilege its command needs, a Realtime policy on payload
+ * or event, and a Storage policy that calls `storage.foldername`.
  */
 export async function policyRuleFindings(
   sources: readonly PolicySource[],
   schema: string = PERMDOCK_SCHEMA,
+  options: PolicyRuleOptions = {},
 ): Promise<readonly DoctorFinding[]> {
-  const scanned = await scan(sources, schema);
+  const supabase = options.supabaseDefaults === true;
+  const scanned = await scan(sources, schema, supabase);
   const byCode = new Map<string, DoctorFinding[]>(
     POLICY_RULE_CODES.map((code) => [code, []]),
   );
@@ -481,6 +864,9 @@ export async function policyRuleFindings(
       ...indexFindings(policy, scanned),
       ...clauseFindings(policy),
       ...selfReadFindings(policy),
+      ...privilegeFindings(policy, scanned.privileges, supabase),
+      ...realtimeFindings(policy),
+      ...foldernameFindings(policy),
     ]) {
       byCode.get(finding.code)?.push(finding);
     }
@@ -497,6 +883,19 @@ export async function policyRuleFindings(
   return POLICY_RULE_CODES.flatMap((code) => byCode.get(code) ?? []);
 }
 
+/** Whether the project runs on Supabase, whose default privileges apply. */
+function supabaseProject(
+  cwd: string,
+  config: PermDockConfig,
+  files: DoctorFiles,
+): boolean {
+  const dialect = config.rls?.dialect;
+  if (dialect !== undefined) {
+    return dialect === "supabase";
+  }
+  return files.exists(resolve(cwd, "supabase"));
+}
+
 const cache = new WeakMap<
   DoctorFiles,
   Map<string, Promise<readonly DoctorFinding[]>>
@@ -504,7 +903,7 @@ const cache = new WeakMap<
 
 /**
  * `policyRuleFindings` over the project's SQL, read once per doctor run and
- * shared by the six checks.
+ * shared by the nine checks.
  */
 function projectPolicyFindings(
   cwd: string,
@@ -523,6 +922,7 @@ function projectPolicyFindings(
     found = policyRuleFindings(
       projectPolicySources(cwd, config, files),
       schema,
+      { supabaseDefaults: supabaseProject(cwd, config, files) },
     );
     byCwd.set(key, found);
   }
