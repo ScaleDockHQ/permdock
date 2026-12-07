@@ -783,7 +783,7 @@ export function buildInstance(
     },
   });
   return Object.freeze(
-    withExpandedView(instance, () =>
+    withExpandedView(instance, (key) =>
       snapshotOf(
         policy,
         subject,
@@ -793,6 +793,8 @@ export function buildInstance(
           omitAssignable: true,
           omitTypeLevel: true,
           simulated: envBase.simulated,
+          tenants: key === undefined ? undefined : "all",
+          only: key === undefined ? undefined : { key, lookup: customLookup },
         }),
       ),
     ),

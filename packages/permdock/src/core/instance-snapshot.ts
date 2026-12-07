@@ -1,4 +1,4 @@
-import type { CustomGrant } from "./custom-roles.ts";
+import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type {
@@ -55,6 +55,11 @@ export function snapshotOf(
     readonly omitTypeLevel?: boolean;
     readonly simulated?: boolean;
     readonly now?: number;
+    /**
+     * Collects the grants of one permission key only; `lookup` indexes
+     * `customRoles`.
+     */
+    readonly only?: { readonly key: string; readonly lookup: CustomRoleLookup };
   },
 ): ExpandedSnapshot {
   const now = options.now ?? nowSeconds();
@@ -86,6 +91,7 @@ export function snapshotOf(
         now,
         customGrants,
         "not-entitled",
+        options.only,
       ),
       grants: collectSnapshotGrants(
         policy,
@@ -93,6 +99,8 @@ export function snapshotOf(
         options.customRoles,
         now,
         customGrants,
+        "held",
+        options.only,
       )
         // `delegated` already narrows a read-only actor; without it the client has no actor to check.
         .filter(
