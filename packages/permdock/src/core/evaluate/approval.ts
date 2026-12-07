@@ -20,5 +20,6 @@ export function approvalOf(
         now: state.now,
         scopes: state.scopes,
         operation: state.options.operation?.meta,
+        untrusted: state.options.untrusted,
       });
 }

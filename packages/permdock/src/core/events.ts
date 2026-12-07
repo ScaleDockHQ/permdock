@@ -261,6 +261,7 @@ export function finish(
       call: options.call ?? "decide",
       adapter: options.adapter,
       model: options.model === "" ? undefined : options.model,
+      untrusted: options.untrusted === true ? true : undefined,
       counts,
       x:
         options.x === undefined ? undefined : readAppData(undefined, options.x),

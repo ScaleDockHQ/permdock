@@ -65,6 +65,7 @@ generateText({
 
 - Tool names not present in `operations` are treated as unmapped and denied unless `unmapped` is `'allow'` (see fail-closed rules below).
 - `context(context)` returns plain JSON merged into `subject.context` under the policy's `context`, from the same per-call context `subject` reads. Only values the server derived belong there, never model output; a throw adds nothing and reports `on('error')` ([request data](/docs/guides/extending#request-data)).
+- `untrusted` is `true` or a function of the same per-call context, read on every tool call: a run that has read outside content is decided with `DecideOptions.untrusted`, so an approval policy with `untrusted: true` pauses the call for the user (`user-approval`). Anything but `false` counts as untrusted, a throw included ([outside content](/docs/concepts/agents#outside-content)).
 - `deniedText({ decision, permission, text })` may replace the denial reason or the approval summary the model reads, and nothing else; `undefined`, an empty string or a throw keeps PermDock's text.
 - `otel` takes `(permdock) => withOtel(permdock, options)` from `permdock/otel` and wraps each instance first ([OpenTelemetry](/docs/adapters/otel)).
 - `wrap` wraps each instance after `otel`; build it with `wrapPermDock` ([wrapping an instance](/docs/guides/extending#wrapping-an-instance)).

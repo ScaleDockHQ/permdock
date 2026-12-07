@@ -12,6 +12,7 @@ import type {
   DecideToolOptions,
   ToolBinding,
   ToolVerdict,
+  UntrustedOption,
 } from "./types.ts";
 
 import { resumeDecision, storedApprovalToken } from "../approvals/helpers.ts";
@@ -43,6 +44,24 @@ export function approvalTokenOf(context: unknown): string | undefined {
   return typeof token === "string" && token !== "" ? token : undefined;
 }
 
+/**
+ * Whether the adapter's `untrusted` option flags the call: anything but `false`
+ * does, a throw and a rejection included.
+ */
+async function untrustedFrom<TContext>(
+  option: UntrustedOption<TContext> | undefined,
+  context: TContext,
+): Promise<boolean> {
+  if (typeof option !== "function") {
+    return option !== undefined && option !== false;
+  }
+  try {
+    return (await option(context)) !== false;
+  } catch {
+    return true;
+  }
+}
+
 function runDecide(
   permdock: PermDock,
   permission: Permission,
@@ -53,6 +72,7 @@ function runDecide(
     readonly call: "adapter" | "simulate";
     readonly operation?: NonNullable<DecideOptions["operation"]>;
     readonly args?: unknown;
+    readonly untrusted?: true;
   },
 ): Decision {
   // SAFETY: decide's instance and collection overloads share one implementation that takes either kind.
@@ -237,6 +257,7 @@ export function createAgentKernel<
           return { ok: false, failure: "no-data", permdock };
         }
       }
+      const untrusted = await untrustedFrom(options.untrusted, context);
       const raw = runDecide(
         permdock,
         binding.permission,
@@ -246,6 +267,7 @@ export function createAgentKernel<
           boundary,
           call: how.call,
           args,
+          untrusted: untrusted ? true : undefined,
           operation:
             binding.meta === undefined
               ? undefined

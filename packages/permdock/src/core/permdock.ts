@@ -108,6 +108,13 @@ export type DecideOptions = {
    */
   readonly model?: string;
   /**
+   * `true` when the call comes from a run that has read content from outside
+   * the application: a web page, an email, a file a third party wrote. An
+   * `ApprovalPolicy` with `untrusted: true` then applies, and the decision
+   * event records it. The application sets it; PermDock inspects no prompts.
+   */
+  readonly untrusted?: boolean;
+  /**
    * Per-call unauthorized handler for `assert`; runs before instance and policy
    * handlers.
    */

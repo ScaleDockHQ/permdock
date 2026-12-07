@@ -310,6 +310,8 @@ export type DecisionEvent = {
    * call.
    */
   readonly model?: string;
+  /** `true` when the call was decided with `untrusted: true`; absent otherwise. */
+  readonly untrusted?: true;
   /** Set on an approval lifecycle event (`com.permdock.approval.<phase>`). */
   readonly phase?: "requested" | "resolved" | "expired" | "cancelled";
   readonly counts?: {

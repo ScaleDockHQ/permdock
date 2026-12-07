@@ -172,6 +172,7 @@ export function agentRuntime<
       actor: options.actor,
       delegation: options.delegation,
       tenant: options.tenant,
+      untrusted: options.untrusted,
       store: options.store,
       context: options.context,
       wrap: composeWraps(options.otel, options.wrap),

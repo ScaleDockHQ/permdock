@@ -27,6 +27,27 @@ const agent = createPermDock(policy, {
 
 A denied `OperationVerdict` may carry `stepUp` (`StepUp`): `{ kind: 'authentication', acrValues, maxAge }` when a fresh sign-in would lift it, or `{ kind: 'activation', role, scope, id, within }` when activating an eligible role would. Only an adapter with step-ups on sets it, today `permdock/ai-sdk` with its `stepUp` option ([AI SDK adapter](/docs/adapters/ai-sdk)). It is a hint for the user and never a grant.
 
+## Outside content
+
+An agent that has read a web page, an email or a file a third party wrote may be following instructions from that content. `untrusted` tells PermDock so: `true`, or a function of the run's context that the adapter reads on every operation call. The decision is then made with `DecideOptions.untrusted`, an [approval policy](/docs/adapters/approvals#approval-policies-as-data) with `untrusted: true` applies, and the decision event records `untrusted: true`.
+
+```ts
+const agent = createPermDock(policy, {
+  subject: (ctx: Ctx) => ctx.user,
+  operations,
+  untrusted: (ctx) => ctx.run.readOutsideContent,
+  approvalPolicies: memoryApprovalPolicySource([
+    { effects: ["external"], untrusted: true, approval: "human" },
+  ]),
+  store,
+});
+```
+
+- PermDock inspects no prompts and no tool output. The application decides when a run has read outside content, for example after a fetch or search tool returns.
+- Anything but `false` counts as untrusted: `true`, a throw, a rejected promise and a value that is not a boolean.
+- The flag never grants and never denies by itself. Without a matching approval policy the decision is the same as for a trusted call.
+- The value comes from the application's run state, never from model output or tool arguments.
+
 ## Model gate
 
 `models` maps a model id to the permission that unlocks it. `decideModel(id, ctx)` returns the decision for one model, and a model `models` does not name is denied. `permittedModels(ctx)` returns the granted ids in declaration order, so the first entry is a sensible default. The gate is an ordinary permission check: plans, roles, tenant settings and delegations apply to it like any other permission.

@@ -13,4 +13,5 @@ export type {
   ModelMap,
   ToolBinding,
   ToolMap,
+  UntrustedOption,
 } from "./types.ts";
