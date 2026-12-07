@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import type { CustomRole, Membership, Subject } from "../index.ts";
 
 import { isRecord } from "../core/compact.ts";
+import { anonymousSubject } from "../core/subject.ts";
 import { configError } from "./core/errors.ts";
 import { readJsonFile } from "./files.ts";
 import { loadModule, pickNamed } from "./project/load.ts";
@@ -12,6 +13,8 @@ import { loadModule, pickNamed } from "./project/load.ts";
 export type RlsFixture = {
   readonly subject: {
     readonly id: string;
+    /** No token: the `anon` role in the database, no principal in process. */
+    readonly anonymous?: true;
     readonly roles?: readonly string[];
     readonly tenant?: string;
     readonly memberships?: readonly Membership[];
@@ -25,6 +28,11 @@ export type RlsFixture = {
   readonly newRow?: unknown;
   readonly action: string;
   readonly expected?: "granted" | "denied";
+  /**
+   * The outcome each `rls.verify.personas` entry must get for this row and
+   * action; a persona left out is decided and printed, not asserted.
+   */
+  readonly personas?: Readonly<Record<string, "granted" | "denied">>;
 };
 
 export type FixtureFile = {
@@ -133,6 +141,18 @@ function asFixtures(
         `PermDock CLI: fixture ${index} subject.tenant must be a string`,
       );
     }
+    const personas = item["personas"];
+    if (
+      personas !== undefined &&
+      (!isRecord(personas) ||
+        !Object.values(personas).every(
+          (outcome) => outcome === "granted" || outcome === "denied",
+        ))
+    ) {
+      throw configError(
+        `PermDock CLI: fixture ${index} personas must map persona names to granted or denied`,
+      );
+    }
     const claims = item["subject"]["claims"];
     if (claims !== undefined && !isRecord(claims)) {
       throw configError(
@@ -199,6 +219,9 @@ export async function loadFixtures(
  * context.
  */
 export function fixtureSubject(fixture: RlsFixture["subject"]): Subject {
+  if (fixture.anonymous === true) {
+    return anonymousSubject();
+  }
   return {
     principal: {
       id: fixture.id,

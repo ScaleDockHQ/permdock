@@ -1,3 +1,4 @@
+import type { Membership } from "../core/subject.ts";
 import type { SqlMembershipSource } from "../supabase/sources.ts";
 import type { RoleMap, RoleThrough } from "../supabase/types.ts";
 import type { RlsApiKeys, RlsApprovalsAdopt } from "./types-rls-approvals.ts";
@@ -198,6 +199,13 @@ export type RlsConfig = {
       readonly id: string;
       readonly reason: string;
     }[];
+    /**
+     * Named subjects `rls verify` runs every fixture as, in process, against
+     * the database and in the pgTAP output, printing one access matrix: `{
+     * owner: { id, memberships }, outsider: { id }, anon: 'anonymous' }`. A
+     * fixture's `personas` map states the outcome a persona must get.
+     */
+    readonly personas?: Readonly<Record<string, RlsPersona>>;
   };
   readonly tenantClaim?: string;
   /**
@@ -523,3 +531,17 @@ export type RlsConfig = {
    */
   readonly shims?: boolean | RlsShimsConfig;
 };
+
+/**
+ * One `rls.verify.personas` entry: a signed-in subject, as a fixture's
+ * `subject` states it, or `'anonymous'` for the `anon` role with no token.
+ */
+export type RlsPersona =
+  | {
+      readonly id: string;
+      readonly roles?: readonly string[];
+      readonly tenant?: string;
+      readonly memberships?: readonly Membership[];
+      readonly claims?: Readonly<Record<string, unknown>>;
+    }
+  | "anonymous";

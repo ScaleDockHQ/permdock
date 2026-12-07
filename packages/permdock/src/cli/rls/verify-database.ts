@@ -152,6 +152,10 @@ async function bindSubject(
   fixture: RlsFixture,
   subject: Subject,
 ): Promise<void> {
+  if (fixture.subject.anonymous === true) {
+    await query('set local role "anon"');
+    return;
+  }
   await query('set local role "authenticated"');
   for (const [name, value] of subjectSettings(fixture, subject)) {
     await query("select set_config($1, $2, true)", [name, value]);

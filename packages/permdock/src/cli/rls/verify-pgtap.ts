@@ -363,11 +363,15 @@ export function emitPgtap(input: {
       ...(databaseMode(input.config)
         ? fixtureMembershipSql(input.config, scopes, fixture, sources)
         : []),
-      'set local role "authenticated";',
-      ...subjectSettings(fixture, subject).map(
-        ([name, value]) =>
-          `select set_config(${quoteLiteral(name)}, ${quoteLiteral(value)}, true);`,
-      ),
+      ...(fixture.subject.anonymous === true
+        ? ['set local role "anon";']
+        : [
+            'set local role "authenticated";',
+            ...subjectSettings(fixture, subject).map(
+              ([name, value]) =>
+                `select set_config(${quoteLiteral(name)}, ${quoteLiteral(value)}, true);`,
+            ),
+          ]),
       `select is(${PGTAP_DECISION}(${quoteLiteral(statement)}), ${quoteLiteral(outcome)}, ${quoteLiteral(`${label} ${outcome}`)});`,
       "rollback to savepoint permdock_fixture;",
     );
