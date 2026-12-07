@@ -86,7 +86,7 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0078](./0078-supabase-cli-floor-without-a-ci-job.md)             | Supabase CLI 3.2.0 is the supported floor; CI runs the catalog pin only, amended by 0081                                             |
 | [0079](./0079-better-supabase-0-85-0-floor-and-release-age.md)    | Superseded by 0080: better-supabase 0.85.0 is the peer floor and catalog pin, and skips the release age                              |
 | [0080](./0080-better-supabase-0-87-0-floor-and-release-age.md)    | better-supabase 0.87.0 is the peer floor and catalog pin, and skips the release age                                                  |
-| [0081](./0081-supabase-cli-3-4-0-pin.md)                          | CI runs the Supabase CLI 3.4.0 pin; the floor stays 3.2.0                                                                            |
+| [0081](./0081-supabase-cli-3-4-0-pin.md)                          | Superseded by 0091: CI runs the Supabase CLI 3.4.0 pin; the floor stays 3.2.0                                                        |
 | [0082](./0082-example-vendored-ui-tsconfig.md)                    | The Supabase sample relaxes the tsconfig for vendored ReUI, amending 0006                                                            |
 | [0083](./0083-better-supabase-0-91-0-pin-and-release-age.md)      | Superseded by 0084: better-supabase 0.91.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0080       |
 | [0084](./0084-better-supabase-0-92-0-pin-and-release-age.md)      | Superseded by 0086: better-supabase 0.92.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0083       |
@@ -96,3 +96,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0088](./0088-turbo-2-11-14-release-age.md)                       | turbo 2.11.14 skips the one-day release age                                                                                          |
 | [0089](./0089-better-supabase-0-98-0-pin-and-release-age.md)      | better-supabase 0.98.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0086                           |
 | [0090](./0090-better-supabase-0-99-0-pin-and-release-age.md)      | better-supabase 0.99.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0089                           |
+| [0091](./0091-supabase-cli-3-5-0-pin.md)                          | CI runs the Supabase CLI 3.5.0 pin; the floor stays 3.2.0, superseding 0081                                                          |

@@ -20,7 +20,7 @@ permdock doctor --local --stack feature-a   # a named stack of this worktree
 permdock doctor --profile              # each check's time on stderr, slowest first
 ```
 
-`--local` runs `supabase status --output-format json` in the project and connects to its `DB_URL`, so each git worktree finds its own stack without assumed ports. `--stack <name>` picks a named stack and needs `--local`. `--local` and `--db-url-stdin` exclude each other. `doctor`, `generate`, `supabase hook generate`, every `rls` command that reads a database and `powersync verify` take both flags.
+`--local` runs `supabase status --output-format json` in the project and connects to its `DB_URL`, so each git worktree finds its own stack without assumed ports. `--stack <name>` picks a named stack and needs `--local`. When the project config turns the stack backend on, as `[experimental] stack = true` or as the newer `[experimental.stack] enabled = true`, and `SUPABASE_EXPERIMENTAL_STACK` is unset, `--local` sets it to `1` for that call, so either shape finds the stack. `--local` and `--db-url-stdin` exclude each other. `doctor`, `generate`, `supabase hook generate`, every `rls` command that reads a database and `powersync verify` take both flags.
 
 Exit code `1` on any error, `0` otherwise; warnings only fail with `--fail-on warning` or `doctor.failOn: "warning"`. A finding is an `error`, a `warning` or an `info` hint. `info` never fails the run, renders as `::notice` with `--format github` and as a SARIF `note`, and the summary counts it as a note.
 
@@ -923,7 +923,7 @@ better-supabase measured a 1,000-row read at 0.92 ms with nine policies and 1.00
 
 ### PD136: Supabase CLI below 3.2.0
 
-PermDock supports Supabase CLI 3.2.0 and later, the floor better-supabase's BS710 names. `--local` and the `config.jsonc` reader were checked on 3.2.0 once; CI runs the 3.4.0 pin only ([decision 0081](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0081-supabase-cli-3-4-0-pin.md)). PD136 reads the version of the `supabase` package the project installs and warns below 3.2.0. A project that runs a global `supabase` binary gets no finding. `--only supabase` runs PD136.
+PermDock supports Supabase CLI 3.2.0 and later, the floor better-supabase's BS710 names. `--local` and the `config.jsonc` reader were checked on 3.2.0 once; CI runs the 3.5.0 pin only ([decision 0091](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0091-supabase-cli-3-5-0-pin.md)). PD136 reads the version of the `supabase` package the project installs and warns below 3.2.0. A project that runs a global `supabase` binary gets no finding. `--only supabase` runs PD136.
 
 ### PD137: a shared function that reads a row table
 
