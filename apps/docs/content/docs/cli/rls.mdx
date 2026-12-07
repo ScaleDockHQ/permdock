@@ -450,8 +450,8 @@ create policy "permdock_realtime_org_organization_chat_select"
 | Bucket `write`  | `insert` and `update`: upload, overwrite | `permdock_storage_<bucket>_insert`, `_update` |
 | Bucket `delete` | `delete`                                 | `permdock_storage_<bucket>_delete`            |
 
-- A topic pattern is `:`-separated segments with exactly one `{<scope>}` segment naming a declared scope. Other segments match literally. Realtime authorises the channel being joined, `realtime.topic()`, and the policies cover only the `broadcast` and `presence` extensions.
-- A bucket's `folder` is the 1-based `storage.foldername(name)` entry that holds the id, default 1. An `update` checks the new name too, so an object cannot move into another instance's folder.
+- A topic pattern is `:`-separated segments with exactly one `{<scope>}` segment naming a declared scope. Other segments match literally. Realtime authorises the channel being joined, `realtime.topic()`, and the policies cover only the `broadcast` and `presence` extensions. They never test `payload` or `event`: Realtime checks the policies against a probe row with only the topic and the extension ([PD153](/docs/cli/doctor#pd153-a-realtime-policy-on-payload-or-event)).
+- A bucket's `folder` is the 1-based folder of the object name that holds the id, the entry `storage.foldername(name)` returns, default 1. The policies read it with `split_part`, null when the name has fewer folders, instead of calling `storage.foldername` for every object ([PD154](/docs/cli/doctor#pd154-storagefoldername-in-a-storage-policy)). An `update` checks the new name too, so an object cannot move into another instance's folder.
 - A topic needs `read`; a bucket needs at least one of `read`, `write` and `delete`.
 - Each permission is a reference from your definitions. A topic calls `permitted_<scope>_ids_by_permission`, which counts only the allows without a row condition, minus any deny: a topic has no resource columns to check a condition against. A bucket calls `can_<resource>` with the folder cast to the resource id type and to the scope column's type, so a row condition applies. A permission that also has a relationship grant or a `where` (a chat thread shared with one person) is accepted with a warning, and its topic admits only the holders whose role reaches the instance; the share keeps applying in the table policies.
 - An undeclared scope, a dialect other than `supabase`, a duplicate policy name or one over 63 bytes exits 2.
@@ -1130,11 +1130,14 @@ permdock rls check --json                            # { files, findings, errors
 | `PD149` | A permissive policy without the clause its command needs, which grants nothing                    | warning  |
 | `PD150` | A second policy of the same name on one table                                                     | error    |
 | `PD151` | A policy that reads its own table, which fails every query with 42P17                             | error    |
+| `PD152` | A policy for a role that holds no table privilege for its command                                 | warning  |
+| `PD153` | A `realtime.messages` policy that tests `payload` or `event`, which Realtime never fills          | error    |
+| `PD154` | A `storage.objects` policy that calls `storage.foldername(name)` for every object                 | warning  |
 | `PD051` | `auth.uid()` or `auth.jwt()` called per row instead of `(select auth.uid())`                      | warning  |
 | `PD052` | An update policy without `with check`                                                             | warning  |
 | `PD047` | A policy or helper that reads `user_metadata`, which the user can change                          | warning  |
 
-Without `--sql` it reads `doctor.migrations` (default `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations`, `db/migrations`). It needs the optional `pgsql-parser` peer, as `import` and `migrate` do. It exits `1` when a finding is an error and `2` when a `--sql` path does not exist. [doctor](/docs/cli/doctor#pd146-to-pd151-policy-shape-and-clauses) explains each code.
+Without `--sql` it reads `doctor.migrations` (default `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations`, `db/migrations`). It needs the optional `pgsql-parser` peer, as `import` and `migrate` do. It exits `1` when a finding is an error and `2` when a `--sql` path does not exist. [doctor](/docs/cli/doctor#pd146-to-pd154-policy-shape-clauses-and-privileges) explains each code.
 
 ## import
 
