@@ -238,10 +238,13 @@ export function publicReadTenantWrite<DB, T extends string>(
 }
 
 /**
- * Soft delete aware tenant access: reads and updates reach only rows whose
- * `deletedAt` column is null, an insert cannot create a deleted row, an update
- * may set `deletedAt`, and no policy allows a hard delete. Policies
- * `<table>_<command>`.
+ * Soft delete aware tenant access: a reader without the update permission sees
+ * only rows whose `deletedAt` column is null, a holder of the update permission
+ * also sees the deleted rows and may set or clear `deletedAt`, an insert cannot
+ * create a deleted row, and no policy allows a hard delete. Postgres checks the
+ * new row of an `update ... where` against the select policies too, so a select
+ * policy that hid every deleted row would refuse the soft delete itself.
+ * Policies `<table>_<command>`.
  */
 export function softDeleteTenant<DB, T extends string>(
   rls: Builder<DB>,
@@ -258,34 +261,46 @@ export function softDeleteTenant<DB, T extends string>(
   const name = prefix(table, options.name);
   const scope = options.scope === undefined ? {} : { scope: options.scope };
   const to = options.to === undefined ? {} : { to: options.to };
+  const writer = options.permissions.update;
+  const tenant =
+    (permission: Permission) =>
+    (row: RlsConditions<AnyRow>): RlsCondition =>
+      row.permitted(options.column, permission, scope);
+  const live =
+    (permission: Permission) =>
+    (row: RlsConditions<AnyRow>): RlsCondition =>
+      row.and(tenant(permission)(row), row.isNull(deletedAt));
   return permissionsOf(options.permissions, ["select", "insert", "update"]).map(
     ([command, permission]) => {
-      const tenant = (row: RlsConditions<AnyRow>): RlsCondition =>
-        row.permitted(options.column, permission, scope);
-      const live = (row: RlsConditions<AnyRow>): RlsCondition =>
-        row.and(tenant(row), row.isNull(deletedAt));
       switch (command) {
         case "select":
           return built(rls, table, {
             ...to,
             name: `${name}_select`,
             command,
-            using: live,
+            using:
+              writer === undefined
+                ? live(permission)
+                : (row): RlsCondition =>
+                    row.and(
+                      tenant(permission)(row),
+                      row.or(row.isNull(deletedAt), tenant(writer)(row)),
+                    ),
           });
         case "insert":
           return built(rls, table, {
             ...to,
             name: `${name}_insert`,
             command,
-            check: live,
+            check: live(permission),
           });
         case "update":
           return built(rls, table, {
             ...to,
             name: `${name}_update`,
             command,
-            using: live,
-            check: tenant,
+            using: tenant(permission),
+            check: tenant(permission),
           });
         case "delete":
           throw new TypeError(

@@ -132,7 +132,7 @@ describe("rls presets", () => {
     ]);
   });
 
-  it("softDeleteTenant hides deleted rows, lets an update set deleted_at and writes no delete", () => {
+  it("softDeleteTenant hides deleted rows from readers, lets the updater set deleted_at and writes no delete", () => {
     const live = (key: string): string =>
       `(${tenant(key)}) and ("deleted_at" is null)`;
     expect(
@@ -147,7 +147,13 @@ describe("rls presets", () => {
         }),
       ),
     ).toStrictEqual([
-      ["invoices_select", "select", "authenticated", live("invoice.read"), ""],
+      [
+        "invoices_select",
+        "select",
+        "authenticated",
+        `(${tenant("invoice.read")}) and (("deleted_at" is null) or (${tenant("invoice.update")}))`,
+        "",
+      ],
       [
         "invoices_insert",
         "insert",
@@ -159,10 +165,16 @@ describe("rls presets", () => {
         "invoices_update",
         "update",
         "authenticated",
-        live("invoice.update"),
+        tenant("invoice.update"),
         tenant("invoice.update"),
       ],
     ]);
+    expect(
+      softDeleteTenant(rls, "public.invoices", {
+        column: "organization_id",
+        permissions: { select: invoice.read },
+      })[0]?.using,
+    ).toBe(live("invoice.read"));
   });
 
   it("storageTenantFolder keys objects on the first path segment, never storage.foldername", () => {
