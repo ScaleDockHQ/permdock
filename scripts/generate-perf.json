@@ -29,24 +29,24 @@
   },
   "scale": {
     "generateCold": {
-      "ms": 1986,
-      "rssKb": 576384,
-      "cpuMs": 2490
+      "ms": 3582,
+      "rssKb": 512052,
+      "cpuMs": 4990
     },
     "generateWarm": {
-      "ms": 666,
-      "rssKb": 192528,
-      "cpuMs": 820
+      "ms": 907,
+      "rssKb": 186780,
+      "cpuMs": 1310
     },
     "doctorCold": {
-      "ms": 6206,
-      "rssKb": 724944,
-      "cpuMs": 6180
+      "ms": 8355,
+      "rssKb": 635972,
+      "cpuMs": 11520
     },
     "doctorWarm": {
-      "ms": 4839,
-      "rssKb": 669056,
-      "cpuMs": 5210
+      "ms": 6336,
+      "rssKb": 564692,
+      "cpuMs": 8880
     }
   },
   "main": {
