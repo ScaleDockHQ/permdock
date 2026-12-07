@@ -19,6 +19,7 @@ export const CUSTOM_ROLE_TIERS = [0, 50, 500] as const;
 export const TOOL_COUNT = 300;
 export const FILTER_ROWS = 100_000;
 export const DECIDE_IDS = 1_000;
+export const TENANT_LOOP = 1_000;
 /** Grants per custom role; 500 roles × 500 tenants × 16 is the 4M-row table. */
 const GRANTS_PER_CUSTOM_ROLE = 16;
 
@@ -27,6 +28,8 @@ const Item = z.object({
   orgId: z.string(),
   ownerId: z.string(),
 });
+
+const Workspace = z.object({ id: z.string() });
 
 const tools = Object.fromEntries(
   Array.from({ length: TOOL_COUNT }, (_, index) => [
@@ -40,6 +43,12 @@ export const permissions = definePermissions({
     id: "id",
     actions: ["read", "update"],
     relations: { org: { field: "orgId", memberOf: "tenant" } },
+  }),
+  // Its rows are the tenants themselves, so `filterIds` answers from ids alone.
+  workspace: resource(Workspace, {
+    id: "id",
+    actions: ["read"],
+    relations: { self: { field: "id", memberOf: "tenant" } },
   }),
   ...tools,
 });
@@ -68,6 +77,7 @@ const declared = Array.from(
       [
         allow(permissions.item.read),
         allow(permissions.item.update, { where: { ownerId: principal.id } }),
+        allow(permissions.workspace.read),
         // 15 tools per declared role, so a 20-role subject reaches all 300.
         ...Array.from({ length: TOOL_COUNT / 20 }, (_tool, tool) =>
           allow(toolPermission(index * (TOOL_COUNT / 20) + tool)),

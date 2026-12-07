@@ -58,6 +58,26 @@ describe("runtime gate", () => {
     expect(compareCell("m1", BASELINE, slow, true).failures).toHaveLength(1);
   });
 
+  it("gates the snapshot check, the id listing and the tenant loop", () => {
+    const baseline = {
+      ...BASELINE,
+      snapshotCan: { medianMs: 1, runs: 100 },
+      filterIds: { medianMs: 10, runs: 10 },
+      tenantLoop1000: { measured: 1000, totalMs: 100 },
+    };
+    const slower = {
+      ...baseline,
+      snapshotCan: { medianMs: 1.2, runs: 100 },
+      filterIds: { medianMs: 12, runs: 10 },
+      tenantLoop1000: { measured: 500, totalMs: 100 },
+    };
+    const { failures } = compareCell("m1", baseline, slower, true);
+    expect(failures).toHaveLength(3);
+    expect(failures.join("\n")).toContain("m1 snapshotCan");
+    expect(failures.join("\n")).toContain("m1 filterIds");
+    expect(failures.join("\n")).toContain("m1 tenantLoop1000");
+  });
+
   it("allows a sub-millisecond call the noise floor", () => {
     const noisy = { ...BASELINE, can: { medianMs: 0.05, runs: 100 } };
     expect(compareCell("m1", BASELINE, noisy, true).failures).toStrictEqual([]);
