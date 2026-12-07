@@ -299,7 +299,7 @@ export function buildSnapshot(input: {
         });
   const snapshot = freezeDeep(
     compact<ExpandedSnapshot>({
-      v: 2 as const,
+      v: 3 as const,
       issuedAt: rfc3339(now),
       subject: compact<ExpandedSnapshot["subject"]>({
         principal:
@@ -502,7 +502,12 @@ export function parseSnapshot(json: unknown): Snapshot {
   // SAFETY: value is a non-array object; its fields stay unknown until checked.
   const record = value as Record<string, unknown>;
   const version = record["v"];
-  if (version !== 2) {
+  if (version === 2) {
+    throw new Error(
+      "PermDock: snapshot version 2 is no longer read; this permdock reads version 3. Upgrade the server that wrote it so snapshot() and snapshotFor() write version 3, and drop a stored copy so the client fetches a new one",
+    );
+  }
+  if (version !== 3) {
     throw new Error(
       `PermDock: unsupported snapshot version '${String(version)}'`,
     );

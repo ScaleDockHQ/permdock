@@ -49,10 +49,10 @@ export type SnapshotForOptions = {
   /** See `SnapshotOptions.maxGrantsPerTenant`. */
   readonly maxGrantsPerTenant?: number;
   /**
-   * The wire version. `2` is the only one written, so the option pins it; any
+   * The wire version. `3` is the only one written, so the option pins it; any
    * other value is a `TypeError` rather than a silently ignored request.
    */
-  readonly v?: 2;
+  readonly v?: 3;
   /** The instant for `issuedAt` and membership expiry. Defaults to the clock. */
   readonly now?: Instant;
 };
@@ -91,9 +91,9 @@ export function snapshotFor<
   options: SnapshotForOptions = {},
 ): Snapshot {
   const version: number | undefined = options.v;
-  if (version !== undefined && version !== 2) {
+  if (version !== undefined && version !== 3) {
     throw new TypeError(
-      `PermDock: snapshotFor() writes snapshot wire version 2 only, got v: ${String(version)}`,
+      `PermDock: snapshotFor() writes snapshot wire version 3 only, got v: ${String(version)}`,
     );
   }
   const full = expandedSnapshotFor(policy, user, options);

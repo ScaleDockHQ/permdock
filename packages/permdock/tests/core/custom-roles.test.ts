@@ -959,7 +959,7 @@ describe("snapshot parity", () => {
       throw new TypeError("expected JSON snapshot");
     }
     expect(
-      snapshot.grants.every((grant) => grant.permission.startsWith("post.")),
+      snapshot.grants.every(([permission]) => permission.startsWith("post.")),
     ).toBe(true);
     expect(
       readSnapshot(snapshot).assignable?.[0]?.permissions.map(
