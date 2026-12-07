@@ -288,7 +288,7 @@ export function resolveCustomRole(
     return freezeDeep({ grants: [], dropped: [], renamed: [] });
   }
   const index = policy.index.resolve;
-  const ceiling = index.ceilings.get(scope) ?? [];
+  const ceilingOf = index.ceilingByKey.get(scope);
   const ceilingSet = index.ceilingSets.get(scope) ?? new Set<Grant>();
   const ceilingKeys = index.ceilingKeys.get(scope) ?? new Set<string>();
   const declared = declaredRoleNames(policy);
@@ -412,8 +412,10 @@ export function resolveCustomRole(
   }
 
   const out: Grant[] = [];
+  const listed = new Set<Grant>();
   const push = (grant: Grant): void => {
-    if (!out.includes(grant)) {
+    if (!listed.has(grant)) {
+      listed.add(grant);
       out.push(grant);
     }
   };
@@ -427,10 +429,7 @@ export function resolveCustomRole(
       continue;
     }
     const sources = new Set<string>();
-    for (const grant of ceiling) {
-      if (grant.permission.key !== key) {
-        continue;
-      }
+    for (const grant of ceilingOf?.get(key) ?? []) {
       sources.add(soleRole(grant) ?? "");
       if (levels === "all") {
         push(grant);

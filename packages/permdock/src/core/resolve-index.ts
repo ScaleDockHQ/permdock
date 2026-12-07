@@ -19,6 +19,11 @@ export type ResolveIndex = {
   readonly ceilings: ReadonlyMap<string, readonly Grant[]>;
   readonly ceilingSets: ReadonlyMap<string, ReadonlySet<Grant>>;
   readonly ceilingKeys: ReadonlyMap<string, ReadonlySet<string>>;
+  /** The ceiling of a scope by permission key, each list in ceiling order. */
+  readonly ceilingByKey: ReadonlyMap<
+    string,
+    ReadonlyMap<string, readonly Grant[]>
+  >;
   /** Every grant that is not hosted. */
   readonly all: readonly Grant[];
   /** The non-hosted grants whose grantee is exactly one role, by role name. */
@@ -69,9 +74,17 @@ export function buildResolveIndex(
   }
   const ceilingSets = new Map<string, ReadonlySet<Grant>>();
   const ceilingKeys = new Map<string, ReadonlySet<string>>();
+  const ceilingByKey = new Map<string, ReadonlyMap<string, readonly Grant[]>>();
   for (const [scope, list] of ceilings) {
+    const byKey = new Map<string, Grant[]>();
+    for (const grant of list) {
+      const keyed = byKey.get(grant.permission.key) ?? [];
+      keyed.push(grant);
+      byKey.set(grant.permission.key, keyed);
+    }
     ceilingSets.set(scope, new Set(list));
-    ceilingKeys.set(scope, new Set(list.map((grant) => grant.permission.key)));
+    ceilingKeys.set(scope, new Set(byKey.keys()));
+    ceilingByKey.set(scope, byKey);
   }
-  return { ceilings, ceilingSets, ceilingKeys, all, byRole };
+  return { ceilings, ceilingSets, ceilingKeys, ceilingByKey, all, byRole };
 }
