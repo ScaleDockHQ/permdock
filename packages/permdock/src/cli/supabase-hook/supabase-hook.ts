@@ -54,7 +54,7 @@ import {
   supabaseHookSql,
 } from "./emit/hook-sql.ts";
 import { defaultOut, hookMarker } from "./manifest.ts";
-import { configToml } from "./sql.ts";
+import { configBlock } from "./sql.ts";
 import { asideAuthzReceive, keepsAuthzReceive } from "./version.ts";
 
 export { supabaseHookManifest, supabaseHookSql };
@@ -448,7 +448,8 @@ export async function runSupabase(input: {
     input.grantsOut === undefined
       ? []
       : [{ part: "grants", rel: input.grantsOut, text: grants }];
-  const toml = configToml(
+  const block = configBlock(
+    input.cwd,
     input.schema ?? hook?.schema ?? input.config.rls?.schema ?? PERMDOCK_SCHEMA,
     hook?.jwtExpiry ?? 900,
   );
@@ -478,8 +479,8 @@ export async function runSupabase(input: {
         ...extra
           .filter((file) => file.rel === STDOUT)
           .map((file) => file.text.trimEnd()),
-        "add to supabase/config.toml:",
-        toml,
+        `add to ${block.file}:`,
+        block.text,
         ...(missing.length === 0
           ? []
           : [missingHelpersMessage(placed, missing)]),
@@ -506,8 +507,8 @@ export async function runSupabase(input: {
     output: [
       `wrote ${[outRel, ...grantsWritten.wrote].join(", ")}`,
       ...(grantsWritten.printed === "" ? [] : [grantsWritten.printed]),
-      "add to supabase/config.toml:",
-      toml,
+      `add to ${block.file}:`,
+      block.text,
       ...(missing.length === 0 ? [] : [missingHelpersMessage(placed, missing)]),
     ].join("\n"),
   };

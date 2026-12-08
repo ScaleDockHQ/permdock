@@ -1,3 +1,5 @@
+import { basename, join, posix } from "node:path";
+
 import type { Scope } from "../../core/scopes.ts";
 import type { PermDockConfig } from "../types.ts";
 import type { ExtraClaim } from "./claims.ts";
@@ -28,6 +30,7 @@ import {
 } from "../sql/quote.ts";
 import { customRolesOn } from "../sql/shared.ts";
 import { membershipSourcesOf } from "../sql/sources.ts";
+import { supabaseConfigFile, supabaseDir } from "../supabase-dir.ts";
 import {
   attrsPlan,
   beforePlan,
@@ -625,6 +628,32 @@ jwt_expiry = ${String(jwtExpiry)}
 [auth.hook.custom_access_token]
 enabled = true
 uri = "${hookUri(schema)}"`;
+}
+
+/**
+ * The Supabase config block that enables the hook, in the format of the
+ * project's config file (`config.json`, `config.jsonc` or `config.toml`, as the
+ * CLI prefers them), with the file to add it to. A project with none gets
+ * TOML.
+ */
+export function configBlock(
+  cwd: string,
+  schema: string,
+  jwtExpiry: number,
+): { readonly file: string; readonly text: string } {
+  const dir = supabaseDir(cwd);
+  const found = supabaseConfigFile(join(cwd, dir, ".."));
+  const file = posix.join(dir, basename(found?.file ?? "config.toml"));
+  if (found === undefined || found.format === "toml") {
+    return { file, text: configToml(schema, jwtExpiry) };
+  }
+  const block = {
+    auth: {
+      jwt_expiry: jwtExpiry,
+      hook: { custom_access_token: { enabled: true, uri: hookUri(schema) } },
+    },
+  };
+  return { file, text: JSON.stringify(block, null, 2) };
 }
 
 export const BUDGET_MEASURE =

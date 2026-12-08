@@ -1,4 +1,5 @@
 import {
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -177,6 +178,53 @@ describe("supabase plugin", () => {
       [],
     );
   });
+
+  it.each([
+    ["config.toml", "[auth.hook.custom_access_token]"],
+    ["config.jsonc", '"custom_access_token": {'],
+    ["config.json", '"custom_access_token": {'],
+  ])(
+    "prints the hook config block for supabase/%s in its format",
+    async (file, expected) => {
+      const cwd = mkdtempSync(join(tmpdir(), "permdock-supabase-plugin-"));
+      dirs.push(cwd);
+      mkdirSync(join(cwd, "supabase"));
+      writeFileSync(
+        join(cwd, "supabase", file),
+        file.endsWith(".toml") ? "" : "{}\n",
+      );
+      const result = await runGenerate({
+        cwd,
+        policy: await requirePolicy(cwd, POLICY, "missing policy"),
+        config,
+        plugins: [supabase()],
+        ctx: await projectContext(cwd),
+        check: false,
+        dryRun: false,
+      });
+      const notes = result.notes.join("\n");
+      expect(notes).toContain(`add to supabase/${file}:`);
+      expect(notes).toContain(expected);
+      if (!file.endsWith(".toml")) {
+        const start = notes.indexOf(`add to supabase/${file}:`);
+        const block = notes.slice(
+          notes.indexOf("{", start),
+          notes.indexOf("\n}", start) + 2,
+        );
+        expect(JSON.parse(block)).toStrictEqual({
+          auth: {
+            jwt_expiry: 900,
+            hook: {
+              custom_access_token: {
+                enabled: true,
+                uri: "pg-functions://postgres/permdock/custom_access_token_hook",
+              },
+            },
+          },
+        });
+      }
+    },
+  );
 
   it("skips the hook and the manifest on request", async () => {
     const { dir } = await generate([
