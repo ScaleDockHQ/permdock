@@ -99,7 +99,7 @@ function counted(): {
   };
 }
 
-describe("better-supabase 0.100 agentPermittedTools over the PermDock authorizer", () => {
+describe("better-supabase agentPermittedTools over the PermDock authorizer", () => {
   it("lists the tools the caller may use from one instance", async () => {
     const pd = counted();
     const shown = await agentPermittedTools(pd.authorizer, TOOLS, {

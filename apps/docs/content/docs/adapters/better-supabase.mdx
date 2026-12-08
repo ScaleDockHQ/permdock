@@ -1304,7 +1304,7 @@ const shown = await agentPermittedTools(toolAuthorizer, Object.keys(tools), {
 - `untrusted` answers whether the run has read [outside content](/docs/concepts/agents#outside-content). better-supabase sends it as `context.untrusted`, and an approval policy with `untrusted: true` then answers `approval-required`: the tool stays in the `agentPermittedTools` list and the call waits for the user.
 - A tool check has no row (`resource` is `{ type: "ai_tool", id }`), so a row condition is not decided here. Check the row in the tool's `execute` with `decide`.
 
-`tests/integration/src/better-supabase-agent-tools.test.ts` runs the list against better-supabase 0.100.0.
+`tests/integration/src/better-supabase-agent-tools.test.ts` runs the list against the catalog pin of better-supabase.
 
 For Eve agents, `strictestApproval` from `better-supabase/eve` (0.81.0 or later) combines `permdock/eve`'s `approvalFor` with `approvalPolicy` and `tenantToolApproval` on one tool ([Eve with better-supabase](/docs/adapters/eve#use-with-better-supabase)).
 
