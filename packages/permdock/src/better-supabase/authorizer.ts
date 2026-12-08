@@ -354,10 +354,11 @@ export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
     const action = permissionOf(request.action);
     if (action === undefined) return denied("Unknown permission.");
     const { data, trusted } = dataOf(request.resource);
+    const untrusted = request.context.untrusted === true;
     const decision = permdock.decide(action, data, {
       trusted,
       adapter: "better-supabase",
-      ...(request.context.untrusted === true ? { untrusted: true } : {}),
+      ...(untrusted ? { untrusted } : {}),
     });
     if (store === undefined || decision.outcome !== "approval-required") {
       return outcomeOf(decision, action.key);
