@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { PermDock } from "../../src/core/permdock.ts";
+import type { PermDock, SnapshotOptions } from "../../src/core/permdock.ts";
 import type { Permission } from "../../src/core/permission-types.ts";
+import type { Snapshot } from "../../src/core/snapshot-types.ts";
 
 import {
   delegationAllows,
@@ -152,13 +153,29 @@ const cases: readonly ListingCase[] = [
   },
 ];
 
+/**
+ * A spread copy drops the instance's own view, so a listing on it reads
+ * `snapshot()`. Each wire snapshot is built once: a listing asks for the same
+ * two, and building one per listing takes seconds on a large policy.
+ */
+function wireCopy(base: PermDock): PermDock {
+  const built = new Map<string, Snapshot | Promise<string>>();
+  const snapshot = (options?: SnapshotOptions): Snapshot | Promise<string> => {
+    const key = JSON.stringify(options ?? {});
+    const held = built.get(key) ?? base.snapshot(options);
+    built.set(key, held);
+    return held;
+  };
+  // SAFETY: the listings pass no signer, so every call takes the Snapshot overload.
+  return { ...base, snapshot: snapshot as PermDock["snapshot"] };
+}
+
 describe("listings on a server instance", () => {
   it.each(cases)(
     "list what the instance snapshot of every tenant lists: $name",
     ({ build, permissions }) => {
       const base = build();
-      // A spread copy drops the instance's own view, so it reads `snapshot()`.
-      const copy = { ...base };
+      const copy = wireCopy(base);
       const scopes = [
         ...(base.snapshot({ tenants: "all" }).scopes ?? []).map(
           (scope) => scope.name,
