@@ -202,6 +202,7 @@ permdock.decide(permissions.project.list);
 - **Only a denial changes.** `suspended` never turns a granted decision into a denial. A global role still grants its permissions while the requested tenant is suspended, and a membership the source keeps (`keep`) still grants its kept permissions.
 - **Deny overrides.** A matching `deny` answers `deny`, and `accessOutcome` then answers `denied`.
 - **Every denial for that tenant carries it.** A candidate whose role the principal holds in another tenant is denied `suspended` with that role. When no denial says so, `suspended` leads the list with `role: null`, which covers a principal whose only tenant is the suspended one.
+- **A tenant-bound support session asks for its tenant.** A [support session](/docs/concepts/support-sessions#tenant-bound-sessions) bound to a suspended tenant is denied `suspended` without a `tenant` option.
 - **A snapshot carries both lists** on `subject.principal`, so the client answers the same reason as the server.
 - **RLS is unchanged.** The principal holds no membership in the tenant, so every policy denies.
 
