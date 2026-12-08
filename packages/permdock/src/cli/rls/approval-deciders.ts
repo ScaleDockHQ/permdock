@@ -1,7 +1,9 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 import type {
   RlsApprovalDecider,
+  RlsApprovalDeciderChain,
   RlsApprovalDeciderRequester,
+  RlsApprovalManagerRows,
   RlsApprovalManagers,
 } from "../types.ts";
 
@@ -18,7 +20,7 @@ import {
 } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
 import { REQUEST_APPROVER_IDS } from "./approval-chain.ts";
-import { managerEdges } from "./approval-managers.ts";
+import { activeRows, activeRowSql, managerEdges } from "./approval-managers.ts";
 
 /** `permdock_<name>_decides`: whether the caller decides request `p_id`. */
 function deciderName(name: string): string {
@@ -34,6 +36,12 @@ const NAME = /^[a-z][a-z0-9_]*$/u;
 const TYPE = /^[a-z_][a-z0-9_]*(?: [a-z_][a-z0-9_]*)*$/u;
 /** 63 bytes, the identifier limit, minus `permdock__decides_many`. */
 const MAX_NAME = 41;
+/**
+ * The deepest `chain` walk. A walk of 20 steps on a chain of 20 costs about
+ * twice one of 8 (decision 0102); 32 keeps a mistyped depth from walking a
+ * whole table.
+ */
+const MAX_DECIDER_DEPTH = 32;
 
 function named(value: unknown): value is string {
   return typeof value === "string" && value !== "";
@@ -103,6 +111,92 @@ function checkedMatch(
   return value as Readonly<Record<string, string | readonly string[]>>;
 }
 
+/** Validates `chain`, which must name the table `requester` points at. */
+function checkedChain(
+  name: string,
+  value: unknown,
+  requester: RlsApprovalDeciderRequester,
+  tenant: string | undefined,
+): RlsApprovalDeciderChain | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("table" in value && named(value.table)) ||
+    !("reportsTo" in value && named(value.reportsTo)) ||
+    !("user" in value && named(value.user)) ||
+    ("id" in value && value.id !== undefined && !named(value.id)) ||
+    ("tenant" in value && value.tenant !== undefined && !named(value.tenant))
+  ) {
+    return fail(
+      name,
+      "has a `chain` that is not { table, reportsTo, user }, with optional `id`, `tenant` and `active`",
+    );
+  }
+  const id = "id" in value && named(value.id) ? value.id : "id";
+  if (
+    typeof requester === "string" ||
+    requester.table !== value.table ||
+    (requester.id ?? "id") !== id
+  ) {
+    return fail(
+      name,
+      `walks \`chain\` from the requester's own row, so \`requester\` must be { column, table: '${value.table}', user } pointing at that table's id`,
+    );
+  }
+  const chainTenant =
+    "tenant" in value && named(value.tenant) ? value.tenant : undefined;
+  if (tenant !== undefined && chainTenant === undefined) {
+    return fail(
+      name,
+      "needs `chain.tenant`, so each step of the walk stays in its row's tenant",
+    );
+  }
+  const active = activeRows(
+    "active" in value ? value.active : undefined,
+    `rls.approvals.deciders.${name}.chain.active`,
+  );
+  return {
+    table: value.table,
+    reportsTo: value.reportsTo,
+    user: value.user,
+    ...("id" in value && named(value.id) ? { id: value.id } : {}),
+    ...(chainTenant === undefined ? {} : { tenant: chainTenant }),
+    ...(active === undefined ? {} : { active }),
+  };
+}
+
+/** Validates `depth`: a whole number from 1 to `MAX_DECIDER_DEPTH`. */
+function checkedDepth(
+  name: string,
+  value: unknown,
+  chain: RlsApprovalDeciderChain | undefined,
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 1 ||
+    value > MAX_DECIDER_DEPTH
+  ) {
+    return fail(
+      name,
+      `has a \`depth\` that is not a whole number from 1 to ${String(MAX_DECIDER_DEPTH)}`,
+    );
+  }
+  if (chain === undefined) {
+    return fail(
+      name,
+      `sets \`depth\` without \`chain\`: the user-edge walk is permdock_request_approver_ids, which stops at ${String(MAX_MANAGER_LEVELS)} steps`,
+    );
+  }
+  return value;
+}
+
 /** Validates one `rls.approvals.deciders` entry. */
 function checkedDecider(
   name: string,
@@ -156,6 +250,17 @@ function checkedDecider(
     "requester" in value ? value.requester : undefined,
   );
   const match = checkedMatch(name, "match" in value ? value.match : undefined);
+  const chain = checkedChain(
+    name,
+    "chain" in value ? value.chain : undefined,
+    requester,
+    tenant,
+  );
+  const depth = checkedDepth(
+    name,
+    "depth" in value ? value.depth : undefined,
+    chain,
+  );
   return {
     table: value.table,
     requester,
@@ -164,6 +269,8 @@ function checkedDecider(
     ...(tenant === undefined ? {} : { tenant }),
     ...(resource === undefined ? {} : { resource }),
     ...(match === undefined ? {} : { match }),
+    ...(chain === undefined ? {} : { chain }),
+    ...(depth === undefined ? {} : { depth }),
   };
 }
 
@@ -172,6 +279,8 @@ function requestRows(decider: RlsApprovalDecider): {
   readonly from: string;
   readonly requester: string;
   readonly match: string;
+  /** The requester's row id, for the object form. */
+  readonly row?: string;
 } {
   const table = quoteQualified(decider.table);
   const match = Object.entries(decider.match ?? {})
@@ -189,6 +298,7 @@ function requestRows(decider: RlsApprovalDecider): {
     from: `${table} t\n    join ${quoteQualified(by.table)} o on o.${quoteIdent(by.id ?? "id")} = t.${quoteIdent(by.column)}`,
     requester: `o.${quoteIdent(by.user)}`,
     match,
+    row: `o.${quoteIdent(by.id ?? "id")}`,
   };
 }
 
@@ -273,6 +383,18 @@ function deciderSql(
   ].join(", ");
   const single = qualified(ctx, deciderName(name));
   const many = qualified(ctx, deciderManyName(name));
+  if (decider.chain !== undefined) {
+    return chainDeciderSql(ctx, {
+      decider,
+      chain: decider.chain,
+      single,
+      many,
+      member,
+      tenant,
+      resource,
+      delegations,
+    });
+  }
   const sameTenant = (alias: string, other: string): string =>
     edges.tenant === undefined
       ? ""
@@ -356,5 +478,127 @@ as $$
 $$;
 revoke execute on function ${many}(${idType}[]) from public, anon;
 grant execute on function ${many}(${idType}[]) to authenticated;
+`;
+}
+
+/**
+ * The decider pair of a `chain` entry. The set form walks up from each
+ * request's requester row along `reportsTo`, at most `depth` steps with a cycle
+ * guard, and resolves the rows it passes to their users only at the end, so a
+ * requester or a manager without a user account passes the walk on. A manager's
+ * user decides, and so does a delegate inside an active cover of theirs for the
+ * request's tenant and resource. The requester's own user never decides. The
+ * single form asks the set form for its one id, so the two cannot disagree.
+ */
+function chainDeciderSql(
+  ctx: RlsSqlContext,
+  input: {
+    readonly decider: RlsApprovalDecider;
+    readonly chain: RlsApprovalDeciderChain;
+    readonly single: string;
+    readonly many: string;
+    readonly member: string;
+    readonly tenant: string | undefined;
+    readonly resource: string;
+    readonly delegations: boolean;
+  },
+): string {
+  const { decider, chain, single, many, member, tenant, resource } = input;
+  const me = subjectIdSql(ctx);
+  const idType = decider.idType ?? "uuid";
+  const id = `t.${quoteIdent(decider.id ?? "id")}`;
+  const tenantType = tenantTypeOf(ctx);
+  const rows = requestRows(decider);
+  const table = quoteQualified(chain.table);
+  const cid = quoteIdent(chain.id ?? "id");
+  const boss = quoteIdent(chain.reportsTo);
+  const user = quoteIdent(chain.user);
+  const depth = String(decider.depth ?? MAX_MANAGER_LEVELS);
+  const sameTenant = (alias: string, other: string): string =>
+    chain.tenant === undefined
+      ? ""
+      : ` and ${alias}.${quoteIdent(chain.tenant)} = ${other}.${quoteIdent(chain.tenant)}`;
+  const rowsForm: RlsApprovalManagerRows = {
+    table: chain.table,
+    id: chain.id ?? "id",
+    reportsTo: chain.reportsTo,
+    user: chain.user,
+    ...(chain.active === undefined ? {} : { active: chain.active }),
+  };
+  const active = activeRowSql(rowsForm, "b");
+  const coverTenant =
+    tenant === undefined
+      ? "d.tenant is null"
+      : "(d.tenant is null or d.tenant::text = r.tenant::text)";
+  const covers = input.delegations
+    ? `
+        or exists (
+          select 1 from ${qualified(ctx, "approval_delegations")} d
+          where d.delegator = b.${user}
+            and d.delegate = ${me}
+            and d."from" <= now()
+            and d."until" > now()
+            and ${coverTenant}
+            and d.permissions is null
+            and (d.resources is null or ${resource}::text = any (d.resources))
+        )`
+    : "";
+  return `
+-- approval deciders: the requests in p_ids of ${decider.table} the caller decides, walking each requester's row up ${chain.reportsTo} of ${chain.table}
+create or replace function ${many}(p_ids ${idType}[])
+returns ${idType}[]
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  with recursive req (id, requester, start, tenant) as (
+    select ${id}, ${rows.requester}, ${rows.row ?? "null"}, ${tenant ?? `null::${tenantType}`}
+    from ${rows.from}
+    where ${id} = any (p_ids)
+      and ${me} is not null
+      and ${rows.requester} is distinct from ${me}${rows.match}${member}
+  ),
+  up (req, id, depth, path) as (
+    select r.id, b.${cid}, 1, array[s.${cid}, b.${cid}]
+    from req r
+    join ${table} s on s.${cid} = r.start
+    join ${table} b on b.${cid} = s.${boss}${sameTenant("b", "s")}
+    where b.${cid} <> s.${cid}${active}
+    union all
+    select u.req, b.${cid}, u.depth + 1, u.path || b.${cid}
+    from up u
+    join ${table} m on m.${cid} = u.id
+    join ${table} b on b.${cid} = m.${boss}${sameTenant("b", "m")}
+    where u.depth < ${depth}
+      and not (b.${cid} = any (u.path))${active}
+  )
+  select coalesce(array_agg(r.id), '{}')
+  from req r
+  where exists (
+    select 1
+    from up u
+    join ${table} b on b.${cid} = u.id
+    where u.req = r.id
+      and b.${user} is not null
+      and b.${user} is distinct from r.requester
+      and (b.${user} = ${me}${covers})
+  )
+$$;
+revoke execute on function ${many}(${idType}[]) from public, anon;
+grant execute on function ${many}(${idType}[]) to authenticated;
+
+-- approval deciders: whether the caller decides request p_id of ${decider.table}, as the set form answers for it
+create or replace function ${single}(p_id ${idType})
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(p_id = any (${many}(array[p_id])), false)
+$$;
+revoke execute on function ${single}(${idType}) from public, anon;
+grant execute on function ${single}(${idType}) to authenticated;
 `;
 }

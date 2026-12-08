@@ -51,8 +51,10 @@ export type ManagerEdges = {
   readonly tenant?: string;
 };
 
-function activeRows(
+/** Validates an `active` filter; `at` names it in the error. */
+export function activeRows(
   active: unknown,
+  at = "rls.approvals.managers.active",
 ): RlsApprovalManagerRows["active"] | undefined {
   if (active === undefined) {
     return undefined;
@@ -66,7 +68,7 @@ function activeRows(
     !("active" in active || "inactive" in active)
   ) {
     throw configError(
-      "PermDock CLI: rls.approvals.managers.active needs { status } and a non-empty `active` or `inactive` list of status values",
+      `PermDock CLI: ${at} needs { status } and a non-empty \`active\` or \`inactive\` list of status values`,
     );
   }
   return {
