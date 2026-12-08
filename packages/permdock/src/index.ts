@@ -26,6 +26,14 @@ export type {
   DescribeMessages,
   DescribeOptions,
 } from "./core/describe.ts";
+export { describeConsent } from "./core/describe-consent.ts";
+export type {
+  ConsentDescription,
+  ConsentEntry,
+  ConsentGroup,
+  ConsentOperation,
+  DescribeConsentOptions,
+} from "./core/describe-consent.ts";
 export type { AppData, AppDataSchema } from "./core/app-data.ts";
 export type {
   AppObligation,
@@ -49,7 +57,11 @@ export type { WireDecision, WireDenial } from "./core/wire-denial.ts";
 export { accessOutcome } from "./core/access-outcome.ts";
 export type { AccessOutcome } from "./core/access-outcome.ts";
 export { isGlobalPermission } from "./core/granted-permissions.ts";
-export type { GrantedPermissionsOptions } from "./core/granted-permissions.ts";
+export type {
+  GrantedPermissionSets,
+  GrantedPermissionSetsOptions,
+  GrantedPermissionsOptions,
+} from "./core/granted-permissions.ts";
 export type { MembershipFilter } from "./core/membership-filter.ts";
 export {
   PermDockApprovalRequiredError,
@@ -61,6 +73,14 @@ export type { ProblemDetails, RevokedCode } from "./core/errors.ts";
 export { parsePermDockDigest } from "./core/digest.ts";
 export type { PermDockDigest } from "./core/digest.ts";
 export { memoryRevocationFeed } from "./core/revocations.ts";
+export { memoryConnectedClientSource } from "./core/connected-clients.ts";
+export type {
+  ConnectedClient,
+  ConnectedClientQuery,
+  ConnectedClientRecord,
+  ConnectedClientSource,
+  MemoryConnectedClientSource,
+} from "./core/connected-clients.ts";
 export type {
   RevocationEvent,
   RevocationFeed,
@@ -74,8 +94,10 @@ export {
   memorySnapshotSource,
   memorySettingsSource,
 } from "./core/memory-sources.ts";
+export { principalDisplay } from "./core/principal-display.ts";
 export { memoryPrincipalSource } from "./core/principal-source.ts";
 export type {
+  PrincipalDisplay,
   PrincipalIdentity,
   PrincipalIdentityLink,
   PrincipalSource,
@@ -133,6 +155,8 @@ export type {
   MemoryEdge,
   MemoryRelationSourceData,
 } from "./core/memory-relations.ts";
+export { accessSummary } from "./core/access-summary.ts";
+export type { AccessSummary } from "./core/access-summary.ts";
 export { whoCan } from "./core/who-can.ts";
 export type { Holder, HoldingVia, WhoCan } from "./core/who-can.ts";
 export {
@@ -272,6 +296,13 @@ export type {
   ArazzoSimulateInput,
   ArazzoStepResult,
 } from "./core/arazzo.ts";
+export { decidePlan } from "./core/decide-plan.ts";
+export type {
+  DecidePlanOptions,
+  OperationPlan,
+  OperationPlanCall,
+  OperationPlanStep,
+} from "./core/decide-plan.ts";
 export { emptySnapshot, fromSnapshot } from "./core/from-snapshot.ts";
 export { clientBundle } from "./core/client-bundle.ts";
 export { customRoleRecord } from "./core/custom-role-record.ts";
@@ -349,6 +380,7 @@ export type {
   OperationData,
   OperationDefinition,
   OperationEffect,
+  OperationExplanation,
   OperationInput,
   OperationMap,
   OperationMeta,
@@ -530,6 +562,19 @@ export type {
   RoleChangeOptions,
   RoleChangeTarget,
 } from "./core/ownership.ts";
+export { decideInvitation, decideJoin } from "./core/invitation.ts";
+export type {
+  Invitation,
+  InvitationDecision,
+  InvitationOptions,
+  InvitationRequest,
+  Invitee,
+  JoinDecision,
+  JoinOptions,
+  JoinRequest,
+  MembershipPolicy,
+  MembershipPolicyViolation,
+} from "./core/invitation.ts";
 export { decideRoleReplacement, decideRoleSet } from "./core/role-set.ts";
 export type {
   RoleReplacement,
@@ -588,6 +633,7 @@ export { CSV_COLUMNS, toCsvRow } from "./core/csv.ts";
 export { catalogFingerprint } from "./core/catalog-fingerprint.ts";
 export { canonicalJson } from "./core/canonical-json.ts";
 export { sha256Digest } from "./core/sha256.ts";
+export { attenuate } from "./core/attenuate.ts";
 export {
   coveredByDelegation,
   delegatedPermissions,
@@ -629,6 +675,13 @@ export type {
   CredentialRequest,
   DecideCredentialOptions,
 } from "./core/credential.ts";
+export { credentialPermissions } from "./core/credential-permissions.ts";
+export type {
+  CredentialPermissionPick,
+  CredentialPermissionRefusal,
+  CredentialPermissions,
+  CredentialPermissionsOptions,
+} from "./core/credential-permissions.ts";
 export type { OcsfAuthorizeSession, OcsfUserManagement } from "./core/ocsf.ts";
 export type { ActorKind, AdapterId, MembershipVia } from "./core/open-union.ts";
 export type {

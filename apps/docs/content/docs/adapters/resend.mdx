@@ -45,7 +45,7 @@ const delivery = createPermDock(policy, {
 
 ## Approval emails
 
-`approvalEmail(prompt, { approvalUrl, product? })` returns an `EmailMessage` with category `approval` for an [`ApprovalPrompt`](/docs/concepts/delivery). The subject is `Approval needed: <title>`. The body names the detail, the requester and any actor, the permission and resource, the risk and the expiry, and links once to the approval page. It has no approve or reject link. `approvalUrl` is an https base URL the request id is appended to, or a function of the prompt. Replace it with a React Email template by building the same `EmailMessage`.
+`approvalEmail(prompt, { approvalUrl, product? })` returns an `EmailMessage` with category `approval` for an [`ApprovalPrompt`](/docs/concepts/delivery). The subject is `Approval needed: <title>`. The body names the detail, the requester (by `requester.principal.name` beside the id when the prompt has one) and any actor, the permission and resource, the operation's description, risk, reversibility, explanation and tags, the expiry, and links once to the approval page. It has no approve or reject link. `approvalUrl` is an https base URL the request id is appended to, or a function of the prompt. Replace it with a React Email template by building the same `EmailMessage`.
 
 ## Webhooks
 

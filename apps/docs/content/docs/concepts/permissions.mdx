@@ -54,6 +54,33 @@ export const permissions = definePermissions({
 | `orderedLevels`           | `true`                         | Optional. The `levels` run from narrowest to widest in declaration order, so a holder of a level may hand out every earlier one ([levels](/docs/concepts/custom-roles#levels)). Needs at least two levels; decisions are unchanged.                                                                                                                                                                                           |
 | `meta`                    | `{ title?, description?, x? }` | Optional. Display text and app data for the resource. Plain JSON, read with `getResource(tree, name)?.meta` and carried on the catalog's `resources.<name>.meta`; PermDock never reads `x`.                                                                                                                                                                                                                                   |
 | `disclosure`              | `'hide'` or `'reveal'`         | Optional, default `'reveal'`. With `'hide'`, an HTTP adapter answers a denied check on a loaded row with `404` `/not-found`, the same body a missing row gets, so an id never confirms that a row exists; the reason stays on the decision event. A step-up or rate-limit denial still answers as usual, because it arises only when the subject holds a matching grant. See the [threat model](/docs/security/threat-model). |
+| `self`                    | `true`                         | Optional. The resource's rows are principals (an account, a profile). An instance check with no row reads the principal's own row: see [self resources](#self-resources).                                                                                                                                                                                                                                                     |
+
+### Self resources
+
+`self: true` marks a resource whose rows are principals. An instance check with no row then reads the principal's own row, so a page about the signed-in user needs no loaded row:
+
+```ts
+const permissions = definePermissions({
+  account: resource(Account, { self: true, actions: ["read", "update"] }),
+});
+
+// grant: allow(permissions.account.update, { to: anyone(), where: { id: principal.id } })
+permdock.can(permissions.account.update, undefined); // true: the row is { id: principal.id }
+permdock.can(permissions.account.update, otherAccount); // decided on the row passed
+```
+
+The row holds the principal's `id` under the resource's `id` field. On a resource the first scope partitions (a `memberOf` relation to it), the row also holds the active tenant under that scope's field. PermDock builds the row, so it is not validated against the resource schema, and it carries no other field: a condition on another field does not match it.
+
+| Check                                            | Row                     |
+| ------------------------------------------------ | ----------------------- |
+| No row, a principal, `self: true`                | The principal's own row |
+| A row or a `{ current, next }` pair              | The row passed          |
+| No row, anonymous subject                        | None, as without `self` |
+| No row, a partitioned resource, no active tenant | None, as without `self` |
+| A collection action                              | None                    |
+
+`can`, `decide`, `explain` and `assert` agree, and a snapshot lists the resource in `self` so the client builds the same row. A snapshot from `localSnapshot` does not carry `self`: a check with no row stays rowless on the device. A `deny` that matches the principal's row still wins.
 
 ### actions versus collection
 

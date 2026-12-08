@@ -43,6 +43,45 @@ export function testLimitStore(store: LimitStore): void {
     const exhausted = await store.consume(input);
     expect(exhausted.remaining).toBeLessThan(0);
   });
+
+  it("counts by actor and by credential apart from the principal", async () => {
+    const input = {
+      key: "report.share",
+      subjectId: "u_1",
+      count: 1,
+      per: 3600,
+      now: { epochMilliseconds: 1_700_000_000_000 },
+    };
+    const partitions = [
+      { ...input },
+      { ...input, by: "actor" as const, actorId: "agent_1" },
+      { ...input, by: "actor" as const, actorId: "agent_2" },
+      { ...input, by: "credential" as const, credentialId: "key_1" },
+      { ...input, by: "credential" as const, credentialId: "key_2" },
+    ];
+    for (const partition of partitions) {
+      expect((await store.consume(partition)).remaining).toBe(0);
+    }
+    for (const partition of partitions) {
+      expect((await store.consume(partition)).remaining).toBeLessThan(0);
+    }
+    const principal = await store.consume({ ...input, by: "principal" });
+    expect(principal.remaining).toBeLessThan(0);
+  });
+
+  it("fails closed when the id by names is absent", async () => {
+    const input = {
+      key: "report.archive",
+      subjectId: "u_1",
+      count: 5,
+      per: 3600,
+      now: { epochMilliseconds: 1_700_000_000_000 },
+    };
+    const actor = await store.consume({ ...input, by: "actor" });
+    expect(actor.remaining).toBeLessThan(0);
+    const credential = await store.consume({ ...input, by: "credential" });
+    expect(credential.remaining).toBeLessThan(0);
+  });
 }
 
 export function testDecisionSink(sink: DecisionSink): void {

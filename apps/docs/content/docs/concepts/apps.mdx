@@ -52,6 +52,7 @@ export const { protect, middleware } = createPermDock(app, { subject });
 | `sink`                                                                              | A `DecisionSink`                                                                                                                     | No decision log                                                                 |
 | `store`                                                                             | The `ApprovalStore` every adapter opens and resumes approvals in                                                                     | `approval-required` cannot be resumed                                           |
 | `versions`, `instances`, `subjects`                                                 | The `VersionCache`, `InstanceCache` and `SubjectCache` that every adapter and `permdockFor` share                                    | Each adapter reads its own                                                      |
+| `cache`                                                                             | `{ store, waitUntil, maxStaleMs }`: builds the three caches on one staleness window ([Caches](#caches))                              | No cache unless the three are passed                                            |
 | `claims`                                                                            | A `ClaimsMap` for `fromClaims`; adapters do not read it                                                                              | `fromClaims` reads the JWT defaults                                             |
 | `credentials`                                                                       | `subjectFromApiKey` options without `permissions`, for `fromApiKey`                                                                  | `fromApiKey` throws a `TypeError`                                               |
 | `sources`                                                                           | `(client) => { memberships?, customRoles?, subjects? }`, for `forClient`: the sources of one request-scoped or lazily created client | `forClient` throws a `TypeError`                                                |
@@ -61,7 +62,7 @@ export const { protect, middleware } = createPermDock(app, { subject });
 
 ## Members
 
-The result is a policy with five more members. They are not enumerable, so the policy still serialises as a policy.
+The result is a policy with seven more members. They are not enumerable, so the policy still serialises as a policy.
 
 | Member                       | What                                                                                                                                                                                            |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -70,9 +71,52 @@ The result is a policy with five more members. They are not enumerable, so the p
 | `fromApiKey(key, query?)`    | The instance for an opaque API key through `credentials`. Every failure is anonymous.                                                                                                           |
 | `sources(versions?)`         | The instance options for one version cache, the same object on every call, with `memberships` wrapped in `claimsFirst`. The core of `permdockFor.sources`.                                      |
 | `evict(principal)`           | Drops the principal from `instances`, `versions` and `subjects`.                                                                                                                                |
+| `seed(read)`                 | Stores the version and the subject record of a read the app already made in `versions` and `subjects`, when `read.fresh` is `true` ([Caches](#caches)).                                         |
 | `forClient(client)`          | The definition bound to `client`: the same policy, caches and services, with `memberships`, `customRoles` and `subjects` from `sources(client)`, run once per client and cached in a `WeakMap`. |
 
 There is no `.next` or `.authorizer` member. Each would make `permdock/app` load `permdock/next` or `permdock/better-supabase`, both optional peers, in every app that imports it. Call `createPermDock(app)` from `permdock/next` and `authorizer({ policy: app })` from `permdock/better-supabase` instead. `permdockFor`, `authorizer`, `authorizationHooks`, `supportPolicy`, `subscriberPolicy` and `postgrestSources` read `memberships`, `instances`, `versions`, `subjects` and the other sources from the definition, with their own options winning.
+
+## Caches
+
+`cache` builds the version, instance and subject caches together, so the three agree on one staleness window:
+
+```ts
+import { waitUntil } from "@vercel/functions";
+
+export const app = definePermDock(policy, {
+  memberships,
+  cache: { store, waitUntil, maxStaleMs: 30_000 },
+});
+```
+
+| Key          | What                                                                                                                                             | Default                  |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
+| `store`      | A `VersionStore` every process shares, such as Redis or a runtime cache: the `shared` option of `memoryVersionCache`                             | Versions are per process |
+| `waitUntil`  | Receives each write and delete to `store`, which no read awaits. On a serverless host pass the platform's `waitUntil`, or the write may not land | The write is not awaited |
+| `maxStaleMs` | The lifetime of a version, the longest an instance is reused and the longest a subject record answers with no known version                      | 30,000, at most 60,000   |
+
+`versions`, `instances` or `subjects` passed beside `cache` win key by key, and the subject cache compares with whichever version cache the app ends up with. Without `cache` the definition holds only the caches it is given. The `definePermDock` of `permdock/supabase` and `permdock/better-supabase` take the same option; their own `maxStaleMs` is the default window.
+
+`seed(read)` fills the caches from a read the app already made, such as a bootstrap query that returns the `subject_for` record:
+
+```ts
+const user = await currentUser(); // the app's own read
+await app.seed({
+  subject: user.subject, // the subject_for record, or null
+  version: user.authzVersion,
+  fresh: user.fromDatabase,
+});
+const permdock = await app.getPermDock(user);
+```
+
+| Key         | What                                                                                                                |
+| ----------- | ------------------------------------------------------------------------------------------------------------------- |
+| `fresh`     | `true` when the read came from the database in this request. Anything else seeds nothing                            |
+| `subject`   | The `subject_for` record. It goes into `subjects` when it belongs to `principal`                                    |
+| `version`   | The authorization version of the read. The record's own `authzVersion` wins                                         |
+| `principal` | The user the read was for. Default `subject.id`. A record of another user is not seeded, and neither is its version |
+
+`seed` never throws: a cache that fails leaves the next instance to read for itself. A read answered from a durable cache may predate a role change, so pass `fresh: false` for it and the next instance reads the version itself.
 
 ## Profiles
 
@@ -90,6 +134,8 @@ Before `definePermDock`, each adapter took its own copy of the same sources and 
 The profile makes the trade-off between a quick start and a safe production setup explicit. A memory store is right for the first hour and wrong in production. The `dev` profile gives it, `prod` refuses to start without the real one, and the choice is one line the reader can see.
 
 `definePermDock` replaced `defineApp`, with no alias. `defineApp` lived in the root `permdock` entry, so a client bundle could import it, and it bound only what core and the adapters read through `withApp`: `permdockFor`, `authorizer`, `authorizationHooks` and `postgrestSources` took their own copies of `memberships`, `versions`, `instances` and `subjects`, and the copies drifted. `permdock/app` is a server-only entry because the definition imports `subjectFromApiKey` and the claim mapper of `permdock/jwt` (invariant 8); `tests/bundle` measures it. The name keeps the `define*` prefix although the result carries members, because it is still a policy that every adapter accepts.
+
+`cache` exists because an app that wired the three caches by hand had to repeat the window three times and could forget `waitUntil`, after which a serverless instance froze before the shared version was written. `seed` takes `fresh` as a required field so the call site states where the read came from: seeding a cached read would make a revoked role last one more window.
 
 `claims` and `credentials` are read by `fromClaims` and `fromApiKey` only. `withApp` leaves them out, because `authorizationHooks` has its own `claims` loader.
 

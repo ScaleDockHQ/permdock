@@ -59,7 +59,7 @@ approval: approvalFor(permissions.charge.refund, (input) =>
 
 - `approval` is an Eve `{ request, response }` pair, each taking the one context object Eve passes (`EveApprovalContext` for `request`, `EveResponseContext` for `response`; both are structural, so the adapter never imports eve). `request` looks the tool name up in `operations` (own keys only), resolves the resource, calls `decide` and maps the outcome. `response` checks the responder against the approval record and the `approvers` rule.
 - `approvalFor(permission, data?)` builds the same pair for one tool inline.
-- `unmapped: 'allow'` answers `not-applicable` for a tool `operations` does not name, so Eve runs it without asking; the default `'deny'` denies it. `context`, `otel`, `wrap` and `deniedText` behave as on [`permdock/ai-sdk`](/docs/adapters/ai-sdk#api).
+- `unmapped: 'allow'` answers `not-applicable` for a tool `operations` does not name, so Eve runs it without asking; the default `'deny'` denies it. `context`, `agents`, `untrusted`, `otel`, `wrap` and `deniedText` behave as on [`permdock/ai-sdk`](/docs/adapters/ai-sdk#api).
 - `data` receives the tool input as `unknown`; parse it with the tool's schema before loading the resource.
 - `getPermDock(ctx)` returns a request-scoped `PermDock` from `ctx.session` for checks inside `execute` or in other Eve code. It builds a fresh frozen instance on every call, so a replayed step never sees state from an earlier one.
 - `tenant` resolves the active tenant from the same context on every call; `operations` has no tenant dimension, because the tenant is part of the subject, not of the tool.

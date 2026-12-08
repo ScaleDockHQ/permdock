@@ -119,3 +119,15 @@ describe("testCustomRoleSource every", () => {
     every: ["mechanic"],
   });
 });
+
+describe("testCustomRoleSource tenants", () => {
+  testCustomRoleSource(
+    customRoleSource({ ...reader(), rolesForMany: () => [...stored] }),
+    {
+      tenant: "T",
+      tenants: ["B", "none"],
+      declared: [...policy.rolesByName.keys()],
+      policy,
+    },
+  );
+});

@@ -43,7 +43,9 @@ function supportSessionKindOf(actor: Actor | undefined): string | undefined {
  * Narrows a subject for a tenant-bound support session: drops every global role
  * and every membership outside `actor.tenant` (including managing-scope
  * memberships). A `requestedTenant` other than `actor.tenant` yields no
- * memberships and no active tenant.
+ * memberships and no active tenant. With no membership left, the tenant the
+ * subject did not hold is the requested one, else `actor.tenant`, so the denial
+ * is `no-membership` or `suspended`, not `no-tenant`.
  */
 export function narrowSupportSubject(
   subject: Subject,
@@ -70,7 +72,7 @@ export function narrowSupportSubject(
       tenant: activeTenant,
       unheldTenant:
         activeTenant === undefined
-          ? (requestedTenant ?? subject.principal.unheldTenant)
+          ? (requestedTenant ?? subject.principal.unheldTenant ?? bound)
           : undefined,
     }),
   );

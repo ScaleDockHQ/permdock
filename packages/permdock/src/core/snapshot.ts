@@ -20,6 +20,7 @@ import { freezeDeep } from "./freeze.ts";
 import { isForbiddenKey } from "./paths.ts";
 import { scopeList, tenantOf } from "./scopes.ts";
 import { checkHeader, expandGrants } from "./snapshot-compact.ts";
+import { withGrantIndex } from "./snapshot-index.ts";
 import { requiresTable } from "./snapshot-requires.ts";
 import { tenantsOf } from "./tenancy.ts";
 import { isRfc3339, nowSeconds, rfc3339 } from "./time.ts";
@@ -82,6 +83,27 @@ export function snapshotGrant(
     obligations: grant.obligations,
   });
   return freezeDeep(entry);
+}
+
+/**
+ * `snapshotGrant` for every item, without its `requires`. A grant held through
+ * many memberships is written once and copied per membership.
+ */
+export function snapshotGrantsOf(
+  items: readonly SnapshotGrantItem[],
+  prepare: (grant: Grant) => Grant,
+): SnapshotGrant[] {
+  const written = new Map<Grant, SnapshotGrant>();
+  return items.map((item) => {
+    let base = written.get(item.grant);
+    if (base === undefined) {
+      base = snapshotGrant(prepare(item.grant), undefined);
+      written.set(item.grant, base);
+    }
+    return item.membership === undefined
+      ? base
+      : Object.freeze({ ...base, membership: freezeDeep(item.membership) });
+  });
 }
 
 const CARRIED: ReadonlySet<string> = new Set([
@@ -204,6 +226,8 @@ export function buildSnapshot(input: {
   readonly delegated?: ReadonlySet<string>;
   /** The id field of a resource, when its `id` option names one. */
   readonly idOf?: (resource: string) => string | undefined;
+  /** Whether a resource declares `self: true`. */
+  readonly selfOf?: (resource: string) => boolean;
 }): ExpandedSnapshot {
   const now = input.now ?? nowSeconds();
   const principal = input.subject.principal;
@@ -233,11 +257,19 @@ export function buildSnapshot(input: {
   const narrowed =
     (wanted !== undefined && wanted !== "all") ||
     (wanted === undefined && principal?.tenant !== undefined);
+  // A membership holds many grants: its tenant is read once.
+  const tenantsByMembership = new Map<Membership, string | undefined>();
+  const tenantOfMembership = (membership: Membership): string | undefined => {
+    if (!tenantsByMembership.has(membership)) {
+      tenantsByMembership.set(membership, tenantOf(membership, scopes));
+    }
+    return tenantsByMembership.get(membership);
+  };
   const listed = (membership: Membership | undefined): boolean => {
     if (!narrowed || membership === undefined) {
       return true;
     }
-    const tenant = tenantOf(membership, scopes);
+    const tenant = tenantOfMembership(membership);
     return tenant === undefined || shown.has(tenant);
   };
   const kept = input.grants
@@ -249,7 +281,7 @@ export function buildSnapshot(input: {
       const tenant =
         item.membership === undefined
           ? undefined
-          : tenantOf(item.membership, scopes);
+          : tenantOfMembership(item.membership);
       return tenant === undefined || !truncated.has(tenant);
     })
     .map((item) =>
@@ -264,15 +296,30 @@ export function buildSnapshot(input: {
     input.holding,
   );
   const ids: Record<string, string> = {};
+  const idFields = new Map<string, string | undefined>();
+  const own = new Set<string>();
+  const selves = new Map<string, boolean>();
   for (const item of input.grants) {
     const name = item.grant.permission.resource;
-    const field = input.idOf?.(name);
+    if (!idFields.has(name)) {
+      idFields.set(name, input.idOf?.(name));
+      selves.set(name, input.selfOf?.(name) === true);
+    }
+    const field = idFields.get(name);
     if (
       field !== undefined &&
       field !== "id" &&
+      !Object.hasOwn(ids, name) &&
       included(item.grant.permission)
     ) {
       ids[name] = field;
+    }
+    if (
+      selves.get(name) === true &&
+      !own.has(name) &&
+      included(item.grant.permission)
+    ) {
+      own.add(name);
     }
   }
   const assignableFor = input.assignable;
@@ -298,53 +345,58 @@ export function buildSnapshot(input: {
           });
         });
   const snapshot = freezeDeep(
-    compact<ExpandedSnapshot>({
-      v: 3 as const,
-      issuedAt: rfc3339(now),
-      subject: compact<ExpandedSnapshot["subject"]>({
-        principal:
-          principal === null
-            ? null
-            : compact<NonNullable<ExpandedSnapshot["subject"]["principal"]>>({
-                id: principal.id,
-                roles: principal.roles ?? [],
-                plans: principal.plans,
-                tenant: principal.tenant,
-                memberships: principal.memberships,
-              }),
-        delegation: toWireDelegation(
-          snapshotDelegation(input.subject, input.delegated !== undefined),
+    withGrantIndex(
+      compact<ExpandedSnapshot>({
+        v: 3 as const,
+        issuedAt: rfc3339(now),
+        subject: compact<ExpandedSnapshot["subject"]>({
+          principal:
+            principal === null
+              ? null
+              : compact<NonNullable<ExpandedSnapshot["subject"]["principal"]>>({
+                  id: principal.id,
+                  roles: principal.roles ?? [],
+                  plans: principal.plans,
+                  tenant: principal.tenant,
+                  memberships: principal.memberships,
+                  suspendedIn: principal.suspendedIn,
+                  disabledIn: principal.disabledIn,
+                }),
+          delegation: toWireDelegation(
+            snapshotDelegation(input.subject, input.delegated !== undefined),
+          ),
+          context: input.subject.context,
+        }),
+        roles: input.roles,
+        audiences: input.audiences,
+        grants,
+        tenants,
+        include,
+        truncated: truncated.size === 0 ? undefined : [...truncated].toSorted(),
+        requires,
+        simulated: input.simulated === true ? true : undefined,
+        expiresAt:
+          input.subject.expiresAt === undefined
+            ? undefined
+            : rfc3339(input.subject.expiresAt),
+        authzVersion: principal?.authzVersion,
+        sessionId: input.subject.session,
+        scopes: input.scopes,
+        ids: Object.keys(ids).length === 0 ? undefined : ids,
+        self: own.size === 0 ? undefined : [...own].toSorted(),
+        assignable: assignable.length > 0 ? assignable : undefined,
+        delegated:
+          input.delegated === undefined
+            ? undefined
+            : [...input.delegated].toSorted(),
+        notEntitled: notEntitledOf(
+          (input.notEntitled ?? []).filter((item) =>
+            included(item.grant.permission),
+          ),
         ),
-        context: input.subject.context,
+        vocabulary: snapshotVocabulary(input.vocabulary),
       }),
-      roles: input.roles,
-      audiences: input.audiences,
-      grants,
-      tenants,
-      include,
-      truncated: truncated.size === 0 ? undefined : [...truncated].toSorted(),
-      requires,
-      simulated: input.simulated === true ? true : undefined,
-      expiresAt:
-        input.subject.expiresAt === undefined
-          ? undefined
-          : rfc3339(input.subject.expiresAt),
-      authzVersion: principal?.authzVersion,
-      sessionId: input.subject.session,
-      scopes: input.scopes,
-      ids: Object.keys(ids).length === 0 ? undefined : ids,
-      assignable: assignable.length > 0 ? assignable : undefined,
-      delegated:
-        input.delegated === undefined
-          ? undefined
-          : [...input.delegated].toSorted(),
-      notEntitled: notEntitledOf(
-        (input.notEntitled ?? []).filter((item) =>
-          included(item.grant.permission),
-        ),
-      ),
-      vocabulary: snapshotVocabulary(input.vocabulary),
-    }),
+    ),
   );
   return snapshot;
 }

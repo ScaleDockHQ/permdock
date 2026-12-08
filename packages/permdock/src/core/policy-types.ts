@@ -167,6 +167,14 @@ export type GrantLimit = {
   readonly count: number;
   /** The window in seconds (`3600` for an hour), aligned to the epoch. */
   readonly per: number;
+  /**
+   * What the count belongs to, inside the principal and tenant: `'principal'`
+   * (the default) counts every call of the principal together, `'actor'` each
+   * actor (`subject.actor.id`) on its own and `'credential'` each API key (the
+   * credential id) on its own. A call without the actor or credential the limit
+   * counts on is denied with `limit-unavailable`.
+   */
+  readonly by?: "principal" | "actor" | "credential";
   readonly mode?: "hard" | "soft";
   readonly alertAt?: number;
 };
@@ -638,6 +646,8 @@ export type PolicyOAuthScope = {
 export type PolicyIndex = {
   readonly declaredRoles: ReadonlySet<string>;
   readonly supports: readonly SupportSpec[];
+  /** The `via` of each support membership that demands an actor. */
+  readonly actorVias: ReadonlySet<string>;
   /** The grants `grantList` returns, by permission key, in the same order. */
   readonly grantsByKey: ReadonlyMap<string, readonly Grant[]>;
   /** What custom-role resolution shares: ceilings and grants by role. */

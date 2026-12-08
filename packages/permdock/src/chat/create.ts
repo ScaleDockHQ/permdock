@@ -30,6 +30,7 @@ import { withApp } from "../core/app.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { getPermDock as getCorePermDock } from "../core/permdock.ts";
+import { principalDisplay } from "../core/principal-display.ts";
 import { nowMillis } from "../core/time.ts";
 import { approvalPrompt } from "../delivery/approval-prompt.ts";
 import { isChatAuthor, subjectFromChat } from "./subject.ts";
@@ -203,6 +204,20 @@ export function createPermDock<
       await subjectFromChat(author, { principals: options.principals }),
     );
 
+  const promptFor = async <TInput>(
+    request: ApprovalRequest,
+    operation: Operation<TInput>,
+  ): Promise<ApprovalPrompt> => {
+    const requester = request.subject.principal?.id;
+    return approvalPrompt(request, {
+      operation,
+      display: await principalDisplay(
+        options.principals,
+        requester === undefined ? [] : [requester],
+      ),
+    });
+  };
+
   const parked = async <TInput>(
     operation: Operation<TInput>,
     decision: ApprovalRequiredDecision,
@@ -219,7 +234,7 @@ export function createPermDock<
     const current = await approvals.get(decision.token);
     if (current !== null && isLive(current, nowMillis())) {
       if (current.status === "pending") {
-        return approvalPrompt(current, { operation });
+        return promptFor(current, operation);
       }
       return resumeDecision({
         decision,
@@ -237,7 +252,7 @@ export function createPermDock<
       subject: permdock.subject,
       adapter: ADAPTER,
     });
-    return approvalPrompt(request, { operation });
+    return promptFor(request, operation);
   };
 
   const protect = <TInput, T>(

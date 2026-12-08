@@ -3,6 +3,7 @@ import path from "node:path";
 
 import type { PermDock } from "../../src/core/permdock.ts";
 
+import { fromSnapshot } from "../../src/core/from-snapshot.ts";
 import { mayUseOf } from "../../src/core/may-use.ts";
 import { getPermDockSync } from "../../src/core/permdock.ts";
 import { snapshotFor } from "../../src/core/snapshot-for.ts";
@@ -13,6 +14,7 @@ import {
   FILTER_ROWS,
   MEMBERSHIP_TIERS,
   ROLE_TIERS,
+  TENANT_LOOP,
   TOOL_COUNT,
   customRolesFor,
   permissions,
@@ -110,6 +112,12 @@ const loaded = new Map(
   rowsFor(DECIDE_IDS, tenantId(0)).map((row) => [row.id, row]),
 );
 const tools = toolPermissions();
+/** Twice the largest membership tier: half the ids name no held tenant. */
+const workspaceIds = Array.from({ length: 1000 }, (_, index) =>
+  tenantId(index),
+);
+/** Tenants a `tenant()` loop walks, as a page of rows from several tenants does. */
+const LOOP_TENANTS = 12;
 
 const cells: Record<string, unknown> = {};
 let flush: () => void = () => undefined;
@@ -121,8 +129,9 @@ const record = {
   toolCount: TOOL_COUNT,
   filterRows: FILTER_ROWS,
   decideIds: DECIDE_IDS,
+  tenantLoop: TENANT_LOOP,
   capMs: CAP_MS,
-  note: "filter100k, mayUse300 and decideIds1000 stop at capMs and state how many rows, tools or ids they covered. A measurement whose first call took over 10 s runs once (runs: 1). medianMs per call; keys are memberships (m), roles per membership (r) and custom roles per tenant (c). Cells missing from the file were not reached.",
+  note: "filter100k, mayUse300, decideIds1000 and tenantLoop1000 stop at capMs and state how many rows, tools, ids or calls they covered. tenantLoop1000 is tenant(id).can() over the first 12 held tenants in turn. snapshotCan is can() on fromSnapshot of the instance snapshot. filterIds is one call over 1,000 workspace ids. A measurement whose first call took over 10 s runs once (runs: 1). medianMs per call; keys are memberships (m), roles per membership (r) and custom roles per tenant (c). Cells missing from the file were not reached.",
   cells,
 };
 flush = (): void => {
@@ -155,6 +164,21 @@ async function measureCell(
   );
   row["decideIds1000"] = await cappedAsync(ids, 25, (part) =>
     instance.decideIds(permissions.item.read, part, { data: () => loaded }),
+  );
+  const loop = Array.from({ length: TENANT_LOOP }, (_, index) => {
+    const orgId = tenantId(index % Math.min(memberCount, LOOP_TENANTS));
+    return { id: `i${String(index)}`, orgId, ownerId: "u-scale" };
+  });
+  row["tenantLoop1000"] = capped(loop, 1, ([item]) =>
+    item === undefined
+      ? false
+      : instance.tenant(item.orgId).can(permissions.item.read, item),
+  );
+  const local = fromSnapshot(instance.snapshot());
+  row["snapshotCan"] = measure(() => local.can(permissions.item.update, own));
+  row["filterIds"] = measure(
+    () => instance.filterIds(permissions.workspace.read, workspaceIds),
+    1,
   );
   const customRoles = customRolesFor(memberCount, customCount);
   const snapshot = snapshotFor(policy, user, { tenant, customRoles });

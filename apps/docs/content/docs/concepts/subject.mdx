@@ -91,6 +91,8 @@ definePolicy(permissions, {
 - It is computed once per `getPermDock`, frozen, and included in the snapshot so the client evaluates the same conditions against the same values.
 - It is never taken from a model, a tool argument or a request body. Adapters derive it from verified auth material (session cookie, bearer token `authInfo`, provider session) through a `subjectFrom<Source>` function; what counts as verified is defined in [Authentication and PermDock](/docs/concepts/authentication). See also the [threat model](/docs/security/threat-model).
 
+A `Principal` carries no display field. A name or an email address is not an authorization input, and a principal is copied into snapshots and decision events, so PermDock reads a name only where a person has to recognise someone: the approval prompt, the MCP approval message and access reviews call the optional `PrincipalSource.display(ids)` and show its answer beside the id ([extension interfaces](/docs/concepts/extension-interfaces#principalsource)). A source without it, or one that throws, shows the id.
+
 The `principal` may be a service account. A cron job or a backend-to-backend call has a principal with roles and no actor.
 
 ## Anonymous
@@ -160,7 +162,7 @@ Rich Authorization Requests carry structured objects instead of flat scopes. Per
 
 ### Delegation chains
 
-The Agent Delegation Chain and Credential Delegation drafts describe tokens that attenuate across agent hops. PermDock accepts the chain as opaque `delegation.chain` and leaves verification of monotonic attenuation to the token layer; core never inspects the chain.
+The Agent Delegation Chain and Credential Delegation drafts describe tokens that attenuate across agent hops. PermDock accepts the chain as opaque `delegation.chain` and leaves verification of monotonic attenuation to the token layer; core never inspects the chain. An in-process orchestrator narrows a delegation for a sub-agent with [`attenuate(parent, child)`](/docs/security/delegation#attenuate-a-delegation), which also extends `chain`.
 
 ### Example: an MCP server
 

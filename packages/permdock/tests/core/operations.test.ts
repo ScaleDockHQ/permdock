@@ -156,6 +156,74 @@ describe(defineOperations, () => {
     expect(bad([])).toThrow(/meta/u);
   });
 
+  it("carries description, reversibility, explanation, tags and x, frozen", () => {
+    const tags = ["finance"];
+    const x = { ledger: { account: 4000 } };
+    const operations = defineOperations(permissions, {
+      refundInvoice: {
+        permission: permissions.invoice.refund,
+        meta: {
+          description: "Pays the invoice total back to the customer.",
+          reversible: true,
+          undoWindow: 3600,
+          explanation: {
+            intent: "Return money for a cancelled order.",
+            impact: "The customer's card is credited.",
+            data: "Invoice id and total.",
+            rollback: "Cancel the refund within an hour.",
+          },
+          tags,
+          x,
+        },
+      },
+    });
+    tags.push("later");
+    x.ledger.account = 1;
+    const { meta } = operations.refundInvoice;
+    expect(meta).toStrictEqual({
+      description: "Pays the invoice total back to the customer.",
+      reversible: true,
+      undoWindow: 3600,
+      explanation: {
+        intent: "Return money for a cancelled order.",
+        impact: "The customer's card is credited.",
+        data: "Invoice id and total.",
+        rollback: "Cancel the refund within an hour.",
+      },
+      tags: ["finance"],
+      x: { ledger: { account: 4000 } },
+    });
+    expect(Object.isFrozen(meta.explanation)).toBe(true);
+    expect(Object.isFrozen(meta.tags)).toBe(true);
+    expect(Object.isFrozen(meta.x)).toBe(true);
+    expect(Object.isFrozen(meta.x?.["ledger"])).toBe(true);
+  });
+
+  it("throws for description, reversibility, explanation, tags or x it cannot carry", () => {
+    const bad = (meta: unknown) => () =>
+      defineOperations(permissions, {
+        // SAFETY: deliberately invalid meta, to reach the runtime check.
+        op: { permission: permissions.invoice.read, meta: meta as never },
+      });
+    expect(bad({ description: " " })).toThrow(/description/u);
+    expect(bad({ reversible: "yes" })).toThrow(/reversible/u);
+    expect(bad({ undoWindow: 0 })).toThrow(/undoWindow/u);
+    expect(bad({ undoWindow: 1.5 })).toThrow(/undoWindow/u);
+    expect(bad({ reversible: false, undoWindow: 60 })).toThrow(/undoWindow/u);
+    expect(bad({ explanation: "why" })).toThrow(/explanation/u);
+    expect(bad({ explanation: { intent: "" } })).toThrow(
+      /explanation\.intent/u,
+    );
+    expect(bad({ explanation: { reason: "x" } })).toThrow(
+      /explanation\.reason/u,
+    );
+    expect(bad({ tags: "finance" })).toThrow(/tags/u);
+    expect(bad({ tags: ["finance", "finance"] })).toThrow(/tags/u);
+    expect(bad({ tags: [""] })).toThrow(/tags/u);
+    expect(bad({ x: [] })).toThrow(/meta\.x/u);
+    expect(bad({ x: { at: new Date(0) } })).toThrow(/meta\.x/u);
+  });
+
   it("throws for a data value that is not a function", () => {
     expect(() =>
       defineOperations(permissions, {

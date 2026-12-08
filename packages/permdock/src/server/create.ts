@@ -82,6 +82,16 @@ function keptAlive(options: {
 const READ_METHODS: ReadonlySet<string> = new Set(["GET", "HEAD", "OPTIONS"]);
 
 /**
+ * The intent of an HTTP method: `read` for `GET`, `HEAD` and `OPTIONS` in any
+ * letter case, `write` for every other method. The kernel applies it when its
+ * `intent` option is absent or answers `undefined`. A route outside the kernel
+ * passes the result as the `intent` of its own `getPermDock` call.
+ */
+export function intentFor(method: string): "read" | "write" {
+  return READ_METHODS.has(method.toUpperCase()) ? "read" : "write";
+}
+
+/**
  * The Fetch factory behind every HTTP adapter. The subject and actor are
  * resolved once per `Request`; one instance is cached per `(Request, tenant)`,
  * so a global middleware and a later tenant-scoped `protect` never share a
@@ -129,7 +139,7 @@ export function createPermDock<
       return "write";
     }
     if (chosen === undefined) {
-      return READ_METHODS.has(request.method) ? "read" : "write";
+      return intentFor(request.method);
     }
     return chosen === "read" ? "read" : "write";
   };

@@ -34,6 +34,21 @@ export type HeldRoles = {
   readonly denials: Denial[];
 };
 
+/**
+ * The held roles of one frozen subject, kept by the instance between calls.
+ * `evaluate` reads it only for that subject and copies `denials`, which a call
+ * appends to.
+ */
+export type HeldSlot = {
+  readonly subject: Subject;
+  roles: HeldRoles | undefined;
+  /**
+   * Whether no membership is suspended down to a list of permissions, so the
+   * subject stands for every permission as it is.
+   */
+  whole: boolean | undefined;
+};
+
 /** The inputs every stage of one `evaluate` call reads. */
 export type EvaluationCall = {
   readonly policy: Policy;

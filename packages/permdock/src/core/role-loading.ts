@@ -36,6 +36,22 @@ function onlyShared(roles: unknown): CustomRole[] {
   return Array.isArray(roles) ? roles.filter(isSharedRole) : [];
 }
 
+/** The roles of `roles` that belong to one of `tenants`; junk is dropped. */
+export function onlyOfTenants(
+  tenants: ReadonlySet<string>,
+  roles: unknown,
+): CustomRole[] {
+  return Array.isArray(roles)
+    ? roles.filter((role: unknown): role is CustomRole => {
+        if (role === null || typeof role !== "object") {
+          return false;
+        }
+        const tenant: unknown = Reflect.get(role, "tenant");
+        return typeof tenant === "string" && tenants.has(tenant);
+      })
+    : [];
+}
+
 /**
  * The `customRoles` option as a source: a factory is called with the resolved
  * subject, and a throw reads none.
@@ -68,20 +84,6 @@ export function customRolesFor(
     return [];
   }
   const loaded: (CustomRole[] | Promise<CustomRole[]>)[] = [];
-  for (const tenant of tenants) {
-    try {
-      loaded.push(
-        source.rolesFor(tenant, compact({ held: heldIn(tenant), memo })),
-      );
-    } catch {
-      auth.push({
-        reason: "source-threw",
-        source: "customRoles",
-        ...sourceName(source),
-      });
-      loaded.push([]);
-    }
-  }
   const once = (
     read: () => CustomRole[] | Promise<CustomRole[]>,
     keep: (roles: unknown) => CustomRole[],
@@ -98,14 +100,39 @@ export function customRolesFor(
       loaded.push([]);
     }
   };
+  const heldInAny = (): string[] => [
+    ...new Set(tenants.flatMap((tenant) => heldIn(tenant))),
+  ];
+  if (tenants.length > 1 && source.rolesForMany !== undefined) {
+    const read = source.rolesForMany.bind(source);
+    const asked = new Set(tenants);
+    once(
+      () => read(tenants, compact({ held: heldInAny(), memo })),
+      (roles) => onlyOfTenants(asked, roles),
+    );
+  } else {
+    for (const tenant of tenants) {
+      try {
+        loaded.push(
+          source.rolesFor(tenant, compact({ held: heldIn(tenant), memo })),
+        );
+      } catch {
+        auth.push({
+          reason: "source-threw",
+          source: "customRoles",
+          ...sourceName(source),
+        });
+        loaded.push([]);
+      }
+    }
+  }
   if (globalHeld !== undefined && source.globalRoles !== undefined) {
     const read = source.globalRoles.bind(source);
     once(() => read(compact({ held: globalHeld, memo })), onlyGlobal);
   }
   if (tenants.length > 0 && source.sharedRoles !== undefined) {
     const read = source.sharedRoles.bind(source);
-    const held = [...new Set(tenants.flatMap((tenant) => heldIn(tenant)))];
-    once(() => read(compact({ held, memo })), onlyShared);
+    once(() => read(compact({ held: heldInAny(), memo })), onlyShared);
   }
   if (loaded.some((item) => isThenable(item))) {
     return Promise.all(

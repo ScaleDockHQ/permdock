@@ -104,6 +104,24 @@ describe("activate", () => {
       reason: "no-membership",
     },
     {
+      name: "a suspended organization",
+      who: subject({ suspendedIn: ["o1"] }),
+      input: { role: "owner", scope: "organization", id: "o1" },
+      reason: "suspended",
+    },
+    {
+      name: "an organization the membership is disabled in",
+      who: subject({ disabledIn: ["o1"] }),
+      input: { role: "owner", scope: "organization", id: "o1" },
+      reason: "suspended",
+    },
+    {
+      name: "an organization that is not the suspended one",
+      who: subject({ suspendedIn: ["o1"] }),
+      input: { role: "owner", scope: "organization", id: "o2" },
+      reason: "no-membership",
+    },
+    {
       name: "a within naming another organization",
       who: operator,
       input: {

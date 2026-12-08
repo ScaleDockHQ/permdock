@@ -26,7 +26,11 @@ export type BetterAuthAssignableRole = {
 
 export type BetterAuthMemberQuery = {
   readonly model: string;
-  where: { readonly field: string; readonly value: string }[];
+  where: {
+    readonly field: string;
+    readonly value: string | string[];
+    readonly operator?: "in";
+  }[];
   readonly limit?: number;
 };
 

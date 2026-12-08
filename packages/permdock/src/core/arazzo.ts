@@ -615,7 +615,10 @@ export function arazzoFindings(
   );
 }
 
-function worst(outcomes: readonly Decision["outcome"][]): Decision["outcome"] {
+/** `denied` before `approval-required` before `granted`. */
+export function worst(
+  outcomes: readonly Decision["outcome"][],
+): Decision["outcome"] {
   if (outcomes.includes("denied")) {
     return "denied";
   }

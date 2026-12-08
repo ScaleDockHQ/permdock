@@ -11,7 +11,12 @@ import { compact } from "../compact.ts";
 import { matchedOf } from "../grant-conditions.ts";
 import { requiresApproval } from "../policy.ts";
 import { rowIdOf } from "../row-pair.ts";
-import { decisionToken, tokenPayload, versionOf } from "../token.ts";
+import {
+  decisionToken,
+  readTokenPayload,
+  tokenPayload,
+  versionOf,
+} from "../token.ts";
 import { complete } from "./complete.ts";
 
 /**
@@ -34,6 +39,9 @@ export function allowedDecision(
     resource?.version !== undefined
       ? versionOf(current, resource.version)
       : undefined;
+  if (env.outcomeOnly === true && env.checkPayload === true && !env.simulated) {
+    readTokenPayload(resourceId, next ?? current, state.options.args);
+  }
   const token = env.simulated
     ? "pd1.simulated"
     : env.outcomeOnly === true

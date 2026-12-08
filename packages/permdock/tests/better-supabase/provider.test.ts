@@ -300,7 +300,7 @@ describe(authorizationProvider, () => {
       ],
       budget: {
         claims: ["roles", "memberships", "authz_ver"],
-        bytes: 1024,
+        bytes: 384,
         truncatedClaim: "memberships_truncated",
       },
       markers: { hook: "-- permdock:hook v1", grants: "-- permdock:grants v1" },

@@ -12,10 +12,14 @@ import type {
 } from "../../src/core/revocations.ts";
 import type { Subject } from "../../src/core/subject.ts";
 
+import { memoryConnectedClientSource } from "../../src/core/connected-clients.ts";
 import { memoryPolicySource } from "../../src/core/hosted.ts";
 import { memoryLimitStore } from "../../src/core/limits.ts";
 import { resource } from "../../src/core/permission-leaf.ts";
 import { definePermissions } from "../../src/core/permissions.ts";
+import { memoryRevocationFeed } from "../../src/core/revocations.ts";
+import { testAgentSource } from "../../src/testing/conformance/agents.ts";
+import { testConnectedClientSource } from "../../src/testing/conformance/connected-clients.ts";
 import {
   testCredentialVerifier,
   testRevocationFeed,
@@ -90,6 +94,44 @@ describe("testLimitStore rejects a thenable peek", () => {
   });
 });
 
+describe("testLimitStore rejects a store that ignores by", () => {
+  const store = memoryLimitStore();
+  const principalOnly = (input: Parameters<typeof store.consume>[0]) => ({
+    key: input.key,
+    subjectId: input.subjectId,
+    count: input.count,
+    per: input.per,
+    ...(input.now === undefined ? {} : { now: input.now }),
+  });
+  brokenFor(/by actor and by credential|the id by names is absent/u, () => {
+    testLimitStore({
+      consume: (input) => store.consume(principalOnly(input)),
+      remaining: (input) => store.remaining(principalOnly(input)),
+    });
+  });
+});
+
+describe("testAgentSource rejects a source that answers another agent", () => {
+  brokenFor(/asked id, or null|empty or unknown agent id/u, () => {
+    testAgentSource(
+      { agent: () => ({ id: "bot", owner: "u1", status: "active" }) },
+      { agents: [{ id: "other-bot" }] },
+    );
+  });
+});
+
+describe("testAgentSource rejects a record its caller can change", () => {
+  brokenFor(/cannot change/u, () => {
+    testAgentSource(
+      {
+        agent: (id) =>
+          id === "bot" ? { id, owner: "u1", status: "active" } : null,
+      },
+      { agents: [{ id: "bot" }] },
+    );
+  });
+});
+
 describe("testPolicySource rejects an async current()", () => {
   const source = memoryPolicySource();
   const broken: PolicySource = {
@@ -111,6 +153,31 @@ describe("testMembershipSource rejects a list() that answers nothing", () => {
         list: (() => undefined) as never,
       },
       { principals: [{ id: "alice" }] },
+    );
+  });
+});
+
+describe("testMembershipSource rejects a lastUsed() that answers a principal nobody asked", () => {
+  brokenFor(/answers lastUsed/u, () => {
+    testMembershipSource(
+      {
+        membershipsFor: () => [],
+        lastUsed: () => new Map([["mallory", 1_700_000_000]]),
+      },
+      { principals: [{ id: "alice" }], tenant: "o1" },
+    );
+  });
+});
+
+describe("testMembershipSource rejects a lastUsed() in milliseconds as a string", () => {
+  brokenFor(/answers lastUsed/u, () => {
+    testMembershipSource(
+      {
+        membershipsFor: () => [],
+        // SAFETY: deliberately a string reading to prove the runner refuses it.
+        lastUsed: (() => new Map([["alice", "2026-01-01"]])) as never,
+      },
+      { principals: [{ id: "alice" }], tenant: "o1" },
     );
   });
 });
@@ -227,5 +294,48 @@ describe("testSnapshotStorage rejects a storage that loses writes", () => {
       setItem: () => undefined,
       removeItem: () => undefined,
     });
+  });
+});
+
+describe("testConnectedClientSource rejects a source outside the contract", () => {
+  const records = [
+    { principal: "u_1", id: "client_a", delegation: { scopes: ["a:read"] } },
+    { principal: "u_2", id: "client_a", delegation: { scopes: ["a:read"] } },
+  ];
+  const revocations = memoryRevocationFeed();
+  const options = { principal: "u_1", client: "client_a", revocations };
+  brokenFor(/revokes nothing for another principal/u, () => {
+    const source = memoryConnectedClientSource({
+      clients: records,
+      revocations,
+    });
+    testConnectedClientSource(
+      {
+        clientsFor: (query) => source.clientsFor(query),
+        revoke: (query) =>
+          query.principal === "u_1" ? source.revoke(query) : true,
+      },
+      options,
+    );
+  });
+  brokenFor(/publishes the revocation/u, () => {
+    testConnectedClientSource(
+      memoryConnectedClientSource({ clients: records }),
+      options,
+    );
+  });
+  brokenFor(/lists nothing for an unknown/u, () => {
+    const source = memoryConnectedClientSource({
+      clients: records,
+      revocations,
+    });
+    testConnectedClientSource(
+      {
+        clientsFor: (query) =>
+          source.clientsFor({ ...query, principal: "u_1" }),
+        revoke: (query) => source.revoke(query),
+      },
+      options,
+    );
   });
 });

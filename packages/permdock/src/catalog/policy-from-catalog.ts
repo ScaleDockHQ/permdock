@@ -99,6 +99,7 @@ function resourceInit(
     parent: entry.parent,
     links: entry.links,
     disclosure: entry.disclosure,
+    self: entry.self,
     // SAFETY: the catalog carries relations in the normalised form resource() accepts as input.
     relations: entry.relations as ResourceOptions["relations"],
     version: entry.version,

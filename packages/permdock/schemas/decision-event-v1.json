@@ -261,6 +261,9 @@
       "type": "string",
       "minLength": 1
     },
+    "untrusted": {
+      "const": true
+    },
     "phase": {
       "enum": ["requested", "resolved", "expired", "cancelled"]
     },

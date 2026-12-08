@@ -139,6 +139,10 @@ function materialiseResource(
       `PermDock: resource "${name}" disclosure must be 'hide' or 'reveal'`,
     );
   }
+  const self = init.options.self;
+  if (self !== undefined && self !== true) {
+    throw new Error(`PermDock: resource "${name}" self must be true`);
+  }
   const relations: Record<string, ResourceRelation> = {};
   for (const [relationName, spec] of Object.entries(
     init.options.relations ?? {},
@@ -219,6 +223,7 @@ function materialiseResource(
       ? {}
       : { restrictedStops: restrictedStopList }),
     disclosure,
+    ...(self === true ? { self: true as const } : {}),
     instanceActions: instanceSet,
     collectionActions: collectionSet,
     levels: Object.freeze(levels),

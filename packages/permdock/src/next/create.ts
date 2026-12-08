@@ -33,6 +33,7 @@ import type {
   NextPermDockProviderProps,
 } from "./types.ts";
 
+import { accessOutcome } from "../core/access-outcome.ts";
 import { withApp } from "../core/app.ts";
 import { buildInstance, resolveOrNull } from "../core/build-instance.ts";
 import { permissionStates } from "../core/checks.ts";
@@ -476,10 +477,24 @@ export function createPermDock<
     return assert(permission, data, {
       onDenied: (decision) => {
         handler?.(decision);
-        if (
-          decision.outcome !== "denied" ||
-          decision.denials.some((denial) => denial.reason === "validation")
-        ) {
+        if (decision.outcome === "granted") {
+          return;
+        }
+        const invalid =
+          decision.outcome === "denied" &&
+          decision.denials.some((denial) => denial.reason === "validation");
+        if (!invalid) {
+          const outcome = accessOutcome(decision);
+          const handle =
+            outcome === "granted"
+              ? undefined
+              : (requirement.outcomes?.[outcome] ??
+                options.outcomes?.[outcome]);
+          if (typeof handle === "function") {
+            handle(decision);
+          }
+        }
+        if (decision.outcome !== "denied" || invalid) {
           return;
         }
         if ((requirement.interrupts ?? options.interrupts) === "not-found") {

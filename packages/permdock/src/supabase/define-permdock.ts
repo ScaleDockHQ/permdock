@@ -115,6 +115,7 @@ export function definePermDock<
     subject: subjectOptions,
     api,
     maxStaleMs: _maxStaleMs,
+    cache: _cache,
     sources: given,
     ...appOptions
   } = options;

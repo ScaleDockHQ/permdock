@@ -17,6 +17,9 @@
     "typecheck": {
       "dependsOn": ["build", "^build"]
     },
+    "lint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "build"]
+    },
     "test": {
       "dependsOn": ["$TURBO_EXTENDS$", "build", "//#authzen:vectors"],
       "inputs": ["$TURBO_DEFAULT$", "tests/testing/fixtures/authzen/**"],

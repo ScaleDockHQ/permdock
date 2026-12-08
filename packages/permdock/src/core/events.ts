@@ -1,6 +1,7 @@
 import type { LoadedApprovalPolicies } from "./approval-policies.ts";
 import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { Decision } from "./decision.ts";
+import type { HeldSlot } from "./evaluate/state.ts";
 import type { AuthEvent, DecisionEvent } from "./event-types.ts";
 import type { DecisionSink } from "./interfaces.ts";
 import type { Limits } from "./limits.ts";
@@ -67,6 +68,11 @@ export type EvalEnv = {
    * freeze, no alternatives. Never set where a decision leaves the instance.
    */
   readonly outcomeOnly?: boolean;
+  /**
+   * With `outcomeOnly`: still read the data a token would bind, so a call whose
+   * data cannot be read throws as it does when the token is built.
+   */
+  readonly checkPayload?: boolean;
   readonly customRoles: readonly CustomRole[];
   readonly customGrants: readonly CustomGrant[];
   /**
@@ -74,6 +80,11 @@ export type EvalEnv = {
    * `customRoles` and `customGrants`.
    */
   readonly customLookup?: CustomRoleLookup;
+  /**
+   * Where the instance keeps the held roles of its own subject. Its roles do
+   * not depend on the clock, so one call computes them for the next.
+   */
+  readonly held?: HeldSlot;
   readonly listeners: ListenerMap;
   readonly sink: DecisionSink | undefined;
   /**
@@ -250,6 +261,7 @@ export function finish(
       call: options.call ?? "decide",
       adapter: options.adapter,
       model: options.model === "" ? undefined : options.model,
+      untrusted: options.untrusted === true ? true : undefined,
       counts,
       x:
         options.x === undefined ? undefined : readAppData(undefined, options.x),

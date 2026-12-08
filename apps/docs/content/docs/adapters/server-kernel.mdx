@@ -78,6 +78,18 @@ export default async function handler(request: Request): Promise<Response> {
 | `wrap`                           | A `PermDockWrap` applied to each instance after `otel`. Build it with `wrapPermDock` so `tenant()`, `team()` and `derive()` stay wrapped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `operations`                     | `permdock/server` only: the result of `operationPermissions` from `permdock/openapi` (anything with `oauthScopesForRequest(method, path)`). `protect` reads the OAuth scopes the matching operation declares as the route's `oauthScopes`, unless the call passes its own.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
+### Intent from the method
+
+`intentFor(method)` from `permdock/server` is the rule the kernel applies when `intent` is absent or answers `undefined`: `read` for `GET`, `HEAD` and `OPTIONS` in any letter case, `write` for every other method. A route that builds its instance outside the kernel passes the result as the `intent` of its own call, so both paths read the cached version on the same requests:
+
+```ts
+import { intentFor } from "permdock/server";
+
+const permdock = await app.getPermDock(subject, {
+  intent: intentFor(request.method),
+});
+```
+
 ### Tenant from the URL path
 
 `tenantFromPath({ path, param, resolve })` builds the `tenant` option for a tenant named by a slug in the request path:
@@ -101,7 +113,7 @@ export const { getPermDock, protect } = createPermDock(policy, {
 | Starts with the segments of `path`, and `resolve` answers `null`, a value that is not an id, or throws | A tenant no membership holds                  |
 | Does not start with them                                                                               | None: the subject's own active tenant applies |
 
-The asked-for tenant becomes active only when the subject holds a live membership there; otherwise the instance has no tenant and tenant-scoped checks deny with `no-membership` ([tenancy](/docs/concepts/tenancy)). A slug that resolves to nothing never falls back to the token's tenant. `path` must start with `/` and name `:<param>` once; anything else throws when the option is built. A framework adapter whose router parses the path passes its own value instead: `tenant: async (c) => (await db.orgs.bySlug(c.req.param("org")))?.id`.
+The asked-for tenant becomes active only when the subject holds a live membership there; otherwise the instance has no tenant and tenant-scoped checks deny with `no-membership`, or with `suspended` for a tenant in the principal's `suspendedIn` or `disabledIn` ([tenancy](/docs/concepts/tenancy)). A slug that resolves to nothing never falls back to the token's tenant. `path` must start with `/` and name `:<param>` once; anything else throws when the option is built. A framework adapter whose router parses the path passes its own value instead: `tenant: async (c) => (await db.orgs.bySlug(c.req.param("org")))?.id`.
 
 ### Typed generics
 

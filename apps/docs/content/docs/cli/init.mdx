@@ -18,19 +18,19 @@ permdock init --preset p1AQIDBAc --out-dir app --force
 
 Each selection flag takes the ids of one step on [/create](https://permdock.com/create), and both read the same catalogue in `permdock/preset`. A value outside it exits `2` with the nearest id.
 
-| Flag                 | Meaning                                                                                                                                                               |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--preset <code>`    | A preset code from [/create](https://permdock.com/create); the other selection flags are ignored                                                                      |
-| `--archetype <id>`   | `b2b` (default), `agent`, `marketplace`, `api`, `internal` or `consumer`                                                                                              |
-| `--framework <id>`   | `next` (default), `hono`, `express` or `none`                                                                                                                         |
-| `--auth <id>`        | `custom` (default), `supabase`, `better-auth`, `clerk` or `jwt`                                                                                                       |
-| `--backend <id>`     | `memory` (default), `supabase`, `drizzle` or `prisma`                                                                                                                 |
-| `--feature <id>`     | A feature beyond the archetype's, repeatable: `tenancy`, `custom-roles`, `approvals`, `operations`, `decision-log`, `limits`, `plans`, `ownership`, `api-keys`, `rls` |
-| `--integration <id>` | `ai-sdk` or `mcp` wire an agent adapter; `shadcn` or `react-native` print the `@permdock` recipes to add. Repeatable                                                  |
-| `--service <id>`     | A PermDock Cloud service, repeatable: `cloud-decision-log`, `cloud-approvals`, `cloud-snapshots`, `cloud-hosted-grants`                                               |
-| `--out-dir <dir>`    | The directory the files go in; default `src`                                                                                                                          |
-| `--dry-run`          | List the files it would write; write nothing                                                                                                                          |
-| `--force`            | Overwrite files that already exist                                                                                                                                    |
+| Flag                 | Meaning                                                                                                                                                                              |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--preset <code>`    | A preset code from [/create](https://permdock.com/create); the other selection flags are ignored                                                                                     |
+| `--archetype <id>`   | `b2b` (default), `agent`, `marketplace`, `api`, `internal` or `consumer`                                                                                                             |
+| `--framework <id>`   | `next` (default), `hono`, `express` or `none`                                                                                                                                        |
+| `--auth <id>`        | `custom` (default), `supabase`, `better-auth`, `clerk` or `jwt`                                                                                                                      |
+| `--backend <id>`     | `memory` (default), `supabase`, `drizzle` or `prisma`                                                                                                                                |
+| `--feature <id>`     | A feature beyond the archetype's, repeatable: `tenancy`, `custom-roles`, `approvals`, `operations`, `decision-log`, `limits`, `plans`, `ownership`, `api-keys`, `rls`, `invitations` |
+| `--integration <id>` | `ai-sdk` or `mcp` wire an agent adapter; `shadcn` or `react-native` print the `@permdock` recipes to add. Repeatable                                                                 |
+| `--service <id>`     | A PermDock Cloud service, repeatable: `cloud-decision-log`, `cloud-approvals`, `cloud-snapshots`, `cloud-hosted-grants`                                                              |
+| `--out-dir <dir>`    | The directory the files go in; default `src`                                                                                                                                         |
+| `--dry-run`          | List the files it would write; write nothing                                                                                                                                         |
+| `--force`            | Overwrite files that already exist                                                                                                                                                   |
 
 The output ends with the preset's code and its [/create](https://permdock.com/create) link, so the same preset can be opened, changed and applied again. With `--json`, `data` is `{ preset, written, kept, dryRun, install, shadcn, docs }` and `next` lists the install, `shadcn` and `permdock doctor` commands in order.
 
@@ -47,10 +47,11 @@ Every preset writes `permissions.ts`, `policy.ts`, `permdock.ts`, `data.ts`, `se
 | `--backend drizzle`                   | `schema.ts` with one table per resource, `db.ts`, and loaders and `toWhere()` lists in `data.ts`             |
 | `--backend prisma`                    | `prisma/schema.prisma`, `prisma.config.ts`, `db.ts`, and loaders and `toWhere()` lists in `data.ts`          |
 | `--framework next`, `hono`, `express` | `server.ts` (`permdock/server.ts` on Next.js) calling the session function with the request                  |
-| `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`                                                                 |
+| `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`, each passing the operations to its `createPermDock`            |
 | `--service cloud-snapshots`           | `snapshotsFor(token)` in `permdock.ts`, reading signed snapshots from PermDock Cloud                         |
 | `--feature rls`                       | `rls` in `permdock.config.ts` for `permdock generate --only rls`                                             |
-| `--feature api-keys`                  | `keys.ts` with `decideReadKey()`                                                                             |
+| `--feature api-keys`                  | `keys.ts` with `readKeyPermissions()` for a key form and `decideReadKey()`, which takes the key's expiry     |
+| `--feature invitations`               | `invitations.ts` with `decideInvite()` and `decideAccept()`, and `tenancy` turned on                         |
 
 With `--auth supabase` or `--backend supabase`, the Supabase clients in `session.ts` and `permdock.ts` send `via=permdock/<version>` in `X-Client-Info` through supabase-js's `global.clientInfo`, with the version of the CLI that wrote them. `init` leaves it out when the project already installs a supabase-js older than 2.120, whose types reject the option.
 

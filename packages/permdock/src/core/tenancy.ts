@@ -1,3 +1,4 @@
+import type { Denial } from "./decision.ts";
 import type { ResourceNode } from "./permission-types.ts";
 import type { GrantScope } from "./policy-types.ts";
 import type { Scope } from "./scopes.ts";
@@ -78,25 +79,43 @@ export function customRoleOwnersOf(
   return [...owners];
 }
 
-export function heldRoleNamesForOwner(
+/**
+ * The role names a subject holds under a custom-role owner (a tenant or a
+ * managing-scope instance), for every owner: the memberships are read once, on
+ * the first question, at one instant. Each answer is a new list.
+ */
+export function heldRoleNamesByOwner(
   principal: Principal | null,
   scopes: readonly Scope[],
-  owner: string,
-  now?: number,
-): readonly string[] {
-  const names = new Set<string>();
-  for (const membership of principal?.memberships ?? []) {
-    if (
-      !isMembershipExpired(membership, now) &&
-      membership.keep === undefined &&
-      customRoleOwnerOf(membership, scopes) === owner
-    ) {
-      for (const name of membership.roles) {
-        names.add(name);
+): (owner: string) => readonly string[] {
+  let byOwner: Map<string, Set<string>> | undefined;
+  return (owner) => {
+    if (byOwner === undefined) {
+      const now = nowSeconds();
+      byOwner = new Map();
+      for (const membership of principal?.memberships ?? []) {
+        if (
+          isMembershipExpired(membership, now) ||
+          membership.keep !== undefined
+        ) {
+          continue;
+        }
+        const held = customRoleOwnerOf(membership, scopes);
+        if (held === undefined) {
+          continue;
+        }
+        let names = byOwner.get(held);
+        if (names === undefined) {
+          names = new Set();
+          byOwner.set(held, names);
+        }
+        for (const name of membership.roles) {
+          names.add(name);
+        }
       }
     }
-  }
-  return [...names];
+    return [...(byOwner.get(owner) ?? [])];
+  };
 }
 
 /**
@@ -286,6 +305,51 @@ export function nestedAppliesWithoutRow(
   );
 }
 
+/**
+ * Whether the tenant the subject asked for is one `suspendedIn` or `disabledIn`
+ * lists.
+ */
+function inSuspendedTenant(principal: Principal): boolean {
+  const requested = principal.unheldTenant ?? principal.tenant;
+  return requested !== undefined && isSuspendedIn(principal, requested);
+}
+
+/**
+ * Whether `suspendedIn` or `disabledIn` lists `tenant`. The lists come from
+ * claims and from a snapshot, so anything but a list of ids answers false.
+ */
+export function isSuspendedIn(principal: Principal, tenant: string): boolean {
+  const listed = (list: unknown): boolean =>
+    Array.isArray(list) && list.includes(tenant);
+  return listed(principal.suspendedIn) || listed(principal.disabledIn);
+}
+
+/** The reason for a membership the subject does not hold. */
+export function missingMembership(
+  principal: Principal,
+): "suspended" | "no-membership" {
+  return inSuspendedTenant(principal) ? "suspended" : "no-membership";
+}
+
+/**
+ * `denials` led by `suspended` when the subject asked for a suspended tenant
+ * and no denial says so. A principal whose only tenant is suspended holds no
+ * membership a candidate could name, so the exit that found no allow adds it.
+ */
+export function suspensionFirst(
+  principal: Principal | null,
+  denials: readonly Denial[],
+): readonly Denial[] {
+  if (
+    principal === null ||
+    !inSuspendedTenant(principal) ||
+    denials.some((denial) => denial.reason === "suspended")
+  ) {
+    return denials;
+  }
+  return [{ role: null, reason: "suspended" }, ...denials];
+}
+
 export type ScopeMatch =
   | { readonly ok: true; readonly membership?: Membership }
   | {
@@ -293,6 +357,7 @@ export type ScopeMatch =
       readonly reason:
         | "tenant-mismatch"
         | "no-membership"
+        | "suspended"
         | "no-tenant"
         | "scope"
         | "expired-membership"
@@ -337,6 +402,17 @@ export function matchScopedMembership(
   }
   const memberships = principal.memberships ?? [];
   const root = rootScope(scopes);
+  const declared =
+    typeof scope === "string" && findScope(scopes, scope) !== undefined;
+  // The root scope when `activeFor` holds a membership at `scope` to the
+  // active tenant: the same answer for every membership at that scope.
+  const activeRoot =
+    typeof scope === "string" &&
+    declared &&
+    root !== undefined &&
+    scopeChain(scopes, scope).includes(root)
+      ? root
+      : undefined;
   let sawExpired = false;
   let sawWrongScope = false;
   let sawTenantMismatch = false;
@@ -352,13 +428,17 @@ export function matchScopedMembership(
     }
     if (typeof scope === "string") {
       if (
-        findScope(scopes, scope) === undefined ||
+        !declared ||
         membership.scope !== scope ||
         !inTeam(membership, scopes, team)
       ) {
         continue;
       }
-      if (!activeFor(membership, scopes, principal.tenant)) {
+      if (
+        activeRoot !== undefined &&
+        (principal.tenant === undefined ||
+          scopeIdOf(membership, activeRoot) !== principal.tenant)
+      ) {
         sawNoTenant ||=
           principal.tenant === undefined &&
           principal.unheldTenant === undefined;
@@ -429,7 +509,7 @@ export function matchScopedMembership(
         !isMembershipExpired(membership, now),
     )
   ) {
-    return { ok: false, reason: "no-membership" };
+    return { ok: false, reason: missingMembership(principal) };
   }
   if (sawTenantMismatch) {
     return { ok: false, reason: "tenant-mismatch" };
@@ -443,7 +523,7 @@ export function matchScopedMembership(
   if (sawWrongScope) {
     return { ok: false, reason: "scope" };
   }
-  return { ok: false, reason: "no-membership" };
+  return { ok: false, reason: missingMembership(principal) };
 }
 
 function matchResourceMembership(

@@ -23,9 +23,9 @@ export const operations = defineOperations(permissions, {
 ```
 
 - `risk` is one of `low`, `medium`, `high`, `critical`. `effects` lists distinct values of `read`, `write`, `delete`, `send`, `spend`, `external`. Any other value throws when the map is built.
-- PermDock never decides on `meta`. The approval comes from the grant's `approval`; `meta` is what a host reads to label, confirm or gate a call (a red badge, a confirmation dialog, a rule in your own UI).
+- `meta` never grants. The approval comes from the grant's `approval` or from an `approvalPolicies` entry, which may match `risk`, `effects` or `tags`; otherwise `meta` is what a host reads to label, confirm or gate a call (a red badge, a confirmation dialog, a rule in your own UI).
 - Do not use `risk: 'high'` instead of `approval` on the grant. A label without a grant asks nobody.
-- `approvalPrompt(request, { operation })` copies the operation's `name`, `title`, `risk` and `effects` into the prompt, so emails and cards show them.
+- `approvalPrompt(request, { operation })` copies the operation's `name`, `title`, `risk`, `effects`, `description`, `reversible`, `undoWindow`, `explanation` and `tags` into the prompt, so emails and cards show them. Write `description` and `explanation` for the approver: say what the call does, what it touches and how to undo it.
 
 ## Approval prompts
 
@@ -78,7 +78,7 @@ await delivery.deliver(
 );
 ```
 
-- `approvalPrompt` throws a `TypeError` for a request that is not pending. The prompt (`ApprovalPrompt` v1) carries the request `id`, permission, scope, resource, requester, tenant, detail, `createdAt`, `expiresAt` and the operation; it never carries the approval token, roles or memberships.
+- `approvalPrompt` throws a `TypeError` for a request that is not pending. The prompt (`ApprovalPrompt` v1) carries the request `id`, permission, scope, resource, requester, tenant, detail, `createdAt`, `expiresAt` and the operation; it never carries the approval token, roles or memberships. Pass `display: await principalDisplay(principals, [requesterId])` (from `permdock`) to name the requester: the optional `PrincipalSource.display(ids)` answers `{ name }` by principal id, and the email and the card show the name beside the id.
 - `approvalUrl` is an https base the encoded request id is appended to, or a function of the prompt. Anything but https throws. The page it opens is the app's own approval screen, behind sign-in, that calls `approvalsHandler` (`GET /:id`, then `POST /:id/approve` or `/reject`).
 - `deliver` decides every recipient with `decideFor` and never rejects: a refused, unlinked or malformed recipient is a `failed` delivery event. Pass `{ approval: prompt.id }` so every event names the request.
 - Recipients come from the server: a `principal` id with the address the server loaded for it, or an address that `principals.principalByIdentity` links. Never take recipients from the request body.

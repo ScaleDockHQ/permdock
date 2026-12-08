@@ -7,6 +7,7 @@ import type {
 } from "./decision.ts";
 import type { Grantee } from "./grantee.ts";
 import type { Permission } from "./permission-types.ts";
+import type { PrincipalDisplay } from "./principal-source.ts";
 
 import { flattenApprovers } from "./approvers.ts";
 import { requiredPlans } from "./problem-details.ts";
@@ -32,6 +33,7 @@ export type DecisionDescription = {
 const TENANT_REASONS: ReadonlySet<string> = new Set([
   "tenant-mismatch",
   "no-membership",
+  "suspended",
   "no-tenant",
   "expired-membership",
   "scope",
@@ -116,6 +118,11 @@ export type DescribeOptions = {
   readonly permission?: Pick<Permission, "key"> & {
     readonly meta?: { readonly title?: string };
   };
+  /**
+   * Display entries by principal id, from `principalDisplay`. A `user()`
+   * approver with an entry is named with it, beside its id.
+   */
+  readonly display?: ReadonlyMap<string, PrincipalDisplay>;
 };
 
 export const DESCRIBE_TITLES: Readonly<
@@ -130,9 +137,15 @@ export const DESCRIBE_TITLES: Readonly<
   upgrade: "Upgrade required",
 };
 
-function labelApprover(approver: Approver): string {
+function labelApprover(
+  approver: Approver,
+  display?: ReadonlyMap<string, PrincipalDisplay>,
+): string {
   if (approver.kind === "user") {
-    return `user ${approver.id}`;
+    const name = display?.get(approver.id)?.name;
+    return name === undefined
+      ? `user ${approver.id}`
+      : `${name} (user ${approver.id})`;
   }
   if (approver.kind === "permission") {
     return `a holder of ${approver.permission}`;
@@ -144,21 +157,26 @@ function labelApprover(approver: Approver): string {
   }
   if (approver.kind === "any-of") {
     const groups = approver.of.map((entry) =>
-      flattenApprovers(entry).map(labelApprover).join(" and "),
+      flattenApprovers(entry)
+        .map((item) => labelApprover(item, display))
+        .join(" and "),
     );
     return `one of (${groups.join(", ")})`;
   }
   return labelGrantee(approver);
 }
 
-function approvers(approval: MatchedGrant["approval"]): readonly string[] {
+function approvers(
+  approval: MatchedGrant["approval"],
+  display?: ReadonlyMap<string, PrincipalDisplay>,
+): readonly string[] {
   if (approval === undefined || approval === "human") {
     return [];
   }
   return [
     ...flattenApprovers(approval.by),
     ...(approval.stages ?? []).flatMap((stage) => flattenApprovers(stage.by)),
-  ].map(labelApprover);
+  ].map((item) => labelApprover(item, display));
 }
 
 function approvalDetail(permission: string, labels: readonly string[]): string {
@@ -190,7 +208,7 @@ export function describe(
   }
   if (decision.outcome === "approval-required") {
     const permission = labelOf(decision.grant.permission);
-    const labels = approvers(decision.grant.approval);
+    const labels = approvers(decision.grant.approval, options?.display);
     return {
       kind: "approval",
       title: titleOf("approval"),

@@ -53,6 +53,13 @@ interface Sample {
  * file; a warm run repeats it with the facts the cold run cached.
  */
 interface ScaleBudget {
+  /**
+   * `process.platform` of the machine the numbers come from. The same work
+   * peaks about 1.13x higher on macOS than on the Linux runner (708 MB against
+   * 636 MB for `doctor --no-cache` on one commit), which is over the slack, so
+   * on another platform the scale runs only report.
+   */
+  readonly platform: string;
   /** `generate --only rls --dry-run --no-cache`. */
   readonly generateCold: Sample;
   /** The same without `--no-cache`, after one run that fills the cache. */
@@ -202,7 +209,13 @@ function measureScale(): ScaleBudget {
     const doctorCold = measure(cwd, ["doctor", "--no-cache"], [0, 1]);
     measure(cwd, ["doctor"], [0, 1]);
     const doctorWarm = measure(cwd, ["doctor"], [0, 1]);
-    return { generateCold, generateWarm, doctorCold, doctorWarm };
+    return {
+      platform: process.platform,
+      generateCold,
+      generateWarm,
+      doctorCold,
+      doctorWarm,
+    };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
@@ -214,6 +227,12 @@ function scaleFailures(
   budget: ScaleBudget,
 ): readonly string[] {
   const failures: string[] = [];
+  const enforced = measured.platform === budget.platform;
+  if (!enforced) {
+    process.stdout.write(
+      `scale: recorded on ${budget.platform}, measured on ${measured.platform}; these runs only report\n`,
+    );
+  }
   for (const key of [
     "generateCold",
     "generateWarm",
@@ -225,6 +244,9 @@ function scaleFailures(
     process.stdout.write(
       `scale ${key}: ${got.ms} ms (recorded ${limit.ms}), CPU ${String(got.cpuMs)} ms (recorded ${String(limit.cpuMs)}), peak RSS ${got.rssKb} KB (recorded ${limit.rssKb})\n`,
     );
+    if (!enforced) {
+      continue;
+    }
     if (got.rssKb > limit.rssKb * SLACK) {
       failures.push(
         `scale ${key}: peak RSS ${got.rssKb} KB is more than ${SLACK}x the recorded ${limit.rssKb} KB`,
@@ -246,10 +268,14 @@ function scaleFailures(
 function main(): void {
   const write = process.argv.includes("--write");
   const recorded = readBudget();
+  const scale = measureScale();
+  // `--write` on another platform keeps the recorded scale budget: replacing
+  // it would turn the gate off where it runs.
+  const keepScale = write && scale.platform !== recorded.scale.platform;
   const measured: Budget = {
     small: measureFixture(FIXTURE_RUNS[0]),
     large: measureFixture(FIXTURE_RUNS[1]),
-    scale: measureScale(),
+    scale: keepScale ? recorded.scale : scale,
     main: recorded.main,
   };
   const budget = write ? measured : recorded;
@@ -268,7 +294,7 @@ function main(): void {
       }
     }
   }
-  failures.push(...scaleFailures(measured.scale, budget.scale));
+  failures.push(...scaleFailures(scale, budget.scale));
   if (write) {
     writeFileSync(BUDGET, `${JSON.stringify(measured, null, 2)}\n`);
     process.stdout.write(`Recorded ${BUDGET}\n`);

@@ -24,15 +24,18 @@ import { grantCoversField } from "./fields.ts";
 import { freezeDeep } from "./freeze.ts";
 import { matchGrantee } from "./grantee-match.ts";
 import { resourceIdOf } from "./resource-ref.ts";
-import { rowIdOf, rowValues } from "./row-pair.ts";
+import { rowIdOf, rowValues, selfRow } from "./row-pair.ts";
 import { scopeList } from "./scopes.ts";
+import { grantsOf } from "./snapshot-index.ts";
 import {
   activeFor,
   inTeam,
   isMembershipExpired,
+  missingMembership,
   nestedAppliesWithoutRow,
   nowSeconds,
   rowInScope,
+  suspensionFirst,
 } from "./tenancy.ts";
 import { epochSeconds, INVALID_NOW } from "./time.ts";
 import { decisionToken, tokenPayload } from "./token.ts";
@@ -69,6 +72,34 @@ function snapshotField(
   return field ?? entry?.key;
 }
 
+/**
+ * The row of a check with no row on a resource the snapshot lists in `self`, as
+ * the server builds it; `undefined` for every other check.
+ */
+function selfRowOf(
+  snapshot: ExpandedSnapshot,
+  subject: Subject,
+  permission: Permission,
+  data: unknown,
+): Readonly<Record<string, string>> | undefined {
+  if (
+    data !== undefined ||
+    permission.kind !== "instance" ||
+    !Array.isArray(snapshot.self) ||
+    !snapshot.self.includes(permission.resource)
+  ) {
+    return undefined;
+  }
+  const root = snapshot.scopes?.[0];
+  return selfRow(
+    subject.principal,
+    snapshot.ids?.[permission.resource] ?? "id",
+    root?.resources?.includes(permission.resource) === true
+      ? snapshotField(snapshot, root.name, permission.resource)
+      : undefined,
+  );
+}
+
 function scopeOk(
   snapshot: ExpandedSnapshot,
   grant: SnapshotGrant,
@@ -90,8 +121,11 @@ function scopeOk(
   }
   const principal = subject.principal;
   const membership = grant.membership;
-  if (principal === null || membership === undefined) {
+  if (principal === null) {
     return { ok: false, reason: "no-membership" };
+  }
+  if (membership === undefined) {
+    return { ok: false, reason: missingMembership(principal) };
   }
   if (isMembershipExpired(membership, now)) {
     return { ok: false, reason: "expired-membership" };
@@ -112,7 +146,7 @@ function scopeOk(
           principal.tenant === undefined && principal.unheldTenant === undefined
             ? "no-tenant"
             : principal.tenant === undefined
-              ? "no-membership"
+              ? missingMembership(principal)
               : "tenant-mismatch",
       };
     }
@@ -308,14 +342,15 @@ export function evaluateSnapshot(
       alternatives: [],
     });
   }
-  const { current, next } = rowValues(permission, data);
   const scopes = scopeList(snapshot.scopes);
+  const own = selfRowOf(snapshot, subject, permission, data);
+  const { current, next } =
+    own === undefined
+      ? rowValues(permission, data)
+      : { current: own, next: own };
   const denials: Denial[] = [];
   const allows: SnapshotGrant[] = [];
-  for (const grant of snapshot.grants) {
-    if (grant.permission !== permission.key) {
-      continue;
-    }
+  for (const grant of grantsOf(snapshot, permission.key)) {
     if (tracer !== undefined) {
       tracer.evaluated += 1;
     }
@@ -450,11 +485,12 @@ export function evaluateSnapshot(
         });
       }
     }
+    const listed = suspensionFirst(subject.principal, denials);
     return done({
       outcome: "denied",
       denials:
-        denials.length > 0
-          ? denials
+        listed.length > 0
+          ? listed
           : [
               {
                 role: null,
@@ -533,20 +569,17 @@ export function whereFromSnapshot(
   permission: Permission,
   team?: string,
 ): WhereResult {
-  return whereFromGrants(
-    snapshot.grants.filter((grant) => grant.permission === permission.key),
-    {
-      resource: permission.resource,
-      scopes: scopeList(snapshot.scopes),
-      partitioned: (name) =>
-        snapshot.scopes
-          ?.find((entry) => entry.name === name)
-          ?.resources?.includes(permission.resource) === true,
-      fieldOf: (name) => snapshotField(snapshot, name, permission.resource),
-      tenant: subject.principal?.tenant,
-      team,
-      now: nowSeconds(),
-      subject,
-    },
-  );
+  return whereFromGrants(grantsOf(snapshot, permission.key), {
+    resource: permission.resource,
+    scopes: scopeList(snapshot.scopes),
+    partitioned: (name) =>
+      snapshot.scopes
+        ?.find((entry) => entry.name === name)
+        ?.resources?.includes(permission.resource) === true,
+    fieldOf: (name) => snapshotField(snapshot, name, permission.resource),
+    tenant: subject.principal?.tenant,
+    team,
+    now: nowSeconds(),
+    subject,
+  });
 }

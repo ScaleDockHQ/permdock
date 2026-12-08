@@ -26,3 +26,12 @@ The key is security-relevant: it decides which checks share one instance, and an
 - Key on `sub`, `authz_ver` and `session_id`: two tokens of one user with the same version but a different `memberships` claim, such as a stale and a fresh token, would share an instance.
 - A process-wide `WeakMap` from claims object to text: a claims object mutated between requests would keep a stale key.
 - A faster `canonicalJson`: a rewrite with loops and no intermediate arrays measured 0.093 to 0.076 ms, which is not enough.
+
+## Addendum, 2026-12-08: the session key of better-supabase 0.100.0
+
+better-supabase 0.100.0 passes `runtime.sessionKey`, its `sessionCacheKey` of the session snapshot: user id, Auth session id and authorization version. When it is a non-empty string and the request carries claims, the key is `permdock:authorizer:[session:<canonical JSON of [sessionKey, sub, act, iat]>,<tenant>,<intent>]`, and no claims object is serialised.
+
+- The key still lives only in the runtime `memo` or in the map of one `evaluations` call. It is never a key across requests.
+- `sub`, `act` and `iat` come from the claims of the check. `act` keeps an agent run apart from the user's own checks, and `iat` keeps two tokens of one session apart, which is the case the first alternative above names.
+- A request without claims, a release that sends no `sessionKey`, an API key and a support session use the canonical claims text as before.
+- `tests/better-supabase/authorizer-session.test.ts` asserts each line.

@@ -14,6 +14,10 @@ A `limit: { count, per }` grant needs `limits: limits(memoryLimitStore())` (or `
 
 On a resource whose ids must not confirm a row exists (a private repository, a patient record), set `disclosure: 'hide'`: a denied row then answers `404` like a missing one.
 
+## Self resources
+
+On a resource whose rows are principals (an account, a profile), set `self: true`: an instance check with no row (`can(permissions.account.update, undefined)`) reads the principal's own row, `{ id: principal.id }` under the resource's `id` field plus the active tenant on a tenant-partitioned resource. A row the caller passes is decided as given, and an anonymous subject has no row.
+
 ## Plan gates
 
 Gate a paid feature with `to: [roles.admin, plans.pro]` (an array is an intersection). A held role without the plan is denied with `not-entitled`; the API answers `403` `/not-entitled` with `plans`, and `describe(decision)` returns `kind: 'upgrade'` with the same `plans` for an upgrade link.

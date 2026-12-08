@@ -101,7 +101,8 @@ export function delegationAllows(
   permission: Permission,
 ): boolean {
   try {
-    const snapshot = expandSnapshot(permdock.snapshot());
+    const snapshot =
+      expandedViewOf(permdock)?.() ?? expandSnapshot(permdock.snapshot());
     return withinDelegation(permdock, permission, snapshot.delegated);
   } catch {
     return false;
@@ -198,47 +199,76 @@ export function permittedIds(
   options: PermittedIdsOptions = {},
 ): readonly string[] {
   try {
-    const snapshot = expandSnapshot(permdock.snapshot({ tenants: "all" }));
-    const scopes = scopeList(snapshot.scopes);
-    const name = resolveScope(scopes, scope);
-    if (
-      name === undefined ||
-      !withinDelegation(permdock, permission, snapshot.delegated)
-    ) {
-      return [];
-    }
-    const conditioned = options.conditioned === true;
-    const now = nowSeconds();
-    const allowed = new Set<string>();
-    const denied = new Set<string>();
-    for (const grant of snapshot.grants) {
-      const membership = grant.membership;
-      if (
-        grant.permission !== permission.key ||
-        grant.scope !== name ||
-        membership?.scope !== name ||
-        membership.id === undefined ||
-        isMembershipExpired(membership, now) ||
-        (options.within !== undefined &&
-          tenantOf(membership, scopes) !== options.within)
-      ) {
-        continue;
-      }
-      if (grant.effect === "deny") {
-        if (!conditioned || !isConditioned(grant)) {
-          denied.add(membership.id);
-        }
-      } else if (
-        (conditioned || !isConditioned(grant)) &&
-        isActive(readWireValidity(grant.validity), now)
-      ) {
-        allowed.add(membership.id);
-      }
-    }
-    return [...allowed].filter((id) => !denied.has(id)).toSorted();
+    return permittedIdsIn(
+      listingOf(permdock, permission),
+      permdock,
+      permission,
+      scope,
+      options,
+    );
   } catch {
     return [];
   }
+}
+
+/**
+ * What a listing of `permission` reads: the instance's grants of that
+ * permission in every tenant, with its scopes and delegated ceiling.
+ */
+function listingOf(
+  permdock: PermDock,
+  permission: Permission,
+): ExpandedSnapshot {
+  return (
+    expandedViewOf(permdock)?.(permission.key) ??
+    expandSnapshot(permdock.snapshot({ tenants: "all" }))
+  );
+}
+
+function permittedIdsIn(
+  snapshot: ExpandedSnapshot,
+  permdock: PermDock,
+  permission: Permission,
+  scope: string,
+  options: PermittedIdsOptions,
+): readonly string[] {
+  const scopes = scopeList(snapshot.scopes);
+  const name = resolveScope(scopes, scope);
+  if (
+    name === undefined ||
+    !withinDelegation(permdock, permission, snapshot.delegated)
+  ) {
+    return [];
+  }
+  const conditioned = options.conditioned === true;
+  const now = nowSeconds();
+  const allowed = new Set<string>();
+  const denied = new Set<string>();
+  for (const grant of snapshot.grants) {
+    const membership = grant.membership;
+    if (
+      grant.permission !== permission.key ||
+      grant.scope !== name ||
+      membership?.scope !== name ||
+      membership.id === undefined ||
+      isMembershipExpired(membership, now) ||
+      (options.within !== undefined &&
+        tenantOf(membership, scopes) !== options.within)
+    ) {
+      continue;
+    }
+    if (grant.effect === "deny") {
+      if (!conditioned || !isConditioned(grant)) {
+        denied.add(membership.id);
+      }
+    } else if (
+      (conditioned || !isConditioned(grant)) &&
+      isActive(readWireValidity(grant.validity), now)
+    ) {
+      allowed.add(membership.id);
+    }
+  }
+  return [...allowed].filter((id) => !denied.has(id)).toSorted();
 }
 
 export type PermittedScopeIdsOptions = {
@@ -273,13 +303,12 @@ function nodeOf(
  * against.
  */
 function listingScope(
+  snapshot: ExpandedSnapshot,
   permdock: PermDock,
   permission: Permission,
   scope: string | undefined,
 ): { readonly name: string; readonly scopes: readonly Scope[] } | undefined {
-  const scopes = scopeList(
-    expandSnapshot(permdock.snapshot({ tenants: "all" })).scopes,
-  );
+  const scopes = scopeList(snapshot.scopes);
   if (scope !== undefined) {
     const name = resolveScope(scopes, scope);
     return name === undefined ? undefined : { name, scopes };
@@ -303,11 +332,13 @@ export function permittedScopeIds(
   options: PermittedScopeIdsOptions = {},
 ): readonly string[] {
   try {
-    const listing = listingScope(permdock, permission, options.scope);
+    const snapshot = listingOf(permdock, permission);
+    const listing = listingScope(snapshot, permdock, permission, options.scope);
     if (listing === undefined) {
       return [];
     }
-    return permittedIds(
+    return permittedIdsIn(
+      snapshot,
       permdock,
       permission,
       listing.name,
@@ -358,7 +389,8 @@ export function filterIds(
     return [];
   }
   try {
-    const listing = listingScope(permdock, permission, undefined);
+    const snapshot = listingOf(permdock, permission);
+    const listing = listingScope(snapshot, permdock, permission, undefined);
     const node = nodeOf(permdock, permission);
     if (
       listing === undefined ||
@@ -366,7 +398,9 @@ export function filterIds(
     ) {
       return [];
     }
-    const held = new Set(permittedIds(permdock, permission, listing.name));
+    const held = new Set(
+      permittedIdsIn(snapshot, permdock, permission, listing.name, {}),
+    );
     return [...new Set(ids)].filter((id) => held.has(id));
   } catch {
     return [];

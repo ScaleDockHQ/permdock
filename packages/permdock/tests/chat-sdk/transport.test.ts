@@ -219,6 +219,68 @@ describe(approvalCard, () => {
     expect(json).not.toMatch(/token/iu);
   });
 
+  it("adds a field for each thing the operation says about itself", () => {
+    const card = approvalCard(
+      {
+        ...prompt,
+        operation: {
+          name: "invoice.pay",
+          risk: "high",
+          description: "Pays the invoice.",
+          reversible: false,
+          explanation: { impact: "Money leaves the account." },
+          tags: ["finance"],
+        },
+      },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    const json = JSON.stringify(card);
+    for (const [label, value] of [
+      ["Description", "Pays the invoice."],
+      ["Risk", "high"],
+      ["Reversible", "no"],
+      ["Impact", "Money leaves the account."],
+      ["Tags", "finance"],
+    ]) {
+      expect(json).toContain(`"label":"${label}","value":"${value}"`);
+    }
+  });
+
+  it("shows the requester's display name beside the id", () => {
+    const card = approvalCard(
+      { ...prompt, requester: { principal: { id: "u_2", name: "Ben Okri" } } },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    expect(JSON.stringify(card)).toContain('"value":"Ben Okri (u_2)"');
+  });
+
+  it("shows the operation's meta and the requester's display name on one card", () => {
+    const card = approvalCard(
+      {
+        ...prompt,
+        requester: { principal: { id: "u_2", name: "Ben Okri" } },
+        operation: {
+          name: "invoice.pay",
+          title: "Pay an invoice",
+          risk: "high",
+          reversible: false,
+          tags: ["finance"],
+        },
+      },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    const json = JSON.stringify(card);
+    expect(card.title).toBe("Approval needed: Pay an invoice");
+    expect(json).toContain('"value":"Ben Okri (u_2)"');
+    for (const [label, value] of [
+      ["Risk", "high"],
+      ["Reversible", "no"],
+      ["Tags", "finance"],
+    ]) {
+      expect(json).toContain(`"label":"${label}","value":"${value}"`);
+    }
+  });
+
   it("leaves out the buttons when buttons is false", () => {
     const card = approvalCard(prompt, {
       approvalUrl: "https://acme.test/approvals",

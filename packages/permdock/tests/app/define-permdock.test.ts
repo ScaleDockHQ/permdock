@@ -95,6 +95,201 @@ describe(definePermDock, () => {
     expect(permdock.subject.principal?.id).toBe("u1");
   });
 
+  describe("cache", () => {
+    it("builds the version, instance and subject caches on one staleness window", () => {
+      const app = definePermDock(policy, { cache: { maxStaleMs: 5000 } });
+      const definition = appOf(app);
+      expect(definition?.versions?.maxStaleMs).toBe(5000);
+      expect(definition?.instances?.maxAgeMs).toBe(5000);
+      expect(definition?.subjects).toBeDefined();
+      expect(definition).not.toHaveProperty("cache");
+      expect(app.sources().instances).toBe(definition?.instances);
+    });
+
+    it("builds nothing without the option", () => {
+      const definition = appOf(definePermDock(policy));
+      expect(definition?.versions).toBeUndefined();
+      expect(definition?.instances).toBeUndefined();
+      expect(definition?.subjects).toBeUndefined();
+    });
+
+    it("defaults the window to 30 seconds", () => {
+      const definition = appOf(definePermDock(policy, { cache: {} }));
+      expect(definition?.versions?.maxStaleMs).toBe(30_000);
+      expect(definition?.instances?.maxAgeMs).toBe(30_000);
+    });
+
+    it("keeps a cache the app passes itself", () => {
+      const versions = memoryVersionCache({ maxStaleMs: 1000 });
+      const instances = instanceCache({ maxAgeMs: 2000 });
+      const subjects = memorySubjectCache();
+      const definition = appOf(
+        definePermDock(policy, {
+          cache: { maxStaleMs: 5000 },
+          versions,
+          instances,
+          subjects,
+        }),
+      );
+      expect(definition?.versions).toBe(versions);
+      expect(definition?.instances).toBe(instances);
+      expect(definition?.subjects).toBe(subjects);
+    });
+
+    it("writes seeded versions to the store and hands each write to waitUntil", async () => {
+      const stored = new Map<string, { version: number; at: number }>();
+      const pending: Promise<unknown>[] = [];
+      const app = definePermDock(policy, {
+        cache: {
+          store: {
+            get: (id) => stored.get(id),
+            set: (id, version, at) => {
+              stored.set(id, { version, at });
+            },
+            delete: (id) => {
+              stored.delete(id);
+            },
+          },
+          waitUntil: (promise) => {
+            pending.push(promise);
+          },
+        },
+      });
+      appOf(app)?.versions?.seed("u1", 7);
+      expect(pending).toHaveLength(1);
+      await Promise.all(pending);
+      expect(stored.get("u1")?.version).toBe(7);
+      await app.evict("u1");
+      await Promise.all(pending);
+      expect(stored.has("u1")).toBe(false);
+    });
+
+    it("gives the subject cache the version cache, so a record behind the version does not answer", async () => {
+      const app = definePermDock(policy, { cache: { maxStaleMs: 5000 } });
+      const definition = appOf(app);
+      await definition?.subjects?.seed({
+        id: "u1",
+        active: true,
+        roles: [],
+        memberships: [],
+        customRoles: [],
+        authzVersion: 3,
+      });
+      expect(
+        await definition?.subjects?.record("u1", undefined),
+      ).not.toBeNull();
+      definition?.versions?.seed("u1", 4);
+      expect(await definition?.subjects?.record("u1", undefined)).toBeNull();
+    });
+
+    it("keeps the caches on a definition bound to a client", () => {
+      const app = definePermDock(policy, { cache: {}, sources: () => ({}) });
+      const bound = app.forClient({});
+      expect(appOf(bound)?.versions).toBe(appOf(app)?.versions);
+      expect(appOf(bound)?.subjects).toBe(appOf(app)?.subjects);
+    });
+  });
+
+  describe("seed", () => {
+    const record = {
+      id: "u1",
+      active: true,
+      roles: ["member"],
+      memberships: [],
+      customRoles: [],
+      authzVersion: 3,
+    } as const;
+    const versionOf = (
+      app: ReturnType<typeof definePermDock>,
+      id: string,
+    ): unknown =>
+      appOf(app)?.versions?.current({ id }, () => undefined, { live: false });
+
+    it("seeds the version and the subject record of a fresh read", async () => {
+      const app = definePermDock(policy, { cache: {} });
+      await app.seed({ subject: record, version: 3, fresh: true });
+      expect(versionOf(app, "u1")).toBe(3);
+      expect(await appOf(app)?.subjects?.record("u1", 3)).toStrictEqual(record);
+    });
+
+    it("seeds nothing from a read that is not fresh", async () => {
+      const app = definePermDock(policy, { cache: {} });
+      await app.seed({ subject: record, version: 3, fresh: false });
+      expect(versionOf(app, "u1")).toBeUndefined();
+      expect(await appOf(app)?.subjects?.record("u1", 3)).toBeNull();
+    });
+
+    it("takes the version of the subject record over the version beside it", async () => {
+      const app = definePermDock(policy, { cache: {} });
+      await app.seed({ subject: record, version: 2, fresh: true });
+      expect(versionOf(app, "u1")).toBe(3);
+    });
+
+    it("seeds a version alone under the principal", async () => {
+      const app = definePermDock(policy, { cache: {} });
+      await app.seed({ principal: "u2", version: 9, fresh: true });
+      expect(versionOf(app, "u2")).toBe(9);
+      await app.seed({ version: 9, fresh: true });
+      await app.seed({ principal: "u3", version: null, fresh: true });
+      expect(versionOf(app, "u3")).toBeUndefined();
+    });
+
+    it("refuses the record of another user than the principal", async () => {
+      const app = definePermDock(policy, { cache: {} });
+      await app.seed({
+        principal: "u2",
+        subject: record,
+        version: 5,
+        fresh: true,
+      });
+      expect(versionOf(app, "u2")).toBe(5);
+      expect(versionOf(app, "u1")).toBeUndefined();
+      expect(await appOf(app)?.subjects?.record("u1", 3)).toBeNull();
+    });
+
+    it("ignores a version that is not a finite number and a subject that is no record", async () => {
+      const app = definePermDock(policy, { cache: {} });
+      await app.seed({
+        principal: "u1",
+        // @ts-expect-error a version from an untyped read
+        version: "3",
+        // @ts-expect-error a subject from an untyped read
+        subject: "u1",
+        fresh: true,
+      });
+      await app.seed({ principal: "u1", version: Number.NaN, fresh: true });
+      expect(versionOf(app, "u1")).toBeUndefined();
+    });
+
+    it("resolves when a cache throws", async () => {
+      const app = definePermDock(policy, {
+        cache: {},
+        subjects: {
+          record: () => null,
+          seed: () => Promise.reject(new Error("down")),
+          evict: () => undefined,
+        },
+      });
+      await expect(
+        app.seed({ subject: record, fresh: true }),
+      ).resolves.toBeUndefined();
+      expect(versionOf(app, "u1")).toBe(3);
+    });
+
+    it("is a no-op for an app without caches, and works on a bound definition", async () => {
+      await expect(
+        definePermDock(policy).seed({
+          subject: record,
+          version: 3,
+          fresh: true,
+        }),
+      ).resolves.toBeUndefined();
+      const app = definePermDock(policy, { cache: {}, sources: () => ({}) });
+      await app.forClient({}).seed({ subject: record, fresh: true });
+      expect(versionOf(app, "u1")).toBe(3);
+    });
+  });
+
   describe("forClient", () => {
     type Client = { readonly name: string };
     const sourcesFor = (log: string[]) => (client: Client) => {

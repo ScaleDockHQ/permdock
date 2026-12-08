@@ -209,6 +209,7 @@ export const DECISION_EVENT_SCHEMA: JsonSchemaNode = family(
       },
       adapter: text,
       model: id,
+      untrusted: { const: true },
       phase: { enum: ["requested", "resolved", "expired", "cancelled"] },
       counts: {
         type: "object",
@@ -476,7 +477,12 @@ export const CATALOG_EVENT_SCHEMA: JsonSchemaNode = family(
               type: "object",
               required: ["code", "permission", "operation"],
               properties: {
-                code: { const: "operation-approval-removed" },
+                code: {
+                  enum: [
+                    "operation-approval-removed",
+                    "operation-reversibility-removed",
+                  ],
+                },
                 permission: text,
                 operation: text,
               },

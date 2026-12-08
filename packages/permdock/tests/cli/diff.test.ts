@@ -263,6 +263,26 @@ describe("diff", () => {
       expect(unapproved.stdout).toBe(
         `operations\n  ~ readPost (${key}): approval no longer required\n`,
       );
+      const undo = (name: string, reversible: boolean): string => {
+        const file = join(dir, name);
+        writeFileSync(
+          file,
+          JSON.stringify({
+            ...base,
+            operations: [
+              { name: "readPost", permission: key, meta: { reversible } },
+            ],
+          }),
+        );
+        return file;
+      };
+      const final = await diff(
+        undo("undo.json", true),
+        undo("final.json", false),
+      );
+      expect(final.stdout).toBe(
+        `operations\n  ~ readPost (${key}): no longer reversible\n`,
+      );
     });
 
     it("reads a committed catalog on one side", async () => {

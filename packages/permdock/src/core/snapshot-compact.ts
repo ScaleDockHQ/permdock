@@ -28,6 +28,7 @@ import { isRecord } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
 import { scopeList, tenantOf } from "./scopes.ts";
 import { fromBits, toBits } from "./snapshot-bits.ts";
+import { withGrantIndex } from "./snapshot-index.ts";
 import { readMemberships, wireMemberships } from "./snapshot-members.ts";
 import { requirementPlacer, withoutRequirement } from "./snapshot-requires.ts";
 
@@ -1035,10 +1036,12 @@ export function expandSnapshot(
     ...staticGrants(snapshot, header, bundle),
     ...customGrants(snapshot, header, options.customRoles ?? []),
   ];
-  return freezeDeep({
-    ...header,
-    grants: held.length === 0 ? inline : [...inline, ...held],
-  });
+  return freezeDeep(
+    withGrantIndex({
+      ...header,
+      grants: held.length === 0 ? inline : [...inline, ...held],
+    }),
+  );
 }
 
 /**

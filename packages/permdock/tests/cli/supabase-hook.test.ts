@@ -67,7 +67,7 @@ describe("supabase hook", () => {
       expect(sql).toContain(
         `claims -> 'app_metadata' ->> 'active_organization'`,
       );
-      expect(sql).toContain("budget integer := 1024;");
+      expect(sql).toContain("budget integer := 384;");
       expect(sql).toContain(
         `claims := jsonb_set(claims, '{memberships_truncated}', 'true'::jsonb);`,
       );
@@ -281,7 +281,7 @@ describe("supabase hook", () => {
       const oneQueryEnd = sql.indexOf("into held, kept");
       expect(sql.indexOf('feature_claims"(uid')).toBeGreaterThan(oneQueryEnd);
       expect(sql.split("\n", 1)[0]).toBe(
-        "-- permdock:hook v1 schema=permdock tenant=tenant_id budget=1024 claims=user_role,roles,memberships,memberships_truncated,tenant_id,authz_ver,features",
+        "-- permdock:hook v1 schema=permdock tenant=tenant_id budget=384 claims=user_role,roles,memberships,memberships_truncated,tenant_id,authz_ver,features",
       );
     });
 

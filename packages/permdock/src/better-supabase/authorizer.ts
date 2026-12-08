@@ -25,7 +25,7 @@ import { resumeDecision } from "../approvals/helpers.ts";
 import { parseApprovalHeader } from "../core/approval-header.ts";
 import { canonicalJson } from "../core/canonical-json.ts";
 import { isRecord } from "../core/compact.ts";
-import { isPermission } from "../core/permission-registry.ts";
+import { findPermission, isPermission } from "../core/permission-registry.ts";
 import { warmUp } from "../core/warm.ts";
 import { resolverOf } from "./permdock-for.ts";
 import { deniedMessage, report } from "./report.ts";
@@ -216,8 +216,11 @@ const tenantOf = (request: AuthorizationRequest<Permission>): string | null => {
   return typeof tenant === "string" ? tenant : null;
 };
 
-const keyOf = (request: AuthorizationRequest<Permission>): string | null =>
-  isPermission(request.action) ? request.action.key : null;
+const keyOf = (request: AuthorizationRequest<Permission>): string | null => {
+  const action: unknown = request.action;
+  if (typeof action === "string") return action;
+  return isPermission(action) ? action.key : null;
+};
 
 /**
  * better-supabase's `authorizer` for PermDock: every resource, action, route
@@ -226,12 +229,25 @@ const keyOf = (request: AuthorizationRequest<Permission>): string | null =>
  * the request's `context.tenant` selects the active tenant only among the
  * memberships the claims hold. A caller without claims is anonymous, and a
  * throw denies. With better-supabase's runtime `memo`, the checks of one
- * request scope share an instance per claims, tenant and intent.
+ * request scope share an instance per claims, tenant and intent; with its
+ * `sessionKey` the session, `sub`, `act` and `iat` stand for the claims. An
+ * `action` may be a key of the policy, which is how better-supabase names a
+ * tool's permission, and `context.untrusted: true` is `decide`'s `untrusted`.
  */
 export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
   options: AuthorizerOptions<V>,
 ): Authorizer<Permission, AnyVersionCache> & Warmable {
   const { operations, store } = options;
+  /**
+   * The permission a reference names: the leaf itself, or the policy's leaf for
+   * a key. better-supabase sends the key for a tool, whose permission it reads
+   * from the provider's operation table (`ai.tool.<name>`).
+   */
+  const permissionOf = (ref: unknown): Permission | undefined => {
+    if (typeof ref !== "string") return isPermission(ref) ? ref : undefined;
+    const found = findPermission(options.policy.permissions, ref);
+    return found?.key === ref ? found : undefined;
+  };
   const intentOf = (
     request: AuthorizationRequest<Permission>,
     batch: boolean,
@@ -241,8 +257,8 @@ export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
     const base = ((): Intent => {
       if (intent === "read" || intent === "write") return intent;
       if (batch) return "read";
-      return isPermission(request.action) &&
-        READ_ACTIONS.has(request.action.action)
+      const action = permissionOf(request.action);
+      return action !== undefined && READ_ACTIONS.has(action.action)
         ? "read"
         : "write";
     })();
@@ -303,7 +319,23 @@ export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
     runtime: AuthorizerRuntime<AnyVersionCache> | undefined,
     batch?: Map<string, Promise<PermDock<V>>>,
   ): Promise<PermDock<V>> => {
-    const key = `permdock:authorizer:[${claimsText(claims, runtime?.memo ?? batch)},${canonicalJson(tenant)},${canonicalJson(intent)}]`;
+    // better-supabase 0.100 names the verified session (user, Auth session and
+    // authorization version); earlier releases and callers without a session
+    // snapshot send none, and the whole claims are the key. The session does
+    // not name the token or the actor, so the claims' `sub`, `act` and `iat`
+    // stay in the key, and a request without claims never reads an instance
+    // built for the session (docs/decisions/0064).
+    const session = runtime?.sessionKey;
+    const who =
+      typeof session === "string" && session !== "" && isRecord(claims)
+        ? `session:${canonicalJson([
+            session,
+            claims["sub"] ?? null,
+            claims["act"] ?? null,
+            claims["iat"] ?? null,
+          ])}`
+        : claimsText(claims, runtime?.memo ?? batch);
+    const key = `permdock:authorizer:[${who},${canonicalJson(tenant)},${canonicalJson(intent)}]`;
     const build = (): Promise<PermDock<V>> =>
       instanceFor(claims, tenant, intent, runtime);
     if (runtime?.memo !== undefined) return runtime.memo.once(key, build);
@@ -319,12 +351,14 @@ export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
     request: AuthorizationRequest<Permission>,
     consume: boolean,
   ): Promise<AuthorizationOutcome> => {
-    const { action } = request;
-    if (!isPermission(action)) return denied("Unknown permission.");
+    const action = permissionOf(request.action);
+    if (action === undefined) return denied("Unknown permission.");
     const { data, trusted } = dataOf(request.resource);
+    const untrusted = request.context.untrusted === true;
     const decision = permdock.decide(action, data, {
       trusted,
       adapter: "better-supabase",
+      ...(untrusted ? { untrusted } : {}),
     });
     if (store === undefined || decision.outcome !== "approval-required") {
       return outcomeOf(decision, action.key);
@@ -364,8 +398,11 @@ export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
         resolve(null, { tenant: null, intent: "read" }),
       ),
     key(ref: Permission): string {
-      if (!isPermission(ref)) throw new TypeError("Not a PermDock permission");
-      return ref.key;
+      const permission = permissionOf(ref);
+      if (permission === undefined) {
+        throw new TypeError("Not a PermDock permission");
+      }
+      return permission.key;
     },
     ...(operations === undefined
       ? {}

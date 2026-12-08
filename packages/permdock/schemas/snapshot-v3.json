@@ -59,6 +59,12 @@
                 "tenant": {
                   "type": "string"
                 },
+                "suspendedIn": {
+                  "$ref": "#/$defs/strings"
+                },
+                "disabledIn": {
+                  "$ref": "#/$defs/strings"
+                },
                 "memberships": {
                   "type": "array",
                   "items": {
@@ -254,6 +260,10 @@
       "additionalProperties": {
         "type": "string"
       }
+    },
+    "self": {
+      "$ref": "#/$defs/strings",
+      "description": "The resources whose instance check with no row reads the principal's own row, sorted."
     },
     "delegated": {
       "$ref": "#/$defs/strings"

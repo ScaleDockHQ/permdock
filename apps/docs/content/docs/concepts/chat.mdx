@@ -34,7 +34,7 @@ const result = await pay(author, { id: "inv_42" });
 
 - **`granted`.** The operation's `data` loaded the row and the author's principal is granted. `value` is the handler's return value.
 - **`denied`.** The author is unlinked, the row is in another tenant, `data` returned nothing (`validation`) or threw (`closure-error`), or the policy denies. The handler does not run.
-- **`approval-required`.** The grant needs an approval. With an `approvals` store, the first call opens one request for the author, permission and row, and returns its `ApprovalPrompt`. A later call while the request is pending returns the same prompt. After an approver approves, the next call runs the handler once; after a rejection or that one run, the command denies until the request expires. Without a store, `prompt` is `null`.
+- **`approval-required`.** The grant needs an approval. With an `approvals` store, the first call opens one request for the author, permission and row, and returns its `ApprovalPrompt`, which names the requester through `principals.display` when the source has it. A later call while the request is pending returns the same prompt. After an approver approves, the next call runs the handler once; after a rejection or that one run, the command denies until the request expires. Without a store, `prompt` is `null`.
 
 Every decision is written to the sink with `adapter: 'chat'` and the operation's name and meta. `getPermDock(author)` returns the author's instance for checks outside a command.
 

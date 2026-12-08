@@ -32,6 +32,65 @@ export type GrantedPermissionsOptions = {
   readonly reachable?: boolean;
 };
 
+/** What `permdock.grantedPermissionSets()` lists permissions for. */
+export type GrantedPermissionSetsOptions = Pick<
+  GrantedPermissionsOptions,
+  "scope" | "reachable"
+> & {
+  /** Default every tenant the subject is a member of (`permdock.tenants()`). */
+  readonly tenants?: readonly string[];
+};
+
+/**
+ * What `grantedPermissions()` lists in each of several tenants, with each
+ * distinct list stored once: `sets[tenants[id]]` is the list of tenant `id`,
+ * ordered by key.
+ */
+export type GrantedPermissionSets = {
+  readonly sets: readonly (readonly Permission[])[];
+  /** The index in `sets` of each tenant's list. */
+  readonly tenants: Readonly<Record<string, number>>;
+};
+
+/** A separator no permission key holds. */
+const KEY_SEPARATOR = "\u0000";
+
+/**
+ * `listOf(tenant)` for each of `tenants`, deduplicated: tenants that list the
+ * same permissions share one set.
+ */
+export function permissionSetsOf(
+  tenants: readonly string[],
+  listOf: (tenant: string) => readonly Permission[],
+): GrantedPermissionSets {
+  const sets: (readonly Permission[])[] = [];
+  const indexOf = new Map<string, number>();
+  const byTenant = new Map<string, number>();
+  for (const tenant of tenants) {
+    if (byTenant.has(tenant)) {
+      continue;
+    }
+    const listed = listOf(tenant).toSorted((left, right) =>
+      left.key < right.key ? -1 : Number(left.key > right.key),
+    );
+    const signature = listed
+      .map((permission) => permission.key)
+      .join(KEY_SEPARATOR);
+    let index = indexOf.get(signature);
+    if (index === undefined) {
+      index = sets.length;
+      sets.push(Object.freeze(listed));
+      indexOf.set(signature, index);
+    }
+    byTenant.set(tenant, index);
+  }
+  // fromEntries defines own properties, so a tenant named `__proto__` is a key like any other.
+  return Object.freeze({
+    sets: Object.freeze(sets),
+    tenants: Object.freeze(Object.fromEntries(byTenant)),
+  });
+}
+
 /**
  * Whether only global roles allow `permission`: it has at least one allow, and
  * every allow is granted to a role with no `on`. Read from the policy's

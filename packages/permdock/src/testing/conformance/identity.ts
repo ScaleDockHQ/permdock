@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 
 import type {
+  CustomRole,
   EntitlementSource,
   Membership,
   MembershipSource,
@@ -52,9 +53,11 @@ export function testMembershipSource(
     readonly policy?: Policy;
     /**
      * Passed to every `membershipsFor`; a source keyed by tenant answers
-     * nothing without one.
+     * nothing without one. `lastUsed` is asked for this tenant.
      */
     readonly tenant?: string;
+    /** The Unix seconds `lastUsed` must answer in `tenant`, by principal id. */
+    readonly lastUsed?: Readonly<Record<string, number>>;
   },
 ): void {
   const query = options.tenant === undefined ? {} : { tenant: options.tenant };
@@ -117,6 +120,23 @@ export function testMembershipSource(
       }
     });
   }
+  const tenant = options.tenant;
+  if (source.lastUsed !== undefined && tenant !== undefined) {
+    it("answers lastUsed in Unix seconds, for the principals asked only", async () => {
+      const asked = options.principals.map((principal) => principal.id);
+      const read = await source.lastUsed?.({ tenant, principals: asked });
+      expect(read).toBeInstanceOf(Map);
+      for (const [id, at] of read ?? []) {
+        expect(asked).toContain(id);
+        expect(Number.isFinite(at) && at >= 0).toBe(true);
+      }
+      if (options.lastUsed !== undefined) {
+        expect(Object.fromEntries(read ?? [])).toStrictEqual(options.lastUsed);
+      }
+      const none = await source.lastUsed?.({ tenant, principals: [] });
+      expect(none?.size).toBe(0);
+    });
+  }
   if (source.version !== undefined) {
     it("reports a finite version or none", async () => {
       for (const principal of options.principals) {
@@ -169,6 +189,11 @@ export function testCustomRoleSource(
      * return each of them with nothing held, as role management needs.
      */
     readonly every?: readonly string[];
+    /**
+     * More tenants to ask for together with `tenant`. A source with
+     * `rolesForMany` must answer for them what `rolesFor` answers for each.
+     */
+    readonly tenants?: readonly string[];
   },
 ): void {
   it("only resolves declared role names", async () => {
@@ -201,6 +226,30 @@ export function testCustomRoleSource(
       expect(
         [...new Set(roles.map((role) => role.name))].toSorted(),
       ).toStrictEqual([...new Set(every)].toSorted());
+    });
+  }
+  const { rolesForMany } = source;
+  if (rolesForMany !== undefined) {
+    it("answers for several tenants what rolesFor answers for each", async () => {
+      const tenants = [
+        ...new Set([options.tenant, ...(options.tenants ?? [])]),
+      ];
+      const keyOf = (role: CustomRole): string =>
+        `${role.tenant ?? ""}\u0000${role.name}`;
+      const byTenantAndName = (left: CustomRole, right: CustomRole): number =>
+        keyOf(left) < keyOf(right) ? -1 : Number(keyOf(left) > keyOf(right));
+      const each: CustomRole[] = [];
+      for (const tenant of tenants) {
+        each.push(...(await source.rolesFor(tenant)));
+      }
+      const many = await rolesForMany.call(source, tenants);
+      for (const role of many) {
+        expect(tenants).toContain(role.tenant);
+      }
+      expect(many.toSorted(byTenantAndName)).toStrictEqual(
+        each.toSorted(byTenantAndName),
+      );
+      expect(await rolesForMany.call(source, [])).toStrictEqual([]);
     });
   }
 }
@@ -270,6 +319,41 @@ export function testDirectoryStore(
       { op: "remove", path: "members", value: [{ value: created.id }] },
     ]);
     expect(await store.groupsFor(home, created.id)).toStrictEqual([]);
+  });
+
+  it("answers the groups that hold a group as a member, which nestedGroups reads", async () => {
+    const stamp = { created: "", lastModified: "" };
+    const member = await store.putUser(home, {
+      id: "",
+      userName: "nell",
+      externalId: "00u_nested",
+      active: true,
+      meta: stamp,
+    });
+    const team = await store.putGroup(home, {
+      id: "g_nested_team",
+      displayName: "Nested team",
+      members: [{ value: member.id }],
+      roles: ["editor"],
+      meta: stamp,
+    });
+    const department = await store.putGroup(home, {
+      id: "g_nested_department",
+      displayName: "Nested department",
+      members: [{ value: team.id }],
+      roles: ["viewer"],
+      meta: stamp,
+    });
+    expect(await store.groupsFor(home, team.id)).toStrictEqual([
+      expect.objectContaining({ id: department.id }),
+    ]);
+    expect(await store.groupsFor(other, team.id)).toStrictEqual([]);
+    const source = directoryMembershipSource(store, { nestedGroups: true });
+    expect(
+      (await source.membershipsFor({ id: "00u_nested" }, { tenant: home })).map(
+        (membership) => membership.via,
+      ),
+    ).toStrictEqual([`group:${team.id}`, `group:${department.id}`]);
   });
 
   it("ends sessions when scimHandler deactivates a user in this store", async () => {
@@ -346,6 +430,31 @@ export function testSettingsSource(
                 kind === "user" || kind === "service" || kind === "feed",
             ),
         ).toBe(true);
+      }
+      const memberships = settings.memberships;
+      if (memberships !== undefined) {
+        expect(
+          memberships.verifiedDomains === undefined ||
+            (Array.isArray(memberships.verifiedDomains) &&
+              memberships.verifiedDomains.every(
+                (domain) =>
+                  typeof domain === "string" &&
+                  domain !== "" &&
+                  !domain.includes("@", 1) &&
+                  !/\s/u.test(domain),
+              )),
+        ).toBe(true);
+        expect(
+          memberships.defaultRole === undefined ||
+            (typeof memberships.defaultRole === "string" &&
+              memberships.defaultRole !== ""),
+        ).toBe(true);
+        for (const flag of [
+          memberships.joinByDomain,
+          memberships.restrictInvitations,
+        ]) {
+          expect(flag === undefined || typeof flag === "boolean").toBe(true);
+        }
       }
       expect(JSON.parse(JSON.stringify(settings))).toStrictEqual(settings);
     }

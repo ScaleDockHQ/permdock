@@ -184,6 +184,51 @@ export function parseOrganizationRoles(
   return out;
 }
 
+/** The `permission` column of an `organizationRole` row is JSON text. */
+function storedStatements(value: unknown): unknown {
+  if (typeof value !== "string") {
+    return value;
+  }
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return parsed;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `organizationRole` rows as the Better Auth adapter returns them, grouped by
+ * organization. A row without an organization or a role name is skipped.
+ */
+export function parseOrganizationRoleRows(
+  value: unknown,
+): Map<string, DynamicOrgRole[]> {
+  const out = new Map<string, DynamicOrgRole[]>();
+  for (const item of unwrapList(value)) {
+    if (!isRecord(item)) {
+      continue;
+    }
+    const tenant = item["organizationId"];
+    const name = item["role"];
+    if (
+      typeof tenant !== "string" ||
+      tenant === "" ||
+      typeof name !== "string" ||
+      name === ""
+    ) {
+      continue;
+    }
+    const roles = out.get(tenant) ?? [];
+    roles.push({
+      name,
+      statements: asStatements(storedStatements(item["permission"])),
+    });
+    out.set(tenant, roles);
+  }
+  return out;
+}
+
 export function statementsCover(
   candidate: BetterAuthStatements,
   required: BetterAuthStatements,

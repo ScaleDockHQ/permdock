@@ -1,6 +1,9 @@
+import type { AppData } from "./app-data.ts";
 import type { OperationRisk } from "./operation-risks.ts";
 import type { Permission, PermissionTree } from "./permission-types.ts";
 
+import { assertAppData } from "./app-data.ts";
+import { freezeDeep } from "./freeze.ts";
 import { OPERATION_RISKS, isOperationRisk } from "./operation-risks.ts";
 import { isForbiddenKey } from "./paths.ts";
 import { isPermission, listPermissions } from "./permission-registry.ts";
@@ -23,14 +26,44 @@ const OPERATION_EFFECTS: readonly OperationEffect[] = Object.freeze([
 ]);
 
 /**
- * Plain JSON a host reads to label, confirm or gate an operation; PermDock
- * never decides on it.
+ * What an approver reads before deciding, one sentence each: why the operation
+ * runs, what it changes, which data it touches and how it is undone.
+ */
+export type OperationExplanation = {
+  readonly intent?: string;
+  readonly impact?: string;
+  readonly data?: string;
+  readonly rollback?: string;
+};
+
+const EXPLANATION_KEYS = ["intent", "impact", "data", "rollback"] as const;
+
+/**
+ * Plain JSON a host reads to label, confirm or gate an operation. PermDock
+ * decides on it only through an `ApprovalPolicy` that names `risk`, `effects`
+ * or `tags`.
  */
 export type OperationMeta = {
   readonly risk?: OperationRisk;
   /** What running the operation does, each effect at most once. */
   readonly effects?: readonly OperationEffect[];
   readonly title?: string;
+  readonly description?: string;
+  /** Whether the effect can be undone after the operation ran. */
+  readonly reversible?: boolean;
+  /**
+   * Seconds after the call in which it can be undone; never with `reversible:
+   * false`.
+   */
+  readonly undoWindow?: number;
+  readonly explanation?: OperationExplanation;
+  /**
+   * The application's own classes, each at most once. An `ApprovalPolicy` may
+   * match on them.
+   */
+  readonly tags?: readonly string[];
+  /** Data the application owns. Plain JSON; PermDock never reads it. */
+  readonly x?: AppData;
 };
 
 /**
@@ -99,13 +132,125 @@ export type OperationMap<
  */
 const NAME = /^[A-Za-z0-9_.-]{1,128}$/u;
 
-const META_KEYS: ReadonlySet<string> = new Set(["risk", "effects", "title"]);
+const META_KEYS: readonly string[] = [
+  "risk",
+  "effects",
+  "title",
+  "description",
+  "reversible",
+  "undoWindow",
+  "explanation",
+  "tags",
+  "x",
+];
 
 export function isOperationEffect(value: unknown): value is OperationEffect {
   return OPERATION_EFFECTS.some((effect) => effect === value);
 }
 
-function readMeta(name: string, value: unknown): OperationMeta {
+function text(name: string, field: string, value: unknown): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "string" || value.trim() === "") {
+    throw new TypeError(
+      `Operation "${name}": meta.${field} must be a non-empty string.`,
+    );
+  }
+  return value;
+}
+
+function readExplanation(
+  name: string,
+  value: unknown,
+): OperationExplanation | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(
+      `Operation "${name}": meta.explanation must be an object.`,
+    );
+  }
+  for (const key of Object.keys(value)) {
+    if (!EXPLANATION_KEYS.some((known) => known === key)) {
+      throw new TypeError(
+        `Operation "${name}": meta.explanation.${key} is not one of ${EXPLANATION_KEYS.join(", ")}.`,
+      );
+    }
+  }
+  const out: { -readonly [K in keyof OperationExplanation]: string } = {};
+  for (const key of EXPLANATION_KEYS) {
+    const sentence = text(name, `explanation.${key}`, Reflect.get(value, key));
+    if (sentence !== undefined) {
+      out[key] = sentence;
+    }
+  }
+  return Object.freeze(out);
+}
+
+function readTags(name: string, value: unknown): readonly string[] | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  const tags = Array.isArray(value)
+    ? value.filter(
+        (tag): tag is string => typeof tag === "string" && tag.trim() !== "",
+      )
+    : undefined;
+  if (
+    !Array.isArray(value) ||
+    tags?.length !== value.length ||
+    new Set(tags).size !== tags.length
+  ) {
+    throw new TypeError(
+      `Operation "${name}": meta.tags must list distinct non-empty strings.`,
+    );
+  }
+  return Object.freeze(tags);
+}
+
+function readUndo(
+  name: string,
+  value: unknown,
+  reversible: boolean | undefined,
+): number | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1) {
+    throw new TypeError(
+      `Operation "${name}": meta.undoWindow must be a whole number of seconds, 1 or more.`,
+    );
+  }
+  if (reversible === false) {
+    throw new TypeError(
+      `Operation "${name}": meta.undoWindow cannot be set with reversible: false.`,
+    );
+  }
+  return value;
+}
+
+function readX(name: string, value: unknown): AppData | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+  try {
+    assertAppData(value, "meta.x");
+  } catch {
+    throw new TypeError(
+      `Operation "${name}": meta.x must be a plain JSON object.`,
+    );
+  }
+  // SAFETY: assertAppData accepted the value, a plain JSON object, and the clone keeps that shape.
+  return freezeDeep(structuredClone(value) as AppData);
+}
+
+/**
+ * The frozen `OperationMeta` of operation `name`. Throws a `TypeError` naming
+ * the field for a key outside the meta fields or a value a field cannot hold.
+ */
+export function readOperationMeta(name: string, value: unknown): OperationMeta {
   if (value === undefined) {
     return Object.freeze({});
   }
@@ -113,17 +258,13 @@ function readMeta(name: string, value: unknown): OperationMeta {
     throw new TypeError(`Operation "${name}": meta must be an object.`);
   }
   for (const key of Object.keys(value)) {
-    if (!META_KEYS.has(key)) {
+    if (!META_KEYS.includes(key)) {
       throw new TypeError(
-        `Operation "${name}": meta.${key} is not one of risk, effects, title.`,
+        `Operation "${name}": meta.${key} is not one of ${META_KEYS.join(", ")}.`,
       );
     }
   }
-  const meta: {
-    risk?: OperationRisk;
-    effects?: readonly OperationEffect[];
-    title?: string;
-  } = {};
+  const meta: { -readonly [K in keyof OperationMeta]: OperationMeta[K] } = {};
   const risk: unknown = Reflect.get(value, "risk");
   if (risk !== undefined) {
     if (!isOperationRisk(risk)) {
@@ -146,14 +287,46 @@ function readMeta(name: string, value: unknown): OperationMeta {
     }
     meta.effects = Object.freeze([...effects]);
   }
-  const title: unknown = Reflect.get(value, "title");
+  const title = text(name, "title", Reflect.get(value, "title"));
   if (title !== undefined) {
-    if (typeof title !== "string" || title.trim() === "") {
+    meta.title = title;
+  }
+  const description = text(
+    name,
+    "description",
+    Reflect.get(value, "description"),
+  );
+  if (description !== undefined) {
+    meta.description = description;
+  }
+  const reversible: unknown = Reflect.get(value, "reversible");
+  if (reversible !== undefined) {
+    if (typeof reversible !== "boolean") {
       throw new TypeError(
-        `Operation "${name}": meta.title must be a non-empty string.`,
+        `Operation "${name}": meta.reversible must be a boolean.`,
       );
     }
-    meta.title = title;
+    meta.reversible = reversible;
+  }
+  const undoWindow = readUndo(
+    name,
+    Reflect.get(value, "undoWindow"),
+    meta.reversible,
+  );
+  if (undoWindow !== undefined) {
+    meta.undoWindow = undoWindow;
+  }
+  const explanation = readExplanation(name, Reflect.get(value, "explanation"));
+  if (explanation !== undefined) {
+    meta.explanation = explanation;
+  }
+  const tags = readTags(name, Reflect.get(value, "tags"));
+  if (tags !== undefined) {
+    meta.tags = tags;
+  }
+  const x = readX(name, Reflect.get(value, "x"));
+  if (x !== undefined) {
+    meta.x = x;
   }
   return Object.freeze(meta);
 }
@@ -181,7 +354,7 @@ function treeLeaf(
  * Binds each named operation to a permission of `permissions`. Throws at
  * definition time for a permission or `results` outside the tree, a name that
  * is not 1 to 128 of `A-Z a-z 0-9 _ . -` or repeats another case-insensitively,
- * a `data` that is not a function, or meta outside the closed lists.
+ * a `data` that is not a function, or meta a field cannot hold.
  */
 export function defineOperations<
   const TDefinitions extends Record<string, OperationDefinition>,
@@ -233,7 +406,7 @@ export function defineOperations<
       resultsValue === undefined
         ? undefined
         : treeLeaf(keys, name, "results", resultsValue);
-    const meta = readMeta(name, Reflect.get(definition, "meta"));
+    const meta = readOperationMeta(name, Reflect.get(definition, "meta"));
     out[name] = Object.freeze({
       name,
       permission,

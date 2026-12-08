@@ -1,4 +1,4 @@
-import type { CustomGrant } from "./custom-roles.ts";
+import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { GranteeMatch } from "./grantee.ts";
 import type { Permission, ResourceNode } from "./permission-types.ts";
 import type { Grant, Policy } from "./policy-types.ts";
@@ -10,6 +10,7 @@ import { compact } from "./compact.ts";
 import { contactMayUse } from "./contact.ts";
 import {
   customGrantsFor,
+  customGrantsOfKey,
   customRoleNames,
   customRoleScope,
   holdsCustomRole,
@@ -113,7 +114,9 @@ export function whereGrant(grant: Grant): Grant {
 /**
  * Every grant the subject may reach, once per membership that holds all of its
  * scoped roles, so a client can check that membership's tenant, team or
- * resource. A scoped role held only globally reaches nothing.
+ * resource. A scoped role held only globally reaches nothing. `only` keeps the
+ * grants of one permission key: the items the full list holds for that key, in
+ * the same order. Its `lookup` is the index `customGrants` came from.
  */
 export function collectSnapshotGrants(
   policy: Policy,
@@ -122,6 +125,7 @@ export function collectSnapshotGrants(
   now: number = nowSeconds(),
   customGrants: readonly CustomGrant[] = customGrantsFor(policy, customRoles),
   mode: "held" | "not-entitled" = "held",
+  only?: { readonly key: string; readonly lookup: CustomRoleLookup },
 ): readonly SnapshotGrantItem[] {
   const skip = (grant: Grant, match: GranteeMatch): boolean =>
     mode === "held"
@@ -132,7 +136,7 @@ export function collectSnapshotGrants(
   const scopes = scopeList(policy.scopes);
   const narrowed = narrowSupportSubject(subject, scopes);
   const declared = declaredRoleNames(policy);
-  const names = customRoleNames(customRoles);
+  const names = only?.lookup ?? customRoleNames(customRoles);
   const global = expandRoleNames(
     narrowed.principal?.roles ?? [],
     declared,
@@ -195,7 +199,9 @@ export function collectSnapshotGrants(
     };
   };
   const out: SnapshotGrantItem[] = [];
-  for (const grant of grantList(policy)) {
+  for (const grant of only === undefined
+    ? grantList(policy)
+    : (policy.index.grantsByKey.get(only.key) ?? [])) {
     if (!contactMayUse(policy, subject, grant)) {
       continue;
     }
@@ -286,7 +292,9 @@ export function collectSnapshotGrants(
     holdersByRole.set(role, made);
     return made;
   };
-  for (const { grant, role } of customGrants) {
+  for (const { grant, role } of only === undefined
+    ? customGrants
+    : customGrantsOfKey(only.lookup, only.key)) {
     if (!contactMayUse(policy, subject, grant)) {
       continue;
     }
@@ -319,7 +327,9 @@ export function collectSnapshotGrants(
   }
   if (mode === "held") {
     for (const grant of supportForbidGrants(policy, narrowed.actor)) {
-      out.push({ grant });
+      if (only === undefined || grant.permission.key === only.key) {
+        out.push({ grant });
+      }
     }
   }
   const fresh = policy.fresh ?? [];

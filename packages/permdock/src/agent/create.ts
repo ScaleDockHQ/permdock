@@ -128,11 +128,23 @@ function unlistedModel(modelId: string): Decision {
   });
 }
 
+/** An `AgentRecord` whose `models` list omits the model. */
+function undelegatedModel(modelId: string): Decision {
+  return freezeDeep({
+    outcome: "denied",
+    denials: [
+      { role: null, reason: "not-delegated", detail: { model: modelId } },
+    ],
+    alternatives: [],
+  });
+}
+
 function decideModelOn(
   permdock: PermDock,
   models: ModelMap | undefined,
   modelId: string,
   adapter: string,
+  agentModels: readonly string[] | undefined,
 ): Decision {
   const permission: Permission | undefined =
     models !== undefined && Object.hasOwn(models, modelId)
@@ -140,6 +152,9 @@ function decideModelOn(
       : undefined;
   if (permission === undefined) {
     return unlistedModel(modelId);
+  }
+  if (agentModels !== undefined && !agentModels.includes(modelId)) {
+    return undelegatedModel(modelId);
   }
   try {
     return permdock.decide(
@@ -171,7 +186,9 @@ export function agentRuntime<
     ...compact({
       actor: options.actor,
       delegation: options.delegation,
+      agents: options.agents,
       tenant: options.tenant,
+      untrusted: options.untrusted,
       store: options.store,
       context: options.context,
       wrap: composeWraps(options.otel, options.wrap),
@@ -193,7 +210,13 @@ export function agentRuntime<
   ): Promise<Decision> => {
     try {
       const permdock = await kernel.instance(context);
-      return decideModelOn(permdock, options.models, modelId, adapter);
+      return decideModelOn(
+        permdock,
+        options.models,
+        modelId,
+        adapter,
+        kernel.agentOf(permdock)?.models,
+      );
     } catch {
       return unlistedModel(modelId);
     }
@@ -211,10 +234,11 @@ export function agentRuntime<
     } catch {
       return [];
     }
+    const agentModels = kernel.agentOf(permdock)?.models;
     return Object.keys(options.models).filter(
       (modelId) =>
-        decideModelOn(permdock, options.models, modelId, adapter).outcome ===
-        "granted",
+        decideModelOn(permdock, options.models, modelId, adapter, agentModels)
+          .outcome === "granted",
     );
   };
 

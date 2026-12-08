@@ -3,8 +3,9 @@ import type { DecideOptions, PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Report } from "../core/request-context.ts";
-import type { Principal } from "../core/subject.ts";
+import type { Delegation, Principal, Subject } from "../core/subject.ts";
 import type { Boundary } from "../core/validation.ts";
+import type { AgentRecord } from "./agent-source.ts";
 import type {
   AgentKernelOptions,
   CheckOptions,
@@ -12,6 +13,7 @@ import type {
   DecideToolOptions,
   ToolBinding,
   ToolVerdict,
+  UntrustedOption,
 } from "./types.ts";
 
 import { resumeDecision, storedApprovalToken } from "../approvals/helpers.ts";
@@ -25,6 +27,8 @@ import {
   requestContext,
 } from "../core/request-context.ts";
 import { resourceRef } from "../core/resource-ref.ts";
+import { isSubject } from "../core/subject.ts";
+import { agentDelegation, loadAgent, NO_DELEGATION } from "./agent-source.ts";
 import { refusalText } from "./denied-text.ts";
 import { modelReason, thrownReason, unmappedReason } from "./reason.ts";
 import { eligiblePreview, stepUpFor } from "./step-up.ts";
@@ -43,6 +47,33 @@ export function approvalTokenOf(context: unknown): string | undefined {
   return typeof token === "string" && token !== "" ? token : undefined;
 }
 
+/**
+ * Whether the adapter's `untrusted` option flags the call: anything but `false`
+ * does, a throw and a rejection included.
+ */
+async function untrustedFrom<TContext>(
+  option: UntrustedOption<TContext> | undefined,
+  context: TContext,
+): Promise<boolean> {
+  if (typeof option !== "function") {
+    return option !== undefined && option !== false;
+  }
+  try {
+    return (await option(context)) !== false;
+  } catch {
+    return true;
+  }
+}
+
+/** `subject` with `delegation` in place of its own; `undefined` removes it. */
+function underDelegation(
+  subject: Subject,
+  delegation: Delegation | undefined,
+): Subject {
+  const { delegation: _own, ...rest } = subject;
+  return delegation === undefined ? rest : { ...rest, delegation };
+}
+
 function runDecide(
   permdock: PermDock,
   permission: Permission,
@@ -53,6 +84,7 @@ function runDecide(
     readonly call: "adapter" | "simulate";
     readonly operation?: NonNullable<DecideOptions["operation"]>;
     readonly args?: unknown;
+    readonly untrusted?: true;
   },
 ): Decision {
   // SAFETY: decide's instance and collection overloads share one implementation that takes either kind.
@@ -121,10 +153,16 @@ export function createAgentKernel<
    * built.
    */
   readonly report: (permdock: PermDock<V> | undefined, error: unknown) => void;
+  /**
+   * The `AgentRecord` an instance this kernel built runs under; `undefined`
+   * without `agents`, for another actor kind and for an agent that is denied.
+   */
+  readonly agentOf: (permdock: PermDock<V>) => AgentRecord | undefined;
 } {
   const options = withApp(policy, given);
   const cache = new WeakMap<object, Promise<PermDock<V>>>();
   const reporters = new WeakMap<PermDock<V>, Report>();
+  const agentRecords = new WeakMap<PermDock<V>, AgentRecord>();
 
   const report = (permdock: PermDock<V> | undefined, error: unknown): void => {
     if (permdock !== undefined) {
@@ -158,16 +196,46 @@ export function createAgentKernel<
       const typedWrap = (created: PermDock<V>): PermDock<V> =>
         // SAFETY: wrap returns the instance it was given, decorated; the vocabulary is unchanged.
         wrap === undefined ? created : (wrap(created) as PermDock<V>);
-      const { permdock, report: reportTo } = await buildReportingInstance({
-        policy,
-        user,
-        sources: options,
-        scope: { tenant, actor, delegation, context: requestValues },
-        errors,
-        wrap: typedWrap,
-      });
-      reporters.set(permdock, reportTo);
-      return permdock;
+      // A full Subject's own actor and delegation win over the options in core.
+      const whole = isSubject(user) ? user : undefined;
+      const acting = whole?.actor ?? actor;
+      const agents = acting === undefined ? undefined : options.agents;
+      const build = (
+        under: Delegation | undefined,
+        forced: boolean,
+      ): ReturnType<typeof buildReportingInstance<TUser, Principal, V>> =>
+        buildReportingInstance({
+          policy,
+          user:
+            forced && whole !== undefined
+              ? underDelegation(whole, under)
+              : user,
+          sources: options,
+          scope: { tenant, actor, delegation: under, context: requestValues },
+          errors,
+          wrap: typedWrap,
+        });
+      if (agents === undefined || acting === undefined) {
+        const { permdock, report: reportTo } = await build(delegation, false);
+        reporters.set(permdock, reportTo);
+        return permdock;
+      }
+      const record = await loadAgent(agents, acting.id, tenant, errors);
+      let made = await build(
+        agentDelegation(record, whole?.delegation ?? delegation),
+        true,
+      );
+      const owned =
+        record?.status === "active" &&
+        record.owner === made.permdock.subject.principal?.id;
+      if (record?.status === "active" && !owned) {
+        made = await build(NO_DELEGATION, true);
+      }
+      reporters.set(made.permdock, made.report);
+      if (owned) {
+        agentRecords.set(made.permdock, record);
+      }
+      return made.permdock;
     })();
     if (typeof context === "object" && context !== null) {
       cache.set(context, built);
@@ -237,6 +305,7 @@ export function createAgentKernel<
           return { ok: false, failure: "no-data", permdock };
         }
       }
+      const untrusted = await untrustedFrom(options.untrusted, context);
       const raw = runDecide(
         permdock,
         binding.permission,
@@ -246,6 +315,7 @@ export function createAgentKernel<
           boundary,
           call: how.call,
           args,
+          untrusted: untrusted ? true : undefined,
           operation:
             binding.meta === undefined
               ? undefined
@@ -486,5 +556,6 @@ export function createAgentKernel<
     tokenFor,
     allowedToolNames,
     report,
+    agentOf: (permdock) => agentRecords.get(permdock),
   };
 }

@@ -17,6 +17,8 @@ export type {
   McpAuthInfo,
   McpErrorContext,
   McpOnError,
+  McpOperationTool,
+  McpOperationTools,
   McpPermDock,
   McpPermDockOptions,
   McpPrincipal,

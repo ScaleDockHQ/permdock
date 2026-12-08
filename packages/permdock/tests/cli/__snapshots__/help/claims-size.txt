@@ -6,7 +6,7 @@ Flags
   --memberships <count>  Memberships the user holds (default 11)
   --roles <count>        Roles in each membership (default 1)
   --scope <name>         Scope name written in each entry (default organization)
-  --budget <bytes>       Byte budget of the memberships claim (default 1024)
+  --budget <bytes>       Byte budget of the memberships claim (default 384)
 
 Global flags
   --cwd --config --json --format --yes --effects-digest --agent --debug --color --help; see permdock --help

@@ -727,9 +727,31 @@ export function postgrestSources(
           (await live(principal.id, context?.memo, scopeTo))?.customRoles ?? []
         ).filter(keep);
       };
+      const heldInMany = async (
+        tenants: readonly string[],
+        context: CustomRoleContext | undefined,
+      ): Promise<CustomRole[]> => {
+        const asked = new Set(tenants);
+        if (asked.size === 0 || onlyDeclared(context?.held)) {
+          return [];
+        }
+        if (subjects !== undefined) {
+          // Started together so the versions of every tenant share one batch.
+          await Promise.allSettled(
+            [...asked].map((tenant) =>
+              rolesVersion(tenant, context?.memo, principal.id),
+            ),
+          );
+        }
+        return (
+          (await live(principal.id, context?.memo))?.customRoles ?? []
+        ).filter((role) => role.tenant !== undefined && asked.has(role.tenant));
+      };
       return {
         rolesFor: (tenant, context) =>
           held(context, (role) => role.tenant === tenant, tenant),
+        // A tenant-scoped subject function answers one tenant per call.
+        ...(tenantScoped ? {} : { rolesForMany: heldInMany }),
         globalRoles: (context) =>
           held(context, (role) => role.scope === "global"),
         sharedRoles: (context) => held(context, (role) => role.shared === true),

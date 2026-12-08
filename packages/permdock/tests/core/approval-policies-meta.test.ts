@@ -97,6 +97,71 @@ describe("ApprovalPolicySource meta matching", () => {
     ).toBe("granted");
   });
 
+  it("matches any listed tag", async () => {
+    const permdock = await instance([
+      { tags: ["finance", "legal"], approval: { by: "finance" } },
+    ]);
+    expect(
+      permdock.decide(permissions.expense.read, small, {
+        operation: { name: "tagged", meta: { tags: ["audit", "finance"] } },
+      }).outcome,
+    ).toBe("approval-required");
+    expect(
+      permdock.decide(permissions.expense.read, small, {
+        operation: { name: "other", meta: { tags: ["audit"] } },
+      }).outcome,
+    ).toBe("granted");
+    expect(
+      permdock.decide(permissions.expense.read, small, {
+        operation: operations.read_expense,
+      }).outcome,
+    ).toBe("granted");
+    expect(permdock.decide(permissions.expense.read, small).outcome).toBe(
+      "granted",
+    );
+  });
+
+  it("needs risk, effects and tags when an entry sets all three", async () => {
+    const permdock = await instance([
+      {
+        risk: ["medium"],
+        effects: ["external"],
+        tags: ["export"],
+        approval: "human",
+      },
+    ]);
+    const meta = { risk: "medium", effects: ["external"] } as const;
+    expect(
+      permdock.decide(permissions.expense.read, small, {
+        operation: { name: "x", meta: { ...meta, tags: ["export"] } },
+      }).outcome,
+    ).toBe("approval-required");
+    expect(
+      permdock.decide(permissions.expense.read, small, {
+        operation: { name: "x", meta },
+      }).outcome,
+    ).toBe("granted");
+  });
+
+  it("validates tags entries", () => {
+    expect(
+      validateApprovalPolicy(policy, { tags: ["finance"], approval: "human" }),
+    ).toStrictEqual({ ok: true });
+    expect(
+      validateApprovalPolicy(policy, { tags: [], approval: "human" }),
+    ).toStrictEqual({ ok: false, problem: "invalid" });
+    expect(
+      validateApprovalPolicy(policy, { tags: [""], approval: "human" }),
+    ).toStrictEqual({ ok: false, problem: "invalid" });
+    expect(
+      validateApprovalPolicy(policy, {
+        // SAFETY: a deliberately invalid entry, as a data store might return.
+        tags: "finance" as never,
+        approval: "human",
+      }),
+    ).toStrictEqual({ ok: false, problem: "invalid" });
+  });
+
   it("never matches a call that names no operation", async () => {
     const permdock = await instance([{ risk: ["low"], approval: "human" }]);
     expect(permdock.decide(permissions.expense.read, small).outcome).toBe(

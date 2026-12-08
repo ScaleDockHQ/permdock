@@ -24,8 +24,8 @@ import { sameId } from "./ids.ts";
 import { internalsOf } from "./internals.ts";
 import { listPermissions } from "./permission-registry.ts";
 import { normalizeAssurance, role } from "./role-builder.ts";
-import { resolveScope, scopeList } from "./scopes.ts";
-import { isMembershipExpired, nowSeconds } from "./tenancy.ts";
+import { resolveScope, rootScope, scopeList } from "./scopes.ts";
+import { isMembershipExpired, isSuspendedIn, nowSeconds } from "./tenancy.ts";
 import { assertDuration, durationOf } from "./time.ts";
 import { decisionToken } from "./token.ts";
 import { isRole } from "./vocabulary.ts";
@@ -243,18 +243,6 @@ export function evaluateBreakGlass(
   return { kind: "granted", obligations };
 }
 
-/**
- * Support memberships (`via: 'support'`) the subject holds that demand an
- * actor.
- */
-export function actorRequiredVias(
-  supports: readonly SupportSpec[],
-): ReadonlySet<string> {
-  return new Set(
-    supports.filter((spec) => spec.actorRequired).map((spec) => spec.role),
-  );
-}
-
 /** Whether a membership is a support membership of one of the given kinds. */
 export function isSupportMembership(
   membership: Membership,
@@ -367,7 +355,11 @@ export function activateFor(
       withinAgrees(scopes, membership.within, input.within),
   );
   if (eligible === undefined) {
-    return activationDenied("no-membership");
+    return activationDenied(
+      scope === rootScope(scopes) && isSuspendedIn(principal, input.id)
+        ? "suspended"
+        : "no-membership",
+    );
   }
   const within = eligible.within;
   if (activation.justification === "required") {

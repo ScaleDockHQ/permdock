@@ -90,6 +90,7 @@ export function composeMemberships(
 ): MembershipSource {
   const listing = sources.filter((source) => source.list !== undefined);
   const versioned = sources.filter((source) => source.version !== undefined);
+  const used = sources.filter((source) => source.lastUsed !== undefined);
   const rolesVersioned = sources.filter(
     (source) => source.customRolesVersion !== undefined,
   );
@@ -150,6 +151,43 @@ export function composeMemberships(
                   );
                 }
                 return [...seen.values()];
+              },
+            );
+          },
+        }),
+    ...(used.length === 0
+      ? {}
+      : {
+          lastUsed(
+            query,
+          ):
+            | ReadonlyMap<string, number>
+            | Promise<ReadonlyMap<string, number>> {
+            return then(
+              all(
+                used.map(
+                  (source) =>
+                    source.lastUsed?.(query) ?? new Map<never, never>(),
+                ),
+              ),
+              (readings) => {
+                const latest = new Map<string, number>();
+                for (const reading of readings) {
+                  if (!(reading instanceof Map)) {
+                    continue;
+                  }
+                  for (const id of query.principals) {
+                    const at: unknown = reading.get(id);
+                    if (
+                      typeof at === "number" &&
+                      at >= 0 &&
+                      at >= (latest.get(id) ?? 0)
+                    ) {
+                      latest.set(id, at);
+                    }
+                  }
+                }
+                return latest;
               },
             );
           },
@@ -272,6 +310,9 @@ export function claimsFirst(
     ...(inner.list === undefined
       ? {}
       : { list: (query) => inner.list?.(query) ?? [] }),
+    ...(inner.lastUsed === undefined
+      ? {}
+      : { lastUsed: (query) => inner.lastUsed?.(query) ?? new Map() }),
     ...(version === undefined ? {} : { version }),
     ...(inner.customRolesVersion === undefined
       ? {}

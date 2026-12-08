@@ -2,6 +2,7 @@ import type { LoadedApprovalPolicies } from "./approval-policies.ts";
 import type { CustomRoleLookup } from "./custom-roles.ts";
 import type { TargetFactory } from "./decide-for.ts";
 import type { AuthEvent } from "./event-types.ts";
+import type { InstanceShared } from "./instance-shared.ts";
 import type {
   DecisionSink,
   MembershipSource,
@@ -26,7 +27,7 @@ import {
 import { scopeList } from "./scopes.ts";
 import {
   customRoleOwnersOf,
-  heldRoleNamesForOwner,
+  heldRoleNamesByOwner,
   tenantsOf,
 } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
@@ -74,6 +75,11 @@ export type InstanceEnv = {
    * for the same key is not made again.
    */
   readonly memo?: SourceMemo;
+  /**
+   * What the instance this one was built from derived; `buildInstance` starts a
+   * new store when absent or derived with other custom roles.
+   */
+  readonly shared?: InstanceShared;
 };
 
 /**
@@ -107,7 +113,7 @@ export function deriveEnv(
           subject.principal === null
             ? undefined
             : (subject.principal.roles ?? []),
-          (owner) => heldRoleNamesForOwner(subject.principal, scopes, owner),
+          heldRoleNamesByOwner(subject.principal, scopes),
           base.memo,
         );
   const names =

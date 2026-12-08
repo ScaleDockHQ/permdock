@@ -177,7 +177,7 @@ export const smtpTransport: EmailTransport = {
 
 ## Approval prompts
 
-`approvalPrompt(request, { operation })` turns a pending approval request into `ApprovalPrompt` v1: the request `id`, permission, scope, resource, requester, tenant, detail, `createdAt`, `expiresAt` and the operation's name, title, risk and effects. It never carries the approval token, the requester's roles or the membership. `approvalUrlFor(prompt, url)` appends the encoded id to the app's https approval page.
+`approvalPrompt(request, { operation })` turns a pending approval request into `ApprovalPrompt` v1: the request `id`, permission, scope, resource, requester, tenant, detail, `createdAt`, `expiresAt` and the operation's name, title, risk, effects, description, `reversible`, `undoWindow`, explanation and tags. It never carries the approval token, the requester's roles or the membership. Pass `display`, the answer of `principalDisplay(principals, [requesterId])`, and `requester.principal.name` holds the requester's display name; without an entry the prompt names the requester by id. `approvalUrlFor(prompt, url)` appends the encoded id to the app's https approval page.
 
 `approvalEmail` from `permdock/resend` and `approvalCard` from `permdock/chat-sdk` render a prompt. Send it to the approvers with `deliver`, gated on a permission every approver holds, and pass `{ approval: prompt.id }` so each event names the request.
 

@@ -13,8 +13,20 @@ const NOISE_FLOOR_MS = 0.05;
 /** The same floor per item of a capped measurement, in ms. */
 const NOISE_FLOOR_PER_ITEM_MS = 0.001;
 
-const PER_CALL = ["instanceBuild", "can", "where", "snapshotFor"] as const;
-const CAPPED = ["filter100k", "mayUse300", "decideIds1000"] as const;
+const PER_CALL = [
+  "instanceBuild",
+  "can",
+  "where",
+  "snapshotFor",
+  "snapshotCan",
+  "filterIds",
+] as const;
+const CAPPED = [
+  "filter100k",
+  "mayUse300",
+  "decideIds1000",
+  "tenantLoop1000",
+] as const;
 
 type Row = Readonly<Record<string, unknown>>;
 

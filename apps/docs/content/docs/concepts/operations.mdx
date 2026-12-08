@@ -1,6 +1,6 @@
 ---
 title: Operations
-description: defineOperations binds each action an application exposes to one permission leaf, with a data loader, a results permission and risk meta. Agent tools, automations, chat commands and approval prompts read the same frozen table by name.
+description: defineOperations binds each action an application exposes to one permission leaf, with a data loader, a results permission and meta such as risk, effects, reversibility and tags. Agent tools, automations, chat commands and approval prompts read the same frozen table by name, and decidePlan simulates a list of calls.
 ---
 
 `defineOperations(permissions, definitions)` names the actions an application exposes and binds each to one permission. Agent tools, automations, chat commands and approval prompts read the same table instead of each keeping its own.
@@ -16,6 +16,10 @@ export const operations = defineOperations(permissions, {
       risk: "high",
       effects: ["send", "external"],
       title: "Send invoice",
+      description: "Emails the invoice to the customer's billing contact.",
+      reversible: false,
+      explanation: { impact: "The customer receives the invoice at once." },
+      tags: ["finance"],
     },
   },
   listInvoices: {
@@ -32,33 +36,77 @@ It returns a frozen `OperationMap`. Each entry is a frozen `Operation` `{ name, 
 | `permission` | The leaf a caller must hold to run the operation                                                                      |
 | `data`       | Loads the row the check runs on from the input; `OperationInput<typeof operations.sendInvoice>` is its parameter type |
 | `results`    | The leaf each result row is filtered by                                                                               |
-| `meta`       | `{ risk?, effects?, title? }`; `{}` when absent                                                                       |
+| `meta`       | The fields below; `{}` when absent                                                                                    |
 
-`risk` is one of `low`, `medium`, `high`, `critical`, exported in that order as `OPERATION_RISKS` with the guard `isOperationRisk`. `effects` lists distinct values of `read`, `write`, `delete`, `send`, `spend`, `external`. A host reads `meta` to label, confirm or gate an operation; PermDock never decides on it.
+| Meta field    | Value                                                                                                                              |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `risk`        | One of `low`, `medium`, `high`, `critical`, exported in that order as `OPERATION_RISKS` with the guard `isOperationRisk`           |
+| `effects`     | Distinct values of `read`, `write`, `delete`, `send`, `spend`, `external`                                                          |
+| `title`       | A short label                                                                                                                      |
+| `description` | One or two sentences on what the operation does                                                                                    |
+| `reversible`  | Whether the effect can be undone after the operation ran                                                                           |
+| `undoWindow`  | Seconds after the call in which it can be undone: a whole number, 1 or more, never with `reversible: false`                        |
+| `explanation` | `{ intent?, impact?, data?, rollback? }`, one sentence each: why it runs, what it changes, which data it touches, how it is undone |
+| `tags`        | The application's own classes, distinct non-empty strings                                                                          |
+| `x`           | Plain JSON the application owns; PermDock never reads it                                                                           |
+
+A host reads `meta` to label, confirm or gate an operation. PermDock decides on it in one place: an [approval policy](/docs/adapters/approvals#approval-policies-as-data) may name `risk`, `effects` or `tags`, and then applies to a call of an operation whose meta matches.
 
 `defineOperations` throws at definition time for:
 
 - a `permission` or `results` outside `permissions` (matched by key);
 - a `data` that is not a function;
-- meta outside those lists;
+- a meta key outside the table, a `risk` or effect outside its list, an empty string, a repeated effect or tag, or an `x` that is not plain JSON;
 - a name that is not 1 to 128 of `A-Z a-z 0-9 _ . -`, or that repeats another name case-insensitively.
 
 ## Where operations are read
 
-| Reader                                         | What it takes from an operation                                                                                                              |
-| ---------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Agents](/docs/concepts/agents)                | `decideOperation(name, input, ctx)` loads the row through `data` and decides `permission`; `filterResults` applies `results`                 |
-| [Automations](/docs/concepts/automations)      | An automation lists the operations it runs; a run is narrowed to their permissions                                                           |
-| [Chat](/docs/concepts/chat)                    | `protect(operation, handler)` decides a chat command as its author                                                                           |
-| [oRPC](/docs/adapters/orpc#operations-router)  | `operationsRouter(operations, routes)` builds one procedure per operation, guarded by `permission` and `data`                                |
-| [Delivery](/docs/concepts/delivery)            | `approvalPrompt(request, { operation })` puts `meta.title` and `meta.risk` in the approval email or card                                     |
-| [Catalog](/docs/concepts/wire-formats#catalog) | `permdock collect` writes `{ name, permission, results?, meta }` with permission keys when `permdock.config.ts` names an `operations` module |
+| Reader                                          | What it takes from an operation                                                                                                              |
+| ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Agents](/docs/concepts/agents)                 | `decideOperation(name, input, ctx)` loads the row through `data` and decides `permission`; `filterResults` applies `results`                 |
+| [Automations](/docs/concepts/automations)       | An automation lists the operations it runs; a run is narrowed to their permissions                                                           |
+| [Chat](/docs/concepts/chat)                     | `protect(operation, handler)` decides a chat command as its author                                                                           |
+| [oRPC](/docs/adapters/orpc#operations-router)   | `operationsRouter(operations, routes)` builds one procedure per operation, guarded by `permission` and `data`                                |
+| [MCP](/docs/adapters/mcp#operations)            | A tool registered with `operation` is checked on the operation's permission and row; `registerOperationTools` adds the discovery tools       |
+| [AI SDK](/docs/adapters/ai-sdk#discovery-tools) | `operationTools(context)` returns `search_operations`, `describe_operation` and `call_operation`                                             |
+| [Delivery](/docs/concepts/delivery)             | `approvalPrompt(request, { operation })` puts the title, risk, description, reversibility and explanation in the approval email or card      |
+| [Catalog](/docs/concepts/wire-formats#catalog)  | `permdock collect` writes `{ name, permission, results?, meta }` with permission keys when `permdock.config.ts` names an `operations` module |
 
 With `operations: "./src/operations.ts"` in `permdock.config.ts`, `permdock collect` writes the map to the catalog as `operations`. [Doctor](/docs/cli/doctor) PD067 reports an operation whose `permission` or `results` key the configured permissions module does not declare.
+
+## Deciding a plan
+
+`decidePlan(permdock, operations, calls)` answers what a list of calls would get before any of them runs. An agent that plans five steps learns that the fourth is denied without having run the first three.
+
+```ts
+import { decidePlan } from "permdock";
+
+const plan = await decidePlan(permdock, operations, [
+  { operation: "listInvoices" },
+  { operation: "sendInvoice", input: { id: "inv_1" } },
+]);
+// plan.outcome: 'denied' | 'approval-required' | 'granted', the worst step
+// plan.steps[1]: { operation: 'sendInvoice', permission, decision }
+```
+
+Each step is decided as `permdock.simulate` decides: no limit is consumed, no approval request is created, and a server instance emits one `simulate` event for the plan. The row comes from the operation's `data` and is validated against the resource schema as tool arguments are. Approval policies see the operation's name and meta, so a step a `risk` policy gates answers `approval-required`.
+
+| Step                                                                | Decision                                         |
+| ------------------------------------------------------------------- | ------------------------------------------------ |
+| A name `operations` does not list                                   | `denied`, reason `undocumented`                  |
+| An agent actor whose `tools` list leaves the operation out          | `denied`, reason `agent-tool-not-delegated`      |
+| A `data` loader that throws, or an instance operation without a row | `denied`, reason `validation`                    |
+| Anything else                                                       | What `decide` would answer, without side effects |
+
+`decidePlan(permdock, operations, calls, { untrusted: true })` decides every step as a call from a run that has read [outside content](/docs/concepts/agents#outside-content), so an approval policy with `untrusted: true` answers the plan as it will answer the calls. Only `true` counts. An agent adapter reads its `untrusted` option on the calls it decides, not on a plan, so pass the same run state here.
+
+A plan is not an approval. One approval that covers several calls is not supported: each step that answers `approval-required` gets its own token when the call is made. A snapshot instance decides each step through its own `simulate`, without approval policies.
 
 ## Why
 
 - **One table per application.** The same action reached from REST, MCP, an AI tool, an automation and a chat command otherwise gets a lookup table per entry point, and they drift apart.
 - **An operation names a leaf.** Operations are not a second permission vocabulary. Grants, snapshots, RLS and the catalog stay keyed by permission, and an operation only says which leaf an action needs and how to load its row.
 - **MCP tool-name characters.** An operation name becomes a tool name unchanged, so it uses the characters MCP 2025-11-25 recommends for tool names. Names that differ only in case are refused because chat commands and some tool hosts compare names case-insensitively.
-- **Closed meta lists.** A host can only gate on `risk` and `effects` if every operation uses the same words, so an unknown value throws instead of passing through.
+- **Closed meta lists.** A host can only gate on `risk` and `effects` if every operation uses the same words, so an unknown value throws instead of passing through. An application's own classes go in `tags`, which approval policies match, or in `x`, which PermDock never reads. Adding a word to `effects` would change what every policy that names an effect means.
+- **Reversibility is meta, not a decision input.** `reversible` and `undoWindow` say what an approver should know before answering. PermDock cannot undo a call, so it does not treat a reversible operation as safer; a policy that wants that names `tags` or `risk`.
+- **A plan simulates.** A pre-flight that consumed quota or parked approvals would charge a user for steps the agent drops after reading the answer. Deciding again at call time is what keeps a plan from becoming a grant.

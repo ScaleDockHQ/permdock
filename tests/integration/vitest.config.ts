@@ -9,6 +9,7 @@ const NO_DATABASE = [
   "src/http/**/*.test.ts",
   "src/supabase-pipeline.test.ts",
   "src/supabase-claim-fixtures.test.ts",
+  "src/better-supabase-agent-tools.test.ts",
 ];
 
 const library = path.resolve(import.meta.dirname, "../../packages/permdock");

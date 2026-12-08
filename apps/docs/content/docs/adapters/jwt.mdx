@@ -73,7 +73,7 @@ const subject = await subjectFromJwt(token, {
 | `subjectFromJwt(token, options)`                              | Verifies one token and returns a `Subject`. `token` may be `undefined` or `null` (no header), in which case the result is anonymous without an audit event. Never throws. Each call builds a new verifier and fetches Discovery and the JWKS with no cache: use `jwtSubjectResolver` for a server.                                                                                                                                                                                                                                            |
 | `jwtSubjectResolver(options)`                                 | Returns `(token, request?) => Promise<Subject>` with a cached Discovery document and JWKS. Use one resolver per issuer for the life of the process; pass it as the `subject` option of a server adapter.                                                                                                                                                                                                                                                                                                                                      |
 | `verifyDpopProof(request, claims, accessToken?, { replay }?)` | Checks the `DPoP` header of `request` against `claims.cnf.jkt`: an asymmetric `alg` and a public `jwk` only, proof signature, `htm` match, `htu` against the request URI without its query and fragment (RFC 9449 section 4.3), `iat` window, `ath` hash of the access token. With `replay`, a proof without a `jti`, or with a `jti` the same key used in the last 60 seconds, is invalid. Returns `{ ok: true }` or `{ ok: false, cause }`. Called automatically when `sender: 'dpop'`; exported for adapters that verify tokens elsewhere. |
-| `joseTokenVerifier(options)`                                  | The built-in `TokenVerifier`: `jwks` or `discovery`, `algorithms`, `typ`, `audience`, `clockTolerance`, `decryptionKeys`. Exported so `permdock/ssf`, `permdock/cloud` and your own code verify PermDock's signed outputs and SETs with the same rules ([extension interfaces](/docs/concepts/extension-interfaces)).                                                                                                                                                                                                                         |
+| `joseTokenVerifier(options)`                                  | The built-in `TokenVerifier`: `jwks` or `discovery`, `algorithms`, `typ`, `audience`, `clockTolerance`, `decryptionKeys`, `memo`. Exported so `permdock/ssf`, `permdock/cloud` and your own code verify PermDock's signed outputs and SETs with the same rules ([extension interfaces](/docs/concepts/extension-interfaces)).                                                                                                                                                                                                                 |
 | `joseTokenSigner({ key, alg, kid, issuer, audience })`        | The built-in `TokenSigner`: signs a payload as compact JWS with a `vnd.permdock.*+jwt` `typ`. `issuer` is required; `audience` is the default `aud`. Used by `permdock.snapshot({ signer })`, `approvalsHandler({ signer })` and `permdock/cloud` ([wire formats](/docs/concepts/wire-formats)).                                                                                                                                                                                                                                              |
 | `subjectFromCapability(token, options)`                       | Verifies a `vnd.permdock.capability+jwt` share link and returns the `link` subject it acts as: one resource membership, narrowed by `delegation.scopes` when the capability lists permissions. `issuer` and `audience` are required. Never throws ([link capabilities](/docs/concepts/capabilities)).                                                                                                                                                                                                                                         |
 | `subjectFromIntrospection(response, options)`                 | Maps an RFC 7662 or RFC 9767 introspection response (`active`, `access` / `scope`, `key`, `sub`, `iss`, `instance_id` / `client_id`) to the same `Subject` shape; `active` other than `true` is anonymous. With `audience` set, `aud` must contain it; with `issuer` set, a response whose `iss` differs is anonymous, and a response without `iss` has no `principal.issuer`. The HTTP call to the introspection endpoint is yours ([GNAP](/docs/standards/watch-list#gnap), [delegation](/docs/security/delegation)).                       |
@@ -120,6 +120,31 @@ Option notes:
 - Concurrent requests share one in-flight discovery or JWKS fetch. Each fetch is aborted after `jwksCache.timeout` milliseconds (default 5000) and then counts as `jwks-unavailable` or `discovery-unavailable`, so a slow identity provider cannot hold requests open.
 - A fetch error keeps the previous key set until it expires, then fails closed: tokens are rejected with cause `jwks-unavailable` (or `discovery-unavailable` when the document itself could not be fetched and none is cached). Nothing is ever verified against an empty or partially fetched set.
 - Key rotation with a standby key (Supabase's standby / current / previously used / revoked model, or any issuer that publishes the next key ahead of time) needs no configuration: the new `kid` is found on the next refetch.
+
+### Verified-token memo
+
+`memo` keeps the result of a successful verification, so a token that arrives again is not verified again:
+
+```ts
+const resolve = jwtSubjectResolver({
+  discovery: "https://login.example.com",
+  audience: "https://api.example.com",
+  memo: true, // or { maxEntries: 1000, maxAgeMs: 60_000 }
+});
+```
+
+| Key          | What                                                                  | Default |
+| ------------ | --------------------------------------------------------------------- | ------- |
+| `maxEntries` | Tokens kept. The least recently used one is dropped first. At least 1 | 1,000   |
+| `maxAgeMs`   | The longest a verified token answers without being verified again     | 60,000  |
+
+- The memo is off by default and belongs to the verifier object: two verifiers share nothing. `jwtSubjectResolver` and a `joseTokenVerifier` the app keeps hold one for their lifetime. `subjectFromJwt` builds a verifier per call, so `memo` saves nothing there; pass one `joseTokenVerifier({ memo: true })` as its `verifier` instead.
+- A hit is never answered at or after the token's `exp`; `clockTolerance` does not extend it. A token with no numeric `exp` is not kept, and neither is a failed verification, so a rejected token is verified on every call.
+- An entry is keyed by the token and the `issuer`, `audience`, `typ` and `clockTolerance` of the call, so a token verified for one audience does not answer for another.
+- Concurrent calls with the same token share one verification, and the claims a hit returns are frozen.
+- `purgeKeys()` empties the memo, and so does a fetched key list that replaces the previous one.
+
+A hit does not reach the key set. A token signed by a key the issuer has removed therefore keeps answering until its entry ends or the key list is fetched again, at most `maxAgeMs` after the JWKS cache would have dropped the key. Set `maxAgeMs` no higher than the delay the app accepts, and leave `memo` off where every request must be checked against the current keys.
 
 ### Link capabilities
 

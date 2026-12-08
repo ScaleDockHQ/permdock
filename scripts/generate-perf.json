@@ -28,6 +28,7 @@
     }
   },
   "scale": {
+    "platform": "linux",
     "generateCold": {
       "ms": 3582,
       "rssKb": 512052,

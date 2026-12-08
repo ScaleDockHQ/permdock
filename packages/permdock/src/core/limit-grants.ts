@@ -21,6 +21,16 @@ export function assertLimit(
     );
   }
   if (
+    limit.by !== undefined &&
+    limit.by !== "principal" &&
+    limit.by !== "actor" &&
+    limit.by !== "credential"
+  ) {
+    throw new Error(
+      `PermDock: limit by on '${permissionKey}' must be 'principal', 'actor' or 'credential'`,
+    );
+  }
+  if (
     limit.mode !== undefined &&
     limit.mode !== "hard" &&
     limit.mode !== "soft"
@@ -53,6 +63,7 @@ export function normalizeLimit(
   return {
     count: limit.count,
     per: limit.per,
+    ...(limit.by === undefined ? {} : { by: limit.by }),
     ...(limit.mode === undefined ? {} : { mode: limit.mode }),
     ...(limit.alertAt === undefined ? {} : { alertAt: limit.alertAt }),
   };

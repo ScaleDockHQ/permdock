@@ -466,6 +466,150 @@ describe(betterAuthCustomRoleSource, () => {
     });
     await expect(source.rolesFor("o_acme")).resolves.toStrictEqual([]);
   });
+
+  const assignable = [
+    { name: "member", statements: { post: ["read", "create"] } },
+  ];
+  const stored = [
+    {
+      organizationId: "o_acme",
+      role: "billing-admin",
+      permission: '{"post":["read","create"]}',
+    },
+    {
+      organizationId: "o_beta",
+      role: "viewer",
+      permission: '{"post":["read"]}',
+    },
+    { organizationId: "o_other", role: "stray", permission: "{}" },
+    { organizationId: "o_beta", role: "broken", permission: "{" },
+    { role: "nowhere", permission: "{}" },
+  ];
+
+  it("reads the roles of several organizations in one adapter read", async () => {
+    const queries: unknown[] = [];
+    const source = betterAuthCustomRoleSource(
+      {
+        $context: Promise.resolve({
+          adapter: {
+            findMany: async (query) => {
+              queries.push(query);
+              return stored;
+            },
+          },
+        }),
+        api: {
+          listOrganizationRoles: async () => {
+            throw new Error("not read");
+          },
+        },
+      },
+      { assignable },
+    );
+    await expect(
+      source.rolesForMany?.(["o_acme", "o_beta", "o_acme"]),
+    ).resolves.toStrictEqual([
+      { tenant: "o_acme", name: "billing-admin", includes: ["member"] },
+      { tenant: "o_beta", name: "viewer", includes: [] },
+      { tenant: "o_beta", name: "broken", includes: [] },
+    ]);
+    expect(queries).toStrictEqual([
+      {
+        model: "organizationRole",
+        where: [
+          {
+            field: "organizationId",
+            value: ["o_acme", "o_beta"],
+            operator: "in",
+          },
+        ],
+        limit: 5000,
+      },
+    ]);
+    await expect(source.rolesForMany?.([])).resolves.toStrictEqual([]);
+    expect(queries).toHaveLength(1);
+  });
+
+  it("reads each organization through the role API when the adapter cannot answer", async () => {
+    const api = {
+      listOrganizationRoles: async (args?: {
+        readonly query?: { readonly organizationId?: string };
+      }) => [
+        {
+          role: `auditor-${args?.query?.organizationId ?? ""}`,
+          permission: { post: ["read"] },
+        },
+      ],
+    };
+    const expected = [
+      { tenant: "o_acme", name: "auditor-o_acme", includes: [] },
+      { tenant: "o_beta", name: "auditor-o_beta", includes: [] },
+    ];
+    await expect(
+      betterAuthCustomRoleSource({ api }).rolesForMany?.(["o_acme", "o_beta"]),
+    ).resolves.toStrictEqual(expected);
+    const throwing = betterAuthCustomRoleSource({
+      $context: Promise.resolve({
+        adapter: {
+          findMany: async () => {
+            throw new Error("down");
+          },
+        },
+      }),
+      api,
+    });
+    await expect(
+      throwing.rolesForMany?.(["o_acme", "o_beta"]),
+    ).resolves.toStrictEqual(expected);
+    const full = betterAuthCustomRoleSource({
+      $context: Promise.resolve({
+        adapter: {
+          findMany: async () => Array.from({ length: 5000 }, () => stored[0]),
+        },
+      }),
+      api,
+    });
+    await expect(
+      full.rolesForMany?.(["o_acme", "o_beta"]),
+    ).resolves.toStrictEqual(expected);
+  });
+});
+
+describe("betterAuthCustomRoleSource conformance over the adapter", () => {
+  const roles: Readonly<Record<string, string>> = {
+    o_acme: "billing-admin",
+    o_beta: "viewer",
+  };
+  testCustomRoleSource(
+    betterAuthCustomRoleSource(
+      {
+        $context: Promise.resolve({
+          adapter: {
+            findMany: async () =>
+              Object.entries(roles).map(([organizationId, role]) => ({
+                organizationId,
+                role,
+                permission: '{"post":["read","create"]}',
+              })),
+          },
+        }),
+        api: {
+          listOrganizationRoles: async (args) => [
+            {
+              role: roles[args?.query?.organizationId ?? ""],
+              permission: { post: ["read", "create"] },
+            },
+          ],
+        },
+      },
+      {
+        assignable: [
+          { name: "member", statements: { post: ["read", "create"] } },
+        ],
+      },
+    ),
+    { tenant: "o_acme", tenants: ["o_beta"], declared: ["member"] },
+  );
 });
 
 describe(onRoleChange, () => {

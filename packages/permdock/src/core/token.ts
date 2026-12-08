@@ -78,6 +78,22 @@ export function tokenPayload(
 }
 
 /**
+ * Throws where `tokenPayload` does: when the data a token would bind cannot be
+ * read. For a caller that drops the token.
+ */
+export function readTokenPayload(
+  resourceId: string,
+  data: unknown,
+  args: unknown,
+): void {
+  if (args !== undefined) {
+    canonicalJson(args);
+  } else if (resourceId === "*" && data !== undefined) {
+    canonicalJson(data);
+  }
+}
+
+/**
  * `source` names what decided: the policy fingerprint, `snapshot:<issuedAt>` or
  * the PDP provider. `version` is set only for an approval that goes stale on a
  * resource change; without it the payload, and so every other token, is

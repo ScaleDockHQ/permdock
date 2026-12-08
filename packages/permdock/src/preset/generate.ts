@@ -488,6 +488,7 @@ export const { toolApproval, needsApproval, capabilityMiddleware } =
       path: `${ctx.src}/mcp.ts`,
       contents: `import { createPermDock } from "permdock/mcp";
 
+import { operations } from "./operations";
 import { app } from "./permdock";
 import type { User } from "./policy";
 
@@ -496,9 +497,12 @@ function userFor(_authInfo: unknown): User | null {
   return null;
 }
 
-// protectServer(new McpServer(...)) returns a server whose registerTool takes a permission.
+// protectServer(new McpServer(...)) returns a server whose registerTool takes a
+// permission or an operation, and whose registerOperationTools adds
+// search_operations, describe_operation and call_operation.
 export const { protectServer } = createPermDock(app, {
   subject: (authInfo) => userFor(authInfo),
+  operations,
 });
 `,
       kind: "owned",
@@ -515,25 +519,96 @@ function keysFile(ctx: Context): GeneratedFile[] {
   return [
     {
       path: `${ctx.src}/keys.ts`,
-      contents: `import { type PermDock, decideCredential } from "permdock";
+      contents: `import {
+  type PermDock,
+  credentialPermissions,
+  decideCredential,
+} from "permdock";
 
 import { permissions } from "./permissions";
 
+/** What a read-only key asks for. */
+const READ = [permissions.${resource.name}.read, permissions.${resource.name}.list];
+
+/**
+ * What the signed-in user may put on a read-only key and what they may not,
+ * for a key form. A listing, never a decision: decideReadKey decides.
+ */
+export function readKeyPermissions(permdock: PermDock) {
+  return credentialPermissions(
+    permdock,
+    { permissions: READ },
+    { kind: "service" },
+  );
+}
+
 /**
  * Decides whether the signed-in user may create a read-only key for
- * ${resource.name}s${ctx.has("tenancy") ? " in their organisation" : ""}. Store the granted credential's hash; show the
- * key once.
+ * ${resource.name}s${ctx.has("tenancy") ? " in their organisation" : ""}, valid until \`expiresAt\` (RFC 3339). A key
+ * with no expiry is refused unless the credential settings allow one. Store
+ * the granted credential's hash; show the key once.
  */
-export function decideReadKey(permdock: PermDock, id: string) {
+export function decideReadKey(
+  permdock: PermDock,
+  id: string,
+  expiresAt: string,
+) {
   return decideCredential(permdock, {
     kind: "service",
     id,
     principal: \`service:\${id}\`,
     tenant: permdock.subject.principal?.tenant ?? "",
     roles: ["${ctx.domain.demoRole}"],
-    permissions: [permissions.${resource.name}.read, permissions.${resource.name}.list],
+    permissions: READ,
     name: "read-only key",
+    expiresAt,
   });
+}
+`,
+      kind: "owned",
+    },
+  ];
+}
+
+function invitationsFile(ctx: Context): GeneratedFile[] {
+  if (!ctx.has("invitations")) {
+    return [];
+  }
+  return [
+    {
+      path: `${ctx.src}/invitations.ts`,
+      contents: `import {
+  type Invitation,
+  type PermDock,
+  decideInvitation,
+  decideJoin,
+} from "permdock";
+
+/**
+ * Decides whether the signed-in user may invite \`email\` to their organisation
+ * as a ${ctx.domain.demoRole}. Store the granted invitation in your own table and send the
+ * email yourself.
+ */
+export function decideInvite(permdock: PermDock, email: string) {
+  return decideInvitation(permdock, {
+    scope: "tenant",
+    id: permdock.subject.principal?.tenant ?? "",
+    invitee: { email },
+    roles: ["${ctx.domain.demoRole}"],
+  });
+}
+
+/**
+ * Decides whether the signed-in user may take up \`invitation\`, which you
+ * loaded from your own table. \`email\` and \`emailVerified\` come from your
+ * identity provider, never from the request. Write the granted membership.
+ */
+export function decideAccept(
+  permdock: PermDock,
+  invitation: Invitation,
+  identity: { readonly email: string; readonly emailVerified: boolean },
+) {
+  return decideJoin(permdock, { invitation, ...identity });
 }
 `,
       kind: "owned",
@@ -593,6 +668,12 @@ function recipesFor(ctx: Context): string[] {
   if (ctx.has("plans")) {
     web.push("upgrade-prompt");
   }
+  if (ctx.has("invitations")) {
+    web.push("invite-member-form");
+  }
+  if (ctx.has("api-keys")) {
+    web.push("api-key-form");
+  }
   const native = [
     "gated-button",
     ...(ctx.has("plans") ? ["upgrade-prompt"] : []),
@@ -639,6 +720,7 @@ function docsFor(ctx: Context): string[] {
     "decision-log": "/docs/concepts/audit-and-observability",
     "api-keys": "/docs/concepts/credentials",
     rls: "/docs/adapters/rls",
+    invitations: "/docs/concepts/ownership",
   };
   for (const feature of ctx.preset.features) {
     const page = byFeature[feature];
@@ -700,6 +782,7 @@ export function generatePreset(
       ...frameworkFiles(ctx),
       ...agentFiles(ctx),
       ...keysFile(ctx),
+      ...invitationsFile(ctx),
       configFile(ctx),
     ]),
     dependencies: Object.freeze(dependenciesFor(ctx)),

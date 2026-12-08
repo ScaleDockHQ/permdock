@@ -75,6 +75,9 @@ function namedFilters(
   return filters;
 }
 
+/** `namedFilters` by membership, for the grants of one `collect`. */
+type NamedFilters = Map<Membership, readonly Condition[] | null>;
+
 /**
  * The row filters a grant's membership implies, or `null` when the grant
  * reaches no row in this scope (another tenant, no active tenant, expired).
@@ -82,7 +85,8 @@ function namedFilters(
 function scopeFilters(
   grant: SnapshotGrant,
   scope: WhereScope,
-): Condition[] | null {
+  named: NamedFilters,
+): readonly Condition[] | null {
   if (grant.scope === undefined) {
     return [];
   }
@@ -91,9 +95,15 @@ function scopeFilters(
     return null;
   }
   if (typeof grant.scope === "string") {
-    return membership.scope === grant.scope
-      ? namedFilters(membership, scope)
-      : null;
+    if (membership.scope !== grant.scope) {
+      return null;
+    }
+    let filters = named.get(membership);
+    if (filters === undefined) {
+      filters = namedFilters(membership, scope);
+      named.set(membership, filters);
+    }
+    return filters;
   }
   const on = membership.on;
   if (on === undefined) {
@@ -143,8 +153,9 @@ function all(conditions: readonly Condition[]): Condition {
 function scopedCondition(
   grant: SnapshotGrant,
   scope: WhereScope,
+  named: NamedFilters,
 ): Condition | null | "always" {
-  const filters = scopeFilters(grant, scope);
+  const filters = scopeFilters(grant, scope, named);
   if (filters === null) {
     return null;
   }
@@ -198,6 +209,7 @@ function collect(
 ): Omit<WhereResult, "subject"> {
   const none: WhereResult["condition"] = { op: "or", conditions: [] };
   const partial = grants.some((grant) => grant.portable === false);
+  const named: NamedFilters = new Map();
   const denies: {
     readonly grant: SnapshotGrant;
     readonly condition: Condition;
@@ -210,7 +222,7 @@ function collect(
     ) {
       continue;
     }
-    const condition = scopedCondition(grant, scope);
+    const condition = scopedCondition(grant, scope, named);
     if (condition === "always") {
       return { condition: none, partial };
     }
@@ -228,7 +240,7 @@ function collect(
     ) {
       continue;
     }
-    const condition = scopedCondition(grant, scope);
+    const condition = scopedCondition(grant, scope, named);
     if (
       condition === null ||
       denies.some((deny) => covers(deny.grant, grant, scope.scopes))

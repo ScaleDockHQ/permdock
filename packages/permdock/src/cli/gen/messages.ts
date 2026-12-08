@@ -29,6 +29,7 @@ const REASONS: Readonly<Record<DenialReason, string>> = {
   validation: "The input is not valid",
   "tenant-mismatch": "This belongs to another workspace",
   "no-membership": "You are not a member",
+  suspended: "This workspace is suspended",
   "no-tenant": "No workspace is selected",
   scope: "Not available in this scope",
   "expired-membership": "Your membership has expired",
@@ -51,6 +52,7 @@ const REASONS: Readonly<Record<DenialReason, string>> = {
   unsupported: "Not supported",
   "exceeds-creator": "Exceeds your own access",
   "credential-policy": "The credential policy does not allow this",
+  "membership-policy": "The workspace's membership settings do not allow this",
 };
 
 type Sections = {

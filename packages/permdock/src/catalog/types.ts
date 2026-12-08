@@ -96,6 +96,8 @@ export type CatalogResource = {
    * exist; absent for `'reveal'`.
    */
   readonly disclosure?: "hide";
+  /** Set when a rowless instance check reads the principal's own row. */
+  readonly self?: true;
   readonly relations?: Readonly<Record<string, ResourceRelation>>;
   /** The row field an `approval: { staleOn: 'resource-change' }` binds to. */
   readonly version?: string;
@@ -195,6 +197,8 @@ export type CatalogGrant = {
     readonly count: number;
     /** Seconds. */
     readonly per: number;
+    /** What the count belongs to; absent means `'principal'`. */
+    readonly by?: "principal" | "actor" | "credential";
     readonly mode?: "hard" | "soft";
   };
   /**

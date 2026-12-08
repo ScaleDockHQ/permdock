@@ -80,6 +80,28 @@ const base = {
   scopes: [{ name: "tenant", key: "orgId" }],
   roles: [{ key: "admin", on: "tenant", min: 1 }],
   plans: [{ key: "pro" }],
+  operations: [
+    {
+      name: "updatePost",
+      permission: "post.update",
+      meta: {
+        risk: "medium",
+        effects: ["write"],
+        title: "Update a post",
+        description: "Replaces the body of a post.",
+        reversible: true,
+        undoWindow: 600,
+        explanation: {
+          intent: "Fix a published post.",
+          impact: "Readers see the new body.",
+          data: "The post body.",
+          rollback: "Restore the previous revision.",
+        },
+        tags: ["content"],
+        x: { owner: "editorial" },
+      },
+    },
+  ],
 };
 
 type Mutation = (doc: Record<string, unknown>) => unknown;
@@ -101,6 +123,20 @@ function permission(doc: Record<string, unknown>): Record<string, unknown> {
   }
   // SAFETY: first is a non-null object from base's permissions array, a JSON object.
   return first as Record<string, unknown>;
+}
+
+function operationMeta(doc: Record<string, unknown>): Record<string, unknown> {
+  const operations = doc["operations"];
+  const first: unknown = Array.isArray(operations) ? operations[0] : undefined;
+  const meta: unknown =
+    first !== null && typeof first === "object"
+      ? Reflect.get(first, "meta")
+      : undefined;
+  if (meta === null || typeof meta !== "object") {
+    throw new TypeError("base has an operation with meta");
+  }
+  // SAFETY: meta is a non-null object from base's operations array, a JSON object.
+  return meta as Record<string, unknown>;
 }
 
 const invalid: readonly [string, Mutation][] = [
@@ -155,6 +191,26 @@ const invalid: readonly [string, Mutation][] = [
   ],
   ["a scope without key", (doc) => (doc["scopes"] = [{ name: "tenant" }])],
   ["a plan without key", (doc) => (doc["plans"] = [{}])],
+  [
+    "an operation undoWindow of 0",
+    (doc) => (operationMeta(doc)["undoWindow"] = 0),
+  ],
+  [
+    "an operation tag listed twice",
+    (doc) => (operationMeta(doc)["tags"] = ["content", "content"]),
+  ],
+  [
+    "an operation explanation key outside the four",
+    (doc) => (operationMeta(doc)["explanation"] = { reason: "because" }),
+  ],
+  [
+    "an empty operation description",
+    (doc) => (operationMeta(doc)["description"] = ""),
+  ],
+  [
+    "an operation x that is not an object",
+    (doc) => (operationMeta(doc)["x"] = "mine"),
+  ],
 ];
 
 describe("catalog-v2 schema", () => {

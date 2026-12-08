@@ -188,6 +188,15 @@ export type DirectoryMembershipSourceOptions = {
   readonly groupRoles?: Readonly<Record<string, readonly string[]>>;
   readonly assignable?: readonly string[];
   readonly onUnknownRole?: (name: string) => void;
+  /**
+   * Also reads the groups that hold the user's groups as members, level by
+   * level: `true` reads 8 levels above the user's own groups, `{ depth }` that
+   * many, at most 32. A group counts once, so a cycle ends the walk. A group
+   * past the bound grants nothing, and a `depth` that is not a whole number
+   * above zero reads the user's own groups only. `groupsFor` is then called
+   * with a group id.
+   */
+  readonly nestedGroups?: true | { readonly depth: number };
 };
 
 export class DirectoryUniquenessError extends Error {

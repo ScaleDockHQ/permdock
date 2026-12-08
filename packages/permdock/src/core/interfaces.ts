@@ -2,6 +2,7 @@ import type { Condition } from "../conditions/ast.ts";
 import type { Credential, CredentialPolicy } from "./credential.ts";
 import type { Decision } from "./decision.ts";
 import type { SinkEvent } from "./event-types.ts";
+import type { MembershipPolicy } from "./invitation.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Snapshot } from "./snapshot-types.ts";
 import type {
@@ -117,6 +118,17 @@ export type CustomRoleSource = {
     tenant: string,
     context?: CustomRoleContext,
   ) => CustomRole[] | Promise<CustomRole[]>;
+  /**
+   * The custom roles of several tenants in one read. With it, `getPermDock`
+   * makes this one call for a subject of two or more tenants instead of one
+   * `rolesFor` call per tenant; `held` is the role names the subject's live
+   * memberships hold in any of them. It answers what `rolesFor` answers for
+   * each tenant; a role of a tenant not asked for is ignored.
+   */
+  rolesForMany?: (
+    tenants: readonly string[],
+    context?: CustomRoleContext,
+  ) => CustomRole[] | Promise<CustomRole[]>;
   assignable?: (tenant: string) => string[] | Promise<string[]>;
   /**
    * Platform custom roles (`scope: 'global'`), read once per signed-in subject,
@@ -190,6 +202,15 @@ export type MembershipSource = {
     readonly scope: string;
     readonly id: string;
   }) => MemberEntry[] | Promise<MemberEntry[]>;
+  /**
+   * When each of `principals` last used its access in `tenant`, in Unix
+   * seconds, for access reviews and `accessSummary`. A principal with no
+   * reading is absent. No decision reads it.
+   */
+  lastUsed?: (query: {
+    readonly tenant: string;
+    readonly principals: readonly string[];
+  }) => ReadonlyMap<string, number> | Promise<ReadonlyMap<string, number>>;
   /**
    * The custom-role version of one tenant, raised by every edit of a custom
    * role in it (and of a shared or platform role). A token that holds a custom
@@ -471,6 +492,17 @@ export type LimitConsumeInput = {
   readonly now?: Instant;
   /** The active tenant; a quota counts per subject and tenant. */
   readonly tenant?: string;
+  /**
+   * What the count belongs to inside `subjectId` and `tenant`; absent means
+   * `'principal'`. `'actor'` counts per `actorId` and `'credential'` per
+   * `credentialId`, each apart from the principal's own count. A store answers
+   * a negative `remaining` when the id `by` names is absent.
+   */
+  readonly by?: "principal" | "actor" | "credential";
+  /** The acting party's id (`subject.actor.id`); set when `by` is `'actor'`. */
+  readonly actorId?: string;
+  /** The API key's credential id; set when `by` is `'credential'`. */
+  readonly credentialId?: string;
 };
 
 export type LimitRemaining = { readonly remaining: number };
@@ -509,12 +541,18 @@ export type CredentialVerifier = {
   touch?: (id: string, at: Instant) => void | Promise<void>;
 };
 
-/** What one tenant configures for itself. Every field only tightens. */
+/**
+ * What one tenant configures for itself. `credentials` and `supportSessions`
+ * only tighten; `memberships` is the one that admits a person, through
+ * `joinByDomain`.
+ */
 export type TenantSettings = {
   /** Rules for API keys created in, or used against, this tenant. */
   readonly credentials?: CredentialPolicy;
   /** Rules for support sessions started in this tenant. */
   readonly supportSessions?: SupportSessionPolicy;
+  /** Who joins this tenant, through an invitation or a verified domain. */
+  readonly memberships?: MembershipPolicy;
 };
 
 /**

@@ -41,6 +41,7 @@ tool({ ..., needsApproval: needsApproval(permissions.post.delete) })
 - `operations` maps AI SDK tool names to a permission reference and, for instance-level actions, a `data` resolver that loads the resource from the tool arguments. Build it with `defineOperations` ([operations](/docs/concepts/operations)); the same map serves the other agent adapters.
 - `subject` and `actor` read from `runtimeContext` (or any per-call context the caller provides), so one configuration serves many tenants when returned from `prepareCall`.
 - `delegation` is what the user handed the agent: `scopes`, `authorizationDetails` or `access`. It has no default. With an `actor` and no `delegation`, every tool is denied with reason `no-delegation`, and `capabilityMiddleware` offers the model no tools. A resolver that throws counts as no delegation.
+- `agents` is an `AgentSource`: the application's record of its agents. With it, the `actor` of every call is looked up by id; an unknown or suspended agent, or one another principal owns, is denied every tool with `no-delegation`, the record's `delegation` template caps the run's delegation and its `models` list narrows the model gate ([agent identity](/docs/concepts/agents#agent-identity)).
 - `toolApproval` is a plain function compatible with the AI SDK signature; `capabilityMiddleware(context)` returns a `LanguageModelMiddleware` (specification `v4`) for that caller, because the middleware sees only the model parameters and no per-call context; `needsApproval(permission)` returns a tool's `needsApproval` predicate. A boolean cannot say "denied", so the predicate returns `false` only when granted, `true` for approval-required, and throws `PermDockDeniedError` for a denial or an unmapped call (the AI SDK rejects the run). On the re-check after an approval, it throws `PermDockApprovalRequiredError` unless the approval is recorded.
 - `WorkflowAgent` from `@ai-sdk/workflow` 2.x takes `toolApproval` on the agent or per `stream()` call, and it takes precedence over a tool's `needsApproval`. Its approval functions run in workflow context, outside steps, so a `data` resolver that reads a database must call a `"use step"` function.
 - `unmapped` decides what happens to a tool `operations` does not bind to a permission: `'deny'` (the default) hides it in `capabilityMiddleware` and denies it in `toolApproval`; `'allow'` keeps it in both, for an app that registers tools of its own that need no permission. `composeToolApproval(app)` returns a tool approval function that runs PermDock's `toolApproval` first and asks `app`, the application's own approval function, only for a call PermDock grants (or an unmapped tool under `'allow'`), returning its answer as is. `undefined` stays `undefined`, which the AI SDK reads as not applicable, so the tool's own `needsApproval` (or the SDK default) decides; return `'approved'` to approve explicitly. An answer that is not a tool approval result denies, so a broken app function never approves. PermDock's `denied` and `user-approval` are never passed to `app`, so a registry confirmation composes with PermDock without a wrapper:
@@ -65,6 +66,7 @@ generateText({
 
 - Tool names not present in `operations` are treated as unmapped and denied unless `unmapped` is `'allow'` (see fail-closed rules below).
 - `context(context)` returns plain JSON merged into `subject.context` under the policy's `context`, from the same per-call context `subject` reads. Only values the server derived belong there, never model output; a throw adds nothing and reports `on('error')` ([request data](/docs/guides/extending#request-data)).
+- `untrusted` is `true` or a function of the same per-call context, read on every tool call: a run that has read outside content is decided with `DecideOptions.untrusted`, so an approval policy with `untrusted: true` pauses the call for the user (`user-approval`). Anything but `false` counts as untrusted, a throw included ([outside content](/docs/concepts/agents#outside-content)).
 - `deniedText({ decision, permission, text })` may replace the denial reason or the approval summary the model reads, and nothing else; `undefined`, an empty string or a throw keeps PermDock's text.
 - `otel` takes `(permdock) => withOtel(permdock, options)` from `permdock/otel` and wraps each instance first ([OpenTelemetry](/docs/adapters/otel)).
 - `wrap` wraps each instance after `otel`; build it with `wrapPermDock` ([wrapping an instance](/docs/guides/extending#wrapping-an-instance)).
@@ -87,6 +89,40 @@ await toolApproval(call);
 ```
 
 - The AI SDK shows `reason` on the approval request; `stepUp` is there for an app that wraps `toolApproval` and renders its own control. `at` is the page the user signs in again at. PermDock adds the RFC 9470 `acr_values` and `max_age` the failing grants ask for, and leaves the URL out when `at` is absent or does not parse. For an activation, the app calls `activate(permdock, { role, scope, id, reason })` and writes `decision.elevation`. The step-up status carries `stepUp` instead of `token`: there is no approval request in the store, so narrow with `'token' in status` before reading `token`. With `stepUp`, `needsApproval` suspends a `WorkflowAgent` for the same denials, and `capabilityMiddleware` keeps the tools an eligible activation would open. `deniedText` does not rewrite the step-up `reason`, because the user reads it, not the model.
+
+### Discovery tools
+
+An agent with many operations can offer the model three tools in place of one per operation. Pass `operationTools`, the AI SDK tool for each operation, and spread `operationTools(context)` into `tools`:
+
+```ts
+const { toolApproval, operationTools } = createPermDock(policy, {
+  subject: ({ runtimeContext }) => runtimeContext.user,
+  operations,
+  operationTools: {
+    send_invoice: tool({ inputSchema: SendInvoice, execute: sendInvoice }),
+    list_invoices: tool({ inputSchema: z.object({}), execute: listInvoices }),
+  },
+});
+
+generateText({
+  model,
+  tools: operationTools({ runtimeContext }),
+  toolApproval,
+});
+```
+
+| Tool                 | Input                | Answers                                                                                                        |
+| -------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `search_operations`  | `{ query?, limit? }` | `{ operations, total }`: name, title, description, risk, effects and tags of the operations the caller may use |
+| `describe_operation` | `{ name }`           | One operation's meta without `x`, its permission key and the JSON Schema of its input                          |
+| `call_operation`     | `{ name, input? }`   | What the operation's `execute` returns                                                                         |
+
+- Each key of `operationTools` is a key of `operations` and each value needs an `execute`; anything else throws a `TypeError` from `createPermDock`. `inputSchema` is a Standard Schema; a `jsonSchema()` or lazy schema is refused. Without `inputSchema` the operation takes no input and `execute` receives `undefined`.
+- `search_operations` and `describe_operation` answer only the operations the subject in `context` may use, the set `capabilityMiddleware` keeps. A subject that cannot be built lists nothing.
+- `toolApproval` decides a `call_operation` call as a direct call of the operation it names: the same `data` loader, boundary validation, approval and step-up. A name the map does not hold, or `input` the operation's `inputSchema` rejects, is `denied` with a reason the model can correct its call from.
+- `call_operation`'s own `execute` parses the input again and never runs an operation the subject cannot use, so a loop that leaves `toolApproval` out still fails closed for those.
+- The three names are discovery tools only with the `operationTools` option. Without it they are ordinary tool names, unmapped unless `operations` lists them. `operationTools(context)` throws without the option.
+- The result types `OperationSummary`, `OperationDescription` and `SearchOperationsResult` are exported from `permdock/ai-sdk` and `permdock/agent`.
 
 ## Request lifecycle
 
@@ -121,7 +157,7 @@ await toolApproval(call);
 - `user-approval` results carry `Decision.token` and a human-readable summary for the approval UI.
 - Nothing ever maps to `not-applicable`. If the adapter cannot decide (unknown tool, thrown resolver, malformed context) it returns `denied` and logs the cause. This is the intentional contrast with `@ai-sdk/policy-opa`, where a call no rule matches executes the tool.
 - `capabilityMiddleware` denials are silent by design: the tool is absent from the request. Set `onDecision` on the instance to log them. The middleware only removes tools; it never rewrites tool descriptions.
-- The AI SDK result type is a string, so the Decision is rendered into `reason`; the structured Decision stays available to audit through `on('decision')`. A plan pre-flight is `permdock.simulate()` called by the application before the loop; the adapter adds no hook for it.
+- The AI SDK result type is a string, so the Decision is rendered into `reason`; the structured Decision stays available to audit through `on('decision')`. A plan pre-flight is [`decidePlan(permdock, operations, calls)`](/docs/concepts/operations#deciding-a-plan), called by the application before the loop; the adapter adds no hook for it.
 
 ## Example app
 

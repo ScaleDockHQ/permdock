@@ -22,7 +22,8 @@ export type FeatureId =
   | "plans"
   | "ownership"
   | "api-keys"
-  | "rls";
+  | "rls"
+  | "invitations";
 export type AuthId = "custom" | "supabase" | "better-auth" | "clerk" | "jwt";
 export type BackendId = "memory" | "supabase" | "drizzle" | "prisma";
 export type FrameworkId = "next" | "hono" | "express" | "none";
@@ -150,6 +151,13 @@ export const FEATURES: readonly Choice<FeatureId>[] = [
     title: "Row-level security",
     description:
       "Postgres RLS policies generated from the same policy, with permdock generate --only rls.",
+  },
+  {
+    id: "invitations",
+    title: "Invitations",
+    description:
+      "Members invite people with decideInvitation; an invitee joins with decideJoin.",
+    requires: ["tenancy"],
   },
 ];
 

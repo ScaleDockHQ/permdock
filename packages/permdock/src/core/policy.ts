@@ -96,6 +96,9 @@ export function indexPolicy(
   return freezeDeep({
     declaredRoles,
     supports,
+    actorVias: new Set(
+      supports.filter((spec) => spec.actorRequired).map((spec) => spec.role),
+    ),
     grantsByKey: byKey,
     resolve: buildResolveIndex(roles, listed, vocabulary),
     bundle: new WeakMap(),

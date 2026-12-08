@@ -35,13 +35,46 @@ export function memorySettingsSource(
 
 /**
  * Memberships keyed by principal id; `tenant` is not a filter, as for a
- * database source.
+ * database source. `lastUsed` holds Unix seconds by tenant, then by principal
+ * id, and adds the `lastUsed` method.
  */
 export function memoryMembershipSource(
   entries: Readonly<Record<string, readonly Membership[]>>,
+  options: {
+    readonly lastUsed?: Readonly<
+      Record<string, Readonly<Record<string, number>>>
+    >;
+  } = {},
 ): MembershipSource {
   const byPrincipal = new Map(Object.entries(entries));
+  const used =
+    options.lastUsed === undefined
+      ? undefined
+      : new Map(
+          Object.entries(options.lastUsed).map(([tenant, readings]) => [
+            tenant,
+            new Map(Object.entries(readings)),
+          ]),
+        );
   return Object.freeze({
+    ...(used === undefined
+      ? {}
+      : {
+          lastUsed(query: {
+            readonly tenant: string;
+            readonly principals: readonly string[];
+          }): ReadonlyMap<string, number> {
+            const readings = used.get(query.tenant);
+            const found = new Map<string, number>();
+            for (const id of query.principals) {
+              const at = readings?.get(id);
+              if (at !== undefined) {
+                found.set(id, at);
+              }
+            }
+            return found;
+          },
+        }),
     membershipsFor(principal: { readonly id: string }): Membership[] {
       return [...(byPrincipal.get(principal.id) ?? [])];
     },
@@ -119,6 +152,11 @@ export function memoryCustomRoleSource(
   return {
     rolesFor(tenant: string): CustomRole[] {
       return [...(byTenant.get(tenant) ?? [])];
+    },
+    rolesForMany(tenants: readonly string[]): CustomRole[] {
+      return [...new Set(tenants)].flatMap(
+        (tenant) => byTenant.get(tenant) ?? [],
+      );
     },
     globalRoles(): CustomRole[] {
       return [...global];

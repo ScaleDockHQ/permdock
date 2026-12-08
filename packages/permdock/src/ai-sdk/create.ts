@@ -6,16 +6,22 @@ import type { PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Principal } from "../core/subject.ts";
+import type {
+  AiSdkOperationTool,
+  AiSdkOperationTools,
+} from "./operation-tools.ts";
 
 import {
   agentRuntime,
   approvalTokenOf,
+  CALL_OPERATION,
   withApp,
   compact,
   PermDockApprovalRequiredError,
   PermDockDeniedError,
   stepUpText,
 } from "../agent/kit.ts";
+import { operationRunners } from "./operation-tools.ts";
 
 export type AiSdkContext = {
   readonly runtimeContext?: unknown;
@@ -34,6 +40,13 @@ export type AiSdkPermDockOptions<TUser = unknown> = AgentAdapterOptions<
    * user signs in again at; `acr_values` and `max_age` are added.
    */
   readonly stepUp?: { readonly at?: string };
+  /**
+   * What `call_operation` runs, by operation name: each key is a key of
+   * `operations`, each value the AI SDK tool for it. Set, the names
+   * `search_operations`, `describe_operation` and `call_operation` are the
+   * discovery tools `operationTools(context)` returns.
+   */
+  readonly operationTools?: Readonly<Record<string, AiSdkOperationTool>>;
 };
 
 /**
@@ -136,6 +149,14 @@ export type AiSdkPermDock<V extends PolicyVocabulary = PolicyVocabulary> =
     readonly needsApproval: (
       permission: Permission,
     ) => (input: unknown, options?: NeedsApprovalOptions) => Promise<boolean>;
+    /**
+     * `search_operations`, `describe_operation` and `call_operation` for the
+     * subject in `context`, to spread into `tools`. The first two answer only
+     * the operations that subject may use. `toolApproval` decides a
+     * `call_operation` call as a direct call of the operation it names. Throws
+     * without the `operationTools` option.
+     */
+    readonly operationTools: (context: AiSdkContext) => AiSdkOperationTools;
   };
 
 const APPROVAL_STATUSES: ReadonlySet<unknown> = new Set([
@@ -283,9 +304,13 @@ export function createPermDock<
   for (const [name, binding] of Object.entries(options.operations)) {
     byPermission.set(binding.permission.key, name);
   }
+  const runners = operationRunners(options.operations, options.operationTools);
+  const discovers = (toolName: string): boolean =>
+    runners?.discovers(toolName) === true;
   const passes = (toolName: string): boolean =>
     options.unmapped === "allow" &&
-    !Object.hasOwn(options.operations, toolName);
+    !Object.hasOwn(options.operations, toolName) &&
+    !discovers(toolName);
 
   const decide = (
     toolName: string,
@@ -302,15 +327,23 @@ export function createPermDock<
   const toolApproval = async (
     call: ToolApprovalCall,
   ): Promise<ToolApprovalStatus> => {
-    if (passes(call.toolCall.toolName)) {
+    let { toolName, input } = call.toolCall;
+    if (passes(toolName)) {
       return "approved";
     }
+    if (runners !== undefined && discovers(toolName)) {
+      if (toolName !== CALL_OPERATION) {
+        return "approved";
+      }
+      const named = await runners.resolve(input);
+      if (!named.ok) {
+        return { type: "denied", reason: named.message };
+      }
+      toolName = named.name;
+      input = named.input;
+    }
     const context = contextOf(call);
-    const verdict = await decide(
-      call.toolCall.toolName,
-      call.toolCall.input,
-      context,
-    );
+    const verdict = await decide(toolName, input, context);
     if (verdict.outcome === "granted") {
       return "approved";
     }
@@ -378,7 +411,8 @@ export function createPermDock<
         eligible: stepUp !== undefined,
       });
       const keeps = (name: unknown): boolean =>
-        typeof name === "string" && (allowed.has(name) || passes(name));
+        typeof name === "string" &&
+        (allowed.has(name) || passes(name) || discovers(name));
       const tools = params.tools.filter((tool) => keeps(tool.name));
       // SAFETY: every read is optional and compared, so any other toolChoice leaves forcedAway false.
       const choice = params.toolChoice as
@@ -449,11 +483,30 @@ export function createPermDock<
         : { type: "denied", reason: "The tool approval answer was not valid." };
     };
 
+  const operationTools = (context: AiSdkContext): AiSdkOperationTools => {
+    if (runners === undefined) {
+      throw new TypeError(
+        "permdock/ai-sdk: operationTools(context) needs the operationTools option.",
+      );
+    }
+    return runners.tools(async () => {
+      try {
+        return await kernel.allowedToolNames(context, {
+          eligible: stepUp !== undefined,
+        });
+      } catch {
+        // A subject that cannot be built lists nothing; the model never reads the cause.
+        return new Set<string>();
+      }
+    });
+  };
+
   return Object.freeze({
     ...agent,
     toolApproval,
     composeToolApproval,
     capabilityMiddleware,
     needsApproval,
+    operationTools,
   });
 }

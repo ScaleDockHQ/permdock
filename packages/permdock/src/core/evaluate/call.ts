@@ -3,7 +3,7 @@ import type { Scope } from "../scopes.ts";
 import type { ResourceRoleWalk } from "../tenancy.ts";
 import type { EvaluationCall, HeldRoles, Rows } from "./state.ts";
 
-import { actorRequiredVias, isSupportMembership } from "../elevated.ts";
+import { isSupportMembership } from "../elevated.ts";
 import { emitSafe } from "../events.ts";
 import { resourceRoleCondition } from "../grantee-conditions.ts";
 import { resolveRelated } from "../relation-walk.ts";
@@ -81,6 +81,15 @@ export function heldRoles(
       env.listeners,
     );
   }
+  const slot = env.held?.subject === subject ? env.held : undefined;
+  const known = slot?.roles;
+  if (known !== undefined) {
+    return {
+      global: known.global,
+      matching: known.matching,
+      denials: known.denials.map((denial) => ({ ...denial })),
+    };
+  }
   const matching = new Set<string>(global.roles);
   const denials: HeldRoles["denials"] = [];
   for (const membership of subject.principal?.memberships ?? []) {
@@ -101,6 +110,13 @@ export function heldRoles(
       denials.push({ role: name, reason: "unknown-role" });
     }
   }
+  if (slot !== undefined) {
+    slot.roles = {
+      global,
+      matching,
+      denials: denials.map((denial) => ({ ...denial })),
+    };
+  }
   return { global, matching, denials };
 }
 
@@ -110,7 +126,7 @@ export function lacksActor(
   scopes: readonly Scope[],
 ): boolean {
   const { subject, now, env } = call;
-  const actorVias = actorRequiredVias(call.policy.index.supports);
+  const { actorVias } = call.policy.index;
   return (
     actorVias.size > 0 &&
     subject.actor === undefined &&

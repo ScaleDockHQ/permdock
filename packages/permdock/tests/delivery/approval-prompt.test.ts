@@ -53,6 +53,73 @@ describe(approvalPrompt, () => {
     expect(Object.isFrozen(prompt.resource)).toBe(true);
   });
 
+  it("carries what the operation says an approver should read, never x", () => {
+    const prompt = approvalPrompt(request, {
+      operation: {
+        name: "invoice.pay",
+        meta: {
+          title: "Pay an invoice",
+          description: "Pays the invoice from the main account.",
+          reversible: true,
+          undoWindow: 3600,
+          explanation: { intent: "Settle a due invoice.", rollback: "Recall." },
+          tags: ["finance"],
+          x: { ledger: "4000" },
+        },
+      },
+    });
+    expect(prompt.operation).toStrictEqual({
+      name: "invoice.pay",
+      title: "Pay an invoice",
+      description: "Pays the invoice from the main account.",
+      reversible: true,
+      undoWindow: 3600,
+      explanation: { intent: "Settle a due invoice.", rollback: "Recall." },
+      tags: ["finance"],
+    });
+    expect(Object.isFrozen(prompt.operation?.explanation)).toBe(true);
+  });
+
+  it("names the requester with a display entry, and by id alone without one", () => {
+    const named = approvalPrompt(request, {
+      display: new Map([["u_2", { name: "Ben Okri" }]]),
+    });
+    expect(named.requester.principal).toStrictEqual({
+      id: "u_2",
+      name: "Ben Okri",
+    });
+    const other = approvalPrompt(request, {
+      display: new Map([["u_9", { name: "Someone else" }]]),
+    });
+    expect(other.requester.principal).toStrictEqual({ id: "u_2" });
+    expect(
+      approvalPrompt(
+        { ...request, subject: { principal: null } },
+        { display: new Map([["u_2", { name: "Ben Okri" }]]) },
+      ).requester.principal,
+    ).toBeNull();
+  });
+
+  it("carries the operation's meta and the requester's display name together", () => {
+    const prompt = approvalPrompt(request, {
+      operation: {
+        name: "invoice.pay",
+        meta: { title: "Pay an invoice", risk: "high", tags: ["finance"] },
+      },
+      display: new Map([["u_2", { name: "Ben Okri" }]]),
+    });
+    expect(prompt.operation).toStrictEqual({
+      name: "invoice.pay",
+      title: "Pay an invoice",
+      risk: "high",
+      tags: ["finance"],
+    });
+    expect(prompt.requester).toStrictEqual({
+      principal: { id: "u_2", name: "Ben Okri" },
+      actor: { id: "agent_1", kind: "agent" },
+    });
+  });
+
   it("throws for a request that is no longer pending", () => {
     expect(() => approvalPrompt({ ...request, status: "approved" })).toThrow(
       TypeError,

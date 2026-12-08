@@ -27,6 +27,91 @@ const agent = createPermDock(policy, {
 
 A denied `OperationVerdict` may carry `stepUp` (`StepUp`): `{ kind: 'authentication', acrValues, maxAge }` when a fresh sign-in would lift it, or `{ kind: 'activation', role, scope, id, within }` when activating an eligible role would. Only an adapter with step-ups on sets it, today `permdock/ai-sdk` with its `stepUp` option ([AI SDK adapter](/docs/adapters/ai-sdk)). It is a hint for the user and never a grant.
 
+## Agent identity
+
+`agents` takes an `AgentSource`: the application's own record of its agents. The adapter looks the run's actor up by id on every instance it builds and applies the record before any decision.
+
+```ts
+import { createPermDock, memoryAgentSource } from "permdock/agent";
+
+const agents = memoryAgentSource({
+  agents: [
+    {
+      id: "inbox-triage",
+      owner: "u_1",
+      status: "active",
+      delegation: { scopes: ["email:read", "email:draft"] },
+      models: ["openai/gpt-5.2-mini"],
+    },
+  ],
+});
+
+const agent = createPermDock(policy, {
+  subject: (ctx: Ctx) => ctx.user,
+  actor: (ctx) => ({ id: ctx.agentId, kind: "agent" }),
+  delegation: (ctx) => ctx.delegation,
+  agents,
+  operations,
+  models,
+});
+```
+
+| Record field | Effect                                                                                                                                                                                        |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `owner`      | The id of the principal the agent acts for. A run for any other principal is denied                                                                                                           |
+| `status`     | `'active'` runs. `'suspended'` denies every decision, so a suspension applies on the next call                                                                                                |
+| `delegation` | The template: the most a run is delegated. A run's own delegation is cut down to it with [`attenuate`](/docs/security/delegation#attenuate-a-delegation); a run without one gets the template |
+| `models`     | The model ids the agent may call. A model outside the list is denied `not-delegated`; without the list the [model gate](#model-gate) is unchanged                                             |
+
+- An agent the source does not know, a suspended agent and an agent another principal owns are denied every operation, model and result row with `no-delegation`. So are a source that throws, a record with another id and a malformed record; a throw also reaches `on('error')`.
+- The record never grants. The principal's own grants, the policy delegations and the run's delegation still apply; the template only narrows.
+- The agent id comes from `actor(ctx)`, which reads the application's verified run context. It is never a tool argument and never model output.
+- The actor's `kind` does not matter: with `agents` set, every actor is looked up, including the one a full `Subject` carries. A run without an actor is not looked up and is decided as before.
+- The record is never cached. With the [`cache` option](/docs/concepts/apps#caches) of `definePermDock` the adapter still reads the source on every call, before it looks for a cached instance, so a suspension does not wait for the staleness window and needs no `evict`.
+- `memoryAgentSource({ agents })` is the in-process source for tests and single-replica apps. A database-backed source implements `agent(id, { tenant })` and returns the record or `null` ([extension interfaces](/docs/concepts/extension-interfaces#agentsource)).
+
+## Memory partition
+
+`agentMemoryKey(subject)` returns one stable key for the store an agent keeps memory in. The key covers the principal, the active tenant, the actor and what the delegation covers, so two runs read the same memory only when all four are equal.
+
+```ts
+import { agentMemoryKey } from "permdock/agent";
+
+const permdock = await agent.getPermDock(ctx);
+const partition = agentMemoryKey(permdock.subject); // 'amk1:sha-256:…', or null
+if (partition !== null) {
+  await memory.append(partition, entry);
+}
+```
+
+- A change of user, tenant, agent or delegation gives another key. What an agent stored under a wide delegation is not read by a run with a narrower one.
+- The delegation is read as a set of `scopes`, `authorizationDetails` and `access` entries: order and repeats do not change the key, and `chain` is not part of it.
+- A subject without a principal has no key (`null`): keep no memory for an anonymous run.
+- The key is a digest. It names no user and no tenant, so it can be a row key or a namespace in a vector store.
+
+## Outside content
+
+An agent that has read a web page, an email or a file a third party wrote may be following instructions from that content. `untrusted` tells PermDock so: `true`, or a function of the run's context that the adapter reads on every operation call. The decision is then made with `DecideOptions.untrusted`, an [approval policy](/docs/adapters/approvals#approval-policies-as-data) with `untrusted: true` applies, and the decision event records `untrusted: true`.
+
+```ts
+const agent = createPermDock(policy, {
+  subject: (ctx: Ctx) => ctx.user,
+  operations,
+  untrusted: (ctx) => ctx.run.readOutsideContent,
+  approvalPolicies: memoryApprovalPolicySource([
+    { effects: ["external"], untrusted: true, approval: "human" },
+  ]),
+  store,
+});
+```
+
+- PermDock inspects no prompts and no tool output. The application decides when a run has read outside content, for example after a fetch or search tool returns.
+- Anything but `false` counts as untrusted: `true`, a throw, a rejected promise and a value that is not a boolean.
+- The flag never grants and never denies by itself. Without a matching approval policy the decision is the same as for a trusted call.
+- The value comes from the application's run state, never from model output or tool arguments.
+- On `permdock/ai-sdk`, `call_operation`, the [discovery tool](/docs/adapters/ai-sdk#discovery-tools) that runs an operation by name, is decided with the same option as a direct call. `permdock/mcp` has no `untrusted` option: a server does not know what its client's model has read.
+- A plan pre-flight does not read the option. Pass the run state to [`decidePlan(permdock, operations, calls, { untrusted })`](/docs/concepts/operations#deciding-a-plan).
+
 ## Model gate
 
 `models` maps a model id to the permission that unlocks it. `decideModel(id, ctx)` returns the decision for one model, and a model `models` does not name is denied. `permittedModels(ctx)` returns the granted ids in declaration order, so the first entry is a sensible default. The gate is an ordinary permission check: plans, roles, tenant settings and delegations apply to it like any other permission.

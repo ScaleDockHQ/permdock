@@ -91,7 +91,7 @@ export const claimsSize: Leaf = defineLeaf({
     },
     budget: {
       type: "string",
-      description: "Byte budget of the memberships claim (default 1024)",
+      description: "Byte budget of the memberships claim (default 384)",
       valueHint: "bytes",
     },
   },

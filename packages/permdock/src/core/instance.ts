@@ -2,7 +2,11 @@ import type { Assignable } from "./assignable.ts";
 import type { Decision, ExplainedDecision, TraceSkip } from "./decision.ts";
 import type { AuthEvent } from "./event-types.ts";
 import type { EvalEnv } from "./events.ts";
-import type { GrantedPermissionsOptions } from "./granted-permissions.ts";
+import type {
+  GrantedPermissionSets,
+  GrantedPermissionSetsOptions,
+  GrantedPermissionsOptions,
+} from "./granted-permissions.ts";
 import type { InstanceEnv } from "./instance-env.ts";
 import type { MembershipFilter } from "./membership-filter.ts";
 import type { OpenUnion } from "./open-union.ts";
@@ -37,9 +41,18 @@ import { emitSafe, emptyListeners, finish } from "./events.ts";
 import { withExpandedView } from "./expanded-view.ts";
 import { pickVisible } from "./fields.ts";
 import { freezeDeep } from "./freeze.ts";
-import { grantedPermissionsOfExpanded } from "./granted-permissions.ts";
+import {
+  grantedPermissionsOfExpanded,
+  permissionSetsOf,
+} from "./granted-permissions.ts";
 import { heldRoleNames, roleLeaf } from "./held-roles.ts";
 import { deriveEnv } from "./instance-env.ts";
+import {
+  heldSlot,
+  scopedSubject,
+  sharedFor,
+  teamShared,
+} from "./instance-shared.ts";
 import { snapshotOf } from "./instance-snapshot.ts";
 import { attachInternals } from "./internals.ts";
 import {
@@ -58,7 +71,7 @@ import { previewSubject, simulateEvent } from "./simulate-preview.ts";
 import { compactSnapshot } from "./snapshot-compact.ts";
 import { collectSnapshotGrants, whereGrant } from "./snapshot-grants.ts";
 import { signSnapshot } from "./snapshot-sign.ts";
-import { snapshotGrant } from "./snapshot.ts";
+import { snapshotGrantsOf } from "./snapshot.ts";
 import {
   nowSeconds,
   relatesTo,
@@ -88,6 +101,14 @@ export function buildInstance(
   const customGrants = customLookup.grants;
   const unknownLevels = customLookup.unknownLevels;
   const relationCache: RelationCache = envBase.relationCache ?? new Map();
+  const shared = sharedFor(envBase.shared, customLookup);
+  const held = heldSlot(teamShared(shared, team), subject);
+  const childEnv: InstanceEnv = {
+    ...envBase,
+    relationCache,
+    customLookup,
+    shared,
+  };
   // Every tenant's grants, built on the first `grantedPermissions()` call. The
   // subject, custom grants and simulation flag are fixed for an instance and a
   // snapshot carries no relations, so listing many tenants builds it once.
@@ -130,6 +151,7 @@ export function buildInstance(
     customRoles: envBase.customRoles,
     customGrants,
     customLookup,
+    held,
     listeners,
     sink: envBase.sink,
     limits: envBase.limits,
@@ -190,17 +212,31 @@ export function buildInstance(
         };
   };
 
+  // can() returns only whether the outcome is `granted`. While nothing hears
+  // the decision it skips the token and the freeze; a sink or a listener gets
+  // the same event as before.
   const canImpl = (
     permission: Permission,
     data?: unknown,
     options?: DecideOptions,
   ): boolean => {
+    const call = options?.call ?? "can";
+    const env = envFor(call !== "simulate", call === "can");
+    const unheard =
+      envBase.sink === undefined &&
+      listeners.decision.size === 0 &&
+      listeners.denied.size === 0 &&
+      listeners.approval.size === 0;
     try {
       return (
-        decideImpl(permission, data, {
-          ...options,
-          call: options?.call ?? "can",
-        }).outcome === "granted"
+        evaluate(
+          policy,
+          subject,
+          permission,
+          data,
+          { ...options, call },
+          unheard ? { ...env, outcomeOnly: true, checkPayload: true } : env,
+        ).outcome === "granted"
       );
     } catch {
       return false;
@@ -397,15 +433,18 @@ export function buildInstance(
     },
     where(permission: Permission, options?: WhereOptions): WhereResult {
       const given = subjectInTenant(subject, options?.tenant);
-      const grants = collectSnapshotGrants(
-        policy,
-        subject,
-        envBase.customRoles,
-        nowSeconds(),
-        customGrants,
-      )
-        .filter((item) => item.grant.permission.key === permission.key)
-        .map((item) => snapshotGrant(whereGrant(item.grant), item.membership));
+      const grants = snapshotGrantsOf(
+        collectSnapshotGrants(
+          policy,
+          subject,
+          envBase.customRoles,
+          nowSeconds(),
+          customGrants,
+          "held",
+          { key: permission.key, lookup: customLookup },
+        ),
+        whereGrant,
+      );
       return whereFromGrants(
         grants,
         compact({
@@ -521,7 +560,7 @@ export function buildInstance(
       return buildInstance(
         policy,
         previewSubject(policy, subject, preview),
-        { ...envBase, simulated: true, relationCache },
+        { ...childEnv, simulated: true },
         team,
       );
     }) as PermDock["simulate"],
@@ -583,32 +622,30 @@ export function buildInstance(
     },
     tenant(id: string): PermDock {
       if (subject.principal === null) {
-        return buildInstance(
-          policy,
-          subject,
-          { ...envBase, relationCache },
-          team,
-        );
+        return buildInstance(policy, subject, childEnv, team);
       }
-      const activeTenant = resolveActiveTenant(
-        subject.principal,
-        id,
-        scopeList(policy.scopes),
-      );
-      const next = freezeDeep(
-        compact<Subject>({
-          ...subject,
-          principal: compact<Principal>({
-            ...subject.principal,
-            tenant: activeTenant,
-            unheldTenant: activeTenant === undefined ? id : undefined,
+      const principal = subject.principal;
+      const next = scopedSubject(shared, subject, id, () => {
+        const activeTenant = resolveActiveTenant(
+          principal,
+          id,
+          scopeList(policy.scopes),
+        );
+        return freezeDeep(
+          compact<Subject>({
+            ...subject,
+            principal: compact<Principal>({
+              ...principal,
+              tenant: activeTenant,
+              unheldTenant: activeTenant === undefined ? id : undefined,
+            }),
           }),
-        }),
-      );
-      return buildInstance(policy, next, { ...envBase, relationCache }, team);
+        );
+      });
+      return buildInstance(policy, next, childEnv, team);
     },
     team(id: string): PermDock {
-      return buildInstance(policy, subject, { ...envBase, relationCache }, id);
+      return buildInstance(policy, subject, childEnv, id);
     },
     memberships(filter?: MembershipFilter): readonly Membership[] {
       return filterMemberships(subject.principal?.memberships ?? [], filter);
@@ -641,6 +678,14 @@ export function buildInstance(
         customRoles: envBase.customRoles,
         customGrants,
       });
+    },
+    grantedPermissionSets(
+      options: GrantedPermissionSetsOptions = {},
+    ): GrantedPermissionSets {
+      const { tenants, ...filter } = options;
+      return permissionSetsOf(tenants ?? instance.tenants(), (tenant) =>
+        instance.grantedPermissions({ ...filter, tenant }),
+      );
     },
     tenants(): readonly string[] {
       return tenantsOf(subject.principal, scopeList(policy.scopes));
@@ -735,7 +780,7 @@ export function buildInstance(
         relationCache,
         options,
       );
-      return buildInstance(policy, subject, env, team);
+      return buildInstance(policy, subject, { ...env, shared }, team);
     },
     subject,
   };
@@ -753,13 +798,13 @@ export function buildInstance(
     now: () => nowSeconds(),
     simulateWith: (run) => {
       const evaluated: (readonly [Permission, unknown, Decision])[] = [];
-      const result = run((permission, data) => {
+      const result = run((permission, data, how) => {
         const decision = evaluate(
           policy,
           subject,
           permission,
           data,
-          { call: "simulate", trusted: true },
+          { call: "simulate", trusted: true, ...how },
           envFor(false),
         );
         evaluated.push([permission, data, decision]);
@@ -770,7 +815,7 @@ export function buildInstance(
     },
   });
   return Object.freeze(
-    withExpandedView(instance, () =>
+    withExpandedView(instance, (key) =>
       snapshotOf(
         policy,
         subject,
@@ -780,6 +825,8 @@ export function buildInstance(
           omitAssignable: true,
           omitTypeLevel: true,
           simulated: envBase.simulated,
+          tenants: key === undefined ? undefined : "all",
+          only: key === undefined ? undefined : { key, lookup: customLookup },
         }),
       ),
     ),

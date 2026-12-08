@@ -10,6 +10,7 @@ import type { Delegation, Subject } from "../core/subject.ts";
 import type { Boundary } from "../core/validation.ts";
 import type { PermDockWrap } from "../core/wrap.ts";
 import type { OtelWrap } from "../otel/types.ts";
+import type { AgentSource } from "./agent-source.ts";
 import type { DeniedText } from "./denied-text.ts";
 import type { StepUp } from "./step-up.ts";
 
@@ -21,6 +22,18 @@ export type ToolBinding = Pick<Operation, "permission" | "data" | "results"> &
   Partial<Pick<Operation, "name" | "meta">>;
 
 export type ToolMap = Readonly<Record<string, ToolBinding>>;
+
+/**
+ * Whether the run has read content from outside the application (a web page, an
+ * email, a file a third party wrote): `true`, or a function of the run's
+ * context read on every operation call. Anything but `false` counts as
+ * untrusted, a throw included. The decision is then made with `untrusted:
+ * true`, so an `ApprovalPolicy` with `untrusted: true` applies. The value comes
+ * from the application's own run state, never from model output.
+ */
+export type UntrustedOption<TContext> =
+  | boolean
+  | ((context: TContext) => boolean | Promise<boolean>);
 
 /**
  * The models an agent may call, by model id (`'openai/gpt-5'`), each bound to
@@ -42,6 +55,14 @@ export type AgentAdapterOptions<TContext, TUser = unknown> = InstanceOptions & {
   readonly delegation?: (
     context: TContext,
   ) => Delegation | undefined | Promise<Delegation | undefined>;
+  /**
+   * The application's agents. With it, the run's actor is looked up by id on
+   * every instance, whatever its kind: an agent that is unknown, not active or
+   * owned by another principal is denied every decision, the run's delegation
+   * is cut down to the record's template and its `models` list narrows the
+   * model gate.
+   */
+  readonly agents?: AgentSource;
   readonly tenant?:
     | string
     | ((context: TContext) => string | undefined | Promise<string | undefined>);
@@ -55,6 +76,8 @@ export type AgentAdapterOptions<TContext, TUser = unknown> = InstanceOptions & {
    * id it does not name is denied.
    */
   readonly models?: ModelMap;
+  /** Flags operation calls of a run that has read outside content. */
+  readonly untrusted?: UntrustedOption<TContext>;
   readonly store?: ApprovalStore;
   /**
    * Tools `operations` does not name. `'deny'` (default) denies them. `'allow'`
@@ -88,6 +111,8 @@ export type AgentKernelOptions<TContext, TUser = unknown> = InstanceOptions & {
   readonly delegation?: (
     context: TContext,
   ) => Delegation | undefined | Promise<Delegation | undefined>;
+  /** Looked up for the run's actor on every instance; see `AgentSource`. */
+  readonly agents?: AgentSource;
   readonly tenant?:
     | string
     | ((context: TContext) => string | undefined | Promise<string | undefined>);
@@ -96,6 +121,8 @@ export type AgentKernelOptions<TContext, TUser = unknown> = InstanceOptions & {
    * call omit it.
    */
   readonly tools?: ToolMap;
+  /** Flags tool calls of a run that has read outside content. */
+  readonly untrusted?: UntrustedOption<TContext>;
   readonly store?: ApprovalStore;
   readonly adapter: string;
   /** Reported on validation errors of the loaded row. Defaults to `'tool-args'`. */

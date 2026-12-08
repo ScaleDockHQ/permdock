@@ -7,7 +7,11 @@ import type {
 import type { PermissionCheck } from "./checks.ts";
 import type { Decision, ExplainedDecision } from "./decision.ts";
 import type { AuthEvent, DecisionEvent } from "./event-types.ts";
-import type { GrantedPermissionsOptions } from "./granted-permissions.ts";
+import type {
+  GrantedPermissionSets,
+  GrantedPermissionSetsOptions,
+  GrantedPermissionsOptions,
+} from "./granted-permissions.ts";
 import type { HostedPolicies } from "./hosted.ts";
 import type { InstanceCache } from "./instance-cache.ts";
 import type { InstanceEnv } from "./instance-env.ts";
@@ -66,7 +70,7 @@ import { parseSnapshot } from "./snapshot.ts";
 import { sourceMemo } from "./source-memo.ts";
 import {
   customRoleOwnersOf,
-  heldRoleNamesForOwner,
+  heldRoleNamesByOwner,
   tenantsOf,
 } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
@@ -112,6 +116,13 @@ export type DecideOptions = {
    * deciding.
    */
   readonly model?: string;
+  /**
+   * `true` when the call comes from a run that has read content from outside
+   * the application: a web page, an email, a file a third party wrote. An
+   * `ApprovalPolicy` with `untrusted: true` then applies, and the decision
+   * event records it. The application sets it; PermDock inspects no prompts.
+   */
+  readonly untrusted?: boolean;
   /**
    * Per-call unauthorized handler for `assert`; runs before instance and policy
    * handlers.
@@ -497,6 +508,15 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
     options?: GrantedPermissionsOptions,
   ) => readonly Permission[];
   /**
+   * `grantedPermissions()` for several tenants (every tenant of the subject by
+   * default) in one answer, with each distinct list stored once: a listing for
+   * a client that switches tenants, never a decision. A snapshot-built instance
+   * lists nothing.
+   */
+  readonly grantedPermissionSets: (
+    options?: GrantedPermissionSetsOptions,
+  ) => GrantedPermissionSets;
+  /**
    * The distinct `meta.audience` values of the roles held in the active tenant,
    * in rank order.
    */
@@ -712,7 +732,7 @@ function instantiate(
     roleOwners,
     auth,
     subject.principal === null ? undefined : (subject.principal.roles ?? []),
-    (owner) => heldRoleNamesForOwner(subject.principal, scopes, owner),
+    heldRoleNamesByOwner(subject.principal, scopes),
     memo,
   );
   const assignable = assignableNamesFor(roleSource, roleOwners, auth);
