@@ -278,8 +278,6 @@ engineStrict: true
 minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
-# turbo 2.11.14 (published 2026-12-06 08:17 UTC) is taken before its release age (decision 0088).
-# Drop these entries after 2026-12-07 08:17 UTC.
 # better-supabase 0.101.0 (published 2026-12-08 08:11 UTC) is taken before its release age (decision 0093):
 # its generated policies use the `= any(array(select ...))` form that PermDock's own policies use.
 # Drop that entry after 2026-12-09 08:11 UTC.
@@ -288,14 +286,6 @@ minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
   - better-supabase@0.100.0
   - better-supabase@0.101.0
-  - turbo@2.11.14
-  - eslint-plugin-turbo@2.11.14
-  - "@turbo/linux-64@2.11.14"
-  - "@turbo/linux-arm64@2.11.14"
-  - "@turbo/darwin-64@2.11.14"
-  - "@turbo/darwin-arm64@2.11.14"
-  - "@turbo/windows-64@2.11.14"
-  - "@turbo/windows-arm64@2.11.14"
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated
