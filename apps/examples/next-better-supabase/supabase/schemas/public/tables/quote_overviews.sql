@@ -12,9 +12,9 @@ grant select on public.quote_overviews to authenticated;
 create policy quote_overviews_select on public.quote_overviews
   for select to authenticated
   using (
-    organization_id in (
+    organization_id = any(array(
       select permdock.permitted_organization_ids_by_permission('quotes.list')
-    )
+    ))
   );
 
 create trigger bsb_audit after insert or update or delete on public.quote_overviews

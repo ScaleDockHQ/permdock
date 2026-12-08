@@ -58,6 +58,15 @@ Nothing changes for applications that do not declare a managing scope (`manages`
 
    `authorizationProvider` now populates `versions.bump` (`permdock_bump_authz_version_for`) and includes `partner` in `scopes` while keeping `tenantScope` set to the root scope. Doctor `PD155` checks that no tenant-table policy calls partner helpers, and `PD156` checks that `support.forbid` agrees with `blocks.impersonation.options.kinds.<kind>.deny.permissions`.
 
+## better-supabase 0.101.0
+
+permdock 0.43 works on better-supabase 0.87.0 and later, and the repository tests it on 0.101.0. When you take 0.101.0 with this release:
+
+1. Check that every app table a generated policy covers has an index that leads with its tenant column. better-supabase 0.101.0 writes `column = any(array(select better_supabase.tenant_ids_with(...)))`, which needs that index, and `better-supabase doctor` BS247 names a table without one. Add the index before you apply the migration.
+2. Run `better-supabase upgrade`, then `supabase db schema declarative sync` (or your diff script), then `better-supabase add --adopt` for the block data rows the upgrade changed. The migration drops and recreates the generated policies.
+3. Rewrite your own policies that test `column in (select permdock.<helper>(...))` as `column = any(array(select permdock.<helper>(...)))`. `better-supabase doctor` BS246 reports the old form, and `permdock doctor` PD146 reports it for the `permitted_<scope>_ids` helpers.
+4. Run `permdock doctor` and `better-supabase doctor` again. PermDock's helpers fill `tenant_ids_with` as before, so no PermDock setting changes.
+
 ## Plain Supabase apps
 
 1. Add the partner tables (`partners`, `partner_members`), add `partner_id` to your root tenant table (`organizations`), and add a support-sessions table (`support_sessions` with `id`, `ended_at` and `expires_at` columns).

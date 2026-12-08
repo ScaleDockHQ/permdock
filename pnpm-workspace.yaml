@@ -162,7 +162,7 @@ catalog:
   "@ai-sdk/otel": 1.0.184
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.100.0
+  better-supabase: 0.101.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.9.0
   supabase: 3.5.0
@@ -279,11 +279,11 @@ minimumReleaseAge: 1440
 minimumReleaseAgeExcludePrune: true
 # turbo 2.11.14 (published 2026-12-06 08:17 UTC) is taken before its release age (decision 0088).
 # Drop these entries after 2026-12-07 08:17 UTC.
-# better-supabase 0.100.0 (published 2026-12-07 17:18 UTC) is taken before its release age (decision 0092):
-# its `partners` block, impersonation 4 session liveness and `authorization.versions.bump` slot are what PermDock targets.
-# Drop that entry after 2026-12-08 17:18 UTC.
+# better-supabase 0.101.0 (published 2026-12-08 08:11 UTC) is taken before its release age (decision 0093):
+# its generated policies use the `= any(array(select ...))` form that PermDock's own policies use.
+# Drop that entry after 2026-12-09 08:11 UTC.
 minimumReleaseAgeExclude:
-  - better-supabase@0.100.0
+  - better-supabase@0.101.0
   - turbo@2.11.14
   - eslint-plugin-turbo@2.11.14
   - "@turbo/linux-64@2.11.14"
