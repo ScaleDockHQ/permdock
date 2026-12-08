@@ -1182,6 +1182,7 @@ While any listed table still has a reader, `--retire-out` writes nothing and the
 permdock rls check                                   # the migration and schema folders
 permdock rls check --sql supabase/schemas --sql db   # these files or folders
 permdock rls check --json                            # { files, findings, errors, warnings }
+permdock rls check --local                           # also create each policy in the local database and roll back
 ```
 
 `check` runs the doctor's policy rules over SQL files alone, with no database and no policy module, so it fits a pre-commit hook or a project that writes its policies by hand. It reads every `create policy` and reports:
@@ -1202,6 +1203,10 @@ permdock rls check --json                            # { files, findings, errors
 | `PD047` | A policy or helper that reads `user_metadata`, which the user can change                          | warning  |
 
 Without `--sql` it reads `doctor.migrations` (default `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations`, `db/migrations`). It needs the optional `pgsql-parser` peer, as `import` and `migrate` do. It exits `1` when a finding is an error and `2` when a `--sql` path does not exist. [doctor](/docs/cli/doctor#pd146-to-pd154-policy-shape-clauses-and-privileges) explains each code.
+
+### Dry run against a database
+
+With `--db-url-stdin` or `--local`, `check` also creates every policy the files leave in place against that database and rolls it back. It reads the files as `rls report` does: a later `create policy` replaces one of the same name on the same table, and `drop policy` removes it. Each policy runs in its own transaction: `set local lock_timeout = '2s'`, `drop policy if exists` for the policy of the same name, the `create policy` as written, then `rollback`. Nothing is committed, and the table lock `create policy` takes is held for that one statement, so a busy table fails the policy with `55P03` instead of queueing behind traffic. A policy Postgres refuses is an error with its file, line, SQLSTATE and message, such as `42P01` for a table the database lacks or `42883` for a helper it lacks, and `data.dryRun` is `{ policies, failures }`. The database needs the tables and the helpers the policies call, so run it after the migrations that create them. `DATABASE_URL` alone does not connect: without either flag `check` stays offline.
 
 ## import
 

@@ -579,15 +579,24 @@ export const check: Leaf = defineLeaf({
         "SQL file or folder to read (default doctor.migrations, else the migration and schema folders)",
       valueHint: "path",
     },
+    ...dbUrlFlags,
   },
   async run(ctx, { flags }) {
-    // Lazy: the rules and the WASM parser load only when this command runs.
-    const { runRlsCheck } = await import("../rls/check.ts");
+    // Only --db-url-stdin or --local connects; DATABASE_URL alone does not.
+    const db = await dbUrl(ctx, flags);
+    // Lazy: the rules, the WASM parser and the pg peer load only when this command runs.
+    const [{ runRlsCheck }, { pgConnector }] = await Promise.all([
+      import("../rls/check.ts"),
+      import("../pg.ts"),
+    ]);
     return runRlsCheck({
       cwd: ctx.cwd,
       config: ctx.config,
       sql: flags.sql ?? [],
       json: ctx.json,
+      ...(db === undefined
+        ? {}
+        : { db, connect: pgConnector("permdock rls check", ctx.cwd) }),
     });
   },
 });
