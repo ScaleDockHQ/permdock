@@ -13,9 +13,9 @@ const ctx: RlsSqlContext = {
   gucPrefix: "app",
 };
 
-/** The edge view CentraKit keeps over its employees table. */
+/** An edge view an app keeps over its employees table. */
 const lines = {
-  table: "public.approval_reporting_lines",
+  table: "public.reporting_edges",
   user: "user_id",
   manager: "manager_id",
   tenant: "organization_id",
@@ -91,7 +91,7 @@ describe("rls.approvals.managers.rows on an edge table", () => {
     }
     const helpers = sql.slice(sql.indexOf("permdock_manages_row("));
     expect(helpers).toContain(
-      'join "public"."approval_reporting_lines" m on m."manager_id" = d.id and m."organization_id" = d.tenant',
+      'join "public"."reporting_edges" m on m."manager_id" = d.id and m."organization_id" = d.tenant',
     );
     expect(helpers).toContain('not (m."user_id" = any (d.path))');
     expect(helpers).toContain("d.depth < 8");
