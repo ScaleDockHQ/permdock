@@ -3,6 +3,7 @@ import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 import { describe, expectTypeOf, it } from "vitest";
 
 import type {
+  SupabaseAdminAuthClient,
   SupabaseRpcClient,
   SupabaseRpcResult,
 } from "../../src/supabase/index.ts";
@@ -23,5 +24,9 @@ describe("structural types against the official supabase-js exports", () => {
 
   it("accepts a supabase-js client as the rpc client", () => {
     expectTypeOf<SupabaseClient>().toExtend<SupabaseRpcClient>();
+  });
+
+  it("accepts a supabase-js client as the admin auth client", () => {
+    expectTypeOf<SupabaseClient>().toExtend<SupabaseAdminAuthClient>();
   });
 });

@@ -36,6 +36,15 @@ export type SupabaseHookConfig = {
    */
   readonly activeTenant?: "request";
   /**
+   * The tenant the token names when `activeFrom` holds none: `"first"` (the
+   * default) takes the user's first membership in the first scope, by source
+   * order and then id, so a user with one organization needs nothing stored,
+   * and RLS and the in-process check both narrow to it. `false` leaves the
+   * claim unset: RLS then allows every member tenant while the in-process check
+   * denies with `no-tenant`.
+   */
+  readonly defaultTenant?: "first" | false;
+  /**
    * The `attrs` claim, for attribute conditions such as
    * `principal.claims.attrs.region`: allow-listed columns of a server-owned
    * table (`table`, joined on `id`), and `app_metadata.<key>` entries. Never

@@ -384,7 +384,7 @@ declare
   used integer := 0;${teamsConfig === undefined ? "" : "\n  team_ids jsonb := '[]'::jsonb;\n  team_truncated boolean := false;"}${parts.tenants === undefined && !parts.disabledIn ? "" : "\n  suspended jsonb;"}${typedUsers(parts)}${plan === undefined ? "" : "\n  attrs jsonb;"}${parts.extra.length === 0 ? "" : "\n  extra jsonb;"}${parts.version ? "\n  ver bigint;" : ""}${parts.refreshReuse ? "\n  fast boolean := false;" : ""}${parts.before.length === 0 ? "" : "\n  checked jsonb;"}
 begin${beforeSql(parts.before)}${suspended}${slim}
   claims := claims - 'attrs'${dropTeams}${dropCustom}${dropExtra}${dropIssued};
-  active := ${parts.active.sql};${attrs}
+  active := ${parts.active.sql};${defaultTenantSql(parts, schemaName)}${attrs}
 ${oneQuery}${teams}${suspendedIn}
   if truncated then
     claims := jsonb_set(claims, '{memberships_truncated}', 'true'::jsonb);
@@ -397,6 +397,30 @@ ${oneQuery}${teams}${suspendedIn}
   return jsonb_set(event, '{claims}', claims);
 end;
 $$;`;
+}
+
+/**
+ * `supabase.hook.defaultTenant: "first"`: with no stored active tenant, the
+ * tenant the incoming token named, else the user's first membership in the
+ * first scope. The membership check that follows drops either when the user no
+ * longer holds it.
+ */
+function defaultTenantSql(parts: Parts, schemaName: string): string {
+  if (
+    parts.hook.defaultTenant === false ||
+    parts.hook.activeTenant === "request"
+  ) {
+    return "";
+  }
+  const first = entryTenantSql(parts, "e");
+  return `
+  -- supabase.hook.defaultTenant: with no stored active tenant, the one the token named, else the first membership
+  if active is null then
+    active := coalesce(
+      event -> 'claims' ->> ${quoteLiteral(parts.tenantClaim)},
+      (select ${first} from ${schemaName}.${MEMBERSHIPS_FOR}(uid) e where ${first} is not null order by e.ord, 1 limit 1)
+    );
+  end if;`;
 }
 
 /** Everything the hook grants `supabase_auth_admin`, and the execute revoke. */
