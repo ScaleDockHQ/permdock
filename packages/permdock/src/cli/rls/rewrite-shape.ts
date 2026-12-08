@@ -4,6 +4,7 @@ import { join, relative, resolve } from "node:path";
 import type { PlannedFile } from "../core/files.ts";
 import type { CommandResult } from "../core/result.ts";
 
+import { dateAt } from "../../core/time.ts";
 import { applyFiles, refuseDirty } from "../core/files.ts";
 import { nextMigrationVersion } from "../core/output-files.ts";
 import {
@@ -577,7 +578,7 @@ export async function runRewriteShape(
     (source) => !source.generated && inHistory(source.file),
   );
   if (input.out === undefined && history.length > 0) {
-    const out = suggestedMigration(input.cwd, input.now ?? new Date());
+    const out = suggestedMigration(input.cwd, input.now ?? dateAt());
     return {
       code: 2,
       output: `rls migrate --rewrite-shape: ${history[0]?.file ?? input.sql} is applied migration history, and a database that already ran it never runs an edit of it. Write a new migration that alters each policy instead: permdock rls migrate --rewrite-shape --sql ${input.sql} --out ${out}`,
