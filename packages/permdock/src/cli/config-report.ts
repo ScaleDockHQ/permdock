@@ -4,7 +4,7 @@ import type { PermDockConfig } from "./types.ts";
 import { PERMDOCK_SCHEMA } from "../supabase/sources.ts";
 import { catalogPath } from "./catalog-path.ts";
 import { barrelFile, guessPermissions } from "./collect.ts";
-import { DOCS_BASE } from "./core/manifest.ts";
+import { DOCS_BASE } from "./core/docs-base.ts";
 import { CONFIG_REPORT_SCHEMA } from "./core/version.ts";
 import { defaultSrcPath, rel } from "./files.ts";
 import { resolveConfig, restatedDefaults } from "./project/resolve-config.ts";

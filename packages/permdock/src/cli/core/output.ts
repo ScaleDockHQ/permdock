@@ -2,8 +2,8 @@ import type { CliFailure } from "./errors.ts";
 import type { Finding, NextStep } from "./result.ts";
 
 import { splitCommandLine } from "./consent.ts";
+import { DOCS_BASE } from "./docs-base.ts";
 import { CLI_ERRORS_URL, isActionRequired, isRetryable } from "./errors.ts";
-import { DOCS_BASE } from "./manifest.ts";
 import { cliVersion } from "./version.ts";
 
 export const CLI_RESULT_SCHEMA =

@@ -14,8 +14,8 @@ import type {
 import { getResource } from "../index.ts";
 import { jsonSchemaOf } from "./catalog-doc.ts";
 import { runCollect } from "./collect.ts";
+import { DOCS_BASE } from "./core/docs-base.ts";
 import { usageResult } from "./core/errors.ts";
-import { DOCS_BASE } from "./core/manifest.ts";
 import { findingOf } from "./core/output.ts";
 import { USAGE_REPORT_SCHEMA } from "./core/version.ts";
 import { isClientSource } from "./doctor/source.ts";

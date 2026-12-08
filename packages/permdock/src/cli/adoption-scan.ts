@@ -3,7 +3,7 @@ import { relative } from "node:path";
 
 import type { CommandResult } from "./core/result.ts";
 
-import { DOCS_BASE } from "./core/manifest.ts";
+import { DOCS_BASE } from "./core/docs-base.ts";
 import { listSourceFiles } from "./files.ts";
 
 /** Authorization checks written before PermDock, by the shape they usually take. */
