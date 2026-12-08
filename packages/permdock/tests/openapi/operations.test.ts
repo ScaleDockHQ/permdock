@@ -164,6 +164,74 @@ describe(operationPermissions, () => {
     ).toThrow(/oauthScopes/u);
   });
 
+  it("gives a route without a permission its method's OAuth scopes when it lists none", () => {
+    const byMethod = {
+      GET: ["api:read"],
+      POST: ["api:write"],
+      PUT: ["api:write"],
+      PATCH: ["api:write"],
+      DELETE: ["api:write"],
+    };
+    const scoped = operationPermissions(
+      {
+        "GET /threads": {},
+        "POST /threads": { operationId: "create_thread" },
+        "DELETE /threads/{id}": { enforcement: "handler" },
+        "GET /me/api-keys": { oauthScopes: ["apiKey:own"] },
+        "GET /me/slack/start": { oauthScopes: ["api:write"] },
+        "GET /posts": permissions.post.list,
+      },
+      { base: "/api", oauthScopes: byMethod },
+    );
+    expect(scoped.oauthScopesForRequest("GET", "/api/threads")).toStrictEqual([
+      "api:read",
+    ]);
+    expect(scoped.oauthScopesForRequest("HEAD", "/api/threads")).toStrictEqual([
+      "api:read",
+    ]);
+    expect(scoped.oauthScopesForOperation("create_thread")).toStrictEqual([
+      "api:write",
+    ]);
+    expect(
+      scoped.handler.oauthScopesForRequest("DELETE", "/api/threads/t1"),
+    ).toStrictEqual(["api:write"]);
+    expect(
+      scoped.oauthScopesForRequest("GET", "/api/me/api-keys"),
+    ).toStrictEqual(["apiKey:own"]);
+    expect(
+      scoped.oauthScopesForRequest("GET", "/api/me/slack/start"),
+    ).toStrictEqual(["api:write"]);
+    expect(scoped.forRequest("GET", "/api/threads")).toBeUndefined();
+    expect(scoped.forRequest("GET", "/api/posts")).toBe(permissions.post.list);
+    expect(
+      scoped
+        .entries()
+        .map(({ method, path, oauthScopes }) => ({
+          method,
+          path,
+          oauthScopes,
+        })),
+    ).toStrictEqual([
+      { method: "GET", path: "/threads", oauthScopes: ["api:read"] },
+      { method: "POST", path: "/threads", oauthScopes: ["api:write"] },
+      { method: "DELETE", path: "/threads/{id}", oauthScopes: ["api:write"] },
+      { method: "GET", path: "/me/api-keys", oauthScopes: ["apiKey:own"] },
+      { method: "GET", path: "/me/slack/start", oauthScopes: ["api:write"] },
+      { method: "GET", path: "/posts", oauthScopes: ["api:read"] },
+    ]);
+    expect(() =>
+      operationPermissions(
+        { "OPTIONS /threads": {} },
+        { oauthScopes: { GET: ["api:read"] } },
+      ),
+    ).toThrow(
+      "PermDock: operation 'OPTIONS /threads' sets no permission and no oauthScopes, and the oauthScopes option sets none for OPTIONS",
+    );
+    expect(() => operationPermissions({ "GET /threads": {} })).toThrow(
+      "needs a permission, oauthScopes or both",
+    );
+  });
+
   it("declares OAuth scopes for an operation without a permission", () => {
     const scoped = operationPermissions({
       "POST /chat": { oauthScopes: ["api:chat"], operationId: "chat" },
@@ -175,8 +243,7 @@ describe(operationPermissions, () => {
     ]);
     expect(scoped.oauthScopesForOperation("chat")).toStrictEqual(["api:chat"]);
     expect(() =>
-      // SAFETY: an untyped caller declaring an operation with neither a permission nor scopes.
-      operationPermissions({ "POST /chat": { operationId: "chat" } as never }),
+      operationPermissions({ "POST /chat": { operationId: "chat" } }),
     ).toThrow("needs a permission, oauthScopes or both");
     expect(() =>
       operationPermissions({
