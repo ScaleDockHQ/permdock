@@ -78,7 +78,7 @@ export function topoVersion(entry: string): string {
   }
 }
 
-export async function loadPgTopo(
+async function loadPgTopo(
   cwd: string,
 ): Promise<{ readonly topo: PgTopo; readonly version: string } | undefined> {
   const entry = resolveFromApp(cwd, PG_TOPO);
@@ -144,7 +144,7 @@ export function duplicateRef(diagnostic: TopoDiagnostic): TopoRef | undefined {
     : undefined;
 }
 
-export async function topoFacts(result: TopoResult): Promise<TopoFacts> {
+async function topoFacts(result: TopoResult): Promise<TopoFacts> {
   const diagnostics = result.diagnostics.filter((diagnostic) =>
     REPORTED.has(diagnostic.code),
   );
