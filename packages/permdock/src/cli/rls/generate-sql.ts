@@ -174,7 +174,7 @@ function rbacPart(
   }
   if (input.rbac) {
     warnings.push(
-      "the token hook that writes user_role and memberships comes from permdock generate --only supabaseHook",
+      "the token hook that writes user_role and memberships comes from permdock generate",
     );
   }
   return rbac;

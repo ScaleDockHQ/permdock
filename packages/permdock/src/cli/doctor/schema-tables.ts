@@ -1,12 +1,75 @@
+import type { Policy } from "../../index.ts";
 import type { DoctorFinding, DoctorInput } from "../shared/doctor-types.ts";
+import type { SchemaTables } from "../sql/schema-tables.ts";
+import type { PermDockConfig } from "../types.ts";
 
-import { schemaDefaults, schemaTables } from "../sql/schema-tables.ts";
+import { buildContext } from "../rls/generate-context.ts";
+import { generateOptions, isRefusal } from "../rls/generate-options.ts";
+import { inheritTargets } from "../rls/rows.ts";
+import { compileGrants } from "../sql/compile.ts";
+import {
+  missingColumnFact,
+  missingPolicyColumns,
+  schemaColumnsOf,
+} from "../sql/policy-columns.ts";
+import {
+  schemaDefaults,
+  schemaTables,
+  withSchemaDefaults,
+} from "../sql/schema-tables.ts";
+import { tableNames } from "../sql/tables.ts";
 import { supabaseConfig } from "../supabase-config.ts";
 import { policyOf } from "./inputs.ts";
 
+/** The row columns the generated policies filter on, or none when it fails. */
+async function policyRowColumns(
+  cwd: string,
+  given: PermDockConfig,
+  policy: Policy,
+  tables: SchemaTables,
+): Promise<Parameters<typeof missingPolicyColumns>[0]> {
+  const config = await withSchemaDefaults(
+    cwd,
+    given,
+    policy,
+    Promise.resolve(tables),
+  );
+  const generate = {
+    cwd,
+    config,
+    target: "sql",
+    dialect: config.rls?.dialect ?? "supabase",
+    rbac: false,
+    check: false,
+    skipClosures: true,
+    inlineFunctions: false,
+    io: { stdout: () => undefined, stderr: () => undefined },
+  } as const;
+  try {
+    const options = generateOptions(generate);
+    const built = isRefusal(options)
+      ? options
+      : buildContext(generate, policy, options);
+    if (isRefusal(built) || config.rls?.helpersOnly === true) {
+      return [];
+    }
+    return compileGrants(
+      policy,
+      built.ctx,
+      tableNames(config.rls?.tables),
+      [],
+      true,
+      config.rls?.rowHelpers !== undefined || inheritTargets(policy).length > 0,
+    ).rowColumns;
+  } catch {
+    return [];
+  }
+}
+
 /**
  * PD134: a resource with no `rls.tables` entry whose table the schema files
- * create under neither its verbatim name nor its snake_case plural.
+ * create under neither its verbatim name nor its snake_case plural, and a
+ * column the policies filter on that the bound table does not have.
  */
 export async function pd134(
   input: DoctorInput,
@@ -22,15 +85,29 @@ export async function pd134(
   if (policy === undefined) {
     return [];
   }
-  return schemaDefaults(input.config, policy, tables).unknown.map(
-    ({ resource, tried }) => ({
+  const columns = missingPolicyColumns(
+    await policyRowColumns(input.cwd, input.config, policy, tables),
+    schemaColumnsOf(tables),
+  ).map((missing): DoctorFinding => ({
+    code: "PD134",
+    severity: missing.snake === undefined ? "info" : "warning",
+    target: `${missing.resource}.${missing.column}`,
+    message: `${missingColumnFact(missing)}, so the generated policies name a column that may not exist`,
+    fix:
+      missing.snake === undefined
+        ? `add the column ${missing.column} to the table, or name the field after the column the table has`
+        : `policies use a field name as the column name: rename the field ${missing.column} to ${missing.snake}; permdock generate --only rls refuses until then`,
+  }));
+  const unknown = schemaDefaults(input.config, policy, tables).unknown.map(
+    ({ resource, tried }): DoctorFinding => ({
       code: "PD134",
-      severity: "info" as const,
+      severity: "info",
       target: `rls.tables.${resource}`,
       message: `no schema file creates a table for resource '${resource}' (tried ${tried.map((name) => `public.${name}`).join(" and ")}), so its policies name a table that may not exist`,
       fix: `map it in rls.tables: ${resource}: "schema.table", or ${resource}: false when it has no table`,
     }),
   );
+  return [...unknown, ...columns];
 }
 
 /**

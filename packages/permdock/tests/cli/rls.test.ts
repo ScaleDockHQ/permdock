@@ -299,9 +299,7 @@ export const policy = definePolicy(permissions, {
         { cwd },
       );
       expect(result.code).toBe(0);
-      expect(result.stdout + result.stderr).toContain(
-        "permdock generate --only supabaseHook",
-      );
+      expect(result.stdout + result.stderr).toContain("permdock generate");
       const sql = readFileSync(join(cwd, "rls.sql"), "utf8");
       expect(sql).not.toContain("custom_access_token_hook(event jsonb)");
       expect(sql).toContain(
@@ -614,7 +612,7 @@ export const policy = definePolicy(permissions, {
       );
     });
 
-    it("emits a sqlFunction set as an in-subquery and inlines its twin", async () => {
+    it("emits a sqlFunction set as an array of its rows and inlines its twin", async () => {
       const cwd = miniAppCopy();
       writeFileSync(
         join(cwd, "src/set-policy.ts"),
@@ -651,7 +649,9 @@ export const policy = definePolicy(permissions, {
       );
       expect(generated.code).toBe(0);
       const sql = readFileSync(join(cwd, "rls.sql"), "utf8");
-      expect(sql).toContain(`"id" in (select "job_permitted"('read'))`);
+      expect(sql).toContain(
+        `"id" = any(array(select "job_permitted"('read')))`,
+      );
       expect(sql).not.toContain('"job_permitted"("id")');
       const inlined = await rlsGenerate(
         ["--target", "sql", "--inline-functions", "--out", "inline.sql"],

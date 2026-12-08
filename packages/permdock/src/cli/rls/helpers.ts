@@ -95,9 +95,10 @@ export type RolePermission = {
 };
 
 /**
- * The policy-side call for a grant key. Every form is uncorrelated, so Postgres
- * runs the helper once per statement (an InitPlan, or a hashed SubPlan for
- * `in`), never once per row.
+ * The policy-side call for a grant key: `col = any(array(select helper(key)))`,
+ * which Postgres runs once per statement as an InitPlan and serves with an
+ * index on `col`. With `reuseMemo` the column is tested `in` the memo's hit
+ * list; only row helper bodies set it, never a policy.
  */
 export function accessSql(
   ctx: RlsSqlContext,

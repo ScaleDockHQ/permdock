@@ -48,10 +48,12 @@ import { pd077 } from "./config-names.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
+import { pd158 } from "./graphql.ts";
 import { eventsOf, pd085 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
 import { pd155, pd156 } from "./managed-tenants.ts";
 import { pd121InProject } from "./membership-facts.ts";
+import { pd157 } from "./membership-writes.ts";
 import { pd044, pd065 } from "./next.ts";
 import { pd091, pd091Applies } from "./openapi.ts";
 import { pd126 } from "./parser-pins.ts";
@@ -469,6 +471,12 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["rls", "assignments"],
     when: (config) => config.rls?.assignments !== undefined,
     run: pd064,
+  },
+  { code: "PD157", groups: ["rls", "assignments"], run: pd157 },
+  {
+    code: "PD158",
+    groups: ["supabase", "performance"],
+    run: (project) => pd158(project.cwd, project.config, project.files),
   },
   { code: "PD091", groups: ["openapi"], when: pd091Applies, run: pd091 },
   { code: "PD092", groups: ["project"], run: pd092 },

@@ -353,7 +353,7 @@ function membershipSql(
     );
   }
   const expand = roles.length > 0 && role.lateral ? role.join : "";
-  return `${quoteIdent(rowField)} in (select m.${quoteIdent(rowColumn)} from ${quoteTable(table.table)} m${expand} where ${parts.join(" and ")})`;
+  return `${quoteIdent(rowField)} = any(array(select m.${quoteIdent(rowColumn)} from ${quoteTable(table.table)} m${expand} where ${parts.join(" and ")}))`;
 }
 
 function compileMemberOf(
@@ -546,12 +546,12 @@ export function compileConditionSql(
         return compileConditionSql(condition.twin, ctx);
       }
       if (condition.set !== undefined) {
-        return `${quoteIdent(condition.set.column)} in (select ${quoteTable(
+        return `${quoteIdent(condition.set.column)} = any(array(select ${quoteTable(
           condition.name,
         )}(${condition.args
           .filter((arg): arg is ConditionValue => !isSqlFunctionField(arg))
           .map((arg) => sqlValue(arg, ctx))
-          .join(", ")}))`;
+          .join(", ")})))`;
       }
       return `${quoteTable(condition.name)}(${condition.args
         .map((arg) =>

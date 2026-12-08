@@ -102,8 +102,10 @@ describe("a sqlFunction set variant in generated RLS", () => {
     await db?.stop();
   });
 
-  it("writes the set as an in-subquery", () => {
-    expect(generated).toContain(`"id" in (select "file_ids_for"('read'))`);
+  it("writes the set as an array of its rows", () => {
+    expect(generated).toContain(
+      `"id" = any(array(select "file_ids_for"('read')))`,
+    );
     expect(generated).not.toContain(`"file_ids_for"("id")`);
   });
 
@@ -152,7 +154,7 @@ describe("a sqlFunction set variant in generated RLS", () => {
     ]);
   });
 
-  it("plans one SubPlan that calls the helper once", async () => {
+  it("plans one InitPlan that calls the helper once", async () => {
     const ids = await asUser(async (client) => {
       const result = await client.query<{ readonly id: string }>(
         "select id from public.file order by id",
@@ -167,11 +169,14 @@ describe("a sqlFunction set variant in generated RLS", () => {
       return result.rows[0]?.["QUERY PLAN"][0];
     });
     const all = nodes(defined(plan).Plan);
-    const subplans = all.filter(
-      (node) => node["Subplan Name"]?.includes("SubPlan") === true,
+    // The helper's InitPlan; the other one reads the caller's user id.
+    const initplans = all.filter(
+      (node) =>
+        node["Subplan Name"]?.includes("InitPlan") === true &&
+        nodes(node).some((inner) => callsHelper(inner, "file_ids_for")),
     );
-    expect(subplans).toHaveLength(1);
-    expect(subplans[0]?.["Actual Loops"]).toBe(1);
+    expect(initplans).toHaveLength(1);
+    expect(initplans[0]?.["Actual Loops"]).toBe(1);
     const calls = all.filter((node) => callsHelper(node, "file_ids_for"));
     expect(calls.length).toBeGreaterThan(0);
     for (const node of calls) {

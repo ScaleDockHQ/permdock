@@ -204,16 +204,18 @@ const supabase = createClient(url, publishableKey, {
 
 The token carries `role: 'anon'`, the capability under a `capability` claim, `iat` and `exp` (the `ttl`, default 300 seconds and at most an hour, never past the capability's own expiry), and no `sub`, because `auth.uid()` casts `sub` to a uuid and a link is not a user. A legacy project passes `{ key: { secret }, alg: 'HS256' }` with its JWT secret. `exchangeCapability` returns `undefined` for anything but a live link subject.
 
-`permdock generate --only rls` with `rls.capabilities: true` adds `permdock_capability_ids(p_resource, p_role, p_permission)`, which returns the resource id the claim names when its roles include `p_role`, its `permissions` (when present) include `p_permission` and it has not expired. Every resource-scoped grant gets an `anon` policy that calls it once per statement:
+`permdock generate --only rls` with `rls.capabilities: true` adds `permdock_capability_ids(p_resource, p_role, p_permission)`, which returns the resource id the claim names when its roles include `p_role`, its `permissions` (when present) include `p_permission` and it has not expired. Every resource-scoped grant gets an `anon` policy that calls it once per statement. When the resource schema types the column (a `uuid` string, a number), the ids are cast to that type, so the index on the column serves the array; a column with no type is compared as text, which no index on the column serves:
 
 ```sql
 create policy quote_select_anon on public.quote for select to anon using (
-  ("id"::text in (select permdock.permdock_capability_ids('quote', 'guest', 'quote.read'))) and ("status" = 'sent')
+  ("id" = any(array(select c.id::uuid from permdock.permdock_capability_ids('quote', 'guest', 'quote.read') as c(id)))) and ("status" = 'sent')
 );
 create policy file_select_anon on public.file for select to anon using (
-  "folder_id"::text in (select permdock.permdock_capability_ids('folder', 'commenter', 'file.read'))
+  "folder_id"::text = any(array(select permdock.permdock_capability_ids('folder', 'commenter', 'file.read')))
 );
 ```
+
+A capability claim holds the ids `exchangeCapability` signed, so the cast to the column's type does not fail on a claim PermDock minted.
 
 A resource role with no memberships table (a role only links hold, such as `guest`) gets only the `anon` policy, with a warning, instead of failing generation. Revocation reaches the database within the exchanged token's `ttl`. [RLS](/docs/cli/rls) has the flags.
 

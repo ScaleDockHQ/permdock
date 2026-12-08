@@ -12,8 +12,13 @@ const CAPABILITIES = { ids: "permdock_capability_ids" } as const;
 /**
  * The `anon` branch access for a resource-scoped grant reached through a link
  * capability: the row's `field` holds an id the capability claim names for
- * `resource`, `role` and `permission`. Uncorrelated, so it runs once per
- * statement; the column is compared as text because the claim holds text.
+ * `resource`, `role` and `permission`. The ids go into an array once per
+ * statement (an InitPlan), so the comparison is an index condition. The claim
+ * holds text: the ids are cast to the column's type when the resource schema
+ * gives one, which keeps the index usable, and the column is compared as text
+ * otherwise. The typed form calls the helper in a `from` clause: a cast on the
+ * call itself deparses as `select (fn(...))::uuid`, which per-row call checks
+ * such as better-supabase's BS386 read as a call outside `(select ...)`.
  */
 export function capabilityAccessSql(
   ctx: RlsSqlContext,
@@ -23,7 +28,11 @@ export function capabilityAccessSql(
   permission: string,
 ): string {
   const args = [resource, role, permission].map(quoteLiteral).join(", ");
-  return `${quoteIdent(field)}::text in (select ${qualified(ctx, CAPABILITIES.ids)}(${args}))`;
+  const ids = `${qualified(ctx, CAPABILITIES.ids)}(${args})`;
+  const type = ctx.columnTypes?.[field];
+  return type === undefined || type === "text"
+    ? `${quoteIdent(field)}::text = any(array(select ${ids}))`
+    : `${quoteIdent(field)} = any(array(select c.id::${type} from ${ids} as c(id)))`;
 }
 
 export function capabilitiesSql(ctx: RlsSqlContext): string {

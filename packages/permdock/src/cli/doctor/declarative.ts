@@ -90,7 +90,7 @@ export function pd042(
       code: "PD042",
       severity: "error",
       message: `${at} creates custom_access_token_hook from supabase/schemas, and no migration from it on grants it to supabase_auth_admin: supabase db diff drops those grants, so the auth server cannot call the hook and public can`,
-      fix: "switch to pg-delta, which keeps the grants ([experimental.pgdelta] enabled = true and no supabase.schemas: 'migra'), or generate the grants with permdock generate --only supabaseHook and supabaseHook({ grants })-out (or rls.split ...,hook --grants-out) into a new file from supabase migration new, after the db diff migration",
+      fix: "switch to pg-delta, which keeps the grants ([experimental.pgdelta] enabled = true and no supabase.schemas: 'migra'), or generate the grants with permdock generate and supabaseHook({ grants })-out (or rls.split ...,hook --grants-out) into a new file from supabase migration new, after the db diff migration",
     },
   ];
 }
