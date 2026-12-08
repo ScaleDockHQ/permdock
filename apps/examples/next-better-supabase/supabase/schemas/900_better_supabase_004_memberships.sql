@@ -1,6 +1,6 @@
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:280b22324ebb930ba8e2c7efece8bbf989b0775a1fe8c6a471707cf5e194868c
+-- @bsb-hash sha256:127eeaf75f2915ab93df20ec320c34850e69acd4557eab27a154be69bf2df8d3
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -172,16 +172,16 @@ reset check_function_bodies;
 create policy bsb_tenant_scope_select on "public"."organization_memberships" as restrictive
   for select to public
   using (
-    "organization_id" in (select better_supabase.member_organization_ids())
-    or ("user_id" = (select auth.uid()) or "organization_id" in (select better_supabase.member_organization_ids()))
+    "organization_id" = any(array(select better_supabase.member_organization_ids()))
+    or ("user_id" = (select auth.uid()) or "organization_id" = any(array(select better_supabase.member_organization_ids())))
   );
 create policy bsb_tenant_scope_insert on "public"."organization_memberships" as restrictive
   for insert to public
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_update on "public"."organization_memberships" as restrictive
   for update to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()))
-  with check ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())))
+  with check ("organization_id" = any(array(select better_supabase.member_organization_ids())));
 create policy bsb_tenant_scope_delete on "public"."organization_memberships" as restrictive
   for delete to public
-  using ("organization_id" in (select better_supabase.member_organization_ids()));
+  using ("organization_id" = any(array(select better_supabase.member_organization_ids())));
