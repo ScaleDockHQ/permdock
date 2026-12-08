@@ -221,8 +221,9 @@ catalogs:
     "@nestjs/platform-fastify": 11.2.7
   peers:
     "@anthropic-ai/claude-agent-sdk": ">=0.2"
-    # Every peer range is a floor with no upper bound (decision 0045); this floor is the first entry of the better-supabase CI matrices (decision 0071).
-    better-supabase: ">=0.87.0"
+    # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor is the first
+    # release that accepts every field authorizationProvider emits (decision 0094); `better-supabase-floor` aliases it.
+    better-supabase: ">=0.100.0"
     chat: ">=4.45.0"
     "@modelcontextprotocol/server": ">=2"
     "@napi-rs/keyring": ">=1"
@@ -282,7 +283,10 @@ minimumReleaseAgeExcludePrune: true
 # better-supabase 0.101.0 (published 2026-12-08 08:11 UTC) is taken before its release age (decision 0093):
 # its generated policies use the `= any(array(select ...))` form that PermDock's own policies use.
 # Drop that entry after 2026-12-09 08:11 UTC.
+# better-supabase 0.100.0 (published 2026-12-07 17:18 UTC) is the peer floor that `better-supabase-floor` aliases
+# (decision 0094). Drop that entry after 2026-12-08 17:18 UTC.
 minimumReleaseAgeExclude:
+  - better-supabase@0.100.0
   - better-supabase@0.101.0
   - turbo@2.11.14
   - eslint-plugin-turbo@2.11.14

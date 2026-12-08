@@ -2,11 +2,13 @@ import { resolvePersonas } from "better-supabase/config";
 import { moduleIdType } from "better-supabase/sql";
 import { testAuthorizationProvider } from "better-supabase/testing";
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { SupabaseHookManifest } from "../../src/supabase/manifest.ts";
 
 import { authorizationProvider } from "../../src/better-supabase/index.ts";
+import { run } from "../../src/cli/core/run.ts";
 import { supabaseHookManifest } from "../../src/cli/supabase-hook/supabase-hook.ts";
 import { anyOf, holder, manager, user } from "../../src/core/approvers.ts";
 import { PermDockValidationError } from "../../src/core/validation-error.ts";
@@ -305,7 +307,7 @@ describe(authorizationProvider, () => {
       },
       markers: { hook: "-- permdock:hook v1", grants: "-- permdock:grants v1" },
       grantsCommand:
-        "permdock generate --only supabaseHook && supabase db schema declarative sync -f permdock_hook",
+        "permdock generate && supabase db schema declarative sync -f permdock_hook",
     });
   });
 
@@ -331,14 +333,26 @@ describe(authorizationProvider, () => {
         },
       }).tokenHook?.grantsCommand;
     expect(command("pg-delta")).toBe(
-      "permdock generate --only supabaseHook && supabase db schema declarative sync -f permdock_hook",
+      "permdock generate && supabase db schema declarative sync -f permdock_hook",
     );
     expect(command("migra")).toBe(
-      "permdock generate --only supabaseHook with supabaseHook({ grantsOut: 'supabase/migrations/<timestamp>_permdock_hook_grants.sql' })",
+      "permdock generate with grantsOut: 'supabase/migrations/<timestamp>_permdock_hook_grants.sql' on the plugin that writes the hook",
     );
     expect(command("migrations")).toBe(
-      "permdock generate --only supabaseHook with supabaseHook({ out: 'supabase/migrations/<timestamp>_permdock_hook.sql' })",
+      "permdock generate with the hook's out set to 'supabase/migrations/<timestamp>_permdock_hook.sql'",
     );
+  });
+
+  it("names a generate command that runs where rls.split writes the hook", async () => {
+    const grants = authorizationProvider({ manifest: exampleManifest })
+      .tokenHook?.grantsCommand;
+    const [generate = ""] = (grants ?? "").split(" && ");
+    const argv = generate.split(" ").slice(1);
+    expect(argv[0]).toBe("generate");
+    const result = await run([...argv, "--check", "--no-cache"], {
+      cwd: fileURLToPath(new URL(EXAMPLE, import.meta.url)),
+    });
+    expect(result.code).toBe(0);
   });
 
   it("reads the example's database-mode manifest and catalog", async () => {
@@ -438,7 +452,7 @@ describe(authorizationProvider, () => {
         activeTenant: "claim",
       });
       expect(provider.problems).toStrictEqual([
-        `blocks.permissions.activeTenant is "claim", so better-supabase's switch_organization writes app_metadata.${supabaseHookManifestFixture.tenantClaim}, but PermDock's token hook reads the active tenant from app_metadata.active_tenant. Set supabase.hook.activeFrom: "app_metadata.${supabaseHookManifestFixture.tenantClaim}" and run permdock generate --only supabaseHook, or set supabase.hook.activeTenant: "request" when the request resolves the tenant.`,
+        `blocks.permissions.activeTenant is "claim", so better-supabase's switch_organization writes app_metadata.${supabaseHookManifestFixture.tenantClaim}, but PermDock's token hook reads the active tenant from app_metadata.active_tenant. Set supabase.hook.activeFrom: "app_metadata.${supabaseHookManifestFixture.tenantClaim}" and run permdock generate, or set supabase.hook.activeTenant: "request" when the request resolves the tenant.`,
       ]);
     });
 
