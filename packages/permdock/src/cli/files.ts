@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   globSync,
@@ -241,19 +242,16 @@ export function readJsonFile(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
-let tempCount = 0;
-
 /**
  * A temp name beside `path` that no other write in any process shares: the
- * process id and a per-process counter. Two writes of one target in one run
- * stage different files.
+ * process id and 48 random bits. Two writes of one target in one run stage
+ * different files, and the module keeps no counter.
  */
 export function tempPathFor(path: string): string {
-  tempCount += 1;
-  return `${path}.permdock-${String(process.pid)}-${String(tempCount)}.tmp`;
+  return `${path}.permdock-${String(process.pid)}-${randomBytes(6).toString("hex")}.tmp`;
 }
 
-const TEMP_SUFFIX = /\.permdock-\d+-\d+\.tmp$/u;
+const TEMP_SUFFIX = /\.permdock-\d+-[0-9a-f]{12}\.tmp$/u;
 
 /** The target a `tempPathFor` name renames onto, or `undefined`. */
 export function tempTarget(file: string): string | undefined {
