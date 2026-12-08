@@ -116,6 +116,8 @@ export default defineConfig({
       // member_team_ids_of would make that function return no rows.
       // BS507: the sample has no outbox worker that builds an action registry.
       // BS647: the quote overview cache is in-process; the sample runs one instance.
+      // BS716: reports the host, not the project. On a CI runner it counts the empty
+      // folders that `supabase stack destroy` leaves in ~/.supabase/stacks as a warning.
       ignore: [
         "BS107",
         "BS243",
@@ -128,6 +130,7 @@ export default defineConfig({
         "BS601",
         "BS647",
         "BS705",
+        "BS716",
       ],
     },
   },

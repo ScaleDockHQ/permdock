@@ -1,7 +1,7 @@
 -- better-supabase module: housekeeping
--- @bsb-block housekeeping@1 managed
--- @bsb-hash sha256:c50299dd8c5c5eda8b5b1276ab041d899c0fb6380a839dcfb438644abfe2ef9b
--- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries): maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
+-- @bsb-block housekeeping@2 managed
+-- @bsb-hash sha256:0749b843a2773261364b1110f9e3526ff8c90c97454c495a842ae49801f27b79
+-- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -28,6 +28,8 @@ create or replace view "better_supabase"."maintenance_jobs" with (security_invok
 from (values
     ('expire_approvals', '"better_supabase"."expire_approvals"', interval '15 minutes'),
     ('expire_support_sessions', '"better_supabase"."expire_support_sessions"', interval '5 minutes'),
+    ('prune_auth_tables', 'better_supabase.prune_auth_tables', interval '1 hour'),
+    ('purge_cron_run_details', 'better_supabase.purge_cron_run_details', interval '1 hour'),
     ('purge_usage_events', '"better_supabase"."purge_usage_events"', interval '1 day')
   ) j (job, fn, every_interval)
 left join "better_supabase"."maintenance_state" s on s."job" = j.job;
@@ -115,6 +117,109 @@ begin
 end;
 $$;
 
+-- Deletes up to batch pg_cron run log rows that ended before older_than, and
+-- returns how many. Returns 0 when pg_cron isn't installed. Security invoker:
+-- maintenance(), which is security definer, runs it with the owner's rights.
+create or replace function better_supabase.purge_cron_run_details(
+  older_than interval default '7 days',
+  batch integer default 10000
+)
+returns integer
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_details regclass := pg_catalog.to_regclass('cron.job_run_details');
+  v_purged integer := 0;
+begin
+  if v_details is null then
+    return 0;
+  end if;
+  execute pg_catalog.format(
+    'with purged as (delete from %1$s where runid in (select d.runid from %1$s d where d.end_time < now() - $1 order by d.runid limit $2) returning 1) select count(*)::integer from purged',
+    v_details
+  ) into v_purged using purge_cron_run_details.older_than, greatest(purge_cron_run_details.batch, 1);
+  return v_purged;
+end;
+$$;
+
+-- Prunes what Auth leaves behind, up to batch rows per table, and returns the
+-- counts: refresh tokens revoked (rotated) longer than refresh_tokens_older_than
+-- ago, sessions whose time box (not_after) ended longer than sessions_older_than
+-- ago, and, only when audit_log_older_than is set, Auth's audit log entries
+-- older than that. A live session and its current refresh token are never
+-- touched. Auth keeps no retention for these tables (supabase/auth#2999 for
+-- the audit log); remove a branch once Auth prunes that table itself.
+-- Security invoker, like purge_cron_run_details. Self-hosted Auth
+-- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
+-- harmless.
+create or replace function better_supabase.prune_auth_tables(
+  refresh_tokens_older_than interval default '1 day',
+  sessions_older_than interval default '3 days',
+  audit_log_older_than interval default null,
+  batch integer default 10000
+)
+returns jsonb
+language plpgsql
+security invoker
+set search_path = ''
+as $$
+declare
+  v_batch integer := greatest(prune_auth_tables.batch, 1);
+  v_tokens integer := 0;
+  v_sessions integer := 0;
+  v_audit integer := 0;
+begin
+  if pg_catalog.to_regclass('auth.refresh_tokens') is not null then
+    with pruned as (
+      delete from auth.refresh_tokens t
+      where t.id in (
+        select r.id from auth.refresh_tokens r
+        where r.revoked and r.updated_at < now() - prune_auth_tables.refresh_tokens_older_than
+        limit v_batch
+      )
+      returning 1
+    )
+    select count(*)::integer into v_tokens from pruned;
+  end if;
+  if pg_catalog.to_regclass('auth.sessions') is not null then
+    with pruned as (
+      delete from auth.sessions s
+      where s.id in (
+        select e.id from auth.sessions e
+        where e.not_after < now() - prune_auth_tables.sessions_older_than
+        limit v_batch
+      )
+      returning 1
+    )
+    select count(*)::integer into v_sessions from pruned;
+  end if;
+  if prune_auth_tables.audit_log_older_than is not null
+    and pg_catalog.to_regclass('auth.audit_log_entries') is not null then
+    with pruned as (
+      delete from auth.audit_log_entries a
+      where a.id in (
+        select l.id from auth.audit_log_entries l
+        where l.created_at < now() - prune_auth_tables.audit_log_older_than
+        limit v_batch
+      )
+      returning 1
+    )
+    select count(*)::integer into v_audit from pruned;
+  end if;
+  return pg_catalog.jsonb_build_object(
+    'refreshTokens', v_tokens,
+    'sessions', v_sessions,
+    'auditLogEntries', v_audit
+  );
+end;
+$$;
+
+revoke execute on function better_supabase.purge_cron_run_details(interval, integer) from public, anon, authenticated;
+grant execute on function better_supabase.purge_cron_run_details(interval, integer) to service_role;
+revoke execute on function better_supabase.prune_auth_tables(interval, interval, interval, integer) from public, anon, authenticated;
+grant execute on function better_supabase.prune_auth_tables(interval, interval, interval, integer) to service_role;
 revoke execute on function better_supabase.maintenance(text, boolean) from public, anon, authenticated;
 grant execute on function better_supabase.maintenance(text, boolean) to service_role;
 revoke execute on function better_supabase.maintenance_schedule(text) from public, anon, authenticated;
