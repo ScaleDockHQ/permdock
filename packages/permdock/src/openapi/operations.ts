@@ -27,7 +27,10 @@ export type OperationEnforcement = "kernel" | "handler";
 /**
  * One declared operation: a permission, or a permission with the operation id a
  * tool name uses, the OAuth scopes that reach it and who enforces it, or only
- * OAuth scopes for a route that checks no permission (`protect(null)`).
+ * OAuth scopes for a route that checks no permission (`protect(null)`). A route
+ * that checks no permission may leave `oauthScopes` out, even as `{}`, when
+ * `operationPermissions`'s `oauthScopes` option sets scopes for its method; it
+ * then takes those.
  */
 export type OperationEntry =
   | Permission
@@ -40,7 +43,7 @@ export type OperationEntry =
   | {
       readonly permission?: undefined;
       readonly operationId?: string;
-      readonly oauthScopes: readonly string[];
+      readonly oauthScopes?: readonly string[];
       readonly enforcement?: OperationEnforcement;
     };
 
@@ -232,7 +235,10 @@ export type OperationPermissionsOptions = {
    * The OAuth scopes of every operation of a method, keyed by the method in any
    * case, such as `{ GET: ["api:read"], POST: ["api:write"] }`. An entry's own
    * `oauthScopes` replace them, and a `HEAD` operation takes the `GET` scopes
-   * when no `HEAD` key is set. Scope-only entries still list their scopes.
+   * when no `HEAD` key is set. An entry with no permission and no `oauthScopes`
+   * takes its method's scopes, so a map of routes that check no permission
+   * lists only the operations whose scopes differ from their method's; one
+   * whose method has no scopes here throws.
    */
   readonly oauthScopes?: Readonly<Record<string, readonly string[]>>;
 };
@@ -267,8 +273,9 @@ function methodScopesOf(
 /**
  * Operations as `"METHOD /path/{param}"` keys, the OpenAPI path template, to a
  * permission. `base` is a prefix requests carry and the keys do not
- * (`/api/v1`); `oauthScopes` gives every operation of a method its scopes. A
- * key that is not a method and a path throws.
+ * (`/api/v1`); `oauthScopes` gives every operation of a method its scopes,
+ * including a route that checks no permission and declares none (`{}`). A key
+ * that is not a method and a path throws.
  */
 export function operationPermissions(
   operations: Readonly<Record<string, OperationEntry>>,
@@ -287,17 +294,20 @@ export function operationPermissions(
       );
     }
     const declared = scopesOf(key, entry);
+    const fallback = byMethod.get(method);
     if (
       isEntryObject(entry) &&
       (entry.permission === undefined
-        ? declared === undefined
+        ? declared === undefined && fallback === undefined
         : !isPermission(entry.permission))
     ) {
       throw new TypeError(
-        `PermDock: operation '${key}' needs a permission, oauthScopes or both`,
+        entry.permission === undefined && byMethod.size > 0
+          ? `PermDock: operation '${key}' sets no permission and no oauthScopes, and the oauthScopes option sets none for ${method}`
+          : `PermDock: operation '${key}' needs a permission, oauthScopes or both`,
       );
     }
-    const oauthScopes = declared ?? byMethod.get(method);
+    const oauthScopes = declared ?? fallback;
     const route: Route = {
       method,
       path,
