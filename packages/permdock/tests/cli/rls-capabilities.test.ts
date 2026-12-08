@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
 
+import { capabilityAccessSql } from "../../src/cli/rls/capabilities.ts";
 import { helpersSql } from "../../src/cli/rls/helpers.ts";
 import { assemblePolicies } from "../../src/cli/rls/policies.ts";
 import { rowConditionCoverage } from "../../src/cli/rls/row-coverage.ts";
@@ -78,12 +79,12 @@ describe("rls generate --capabilities", () => {
       [
         "quote_select_anon",
         "anon",
-        `("id"::text in (select "permdock".permdock_capability_ids('quote', 'guest', 'quote.read'))) and ("status" = 'sent')`,
+        `("id"::text = any(array(select "permdock".permdock_capability_ids('quote', 'guest', 'quote.read')))) and ("status" = 'sent')`,
       ],
       [
         "file_select_anon",
         "anon",
-        `"folderId"::text in (select "permdock".permdock_capability_ids('folder', 'commenter', 'file.read'))`,
+        `"folderId"::text = any(array(select "permdock".permdock_capability_ids('folder', 'commenter', 'file.read')))`,
       ],
     ]);
     expect(warnings).toStrictEqual([
@@ -269,5 +270,26 @@ describe(rowConditionCoverage, () => {
       relations: [],
       assurance: true,
     });
+  });
+});
+
+describe(capabilityAccessSql, () => {
+  it("casts the claim ids to a typed column, so its index serves the array", () => {
+    expect(
+      capabilityAccessSql(
+        { ...base, columnTypes: { id: "uuid" } },
+        "id",
+        "quote",
+        "guest",
+        "quote.read",
+      ),
+    ).toBe(
+      `"id" = any(array(select "permdock".permdock_capability_ids('quote', 'guest', 'quote.read')::uuid))`,
+    );
+    expect(
+      capabilityAccessSql(base, "id", "quote", "guest", "quote.read"),
+    ).toBe(
+      `"id"::text = any(array(select "permdock".permdock_capability_ids('quote', 'guest', 'quote.read')))`,
+    );
   });
 });

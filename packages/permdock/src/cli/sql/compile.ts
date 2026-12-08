@@ -962,7 +962,7 @@ export function compileGrants(
     }
     const linked =
       ctx.capabilities === true
-        ? capabilityAccess(item, policy, ctx)
+        ? capabilityAccess(item, policy, rowCtx)
         : undefined;
     if (linked !== undefined) {
       target.push({

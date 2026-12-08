@@ -30,7 +30,13 @@ const CALLER = id(1, 1);
 /** The caller is `editor` of tenant 0 and `member` of tenant 1. */
 const EDITOR_TENANT = id(2, 0);
 const MEMBER_TENANT = id(2, 1);
-const CLAIMS = JSON.stringify({ sub: CALLER, role: "authenticated" });
+/** Probe rows of tenants 2 to 4, which a link capability reaches. */
+const LINKED = [2, 3, 4].map((n) => id(3, n));
+const CLAIMS = JSON.stringify({
+  sub: CALLER,
+  role: "authenticated",
+  cap: LINKED,
+});
 
 const SETUP = `
 create role authenticated nologin;
@@ -79,6 +85,13 @@ create index probe_organization_id_idx on public.probe (organization_id);
 create index probe_owner_id_idx on public.probe (owner_id);
 alter table public.probe enable row level security;
 grant select on public.probe to authenticated;
+-- Stands in for permdock_capability_ids: the same signature and volatility,
+-- reading the ids from a plain claim instead of a signed capability.
+create function public.probe_capability_ids(p_resource text, p_role text, p_permission text)
+returns setof text language sql stable set search_path = '' as $$
+  select jsonb_array_elements_text(nullif(current_setting('request.jwt.claims', true), '')::jsonb -> 'cap')
+$$;
+grant execute on function public.probe_capability_ids(text, text, text) to authenticated;
 `;
 
 type PlanNode = {
@@ -180,6 +193,7 @@ describe("tenant policy shapes and the tenant index", () => {
     `(select "permdock".permitted_tenant_id_array('${key}'))::uuid[]`;
   const byPermission = `select "permdock".permitted_tenant_ids_by_permission('doc.read')`;
   const member = `select "permdock".member_tenant_ids()`;
+  const capability = `public.probe_capability_ids('doc', 'guest', 'doc.read')`;
 
   const SHAPES: Readonly<Record<string, Shape>> = {
     inIds: { expect: "slow", using: `organization_id in (${ids("doc.read")})` },
@@ -237,6 +251,22 @@ describe("tenant policy shapes and the tenant index", () => {
     anyArrayOrGlobal: {
       expect: "slow",
       using: `(select "permdock".permdock_has('doc.read')) or organization_id = any(array(${ids("doc.read")}))`,
+    },
+    // A link capability branch or-ed with the tenant arm, as a table with
+    // both a member and an anon grant gets it. Comparing the id as text keeps
+    // the id index out, so only the typed array lets both arms lead with an
+    // index (a BitmapOr).
+    inOrCapability: {
+      expect: "slow",
+      using: `organization_id = any(array(${ids("doc.read")})) or id::text in (select ${capability})`,
+    },
+    anyArrayOrCapabilityText: {
+      expect: "slow",
+      using: `organization_id = any(array(${ids("doc.read")})) or id::text = any(array(select ${capability}))`,
+    },
+    anyArrayOrCapability: {
+      expect: "fast",
+      using: `organization_id = any(array(${ids("doc.read")})) or id = any(array(select ${capability}::uuid))`,
     },
   };
 
@@ -316,6 +346,8 @@ describe("tenant policy shapes and the tenant index", () => {
     ["inTwoKeys", "anyArrayTwoKeys"],
     ["inOrOwner", "anyArrayOrOwner"],
     ["inOrGlobal", "anyArrayOrGlobal"],
+    ["inOrCapability", "anyArrayOrCapabilityText"],
+    ["inOrCapability", "anyArrayOrCapability"],
   ])(
     "%s and %s show the same rows and the fast one reads fewer pages",
     async (slow, fast) => {
