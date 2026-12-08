@@ -1,8 +1,14 @@
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { parseSync } from "oxc-parser";
 import { describe, expect, it } from "vitest";
+
+import type { AuthorizationProviderOptions } from "../../src/better-supabase/index.ts";
+
+import { authorizationProvider } from "../../src/better-supabase/index.ts";
+import { betterSupabaseManifest } from "../../src/testing/fixtures/index.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SOURCE = path.join(ROOT, "src/better-supabase");
@@ -134,11 +140,7 @@ function missingImports(
   });
 }
 
-/**
- * The lowest version the `better-supabase` peer range accepts;
- * `tests/package/better-supabase-peer-range.test.ts` checks it against the CI
- * matrices.
- */
+/** The lowest version the `better-supabase` peer range accepts. */
 function peerFloor(): string | undefined {
   return /^\s+better-supabase: ">=([^\s"]+)/mu.exec(
     readFileSync(WORKSPACE, "utf8"),
@@ -154,6 +156,73 @@ function floorRoot(): string {
   return path.dirname(require.resolve("better-supabase-floor/package.json"));
 }
 
+/**
+ * better-supabase's own JSON Schema of `better-supabase.config.*`
+ * (`better-supabase/schemas/config-v1.json`) from the installed package `name`,
+ * compiled. The schema is rendered from the valibot schema the better-supabase
+ * CLI validates the config with, so a key it does not list fails here as it
+ * fails there.
+ */
+function configValidator(name: string) {
+  const schema: unknown = JSON.parse(
+    readFileSync(require.resolve(`${name}/schemas/config-v1.json`), "utf8"),
+  );
+  const ajv = new Ajv2020({ allErrors: true, strict: false });
+  // SAFETY: the file is a JSON Schema object; ajv rejects anything else when it compiles it.
+  return ajv.compile(schema as Record<string, unknown>);
+}
+
+/** The errors of `{ auth: { authorization: provider } }`, as `path: message`. */
+function configErrors(name: string, provider: unknown): readonly string[] {
+  const validate = configValidator(name);
+  validate({ auth: { authorization: provider } });
+  return (validate.errors ?? []).map(
+    (error) =>
+      `${error.instancePath}: ${error.message ?? ""}${
+        "additionalProperty" in error.params
+          ? ` (${String(error.params["additionalProperty"])})`
+          : ""
+      }`,
+  );
+}
+
+const EXAMPLE = path.resolve(ROOT, "../../apps/examples/next-better-supabase");
+
+/** Every option that fills an optional provider field, on. */
+const everyField = {
+  rowHelpers: true,
+  tables: true,
+  widened: true,
+  sharedFunctions: true,
+  tenantFilters: true,
+  roleIn: true,
+  portalSubjects: true,
+  personas: "roles",
+  subject: true,
+  isApproverMany: true,
+  requestApprovers: true,
+} as const satisfies Partial<AuthorizationProviderOptions>;
+
+const providers = [
+  [
+    "the example",
+    authorizationProvider({
+      manifest: readFileSync(
+        path.join(EXAMPLE, "permdock.manifest.json"),
+        "utf8",
+      ),
+      catalog: JSON.parse(
+        readFileSync(path.join(EXAMPLE, "permissions.catalog.json"), "utf8"),
+      ),
+      ...everyField,
+    }),
+  ],
+  [
+    "the fixture",
+    authorizationProvider({ manifest: betterSupabaseManifest, ...everyField }),
+  ],
+] as const;
+
 const sources = readdirSync(SOURCE)
   .filter((file) => file.endsWith(".ts"))
   .map((file) => ({
@@ -162,8 +231,39 @@ const sources = readdirSync(SOURCE)
   }));
 
 describe("better-supabase peer floor", () => {
-  it("declares a 0.87 floor", () => {
-    expect(peerFloor()).toBe("0.87.0");
+  it("declares a 0.100 floor and installs it as better-supabase-floor", () => {
+    expect(peerFloor()).toBe("0.100.0");
+    const floor: unknown = JSON.parse(
+      readFileSync(path.join(floorRoot(), "package.json"), "utf8"),
+    );
+    expect(floor).toMatchObject({ version: peerFloor() });
+  });
+
+  it("emits idsReaching and versions.bump, the fields that set the floor", () => {
+    const [, provider] = providers[0];
+    expect(provider.functions).toHaveProperty("idsReaching");
+    expect(provider.versions).toHaveProperty("bump");
+  });
+
+  it.each(["better-supabase-floor", "better-supabase"])(
+    "%s's config schema accepts every provider field",
+    (name) => {
+      for (const [, provider] of providers) {
+        expect(configErrors(name, provider)).toStrictEqual([]);
+      }
+    },
+  );
+
+  it("reports a provider field the config schema does not list", () => {
+    const [, provider] = providers[0];
+    expect(
+      configErrors("better-supabase-floor", {
+        ...provider,
+        functions: { ...provider.functions, notASlot: "(select true)" },
+      }),
+    ).toStrictEqual([
+      "/auth/authorization/functions: must NOT have additional properties (notASlot)",
+    ]);
   });
 
   it("takes the slot types from better-supabase/contract", () => {

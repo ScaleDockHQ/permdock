@@ -28,6 +28,7 @@ import { ownedCaches, withMembers } from "../supabase/app-members.ts";
 import { subjectFromSupabaseClient } from "../supabase/client-subject.ts";
 import { SUPABASE_OPTIONS } from "../supabase/definition-options.ts";
 import { postgrestSources } from "../supabase/postgrest.ts";
+import { subjectFromSupabase } from "../supabase/subject.ts";
 import { authorizer } from "./authorizer.ts";
 import { getPermissions, permdockFor } from "./permdock-for.ts";
 
@@ -79,22 +80,25 @@ export type BetterSupabaseNext<V extends PolicyVocabulary> = {
   ) => Promise<Snapshot>;
 };
 
-export type BetterSupabaseDefineOptions<TClient extends object = object> =
-  AppOptions<TClient> & {
-    /** The shared admin client. Called once, the first time `client()` runs. */
-    readonly client?: () => TClient | Promise<TClient>;
-    readonly apiKeys?: BetterSupabaseSubjectOptions["apiKeys"];
-    /**
-     * How verified claims map to a subject for `fromClient` and for
-     * `permdock/supabase/middleware`'s `createPermDock(definition)`.
-     */
-    readonly subject?: SupabaseSubjectOptions;
-    /** The `supabase.hook.api` setting the hook file was generated with. */
-    readonly api?: PostgrestSourcesOptions["api"];
-    readonly clients?: Readonly<Record<string, string>>;
-    readonly maxStaleMs?: number;
-    readonly onSourceCall?: (name: string) => void;
-  };
+export type BetterSupabaseDefineOptions<TClient extends object = object> = Omit<
+  AppOptions<TClient>,
+  "claims"
+> & {
+  /** The shared admin client. Called once, the first time `client()` runs. */
+  readonly client?: () => TClient | Promise<TClient>;
+  readonly apiKeys?: BetterSupabaseSubjectOptions["apiKeys"];
+  /**
+   * How verified claims map to a subject (`subjectFromSupabase`) for
+   * `fromClaims`, `fromClient` and `permdock/supabase/middleware`'s
+   * `createPermDock(definition)`.
+   */
+  readonly subject?: SupabaseSubjectOptions;
+  /** The `supabase.hook.api` setting the hook file was generated with. */
+  readonly api?: PostgrestSourcesOptions["api"];
+  readonly clients?: Readonly<Record<string, string>>;
+  readonly maxStaleMs?: number;
+  readonly onSourceCall?: (name: string) => void;
+};
 
 type AppMembers<
   V extends PolicyVocabulary,
@@ -111,8 +115,14 @@ export type BetterSupabasePermDock<
   TClient extends object = object,
 > = AppMembers<V, TClient, TUser, TPrincipal> & {
   readonly client: () => Promise<TClient>;
+  /**
+   * The instance for claims a Supabase client already verified, decoded as
+   * `permdock/supabase`'s `fromClaims` decodes them: `subjectFromSupabase` with
+   * the `subject` option, so the hook's compact `memberships` and
+   * `memberships_truncated` are read. `null` is anonymous.
+   */
   readonly fromClaims: (
-    claims: Readonly<Record<string, unknown>>,
+    claims: Readonly<Record<string, unknown>> | null,
     query?: BetterSupabaseQuery,
   ) => Promise<PermDock<V>>;
   /** The instance for the session of a supabase-js or `@supabase/ssr` client. */
@@ -227,12 +237,12 @@ export function definePermDock<
       return pending;
     },
     fromClaims: (
-      claims: Readonly<Record<string, unknown>>,
+      claims: Readonly<Record<string, unknown>> | null,
       query?: BetterSupabaseQuery,
     ): Promise<PermDock<V>> => {
       const { version: _version, ...rest } = query ?? {};
       return app
-        .fromClaims(claims, rest)
+        .getPermDock(subjectFromSupabase(claims, subjectOptions), rest)
         .then((permdock) => withVersion(app, permdock, query));
     },
     fromClient: async (

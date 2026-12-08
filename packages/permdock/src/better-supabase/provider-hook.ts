@@ -65,17 +65,21 @@ export function tokenHookOf(
   };
 }
 
-/** The command better-supabase doctor prints when the hook lacks its grants. */
+/**
+ * The command better-supabase doctor prints when the hook lacks its grants.
+ * Plain `permdock generate` runs every plugin, so it writes the hook whether
+ * `supabaseHook()`, `supabase()` or `rls.split: ["hook"]` owns it.
+ */
 function grantsCommandOf(
   schemas: NonNullable<SupabaseHookManifest["hook"]["schemas"]>,
 ): string {
   switch (schemas) {
     case "pg-delta":
-      return "permdock generate --only supabaseHook && supabase db schema declarative sync -f permdock_hook";
+      return "permdock generate && supabase db schema declarative sync -f permdock_hook";
     case "migra":
-      return "permdock generate --only supabaseHook with supabaseHook({ grantsOut: 'supabase/migrations/<timestamp>_permdock_hook_grants.sql' })";
+      return "permdock generate with grantsOut: 'supabase/migrations/<timestamp>_permdock_hook_grants.sql' on the plugin that writes the hook";
     case "migrations":
-      return "permdock generate --only supabaseHook with supabaseHook({ out: 'supabase/migrations/<timestamp>_permdock_hook.sql' })";
+      return "permdock generate with the hook's out set to 'supabase/migrations/<timestamp>_permdock_hook.sql'";
     default: {
       const exhaustive: never = schemas;
       return exhaustive;
