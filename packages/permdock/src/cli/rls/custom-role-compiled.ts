@@ -1,7 +1,16 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 
+import { managingScopes } from "../../core/scopes.ts";
+import { qualifySqlTable } from "../../core/sql.ts";
 import { tenantTypeOf } from "../sql/columns.ts";
-import { qualified, quoteLiteral } from "../sql/quote.ts";
+import { memberForSources, scopeTable } from "../sql/names.ts";
+import {
+  qualified,
+  quoteIdent,
+  quoteLiteral,
+  quoteQualified,
+  quoteTable,
+} from "../sql/quote.ts";
 import { CUSTOM_ROLES, allowEntry } from "../sql/shared.ts";
 
 /** The event name of a tenant's custom-role version message. */
@@ -9,6 +18,58 @@ const CUSTOM_ROLES_EVENT = "custom_roles";
 
 /** `authz-tenant:<tenant>`, the topic one message per edited tenant goes to. */
 const CUSTOM_ROLES_TENANT_TOPIC = "authz-tenant:";
+
+function managingMemberBumpSql(
+  ctx: RlsSqlContext,
+  versionBump: string | undefined,
+): string {
+  if (versionBump === undefined) {
+    return "";
+  }
+  const managing = managingScopes(ctx.scopes);
+  if (managing.length === 0) {
+    return "";
+  }
+  const queries: string[] = [];
+  for (const scope of managing) {
+    const mapped = scopeTable(ctx, scope.name);
+    if (mapped !== undefined) {
+      queries.push(`select m.${quoteIdent(mapped.table.user)}::uuid
+      from ${quoteQualified(mapped.table.table)} m
+      where exists (
+        select 1 from unnest(p_owners, p_scopes) u(own_id, scope)
+        where u.scope = ${quoteLiteral(scope.name)}
+          and (u.own_id is null or m.${quoteIdent(mapped.column)} = u.own_id)
+      )`);
+      continue;
+    }
+    for (const source of memberForSources(ctx, scope.name)) {
+      const manifest = source.sql.manifest;
+      if ("through" in manifest.user) {
+        continue;
+      }
+      const idCol = manifest.id.column;
+      queries.push(`select m.${quoteIdent(manifest.user.column)}::uuid
+      from ${quoteTable(qualifySqlTable(manifest.table))} m
+      where exists (
+        select 1 from unnest(p_owners, p_scopes) u(own_id, scope)
+        where u.scope = ${quoteLiteral(scope.name)}
+          and (u.own_id is null or m.${quoteIdent(idCol)} = u.own_id)
+      )`);
+    }
+  }
+  if (queries.length === 0) {
+    return "";
+  }
+  const sig = `${versionBump}(uuid[])`;
+  return `
+  if pg_catalog.to_regprocedure(${quoteLiteral(sig)}) is not null then
+    execute pg_catalog.format('select %s($1)', pg_catalog.to_regprocedure(${quoteLiteral(sig)})::oid::regproc)
+    using array(
+      ${queries.join("\n      union\n      ")}
+    );
+  end if;`;
+}
 
 function tenantMatch(alias: string): string {
   return `(p_tenant is null and ${alias}.tenant_id is null or ${alias}.tenant_id = p_tenant)`;
@@ -72,6 +133,7 @@ export function customRoleCompiledSql(ctx: RlsSqlContext): string {
   const recompile = qualified(ctx, CUSTOM_ROLES.recompile);
   const entry = `c.${allowEntry(ctx)}`;
   const broadcast = custom.broadcast;
+  const managingBump = managingMemberBumpSql(ctx, custom.versionBump);
   const send =
     broadcast === undefined
       ? ""
@@ -211,7 +273,7 @@ begin
     from unnest(p_owners, p_scopes, p_roles) u(own_id, scope, role)
   loop
     perform ${compile}(r.own_id, r.scope, r.role, r.version);
-  end loop;${send}
+  end loop;${managingBump}${send}
 end;
 $$;
 revoke execute on function ${compileFor}(${tenantType}[], text[], text[]) from public, anon, authenticated;

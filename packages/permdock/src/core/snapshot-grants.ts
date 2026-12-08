@@ -30,7 +30,8 @@ import {
 } from "./requires-conditions.ts";
 import { isPrincipalRelation } from "./resource-relations.ts";
 import { expandRoleNames } from "./role-loading.ts";
-import { keepsPermission, scopeList, tenantOf } from "./scopes.ts";
+import { customRoleOwnerOf, keepsPermission, scopeList } from "./scopes.ts";
+import { narrowSupportSubject, supportForbidGrants } from "./support-tenant.ts";
 import { nowSeconds } from "./tenancy.ts";
 
 /** A grant the subject reaches, with the membership it holds it through. */
@@ -133,23 +134,24 @@ export function collectSnapshotGrants(
         match.reason !== "not-entitled" ||
         grant.effect !== "allow";
   const scopes = scopeList(policy.scopes);
+  const narrowed = narrowSupportSubject(subject, scopes);
   const declared = declaredRoleNames(policy);
   const names = only?.lookup ?? customRoleNames(customRoles);
   const global = expandRoleNames(
-    subject.principal?.roles ?? [],
+    narrowed.principal?.roles ?? [],
     declared,
     customRoles,
-    subject.principal?.tenant,
+    narrowed.principal?.tenant,
     names,
   );
-  const held = (subject.principal?.memberships ?? []).map((membership) => ({
+  const held = (narrowed.principal?.memberships ?? []).map((membership) => ({
     membership,
     roles: new Set(
       expandRoleNames(
         membership.roles,
         declared,
         customRoles,
-        tenantOf(membership, scopes),
+        customRoleOwnerOf(membership, scopes),
         names,
       ).roles,
     ),
@@ -265,9 +267,9 @@ export function collectSnapshotGrants(
     index.set(key, list);
   };
   for (const entry of held) {
-    const tenant = idText(tenantOf(entry.membership, scopes)) ?? "";
+    const owner = idText(customRoleOwnerOf(entry.membership, scopes)) ?? "";
     add(byScope, entry.membership.scope ?? "", entry);
-    add(byScopeTenant, `${entry.membership.scope ?? ""}\0${tenant}`, entry);
+    add(byScopeTenant, `${entry.membership.scope ?? ""}\0${owner}`, entry);
   }
   const holdersByRole = new Map<CustomRole, typeof held>();
   const holdersOf = (role: CustomRole): typeof held => {
@@ -296,7 +298,7 @@ export function collectSnapshotGrants(
     if (!contactMayUse(policy, subject, grant)) {
       continue;
     }
-    const globalHeld = holdsGlobalCustomRole(subject.principal?.roles, role);
+    const globalHeld = holdsGlobalCustomRole(narrowed.principal?.roles, role);
     const holders = holdersOf(role).filter((entry) =>
       keepsPermission(entry.membership, grant.permission.key),
     );
@@ -321,6 +323,11 @@ export function collectSnapshotGrants(
     }
     for (const entry of holders) {
       out.push({ ...merged, membership: entry.membership });
+    }
+  }
+  if (mode === "held") {
+    for (const grant of supportForbidGrants(policy, narrowed.actor)) {
+      out.push({ grant });
     }
   }
   const fresh = policy.fresh ?? [];

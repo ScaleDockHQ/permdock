@@ -1,20 +1,40 @@
 import type { AppData } from "./app-data.ts";
+import type { Permission, PermissionTree } from "./permission-types.ts";
 import type { Membership, Subject } from "./subject.ts";
 
 import { readAppData } from "./app-data.ts";
 import { isRecord } from "./compact.ts";
+import { byCodePoint } from "./compare.ts";
 import { expirySeconds } from "./expiry.ts";
 import { freezeCopy } from "./freeze.ts";
 import { idText } from "./ids.ts";
 import { isForbiddenKey } from "./paths.ts";
 
 /**
+ * Support-session rules declared on a scope: `kind` matches `act.session_kind`,
+ * and `forbid` names permissions denied during that session kind even when
+ * writes are allowed.
+ */
+export type ScopeSupportInput = {
+  readonly kind: string;
+  readonly forbid?: readonly (Permission | PermissionTree)[];
+};
+
+/** Normalised support-session rules on a declared scope. */
+export type ScopeSupport = {
+  readonly kind: string;
+  readonly forbid: readonly string[];
+};
+
+/**
  * One entry of `definePolicy({ scopes })`: the row field holding the scope id,
- * and its parent scope.
+ * its parent scope (`within`), or the root scope it manages (`manages`).
  */
 export type ScopeDeclaration = {
   readonly key: string;
   readonly within?: string;
+  readonly manages?: string;
+  readonly support?: ScopeSupportInput;
 };
 
 export type PolicyScopesInput = Readonly<Record<string, ScopeDeclaration>>;
@@ -27,6 +47,8 @@ export type Scope = {
   readonly name: string;
   readonly key?: string;
   readonly within?: string;
+  readonly manages?: string;
+  readonly support?: ScopeSupport;
 };
 
 /**
@@ -55,12 +77,104 @@ function fail(message: string): never {
   throw new Error(`PermDock: ${message}`);
 }
 
+function isPermissionLeaf(value: unknown): value is Permission {
+  return (
+    isRecord(value) &&
+    typeof value["key"] === "string" &&
+    typeof value["resource"] === "string" &&
+    typeof value["action"] === "string" &&
+    "meta" in value
+  );
+}
+
+function collectTreeKeys(
+  node: Readonly<Record<string, unknown>>,
+  keys: Set<string>,
+  seen: Set<object>,
+): number {
+  if (seen.has(node)) {
+    return 0;
+  }
+  seen.add(node);
+  let count = 0;
+  for (const child of Object.values(node)) {
+    if (isPermissionLeaf(child)) {
+      keys.add(child.key);
+      count += 1;
+    } else if (isRecord(child)) {
+      count += collectTreeKeys(child, keys, seen);
+    }
+  }
+  return count;
+}
+
+function collectForbidKeys(
+  name: string,
+  items: readonly (Permission | PermissionTree)[],
+): readonly string[] {
+  const keys = new Set<string>();
+  const walk = (item: unknown): void => {
+    if (isPermissionLeaf(item)) {
+      keys.add(item.key);
+      return;
+    }
+    if (Array.isArray(item)) {
+      for (const child of item) {
+        walk(child);
+      }
+      return;
+    }
+    if (isRecord(item) && collectTreeKeys(item, keys, new Set()) > 0) {
+      return;
+    }
+    fail(`scopes.${name}.support.forbid entries must be permission references`);
+  };
+  for (const item of items) {
+    walk(item);
+  }
+  return Object.freeze([...keys].toSorted(byCodePoint));
+}
+
+function normalizeScopeSupport(
+  name: string,
+  input: ScopeSupportInput | undefined,
+  seenKinds: Set<string>,
+): ScopeSupport | undefined {
+  if (input === undefined) {
+    return undefined;
+  }
+  if (!isRecord(input)) {
+    fail(`scopes.${name}.support must be an object`);
+  }
+  const kind = input.kind;
+  if (typeof kind !== "string" || !NAME.test(kind)) {
+    fail(`scopes.${name}.support.kind must be lower snake case`);
+  }
+  if (seenKinds.has(kind)) {
+    fail(`scopes.${name}.support.kind '${kind}' is already declared`);
+  }
+  seenKinds.add(kind);
+  const rawForbid = input.forbid;
+  if (rawForbid !== undefined && !Array.isArray(rawForbid)) {
+    fail(`scopes.${name}.support.forbid must be an array`);
+  }
+  const forbid =
+    rawForbid === undefined
+      ? Object.freeze([])
+      : collectForbidKeys(
+          name,
+          // SAFETY: Array.isArray checked above; collectForbidKeys validates each entry.
+          rawForbid as readonly (Permission | PermissionTree)[],
+        );
+  return Object.freeze({ kind, forbid });
+}
+
 /**
  * Validates `definePolicy({ scopes })`. Declaration order is the scope order;
- * every scope after the first names an earlier one in `within`, so the scopes
- * form one tree rooted at the first and have no cycles. A scope named `tenant`
- * is the first and `team` the second, so the aliases never point at two
- * different scopes.
+ * every scope after the first either names an earlier non-managing scope in
+ * `within`, or names the first scope in `manages` as the root of its own
+ * managing-party tree. A scope named `tenant` is the first and `team` the
+ * second, so the aliases never point at two different scopes.
  */
 export function defineScopes(
   input: PolicyScopesInput | undefined,
@@ -73,6 +187,8 @@ export function defineScopes(
   }
   const out: Scope[] = [];
   const seen = new Set<string>();
+  const managing = new Set<string>();
+  const seenKinds = new Set<string>();
   for (const name of Object.keys(input)) {
     if (isForbiddenKey(name) || RESERVED.has(name) || !NAME.test(name)) {
       fail(
@@ -97,26 +213,51 @@ export function defineScopes(
       fail("scope 'team' must be declared second");
     }
     const within = declaration.within;
-    if (within !== undefined && !seen.has(within)) {
-      fail(
-        `scopes.${name}.within names '${within}', which is not declared before it`,
-      );
+    const manages = declaration.manages;
+    if (manages !== undefined) {
+      if (within !== undefined) {
+        fail(`scopes.${name} cannot declare both manages and within`);
+      }
+      const root = out[0]?.name;
+      if (index === 0 || root === undefined || manages !== root) {
+        fail(
+          root === undefined
+            ? `scopes.${name}.manages cannot be declared on the first scope`
+            : `scopes.${name}.manages must name the first scope '${root}'`,
+        );
+      }
+      managing.add(name);
+    }
+    if (within !== undefined) {
+      if (!seen.has(within)) {
+        fail(
+          `scopes.${name}.within names '${within}', which is not declared before it`,
+        );
+      }
+      if (managing.has(within)) {
+        fail(
+          `scopes.${name}.within cannot sit inside managing scope '${within}'`,
+        );
+      }
     }
     if (name === "team" && within === undefined && seen.has("tenant")) {
       fail("scopes.team needs within: 'tenant'");
     }
-    if (index > 0 && within === undefined) {
+    if (index > 0 && within === undefined && manages === undefined) {
       fail(
-        `scopes.${name} needs within: every scope after the first sits inside an earlier one`,
+        `scopes.${name} needs within or manages: every scope after the first sits inside an earlier one or manages the root`,
       );
     }
+    const support = normalizeScopeSupport(name, declaration.support, seenKinds);
     seen.add(name);
     out.push(
-      Object.freeze(
-        within === undefined
-          ? { name, key: declaration.key }
-          : { name, key: declaration.key, within },
-      ),
+      Object.freeze({
+        name,
+        key: declaration.key,
+        ...(within === undefined ? {} : { within }),
+        ...(manages === undefined ? {} : { manages }),
+        ...(support === undefined ? {} : { support }),
+      }),
     );
   }
   return Object.freeze(out);
@@ -147,9 +288,18 @@ export function resolveScope(
     return scopes[0]?.name;
   }
   if (name === "team") {
-    return scopes[1]?.name;
+    const second = scopes[1];
+    return second?.manages === undefined ? second?.name : undefined;
   }
   return undefined;
+}
+
+export function isManagingScope(scope: Scope | undefined): boolean {
+  return scope?.manages !== undefined;
+}
+
+export function managingScopes(scopes: readonly Scope[]): readonly Scope[] {
+  return scopes.filter((scope) => scope.manages !== undefined);
 }
 
 export function findScope(
@@ -209,6 +359,27 @@ export function tenantOf(
 ): string | undefined {
   const root = rootScope(scopes);
   return root === undefined ? undefined : scopeIdOf(membership, root);
+}
+
+/**
+ * The owner id for custom roles held on `membership`: the tenant id for scopes
+ * in the root tree, or the managing-scope instance id for a managing scope.
+ */
+export function customRoleOwnerOf(
+  membership: Membership,
+  scopes: readonly Scope[],
+): string | undefined {
+  const tenant = tenantOf(membership, scopes);
+  if (tenant !== undefined) {
+    return tenant;
+  }
+  if (
+    membership.scope !== undefined &&
+    isManagingScope(findScope(scopes, membership.scope))
+  ) {
+    return membership.id;
+  }
+  return undefined;
 }
 
 /**

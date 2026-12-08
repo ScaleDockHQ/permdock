@@ -1,5 +1,6 @@
 import type { Scope } from "../core/scopes.ts";
 import type {
+  Actor,
   CustomRole,
   Membership,
   Permission,
@@ -36,6 +37,8 @@ export type RlsParitySubject = {
    * own `<prefix>.<name>` setting, strings as is and anything else as JSON.
    */
   readonly claims?: Readonly<Record<string, unknown>>;
+  /** Acting party (for example a tenant-bound support session). */
+  readonly actor?: Actor;
 };
 
 export type RlsParityFixture = {
@@ -128,7 +131,24 @@ function toSubject(input: RlsParitySubject): Subject {
       memberships: input.memberships ?? [],
       ...(input.claims === undefined ? {} : { claims: input.claims }),
     },
+    ...(input.actor === undefined ? {} : { actor: input.actor }),
     context: {},
+  };
+}
+
+function actorClaim(actor: Actor): Readonly<Record<string, unknown>> {
+  return {
+    kind: actor.kind,
+    sub: actor.id,
+    ...(actor["sessionId"] === undefined
+      ? {}
+      : { session_id: actor["sessionId"] }),
+    ...(actor.sessionKind === undefined
+      ? {}
+      : { session_kind: actor.sessionKind }),
+    ...(actor.tenant === undefined ? {} : { tenant_id: actor.tenant }),
+    ...(actor.grantRef === undefined ? {} : { grant_ref: actor.grantRef }),
+    ...(actor.readOnly === true ? { read_only: true } : {}),
   };
 }
 
@@ -169,6 +189,9 @@ function subjectSettings(
       [roleClaim]: roles.length === 1 ? roles[0] : roles,
       [tenantClaim]: subject.tenant,
       memberships,
+      ...(subject.actor === undefined
+        ? {}
+        : { act: actorClaim(subject.actor) }),
     };
     return [setting("request.jwt.claims", JSON.stringify(claims))];
   }

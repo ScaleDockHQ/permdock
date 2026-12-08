@@ -2,18 +2,11 @@ import type { RlsSqlContext } from "../sql/context.ts";
 
 import { rootScope } from "../../core/scopes.ts";
 import { scopeTypeOf } from "../sql/columns.ts";
-import { permittedIdsHelper } from "../sql/names.ts";
+import { idArrayHelper, permittedIdsHelper } from "../sql/names.ts";
 import { qualified } from "../sql/quote.ts";
 import { subjectClaimSql } from "../sql/subject.ts";
 import { memoizes } from "./helper-bodies.ts";
-
-/**
- * `permitted_<scope>_id_array(p_grant)`: the ids of a scope a grant key
- * reaches, as one array.
- */
-function idArrayHelper(scope: string): string {
-  return permittedIdsHelper(scope).replace(/_ids$/u, "_id_array");
-}
+import { hasSupportSessions, supportTenantCall } from "./support-tenant.ts";
 
 /**
  * `permdock_<root scope>_has(p_grant, p_tenant)`, named after the root scope
@@ -39,7 +32,12 @@ function scopeHasActiveHelper(scope: string): string {
  * cast: `''::uuid` throws, and no tenant must answer false.
  */
 export function activeTenantSql(ctx: RlsSqlContext, type: string): string {
-  return `nullif(${subjectClaimSql(ctx, ctx.tenantClaim)}, '')::${type}`;
+  const claim = `nullif(${subjectClaimSql(ctx, ctx.tenantClaim)}, '')`;
+  const effective =
+    ctx.namedUser !== true && hasSupportSessions(ctx)
+      ? `coalesce(${supportTenantCall(ctx)}, ${claim})`
+      : claim;
+  return `${effective}::${type}`;
 }
 
 /**

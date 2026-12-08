@@ -7,6 +7,7 @@ import type {
 import type { RlsMembershipTable } from "../types.ts";
 
 import { scopeColumn } from "../../conditions/compile.ts";
+import { findScope } from "../../core/scopes.ts";
 import { sqlTextArray } from "../../core/sql.ts";
 import {
   activeInstanceChecks,
@@ -47,6 +48,7 @@ import {
   roleRows,
   userActive,
 } from "./helper-rows.ts";
+import { supportNarrowSql } from "./support-tenant.ts";
 
 /** The call that answers the grant keys a declared role holds on a scope. */
 function roleKeys(ctx: RlsSqlContext, scope: string, role: string): string {
@@ -305,6 +307,14 @@ function tableFilters(
   );
   if (keyed !== undefined) {
     filters.push(`    and ${keyed}`);
+  }
+  const support = supportNarrowSql(
+    ctx,
+    scope,
+    tenantColumn === undefined ? undefined : memberColumn(tenantColumn),
+  );
+  if (support !== undefined) {
+    filters.push(`    and ${support}`);
   }
   const user = activeUserChecks(
     ctx,
@@ -1038,11 +1048,13 @@ ${rpJoin(ctx, scope, "r.role", set, "  ")}  where ${signedIn(ctx)}
   if (custom === undefined) {
     return sourcesBodyOf(declared, sources, subjectIdSql(ctx));
   }
-  // A custom role belongs to a tenant (or is shared by all), is held at one scope, and may be pinned to one instance of it.
+  // A custom role belongs to a tenant (or managing scope instance, or is shared by all), is held at one scope, and may be pinned to one instance of it.
+  const ownerExpr =
+    findScope(ctx.scopes, scope)?.manages === undefined ? tenant : "(ms.id)";
   const keys = customKeysQuery(ctx, {
     scope,
     role: "r.role",
-    tenant: `(${tenant})::${tenantTypeOf(ctx)}`,
+    tenant: `(${ownerExpr})::${tenantTypeOf(ctx)}`,
     instance: "(ms.id)::text",
   });
   if (set) {
@@ -1062,7 +1074,7 @@ ${rows}
   const arrays = customKeysArrayQuery(ctx, {
     scope,
     role: "r.role",
-    tenant: `(${tenant})::${tenantTypeOf(ctx)}`,
+    tenant: `(${ownerExpr})::${tenantTypeOf(ctx)}`,
     instance: "(ms.id)::text",
   });
   return sourcesBodyOf(

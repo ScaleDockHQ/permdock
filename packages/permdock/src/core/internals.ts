@@ -25,8 +25,14 @@ export type InstanceInternals = {
   readonly customGrants: readonly CustomGrant[];
   readonly relations: RelationReader;
   readonly relationCache: RelationCache;
-  /** What the subject may hand out in a tenant, or globally for `undefined`. */
-  readonly assignable: (tenant: string | undefined) => Assignable;
+  /**
+   * What the subject may hand out in a tenant (or managing-scope instance), or
+   * globally for `undefined`.
+   */
+  readonly assignable: (
+    tenant: string | undefined,
+    scope?: string,
+  ) => Assignable;
   /** The decision clock in epoch seconds. */
   readonly now: () => number;
   /**

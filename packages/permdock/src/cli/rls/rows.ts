@@ -28,6 +28,7 @@ import {
 } from "./permission-keys.ts";
 import { orSql } from "./policies.ts";
 import { memoRowTriggersSql } from "./row-memo.ts";
+import { supportNarrowSql } from "./support-tenant.ts";
 
 /**
  * `permitted_<resource>_rows(p_permission)`: the resource's row ids the subject
@@ -286,7 +287,17 @@ function matchSql(
         `(select count(*) from (${memoHitList(touch.scope, touch.keySql, touch.call, `${memoUserSql(ctx, subjectIdSql(ctx))}::text`, ctx.memo, undefined, ctx.memoSpan)}) s) >= 0`,
     )
     .join(" and ");
-  const guard = touches === "" ? "" : `${touches} and `;
+  const root = rootScope(ctx.scopes);
+  const tenantCol = tenantColumnOf(ctx, node);
+  const support =
+    root !== undefined && tenantCol !== undefined
+      ? supportNarrowSql(ctx, root, `${CANDIDATES}.${quoteIdent(tenantCol)}`)
+      : undefined;
+  const guards = [
+    ...(touches === "" ? [] : [touches]),
+    ...(support === undefined ? [] : [support]),
+  ];
+  const guard = guards.length === 0 ? "" : `${guards.join(" and ")} and `;
   return `create or replace function ${fn}(p_row ${table}, p_permission text)
 returns boolean
 language plpgsql
@@ -666,6 +677,8 @@ function tenantRowsSql(
   }
   const tenantType = scopeTypeOf(ctx, root);
   const count = qualified(ctx, countHelper(node.name));
+  const support = supportNarrowSql(ctx, root, "p_tenant");
+  const prefix = `${ROW}.${quoteIdent(column)} = p_tenant\n    and ${support === undefined ? "" : `${support}\n    and `}`;
   return `-- ${node.name}: the same set within one ${root}, by the index on ${column}
 ${rowSetFunctionSql(ctx, {
   fn: rows,
@@ -678,7 +691,7 @@ ${rowSetFunctionSql(ctx, {
   query: rowsQuery(
     `select ${quoteIdent(node.id)}::${idType}`,
     table,
-    `${ROW}.${quoteIdent(column)} = p_tenant\n    and `,
+    prefix,
     rowsCaseSql(ctx, node, branches),
   ),
 })}
@@ -721,15 +734,20 @@ function wholeSetQuery(
   idType: string,
   branches: ReadonlyMap<string, readonly CompiledBranch[]>,
 ): string {
+  const root = rootScope(ctx.scopes);
+  const tenantCol = tenantColumnOf(ctx, node);
+  const support =
+    root !== undefined && tenantCol !== undefined
+      ? supportNarrowSql(ctx, root, `${ROW}.${quoteIdent(tenantCol)}`)
+      : undefined;
   const scan = (where: string): string =>
     rowsQuery(
       `select ${quoteIdent(node.id)}::${idType}`,
       table,
-      where,
+      `${support === undefined ? "" : `${support}\n    and `}${where}`,
       rowsCaseSql(ctx, node, branches),
     );
-  const root = rootScope(ctx.scopes);
-  if (root === undefined || tenantColumnOf(ctx, node) === undefined) {
+  if (root === undefined || tenantCol === undefined) {
     return scan("");
   }
   const keys = [...branches.keys()].toSorted();

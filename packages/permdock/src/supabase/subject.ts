@@ -198,10 +198,22 @@ function actingParty(
       const readOnly = Object.hasOwn(outer, "read_only")
         ? outer["read_only"]
         : true;
+      const sessionKind = Object.hasOwn(outer, "session_kind")
+        ? outer["session_kind"]
+        : undefined;
+      const tenantId = Object.hasOwn(outer, "tenant_id")
+        ? outer["tenant_id"]
+        : undefined;
+      const grantRef = Object.hasOwn(outer, "grant_ref")
+        ? outer["grant_ref"]
+        : undefined;
       if (
         typeof session !== "string" ||
         session === "" ||
-        typeof readOnly !== "boolean"
+        typeof readOnly !== "boolean" ||
+        (sessionKind !== undefined && typeof sessionKind !== "string") ||
+        (tenantId !== undefined && typeof tenantId !== "string") ||
+        (grantRef !== undefined && typeof grantRef !== "string")
       ) {
         return INVALID_CHAIN;
       }
@@ -213,6 +225,18 @@ function actingParty(
           sessionId: session,
           readOnly,
           reason,
+          sessionKind:
+            typeof sessionKind === "string" && sessionKind !== ""
+              ? sessionKind
+              : undefined,
+          tenantId:
+            typeof tenantId === "string" && tenantId !== ""
+              ? tenantId
+              : undefined,
+          grantRef:
+            typeof grantRef === "string" && grantRef !== ""
+              ? grantRef
+              : undefined,
           chain,
         }),
       });
@@ -370,12 +394,15 @@ function subjectActor(
 ): Actor {
   switch (actor.kind) {
     case "support":
-      return {
+      return compact<Actor>({
         id: actor.id,
         kind: actor.kind,
         sessionId: actor.sessionId,
         readOnly: actor.readOnly,
-      };
+        sessionKind: actor.sessionKind,
+        tenant: actor.tenantId,
+        grantRef: actor.grantRef,
+      });
     case "oauth-client":
       return compact<Actor>({
         id: actor.id,

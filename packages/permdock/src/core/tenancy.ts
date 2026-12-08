@@ -9,6 +9,7 @@ import { sameId } from "./ids.ts";
 import { isFieldRelation } from "./resource-relations.ts";
 import {
   activeFor,
+  customRoleOwnerOf,
   findScope,
   resolveScope,
   rootScope,
@@ -54,19 +55,44 @@ export function tenantsOf(
 }
 
 /**
- * The role names a subject holds in a tenant, for every tenant: the memberships
- * are read once, on the first question, at one instant. Each answer is a new
- * list.
+ * The instances that own custom roles the subject holds a live membership in:
+ * first-scope tenants and managing-scope instances.
  */
-export function heldRoleNamesByTenant(
+export function customRoleOwnersOf(
   principal: Principal | null,
   scopes: readonly Scope[],
-): (tenant: string) => readonly string[] {
-  let byTenant: Map<string, Set<string>> | undefined;
-  return (tenant) => {
-    if (byTenant === undefined) {
+  now?: number,
+): readonly string[] {
+  if (principal === null) {
+    return [];
+  }
+  const owners = new Set<string>();
+  for (const membership of principal.memberships ?? []) {
+    if (isMembershipExpired(membership, now)) {
+      continue;
+    }
+    const owner = customRoleOwnerOf(membership, scopes);
+    if (owner !== undefined) {
+      owners.add(owner);
+    }
+  }
+  return [...owners];
+}
+
+/**
+ * The role names a subject holds under a custom-role owner (a tenant or a
+ * managing-scope instance), for every owner: the memberships are read once, on
+ * the first question, at one instant. Each answer is a new list.
+ */
+export function heldRoleNamesByOwner(
+  principal: Principal | null,
+  scopes: readonly Scope[],
+): (owner: string) => readonly string[] {
+  let byOwner: Map<string, Set<string>> | undefined;
+  return (owner) => {
+    if (byOwner === undefined) {
       const now = nowSeconds();
-      byTenant = new Map();
+      byOwner = new Map();
       for (const membership of principal?.memberships ?? []) {
         if (
           isMembershipExpired(membership, now) ||
@@ -74,21 +100,21 @@ export function heldRoleNamesByTenant(
         ) {
           continue;
         }
-        const held = tenantOf(membership, scopes);
+        const held = customRoleOwnerOf(membership, scopes);
         if (held === undefined) {
           continue;
         }
-        let names = byTenant.get(held);
+        let names = byOwner.get(held);
         if (names === undefined) {
           names = new Set();
-          byTenant.set(held, names);
+          byOwner.set(held, names);
         }
         for (const name of membership.roles) {
           names.add(name);
         }
       }
     }
-    return [...(byTenant.get(tenant) ?? [])];
+    return [...(byOwner.get(owner) ?? [])];
   };
 }
 
@@ -126,8 +152,12 @@ export function inTeam(
   if (team === undefined) {
     return true;
   }
-  const second = scopes[1]?.name;
-  return second !== undefined && scopeIdOf(membership, second) === team;
+  const second = scopes[1];
+  return (
+    second !== undefined &&
+    second.manages === undefined &&
+    scopeIdOf(membership, second.name) === team
+  );
 }
 
 /**

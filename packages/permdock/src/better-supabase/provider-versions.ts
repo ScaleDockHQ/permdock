@@ -20,14 +20,27 @@ export function versionsOf(
 ):
   | {
       readonly versions: NonNullable<AuthorizationProvider["versions"]>;
-      readonly requires: AuthorizationRequirement;
+      readonly requires: readonly AuthorizationRequirement[];
     }
   | undefined {
   if (!hasTokenHook(manifest) || !manifest.authzVersion) return undefined;
   const fn = `${sqlIdent(manifest.hook.schema)}.authz_version_for`;
+  const bump = manifest.authzVersionBump;
+  const bumpFn =
+    bump === undefined
+      ? undefined
+      : `${sqlIdent(bump.schema)}.${sqlIdent(bump.function)}`;
   return {
-    versions: { function: fn },
-    requires: { function: fn, args: "uuid", role: "postgres" },
+    versions: {
+      function: fn,
+      ...(bumpFn === undefined ? {} : { bump: `${bumpFn}({users})` }),
+    },
+    requires: [
+      { function: fn, args: "uuid", role: "postgres" },
+      ...(bumpFn === undefined
+        ? []
+        : [{ function: bumpFn, args: "uuid[]", role: "postgres" }]),
+    ],
   };
 }
 

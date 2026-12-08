@@ -14,10 +14,10 @@ import { findPermission } from "./permission-registry.ts";
 import { declaredRoleNames, grantList, levelCondition } from "./policy.ts";
 import { soleRole } from "./resolve-index.ts";
 import {
+  customRoleOwnerOf,
   normalizeMemberships,
   resolveScope,
   scopeList,
-  tenantOf,
 } from "./scopes.ts";
 import { findRole } from "./vocabulary.ts";
 
@@ -802,13 +802,13 @@ export function holdsCustomRole(
   }
   const scope = customRoleScope(role, scopes);
   const id = customRoleId(role);
-  const tenant = tenantOf(membership, scopes);
+  const owner = customRoleOwnerOf(membership, scopes);
   return (
     scope !== undefined &&
     membership.scope === scope &&
     (isSharedCustomRole(role)
-      ? tenant !== undefined
-      : sameId(tenant, role.tenant)) &&
+      ? owner !== undefined
+      : sameId(owner, role.tenant)) &&
     (id === undefined || sameId(membership.id, id)) &&
     membership.roles.includes(role.name)
   );

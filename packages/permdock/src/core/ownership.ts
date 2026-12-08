@@ -19,6 +19,8 @@ import { internalsOf } from "./internals.ts";
 import { declaredRoleNames } from "./policy.ts";
 import { bindingOf, rankRoles, usesAssigns } from "./role-rank.ts";
 import {
+  findScope,
+  isManagingScope,
   resolveScope,
   scopeChain,
   scopeList,
@@ -433,10 +435,10 @@ function heldAnchor(
 
 /**
  * The tenant a change in one scope instance belongs to, and the ancestors to
- * read the actor's roles with. The root scope's instance is its own tenant. A
- * nested instance takes it from a live membership `principal` holds on it or
- * under it, and from `within` only when `trusted`; `tenant` is `undefined` when
- * neither names one, or when they disagree.
+ * read the actor's roles with. An instance of the root scope or of a managing
+ * scope is its own tenant. A nested instance takes it from a live membership
+ * `principal` holds on it or under it, and from `within` only when `trusted`;
+ * `tenant` is `undefined` when neither names one, or when they disagree.
  */
 export function instanceTenant(
   principal: Principal,
@@ -454,7 +456,7 @@ export function instanceTenant(
 } {
   const { scope, id, within } = place;
   const root = scopes[0]?.name;
-  if (scope === root) {
+  if (scope === root || isManagingScope(findScope(scopes, scope))) {
     return { tenant: id, within };
   }
   const supplied =
@@ -523,8 +525,8 @@ export function decideRoleChange(
     scopeList(policy.scopes),
     change,
     internals.env.customRoles,
-    (tenant) => {
-      const found = internals.assignable(tenant);
+    (tenant, scope) => {
+      const found = internals.assignable(tenant, scope);
       return {
         assignable: new Set(found.roles.map((leaf) => leaf.key)),
         manage: found.manage,
@@ -585,7 +587,7 @@ function decideRoleChangeWith(
   scopes: readonly Scope[],
   change: RoleChange,
   customRoles: readonly CustomRole[],
-  authority: (tenant: string | undefined) => AssignAuthority,
+  authority: (tenant: string | undefined, scope?: string) => AssignAuthority,
   now: number,
   // `own`: the target takes the role up itself, so the self rule does not apply.
   options: RoleChangeOptions & { readonly own?: boolean } = {},
@@ -656,6 +658,7 @@ function decideRoleChangeWith(
   let tenant: string | undefined;
   let within = change.within;
   let custom: CustomRole | undefined;
+  const managing = !global && isManagingScope(findScope(scopes, scope));
   if (!global) {
     const placed = instanceTenant(
       principal,
@@ -709,7 +712,7 @@ function decideRoleChangeWith(
         self: true,
       });
     }
-    const allowed = authority(tenant);
+    const allowed = authority(tenant, managing ? scope : undefined);
     const revocable =
       kind === "revoke" && custom !== undefined && allowed.inert?.has(name);
     if (!allowed.assignable.has(name) && revocable !== true) {

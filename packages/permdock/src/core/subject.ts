@@ -233,6 +233,21 @@ export type Actor = {
    * match it with `to: { kind, client }`.
    */
   readonly client?: string;
+  /**
+   * Support session kind (`act.session_kind`, e.g. `reseller_support`). Matches
+   * `scopes.<name>.support.kind` to apply its `forbid` deny list.
+   */
+  readonly sessionKind?: string;
+  /**
+   * Bound tenant id (`act.tenant_id`) for a scoped support session: evaluation
+   * narrows memberships to this tenant and drops global roles.
+   */
+  readonly tenant?: string;
+  /**
+   * Grant reference (`act.grant_ref`, e.g. `partners/<id>`) carried by a
+   * support session for audit and revocation.
+   */
+  readonly grantRef?: string;
   readonly [key: string]: unknown;
 };
 

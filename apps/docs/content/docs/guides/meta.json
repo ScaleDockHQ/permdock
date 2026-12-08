@@ -8,6 +8,7 @@
     "scenario-testing",
     "shared-cache",
     "support-access",
-    "upgrade-0-31"
+    "upgrade-0-31",
+    "upgrade-0-43"
   ]
 }

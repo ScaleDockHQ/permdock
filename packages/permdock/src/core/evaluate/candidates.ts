@@ -31,7 +31,8 @@ import { combineWhere, matchGrantee } from "../grantee-match.ts";
 import { flattenGrantee } from "../grantee.ts";
 import { requirementCondition } from "../requires-conditions.ts";
 import { expandRoleNames } from "../role-loading.ts";
-import { tenantOf } from "../scopes.ts";
+import { customRoleOwnerOf } from "../scopes.ts";
+import { isSupportForbidden, supportForbidDeny } from "../support-tenant.ts";
 import {
   inTeam,
   isMembershipExpired,
@@ -86,6 +87,9 @@ export function candidatesFor(call: EvaluationCall): Candidate[] {
       )
     : customGrantsOfKey(customLookup, permission.key)) {
     candidates.push({ grant: item.grant, custom: item.role });
+  }
+  if (isSupportForbidden(call.policy, call.subject.actor, permission.key)) {
+    candidates.push({ grant: supportForbidDeny(permission) });
   }
   return candidates;
 }
@@ -195,7 +199,7 @@ function roleScope(
               held.roles,
               state.declared,
               state.env.customRoles,
-              tenantOf(held, state.scopes),
+              customRoleOwnerOf(held, state.scopes),
               state.env.customLookup,
             ).roles;
           }

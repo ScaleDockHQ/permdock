@@ -115,6 +115,15 @@ function memoTargets(
   for (const row of Object.values(ctx.suspension?.scopes ?? {})) {
     suspensionTargets(targets, row);
   }
+  for (const entry of ctx.manages ?? []) {
+    add(targets, entry.table, [entry.column]);
+  }
+  if (ctx.supportSessions?.mode === "table") {
+    add(targets, ctx.supportSessions.table, [
+      ctx.supportSessions.endedAt,
+      ctx.supportSessions.expiresAt,
+    ]);
+  }
   for (const table of readTables(reads)) {
     if (memoTable(ctx, table) && !targets.has(qualifySqlTable(table))) {
       add(targets, table);

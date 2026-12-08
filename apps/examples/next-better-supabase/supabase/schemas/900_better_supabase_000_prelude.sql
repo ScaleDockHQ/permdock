@@ -1,6 +1,6 @@
 -- better-supabase module: prelude
 -- @bsb-block prelude@1 managed
--- @bsb-hash sha256:167b4ad90a166f273e2fde107e2c381746705f989417697b821452bae57e05c0
+-- @bsb-hash sha256:08c3236ffa1384ca8e3e604aa01adeaefed64ac038933bcfdebf82a8976b782f
 -- The schema, the blocks table and the helper functions every block calls, each defined once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -73,6 +73,99 @@ $$;
 revoke execute on function better_supabase.acting_member() from public, anon, authenticated;
 grant execute on function better_supabase.acting_member() to service_role;
 
+create or replace function better_supabase.support_session_live()
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+  declare
+  claimed text := auth.jwt() -> 'act' ->> 'session_id';
+begin
+  if auth.jwt() -> 'act' is null then
+    return true;
+  end if;
+  if coalesce(auth.jwt() -> 'act' ->> 'kind', '') <> 'support' then
+    return true;
+  end if;
+  if claimed is null or not pg_input_is_valid(claimed, 'uuid') then
+    return false;
+  end if;
+  return coalesce((
+    select s."ended_at" is null and s."expires_at" > now()
+    from "better_supabase"."support_sessions" s
+    where s."id" = claimed::uuid
+  ), false);
+end
+$$;
+revoke execute on function better_supabase.support_session_live() from public;
+grant execute on function better_supabase.support_session_live() to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_tenant_id()
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      and (select better_supabase.support_session_live())
+    then nullif(auth.jwt() -> 'act' ->> 'tenant_id', '')
+    else null
+  end
+$$;
+revoke execute on function better_supabase.support_tenant_id() from public;
+grant execute on function better_supabase.support_tenant_id() to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_session_kind()
+returns text
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select case
+    when auth.jwt() -> 'act' ->> 'kind' = 'support'
+      and (select better_supabase.support_session_live())
+    then nullif(auth.jwt() -> 'act' ->> 'session_kind', '')
+    else null
+  end
+$$;
+revoke execute on function better_supabase.support_session_kind() from public;
+grant execute on function better_supabase.support_session_kind() to anon, authenticated, service_role;
+
+-- True when a support token must not use platform roles: the session has
+-- ended, or it is scoped to one tenant.
+create or replace function better_supabase.support_platform_suppressed()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select auth.jwt() -> 'act' ->> 'kind' = 'support'
+    and (
+      not (select better_supabase.support_session_live())
+      or nullif(auth.jwt() -> 'act' ->> 'tenant_id', '') is not null
+    )
+$$;
+revoke execute on function better_supabase.support_platform_suppressed() from public;
+grant execute on function better_supabase.support_platform_suppressed() to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_kind_allows_permission(permission text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select true
+$$;
+revoke execute on function better_supabase.support_kind_allows_permission(text) from public;
+grant execute on function better_supabase.support_kind_allows_permission(text) to anon, authenticated, service_role;
+
 create or replace function better_supabase.actor_may_write()
 returns boolean
 language sql
@@ -83,7 +176,8 @@ as $$
   select case
     when auth.jwt() is null then true
     when auth.jwt() -> 'act' ->> 'kind' = 'support'
-      then coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
+      then (select better_supabase.support_session_live())
+        and coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
     when auth.jwt() -> 'act' ->> 'kind' = 'agent'
       then coalesce(auth.jwt() -> 'act' -> 'read_only', 'false'::jsonb) = 'false'::jsonb
     when auth.jwt() -> 'act' ->> 'kind' is not null then false

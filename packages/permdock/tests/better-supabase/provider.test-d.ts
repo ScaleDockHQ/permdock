@@ -4,6 +4,7 @@ import type {
   AuthorizationPermission,
   AuthorizationProvider,
   AuthorizationTokenHook,
+  AuthorizationVersions,
 } from "better-supabase/contract";
 
 import { describe, expectTypeOf, it } from "vitest";
@@ -81,6 +82,9 @@ describe(authorizationProvider, () => {
     >().toBeNever();
     expectTypeOf<
       RequiredKeys<Pick<AuthorizationTokenHook, "teamIdsTruncatedClaim">>
+    >().toBeNever();
+    expectTypeOf<
+      RequiredKeys<Pick<AuthorizationVersions, "bump">>
     >().toBeNever();
   });
 });

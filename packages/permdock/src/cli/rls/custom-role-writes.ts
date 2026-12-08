@@ -1,5 +1,6 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 
+import { isManagingScope, managingScopes } from "../../core/scopes.ts";
 import { sqlTextArray } from "../../core/sql.ts";
 import { byKey } from "../shared/compare.ts";
 import { tenantTypeOf } from "../sql/columns.ts";
@@ -60,11 +61,22 @@ function callerFunctionsSql(
     forUser
       ? ids(memberForHelper(scope), "p_user")
       : ids(memberIdsHelper(scope), "");
+  const managing = new Set(managingScopes(ctx.scopes).map((s) => s.name));
   const heldKey = (key: string): string =>
-    `(${has(key)}
+    managing.size === 0
+      ? `(${has(key)}
         or (p_scope <> 'global'
           and (p_tenant::text in ${permitted(root, key)}
-            or ${perScope(ctx, (scope) => (scope === root ? "false" : `p_scope_id in ${permitted(scope, key)}`))})))`;
+            or ${perScope(ctx, (scope) => (scope === root ? "false" : `p_scope_id in ${permitted(scope, key)}`))})))`
+      : `(${has(key)}
+        or (p_scope <> 'global'
+          and ${perScope(ctx, (scope) =>
+            scope === root
+              ? `p_tenant::text in ${permitted(root, key)}`
+              : managing.has(scope)
+                ? `p_tenant::text in ${permitted(scope, key)}`
+                : `(p_tenant::text in ${permitted(root, key)} or p_scope_id in ${permitted(scope, key)})`,
+          )}))`;
   const holdsAny = (
     permissions: readonly string[],
     held: (key: string) => string,
@@ -113,8 +125,17 @@ ${raiseSql("    ", "42501", `'permdock: the caller may not manage roles in ' || 
     reach (grant_key, level) as (values ${reachRows})`
       : "";
   const match = `${storedTenant(ctx)} and c.scope = p_scope and (p_scope_id is null and c.scope_id is null or c.scope_id = p_scope_id)`;
-  const memberOf = `p_tenant::text in ${members(root)}
-      or ${perScope(ctx, (scope) => (scope === root ? "false" : `p_scope_id in ${members(scope)}`))}`;
+  const memberOf =
+    managing.size === 0
+      ? `p_tenant::text in ${members(root)}
+      or ${perScope(ctx, (scope) => (scope === root ? "false" : `p_scope_id in ${members(scope)}`))}`
+      : perScope(ctx, (scope) =>
+          scope === root
+            ? `p_tenant::text in ${members(root)}`
+            : managing.has(scope)
+              ? `p_tenant::text in ${members(scope)}`
+              : `(p_tenant::text in ${members(root)} or p_scope_id in ${members(scope)})`,
+        );
   return {
     beyond: `-- custom-role writes: the permission keys of a definition the caller may not hand out in the tenant, as assignablePermissions computes them
 create or replace function ${beyond}(${userParam}p_tenant ${tenantType}, p_scope text, p_scope_id text, p_allow text[], p_deny text[], p_include text[])
@@ -294,6 +315,15 @@ grant execute on function ${qualified(ctx, name)}(${args}) to authenticated;`
   const writeParams = `p_tenant ${tenantType}, p_scope text, p_scope_id text, p_role text, p_allow text[], p_deny text[], p_include text[]`;
   const renameParams = `p_tenant ${tenantType}, p_scope text, p_scope_id text, p_from text, p_to text`;
   const removeParams = `p_tenant ${tenantType}, p_scope text, p_scope_id text, p_role text`;
+  const managingList = ctx.scopes
+    .filter((scope) => isManagingScope(scope))
+    .map((scope) => scope.name);
+  const managingShape =
+    managingList.length === 0
+      ? ""
+      : `
+  elsif p_scope = any(${sqlTextArray(managingList)}) and p_scope_id is not null then
+${raiseSql("    ", "22023", `'permdock: a managing-scope custom role has no instance'`, "unknown-scope")}`;
   return `${caller.beyond}
 
 -- where a custom role may live: a scope of a tenant, a scope of every tenant (shared: no tenant or instance), or the platform (scope global, no tenant or instance), under an undeclared name
@@ -309,7 +339,7 @@ begin
 ${raiseSql("      ", "22023", `'permdock: a platform custom role has no tenant or instance'`, "unknown-scope")}
     end if;
   elsif not (p_scope = any(${scopes})) then
-${raiseSql("    ", "22023", `'permdock: custom roles are held at a scope of a tenant or at global, not ' || coalesce(p_scope, 'null')`, "unknown-scope")}
+${raiseSql("    ", "22023", `'permdock: custom roles are held at a scope of a tenant or at global, not ' || coalesce(p_scope, 'null')`, "unknown-scope")}${managingShape}
   elsif p_tenant is null and p_scope_id is not null then
 ${raiseSql("    ", "22023", `'permdock: a shared custom role has no instance'`, "unknown-scope")}
   end if;

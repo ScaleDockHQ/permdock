@@ -1,4 +1,5 @@
 import type { MembershipFilter } from "./membership-filter.ts";
+import type { OpenUnion } from "./open-union.ts";
 import type { PermDock } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
 import type { ExpandedSnapshot, SnapshotAssignable } from "./snapshot-types.ts";
@@ -82,7 +83,7 @@ export function snapshotReads(
     },
     assignableRoles(query?: {
       readonly tenant?: string;
-      readonly scope?: "global";
+      readonly scope?: OpenUnion<"global">;
     }): readonly Role[] {
       if (query?.scope === "global") {
         return [];
@@ -105,7 +106,7 @@ export function snapshotReads(
     },
     assignablePermissions(query?: {
       readonly tenant?: string;
-      readonly scope?: "global";
+      readonly scope?: OpenUnion<"global">;
     }): readonly Permission[] {
       if (query?.scope === "global") {
         return [];
@@ -115,7 +116,10 @@ export function snapshotReads(
     },
     assignableLevels(
       permission: Permission,
-      query?: { readonly tenant?: string; readonly scope?: "global" },
+      query?: {
+        readonly tenant?: string;
+        readonly scope?: OpenUnion<"global">;
+      },
     ): readonly string[] {
       if (query?.scope === "global") {
         return [];

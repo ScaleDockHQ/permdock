@@ -9,7 +9,7 @@ import {
   quoteLiteral,
   quoteQualified,
 } from "../sql/quote.ts";
-import { signedIn } from "../sql/shared.ts";
+import { rootName, signedIn } from "../sql/shared.ts";
 import {
   globalKindFilterSql,
   kindFilterSql,
@@ -19,18 +19,26 @@ import {
 import { hasCustomRoleChecksFor } from "./custom-roles.ts";
 import {
   claimKeptLines,
+  claimTenant,
   disabledColumn,
   memberColumn,
   sourceFilters,
+  sourceIdOf,
   sourcesKeep,
 } from "./helper-bodies.ts";
-import { globalRoleRows, membershipRows, roleRows } from "./helper-rows.ts";
+import {
+  globalRoleRows,
+  keyTenantLine,
+  membershipRows,
+  roleRows,
+} from "./helper-rows.ts";
 import {
   delegatedGlobalSql,
   interactiveSessionSql,
 } from "./interactive-only.ts";
 import { ASSIGNMENTS, OWNERSHIP } from "./ownership-names.ts";
 import { pairsSql, sourceRowsSql } from "./ownership-sources.ts";
+import { supportNarrowSql } from "./support-tenant.ts";
 
 /**
  * Whether the signed-in user (or `p_user` in the `_for` form) holds, in
@@ -90,6 +98,11 @@ export function canAssignSql(
     const sources = scopeSources(ctx, name);
     if (sources.length > 0) {
       const kind = kindFilterSql(ctx, "r.role", "ms.via");
+      const narrow = keyTenantLine(
+        ctx,
+        name,
+        sourceIdOf(name)(rootName(ctx)),
+      ).replaceAll("\n    and ", "\n        and ");
       parts.push(`exists (
       select 1
       from (
@@ -100,7 +113,7 @@ ${sourceRowsSql(sources, userOf)}
       ) r(role)
       where ms.scope = ${quoteLiteral(name)}
         and ms.id = p_scope_id
-        and (r.role, p_role) in (${pairsSql(pairs)})${kind === undefined ? "" : `\n        and ${kind}`}${sourceFilters(ctx, name, undefined, undefined, sourcesKeep(sources)).replaceAll("\n    and ", "\n        and ")}
+        and (r.role, p_role) in (${pairsSql(pairs)})${kind === undefined ? "" : `\n        and ${kind}`}${narrow}${sourceFilters(ctx, name, undefined, undefined, sourcesKeep(sources)).replaceAll("\n    and ", "\n        and ")}
     )`);
       continue;
     }
@@ -109,7 +122,7 @@ ${sourceRowsSql(sources, userOf)}
       if (mapped === undefined) {
         continue;
       }
-      const { table, column } = mapped;
+      const { table, column, tenantColumn } = mapped;
       const role = memberRoleOf(table, "m", "      ");
       const filters = [
         `${memberColumn(table.user)} = ${subjectIdSql(ctx)}`,
@@ -128,12 +141,25 @@ ${sourceRowsSql(sources, userOf)}
       if (kind !== undefined) {
         filters.push(kind);
       }
+      const support = supportNarrowSql(
+        ctx,
+        name,
+        tenantColumn === undefined ? undefined : memberColumn(tenantColumn),
+      );
+      if (support !== undefined) {
+        filters.push(support);
+      }
       parts.push(`exists (
       select 1 from ${quoteQualified(table.table)} m${role.join}
       where ${filters.join("\n        and ")}
     )`);
     } else {
       const kind = kindFilterSql(ctx, "r.role", "m ->> 'via'");
+      const narrow = keyTenantLine(
+        ctx,
+        name,
+        claimTenant(ctx, name),
+      ).replaceAll("\n    and ", "\n        and ");
       parts.push(`exists (
       select 1 from ${membershipRows(ctx)}
       where m ->> 'scope' = ${quoteLiteral(name)}
@@ -142,7 +168,7 @@ ${sourceRowsSql(sources, userOf)}
         and case jsonb_typeof(m -> 'expires_at')
           when 'number' then (m ->> 'expires_at')::numeric > extract(epoch from now())
           else true
-        end${kind === undefined ? "" : `\n        and ${kind}`}${claimKeptLines(
+        end${kind === undefined ? "" : `\n        and ${kind}`}${narrow}${claimKeptLines(
           ctx,
           "        ",
         )

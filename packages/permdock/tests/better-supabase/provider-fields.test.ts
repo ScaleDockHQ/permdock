@@ -189,7 +189,13 @@ describe("versions and wildcards", () => {
     });
     expect(provider.versions).toStrictEqual({
       function: "permdock.authz_version_for",
+      bump: "permdock.permdock_bump_authz_version_for({users})",
     });
+    const { authzVersionBump: _bump, ...withoutBump } =
+      supabaseHookManifestFixture;
+    expect(
+      authorizationProvider({ manifest: withoutBump }).versions,
+    ).toStrictEqual({ function: "permdock.authz_version_for" });
     expect(
       authorizationProvider({
         manifest: { ...supabaseHookManifestFixture, authzVersion: false },

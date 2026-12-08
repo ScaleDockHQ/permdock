@@ -321,6 +321,9 @@ export type SupabaseActor =
       readonly sessionId: string;
       readonly readOnly: boolean;
       readonly reason?: string;
+      readonly sessionKind?: string;
+      readonly tenantId?: string;
+      readonly grantRef?: string;
       readonly chain: SupabaseActClaim;
     }
   | {
