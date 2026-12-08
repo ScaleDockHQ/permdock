@@ -39,8 +39,6 @@ export default defineConfig({
     "apps/examples/next-better-supabase/src/lib/supabase/{tables,blocks}/**",
     "apps/examples/next-better-supabase/src/generated/**",
     "tests/integration/fixtures/*/permdock-manifest.json",
-    // `permdock generate --check` compares the manifest's bytes.
-    "apps/examples/supabase/permdock.manifest.json",
     "apps/examples/supabase/src/database.types.ts",
   ],
   sortImports: {
