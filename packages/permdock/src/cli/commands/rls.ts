@@ -11,6 +11,7 @@ import {
   checkFlag,
   dbUrl,
   dbUrlFlags,
+  envDbUrlStdin,
   dryRunFlag,
   fileOut,
   given,
@@ -305,6 +306,7 @@ export const importPolicies: Leaf = defineLeaf({
   flags: {
     ...sqlFlag,
     ...dbUrlFlags,
+    ...envDbUrlStdin(", when --sql is not set"),
     ...outFlag,
     ...validatorFlag,
     ...membershipsFlag,
@@ -335,6 +337,7 @@ export const importPolicies: Leaf = defineLeaf({
 export const verify: Leaf = defineLeaf({
   flags: {
     ...shapeFlags,
+    ...envDbUrlStdin(", when --introspect, --tree or --shadow is set"),
     fixtures: {
       type: "string",
       description: "Fixtures file",
@@ -442,6 +445,7 @@ export const report: Leaf = defineLeaf({
 export const measure: Leaf = defineLeaf({
   flags: {
     ...dbUrlFlags,
+    ...envDbUrlStdin(),
     as: {
       type: "string",
       description: "Auth user id to run requests as; a comma separates several",

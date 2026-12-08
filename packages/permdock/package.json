@@ -327,6 +327,10 @@
       "types": "./dist/cli/index.d.ts",
       "default": "./dist/cli/index.js"
     },
+    "./cli/rls-sql": {
+      "types": "./dist/cli/rls-sql.d.ts",
+      "default": "./dist/cli/rls-sql.js"
+    },
     "./cli/plugins/rls": {
       "types": "./dist/cli/plugins/rls.d.ts",
       "default": "./dist/cli/plugins/rls.js"

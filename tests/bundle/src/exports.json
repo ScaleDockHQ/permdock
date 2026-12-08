@@ -1041,6 +1041,7 @@
     "pushedPolicy",
     "run"
   ],
+  "./cli/rls-sql": ["generateRlsSql"],
   "./cli/plugins/rls": ["rls"],
   "./cli/plugins/supabase-hook": ["supabaseHook"],
   "./cli/plugins/powersync": ["powersync"],

@@ -9,6 +9,7 @@ import {
   checkFlag,
   dbUrl,
   dbUrlFlags,
+  envDbUrlStdin,
   fileOut,
   given,
   policyFlag,
@@ -62,6 +63,7 @@ export const verify: Leaf = defineLeaf({
       valueHint: "file",
     },
     ...dbUrlFlags,
+    ...envDbUrlStdin(),
     fixtures: {
       type: "string",
       description: "Fixtures file (default rls.fixtures.json)",

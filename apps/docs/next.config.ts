@@ -45,14 +45,6 @@ const config: NextConfig = {
   }),
   assetPrefix: "/docs",
   transpilePackages: ["@permdock/ui"],
-  // The playground route loads `permdock/cli` at run time (see
-  // lib/playground/sql.ts), so tracing cannot see it; copy the package's build.
-  outputFileTracingIncludes: {
-    "/docs/api/playground": [
-      "./node_modules/permdock/package.json",
-      "./node_modules/permdock/dist/**/*.js",
-    ],
-  },
   redirects() {
     return [
       { source: "/", destination: "/docs", permanent: false },

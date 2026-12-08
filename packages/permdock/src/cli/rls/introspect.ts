@@ -16,7 +16,7 @@ import {
   helperCallKeys,
 } from "../sql/helper-calls.ts";
 import { isPlatformSchema } from "../sql/platform.ts";
-import { COLUMNS_SQL, INDEX_COLUMNS_SQL } from "./indexes.ts";
+import { COLUMNS_SQL, INDEX_COLUMNS_SQL } from "./index-facts.ts";
 import { ACTOR_MAY_WRITE } from "./policies.ts";
 import { rlsFinding } from "./verify-findings.ts";
 

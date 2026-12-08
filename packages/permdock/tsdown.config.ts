@@ -145,6 +145,7 @@ export default defineConfig({
     "src/catalog/index.ts",
     "src/preset/index.ts",
     "src/cli/index.ts",
+    "src/cli/rls-sql.ts",
     "src/cli/bin.ts",
     "src/cli/generate/watch-worker.ts",
     "src/cli/doctor/pg-topo-worker.ts",

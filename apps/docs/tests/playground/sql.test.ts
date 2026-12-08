@@ -8,8 +8,8 @@ import {
 import { playgroundSql } from "../../lib/playground/sql";
 
 describe(playgroundSql, () => {
-  test("generates policies, helpers and grant keys for the default preset", async () => {
-    const result = await playgroundSql(presetText(DEFAULT_PRESET));
+  test("generates policies, helpers and grant keys for the default preset", () => {
+    const result = playgroundSql(presetText(DEFAULT_PRESET));
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.helpersOnly).toBe(false);
@@ -22,13 +22,13 @@ describe(playgroundSql, () => {
     }
   });
 
-  test("writes only helpers when the definition has hand-written policies", async () => {
+  test("writes only helpers when the definition has hand-written policies", () => {
     const preset = PRESETS.find(
       (item) => item.definition.policies !== undefined,
     );
     expect(preset).toBeDefined();
     if (preset !== undefined) {
-      const result = await playgroundSql(presetText(preset));
+      const result = playgroundSql(presetText(preset));
       expect(result.ok).toBe(true);
       if (result.ok) {
         expect(result.helpersOnly).toBe(true);
@@ -38,17 +38,17 @@ describe(playgroundSql, () => {
     }
   });
 
-  test("answers with diagnostics for a definition that does not parse", async () => {
-    const result = await playgroundSql("{ nope");
+  test("answers with diagnostics for a definition that does not parse", () => {
+    const result = playgroundSql("{ nope");
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.diagnostics[0]?.source).toBe("json");
     }
   });
 
-  test("checks the rls options before the generator runs", async () => {
+  test("checks the rls options before the generator runs", () => {
     const definition = structuredClone(DEFAULT_PRESET.definition);
-    const result = await playgroundSql(
+    const result = playgroundSql(
       JSON.stringify({ ...definition, rls: { idSet: "nope" } }),
     );
     expect(result.ok).toBe(false);
@@ -60,7 +60,7 @@ describe(playgroundSql, () => {
     }
   });
 
-  test("generates SQL for the largest definition the limits allow in bounded time", async () => {
+  test("generates SQL for the largest definition the limits allow in bounded time", () => {
     const resources = Object.fromEntries(
       Array.from({ length: 80 }, (_, index) => [
         `r${String(index)}`,
@@ -84,7 +84,7 @@ describe(playgroundSql, () => {
     });
     expect(text.length).toBeLessThan(32_768);
     const started = performance.now();
-    const result = await playgroundSql(text);
+    const result = playgroundSql(text);
     const elapsed = performance.now() - started;
     expect(result.ok).toBe(true);
     expect(elapsed).toBeLessThan(5000);

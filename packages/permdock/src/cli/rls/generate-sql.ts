@@ -20,7 +20,7 @@ import { renamedKeys } from "../../core/permission-registry.ts";
 import { qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { describeError } from "../core/errors.ts";
-import { nonEmptyOr } from "../core/output.ts";
+import { nonEmptyOr } from "../core/non-empty.ts";
 import { compileGrants } from "../sql/compile.ts";
 import { INDEXES_MARKER, SEEDS_MARKER } from "../sql/markers.ts";
 import { graphHelper, scopeTable } from "../sql/names.ts";

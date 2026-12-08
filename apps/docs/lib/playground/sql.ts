@@ -1,4 +1,4 @@
-import type { generateRlsSql } from "permdock/cli";
+import { generateRlsSql } from "permdock/cli/rls-sql";
 
 import type { Diagnostic } from "./definition";
 
@@ -29,22 +29,6 @@ export type PlaygroundSql =
 /** The largest request body the SQL route reads, in bytes. */
 export const SQL_BODY_LIMIT = DEFINITION_LIMITS.maxLength * 4;
 
-let generator: Promise<typeof generateRlsSql> | undefined;
-
-/**
- * `permdock/cli` from the installed package. Turbopack does not bundle it: the
- * CLI entry's module graph reaches the whole command runner, including a worker
- * file and a native keyring module that a route bundle cannot hold, so Node
- * loads the package at run time and output tracing copies it.
- */
-function loadGenerator(): Promise<typeof generateRlsSql> {
-  generator ??= import(
-    /* turbopackIgnore: true */
-    "permdock/cli"
-  ).then((cli) => cli.generateRlsSql);
-  return generator;
-}
-
 /**
  * The SQL `permdock generate --only rls` writes for the definition, from the
  * same in-memory generator the CLI runs. The definition is read as data and
@@ -52,7 +36,7 @@ function loadGenerator(): Promise<typeof generateRlsSql> {
  * network. With hand-written policies it writes only the helpers and seeds, as
  * `--helpers-only` does.
  */
-export async function playgroundSql(text: string): Promise<PlaygroundSql> {
+export function playgroundSql(text: string): PlaygroundSql {
   const read = readDefinition(text);
   if (!read.ok) {
     return read;
@@ -67,8 +51,10 @@ export async function playgroundSql(text: string): Promise<PlaygroundSql> {
     tables[name] = spec.table ?? false;
   }
   const helpersOnly = definition.policies !== undefined;
-  const generate = await loadGenerator();
-  const generated = generate(built.policy, { rls: { tables }, helpersOnly });
+  const generated = generateRlsSql(built.policy, {
+    rls: { tables },
+    helpersOnly,
+  });
   if (!generated.ok) {
     return {
       ok: false,
