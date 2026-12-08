@@ -48,6 +48,7 @@ export const REGISTERED_CLAIMS: ReadonlySet<string> = new Set([
   "client_id",
   "scope",
   "jti",
+  "ref",
 ]);
 
 /**
