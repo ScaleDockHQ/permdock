@@ -2749,6 +2749,9 @@ importers:
       '@supabase/pg-parser':
         specifier: 'catalog:'
         version: 0.1.7
+      '@supabase/server':
+        specifier: 'catalog:'
+        version: 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/ssr':
         specifier: 'catalog:'
         version: 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))

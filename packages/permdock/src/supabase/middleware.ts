@@ -32,7 +32,8 @@ import { tenantFromPath as tenantFromRequestPath } from "../server/tenant-from-p
 import { SUPABASE_OPTIONS, supabaseOptionsOf } from "./definition-options.ts";
 import { subjectFromSupabase } from "./subject.ts";
 
-// Restates `JWTClaims` from `@supabase/server`, which this entry does not
+// Restates `JWTClaims` from `@supabase/server` (pinned in
+// tests/supabase/official-types.test.ts), which this entry does not
 // depend on. supabase/server#212 asks for the claims Supabase Auth issues and a
 // type parameter; import the upstream type once it has both and a package this
 // entry depends on exports it.

@@ -101,3 +101,5 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0093](./0093-better-supabase-0-101-0-pin-and-release-age.md)     | better-supabase 0.101.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0092                          |
 | [0094](./0094-better-supabase-0-100-0-floor.md)                   | better-supabase 0.100.0 is the peer floor, checked against its own config schema, superseding the floor of 0080 and 0093             |
 | [0096](./0096-array-form-for-generated-set-tests.md)              | Generated policies test a column against a set with `= any(array(...))`                                                              |
+| [0097](./0097-official-supabase-package-policy.md)                | Each official Supabase package is a runtime peer, a lazy CLI peer, generated code only, or a dev-time type pin                       |
+| [0098](./0098-supabase-config-reader.md)                          | The CLI reads the Supabase config with its own synchronous reader, not `@supabase/config`                                            |

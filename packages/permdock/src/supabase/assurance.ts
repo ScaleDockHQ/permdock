@@ -7,7 +7,9 @@ import { assurance } from "../core/grantee.ts";
 /**
  * The `amr` methods Supabase Auth writes, as it names them. Supabase's `amr`
  * claim is a list of `{ method, timestamp }` objects; `subjectFromSupabase`
- * copies each `method` into `principal.assurance.amr` unchanged.
+ * copies each `method` into `principal.assurance.amr` unchanged. The strings
+ * follow `AuthenticationMethod.String` in the auth server, which writes `totp`
+ * for a TOTP step and never the `mfa/totp` that auth-js also lists.
  */
 export const SUPABASE_AMR: Readonly<{
   password: "password";
@@ -22,6 +24,7 @@ export const SUPABASE_AMR: Readonly<{
   phone: "mfa/phone";
   webauthn: "mfa/webauthn";
   recoveryCode: "mfa/recovery_code";
+  oauthProvider: "oauth_provider/authorization_code";
 }> = Object.freeze({
   password: "password",
   otp: "otp",
@@ -40,6 +43,11 @@ export const SUPABASE_AMR: Readonly<{
   webauthn: "mfa/webauthn",
   /** An MFA step with a recovery code; the session moves to `aal2`. */
   recoveryCode: "mfa/recovery_code",
+  /**
+   * A token the Supabase OAuth 2.1 server issued to a third-party client
+   * through the authorization code grant.
+   */
+  oauthProvider: "oauth_provider/authorization_code",
 } as const);
 
 /** RFC 8176 `mfa`, added to `amr` when Supabase reports `aal2`. */

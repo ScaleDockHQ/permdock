@@ -59,20 +59,27 @@ export function supabaseGlobal(ctx: Context): string | undefined {
   return `global: { clientInfo: { ${entries} } }`;
 }
 
-/**
- * The options of a server-side supabase-js `createClient`: no session storage
- * and no refresh timer, which a default client starts and a server process
- * never stops. `clientInfo` rides along when the context sets it.
- */
-export function supabaseServerOptions(ctx: Context): string {
-  const global = supabaseGlobal(ctx);
-  const auth =
-    "auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }";
-  return global === undefined ? `{ ${auth} }` : `{ ${auth}, ${global} }`;
-}
-
 export function ownedFile(path: string, contents: string): GeneratedFile {
   return { path, contents, kind: "owned" };
+}
+
+/** `ownerId` as `owner_id`. */
+function snake(name: string): string {
+  return name.replaceAll(/[A-Z]/gu, (letter) => `_${letter.toLowerCase()}`);
+}
+
+/**
+ * A resource field as the preset names it. On the Supabase backend a field is a
+ * Postgres column, which the generated RLS reads by the field's name, so the
+ * name is snake_case there; elsewhere it stays camelCase.
+ */
+export function fieldName(preset: Preset, name: string): string {
+  return preset.backend === "supabase" ? snake(name) : name;
+}
+
+/** The field that holds a row's organisation: `orgId`, or `org_id` on Supabase. */
+export function orgField(preset: Preset): string {
+  return fieldName(preset, "orgId");
 }
 
 export function fieldsOf(
@@ -81,10 +88,13 @@ export function fieldsOf(
 ): [string, string][] {
   const fields: [string, string][] = [
     ["id", "z.string()"],
-    ...Object.entries(resource.fields),
+    ...Object.entries(resource.fields).map(([name, kind]): [string, string] => [
+      fieldName(ctx.preset, name),
+      kind,
+    ]),
   ];
   if (ctx.has("tenancy")) {
-    fields.push(["orgId", "z.string()"]);
+    fields.push([orgField(ctx.preset), "z.string()"]);
   }
   return fields;
 }

@@ -147,6 +147,22 @@ describe("version reads for a member with a custom role", () => {
     ).toHaveLength(1);
   });
 
+  it("treats Postgres 42883 as a missing combined function", async () => {
+    const { client, calls } = database({
+      combined: false,
+      combinedError: {
+        message: "function permdock.authz_versions_for(uuid) does not exist",
+        code: "42883",
+      },
+    });
+    const sources = postgrestSources(client, { policy });
+    await page(sources, memoryVersionCache({ maxStaleMs: 0 }), 0);
+    await page(sources, memoryVersionCache({ maxStaleMs: 0 }), 0);
+    expect(calls.filter((call) => call === "authz_versions_for")).toHaveLength(
+      1,
+    );
+  });
+
   it("keeps the combined function after an error that is not PGRST202", async () => {
     const { client, calls } = database({
       combined: false,

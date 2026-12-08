@@ -18,12 +18,15 @@ import {
 } from "./generate-backend.ts";
 import {
   env,
+  fieldName,
   fieldsOf,
   firstInstance,
+  orgField,
   ownedFile,
   pascal,
   quote,
 } from "./generate-shared.ts";
+import { supabaseConfig, supabaseTables } from "./generate-supabase.ts";
 
 export type { GeneratedFile } from "./generate-shared.ts";
 
@@ -32,6 +35,12 @@ export type GeneratedPreset = {
   readonly files: readonly GeneratedFile[];
   /** Packages to add with the application's package manager. */
   readonly dependencies: readonly string[];
+  /**
+   * Packages to add as development dependencies: what the `permdock` CLI needs
+   * to load the generated TypeScript files, whose relative imports carry no
+   * extension.
+   */
+  readonly devDependencies: readonly string[];
   /** `@permdock` registry items to add with `npx shadcn@latest add`. */
   readonly recipes: readonly string[];
   /** Pages to read next, as `/docs` paths. */
@@ -57,7 +66,9 @@ function permissionsFile(ctx: Context): string {
         : [`collection: [${resource.collection.map(quote).join(", ")}]`]),
     ];
     const relations = ctx.has("tenancy")
-      ? [`relations: { org: { field: "orgId", memberOf: "tenant" } }`]
+      ? [
+          `relations: { org: { field: ${quote(orgField(ctx.preset))}, memberOf: "tenant" } }`,
+        ]
       : [];
     const options = [`id: "id"`, ...relations, ...extra].join(", ");
     return `  ${resource.name}: resource(${pascal(resource.name)}, ${resource.preset}({ ${options} })),`;
@@ -98,7 +109,10 @@ export function grantShape(
     grant.action === "delete" ||
     (resource?.sensitive ?? []).includes(grant.action);
   return {
-    owner: grant.own === true && has("ownership") ? resource?.owner : undefined,
+    owner:
+      grant.own === true && has("ownership") && resource?.owner !== undefined
+        ? fieldName(preset, resource.owner)
+        : undefined,
     approval: has("approvals") && risky && role.top !== true,
     limit:
       has("limits") &&
@@ -202,7 +216,7 @@ ${userFields.join("\n")}
 };
 
 export const policy = definePolicy(permissions, {
-${tenancy ? `  scopes: { tenant: { key: "orgId" } },\n` : ""}  roles: [
+${tenancy ? `  scopes: { tenant: { key: ${quote(orgField(ctx.preset))} } },\n` : ""}  roles: [
 ${roles.join("\n")}
   ],
 ${proGrant}  subject: (user: User | null) =>
@@ -620,15 +634,15 @@ function rlsOption(ctx: Context): string | null {
   if (!ctx.has("rls")) {
     return null;
   }
-  const table = `{\n      table: "org_members",\n      tenant: "org_id",\n      user: "user_id",\n      role: "role",\n    }`;
   const scoped = `{\n      scopes: {\n        tenant: {\n          table: "org_members",\n          columns: { tenant: "org_id" },\n          user: "user_id",\n          role: "role",\n        },\n      },\n    }`;
-  // Plain Postgres reads the user from a GUC set per transaction; Supabase reads auth.uid().
-  return ctx.preset.backend === "supabase"
-    ? `supabaseRls({${ctx.has("tenancy") ? `\n    memberships: ${table},\n  ` : ""}})`
-    : `{\n    dialect: "guc",${ctx.has("tenancy") ? `\n    memberships: ${scoped},` : ""}\n  }`;
+  // Plain Postgres reads the user from a GUC set per transaction.
+  return `{\n    dialect: "guc",${ctx.has("tenancy") ? `\n    memberships: ${scoped},` : ""}\n  }`;
 }
 
 function configFile(ctx: Context): GeneratedFile {
+  if (ctx.preset.backend === "supabase") {
+    return ownedFile("permdock.config.ts", supabaseConfig(ctx));
+  }
   const rls = rlsOption(ctx);
   const options = [
     `  permissions: "./${ctx.src}/permissions.ts",`,
@@ -641,7 +655,7 @@ function configFile(ctx: Context): GeneratedFile {
   return ownedFile(
     "permdock.config.ts",
     `import { defineConfig } from "permdock/cli";
-${rls !== null && ctx.preset.backend === "supabase" ? `import { supabaseRls } from "permdock/supabase";\n` : ""}
+
 // The files permdock doctor, check and generate --only rls read.
 export default defineConfig({
 ${options.join("\n")}
@@ -784,8 +798,10 @@ export function generatePreset(
       ...keysFile(ctx),
       ...invitationsFile(ctx),
       configFile(ctx),
+      ...(preset.backend === "supabase" ? supabaseTables(ctx) : []),
     ]),
     dependencies: Object.freeze(dependenciesFor(ctx)),
+    devDependencies: Object.freeze(["jiti", "typescript"]),
     recipes: Object.freeze(recipesFor(ctx)),
     docs: Object.freeze(docsFor(ctx)),
   });
