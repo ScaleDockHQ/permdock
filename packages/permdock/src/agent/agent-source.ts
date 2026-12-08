@@ -1,7 +1,7 @@
 import type { Delegation } from "../core/subject.ts";
 
+import { attenuate } from "../core/attenuate.ts";
 import { isRecord } from "../core/compact.ts";
-import { attenuate } from "../core/delegation.ts";
 import { freezeCopy } from "../core/freeze.ts";
 import { ownRecord } from "../core/paths.ts";
 
