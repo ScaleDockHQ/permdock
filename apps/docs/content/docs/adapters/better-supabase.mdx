@@ -5,13 +5,13 @@ description: The permdock/better-supabase entry fills better-supabase's authoriz
 
 `permdock/better-supabase` connects PermDock to [better-supabase](https://bettersupabase.com/docs/extending/authorization-providers). better-supabase verifies tokens, builds sessions and owns the data layer; PermDock owns roles, permissions, the claim contract and the one token hook. better-supabase never imports PermDock: it reads a versioned `AuthorizationProvider` object from its config, and this entry builds that object and the other values its slots take from the files PermDock already generates.
 
-The entry needs `better-supabase` 0.87.0 or later as a peer (`>=0.87.0`). The range has no upper bound: CI tests 0.87.0 on every pull request, and a daily job tests the newest release. Coming from 0.58 to 0.84, run `better-supabase gen` and `better-supabase upgrade`, then a schema diff. Before you deploy 0.61 or later, give each API key the scopes it needs: a key holds only the permissions its scopes map to, and a key with no scopes holds none ([0.61.0 changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)). An app older than 0.58 follows better-supabase's [0.57 to 0.58 guide](https://bettersupabase.com/docs/migration/0.57-to-0.58) first: run `better-supabase codemod naming` and the other codemods it lists.
+The entry needs `better-supabase` 0.100.0 or later as a peer (`>=0.100.0`), the first release whose config accepts every field `authorizationProvider` fills ([decision 0094](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0094-better-supabase-0-100-0-floor.md)). An older release rejects the config with "Invalid key" on `functions.idsReaching` or `versions.bump`. The range has no upper bound: CI validates the provider against the config schema of 0.100.0 and of the catalog pin on every pull request, and a daily job tests the newest release. Coming from 0.58 to 0.84, run `better-supabase gen` and `better-supabase upgrade`, then a schema diff. Before you deploy 0.61 or later, give each API key the scopes it needs: a key holds only the permissions its scopes map to, and a key with no scopes holds none ([0.61.0 changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)). An app older than 0.58 follows better-supabase's [0.57 to 0.58 guide](https://bettersupabase.com/docs/migration/0.57-to-0.58) first: run `better-supabase codemod naming` and the other codemods it lists.
 
 The repository pins better-supabase 0.101.0. From 0.101.0 the policies better-supabase generates over `tenant_ids_with` read `column = any(array(select ...))`, the form PermDock's own policies use, so the tenant column's index narrows the scan. Run `better-supabase upgrade` and a schema diff to recreate them, and rewrite any hand-written policy that doctor BS246 reports in the `in (select ...)` form. The array form needs an index that leads with the tenant column; BS247 names a table without one.
 
 Everything on the [Supabase page](/docs/adapters/supabase) still applies: the hook, the helpers and the claims are the same with or without better-supabase.
 
-A better-supabase app imports `definePermDock` from `permdock/better-supabase`. That definition owns the caches and adds `.authorizer`, `.next` and `.fromClient`. It is the one factory for an app that also runs `permdock/supabase/middleware`: pass it the `subject` options, and hand the result to `createPermDock` from `permdock/supabase/middleware`, which reads the same version, instance and subject caches. Calling `definePermDock` from `permdock/supabase` as well builds a second set of caches ([PD100](/docs/cli/doctor#pd100-two-factories-for-one-app)). `cache: { store, waitUntil, maxStaleMs }` gives those caches a shared version store, and `app.seed({ subject, version, fresh })` stores a bootstrap read in them ([caches](/docs/concepts/apps#caches)). `defineBlocksConfig<typeof policy>()(blocks)` returns the `blocks` config unchanged and rejects a `blocks.<name>.permissions` value that is not a permission key of the policy, where PD079 would otherwise report it. Each definition builds its own version, instance and subject caches: entries are keyed by principal, authorization version and tenant, bounded to 10,000 per cache with least-recently-used eviction, and expire after `maxStaleMs`. The definition keeps no module-level subject state, and the admin client is a `WeakMap` key only. `permdock/app` has neither. `authorizationProvider` fills `platformRoles` and `functions.subject` unless the option is `false`. `suspension.userKey` is the user id column. `personas: "roles"` is sent as written, with the `fixtureRoles` the manifest lists.
+A better-supabase app imports `definePermDock` from `permdock/better-supabase`. That definition owns the caches and adds `.authorizer`, `.next` and `.fromClient`. Its `fromClaims(claims)` decodes claims the way `definePermDock` from `permdock/supabase` does: through `subjectFromSupabase` with the `subject` option, so the hook's compact `memberships` claim and `memberships_truncated` are read, and `null` is the anonymous subject. It takes no `claims` option, which `permdock/app` uses for other providers. It is the one factory for an app that also runs `permdock/supabase/middleware`: pass it the `subject` options, and hand the result to `createPermDock` from `permdock/supabase/middleware`, which reads the same version, instance and subject caches. Calling `definePermDock` from `permdock/supabase` as well builds a second set of caches ([PD100](/docs/cli/doctor#pd100-two-factories-for-one-app)). `cache: { store, waitUntil, maxStaleMs }` gives those caches a shared version store, and `app.seed({ subject, version, fresh })` stores a bootstrap read in them ([caches](/docs/concepts/apps#caches)). `defineBlocksConfig<typeof policy>()(blocks)` returns the `blocks` config unchanged and rejects a `blocks.<name>.permissions` value that is not a permission key of the policy, where PD079 would otherwise report it. Each definition builds its own version, instance and subject caches: entries are keyed by principal, authorization version and tenant, bounded to 10,000 per cache with least-recently-used eviction, and expire after `maxStaleMs`. The definition keeps no module-level subject state, and the admin client is a `WeakMap` key only. `permdock/app` has neither. `authorizationProvider` fills `platformRoles` and `functions.subject` unless the option is `false`. `suspension.userKey` is the user id column. `personas: "roles"` is sent as written, with the `fixtureRoles` the manifest lists.
 
 ## Why
 
@@ -33,7 +33,7 @@ A better-supabase app imports `definePermDock` from `permdock/better-supabase`. 
 | MCP protected-resource metadata and the scope guards (`createMcp`, `createMcpAuth`)                                             | better-supabase |
 | Token lifetime, refresh-token reuse, signing keys, splinter and claim size lints                                                | better-supabase |
 | The claim contract: `user_role`, `roles`, `memberships`, the active-tenant claim, `attrs`, `authz_ver`, `memberships_truncated` | PermDock        |
-| The one token hook (`permdock generate --only supabaseHook`)                                                                    | PermDock        |
+| The one token hook (`permdock generate`, from `rls.split: ["hook"]` or `supabaseHook()`)                                        | PermDock        |
 | `role_permissions`, `authorize()`, the SQL helpers and the table policies                                                       | PermDock        |
 | Building each access request from the verified context, and the `permission` option of routes, actions and tools                | better-supabase |
 | Deciding each request (`authorizer`), and tool and route authorization                                                          | PermDock        |
@@ -73,7 +73,7 @@ import {
 - `roleSources` read each membership's role through its roles table with `tenant` set to `rls.customRoleWrites.roles.tenant`. When that table has a `scope` column, `where` is `{row}.<scope> = '<membership scope>'`; without one, it is the catalog's roles at that scope or any row with a tenant. `platformRoles` comes from `rls.roles`: `canAssign` and `canAssignFor` ask `permdock_can_assign_any` at the `'global'` scope with no tenant, and `through.where` is `{row}.<scope> = '<globalScope>'` when `rls.customRoleWrites.roles` sets `scope` and `globalScope`. better-supabase then fills `blocks.memberships.options.roleThrough` and `blocks.invitations.options.platformRoles` from them, and doctor [PD094](/docs/cli/doctor#pd094-a-supplied-better-supabase-value-is-set-again) reports a copy left in the config.
 - With `roleIn: true`, `roleIn` is `permdock_role_in({role}, {tenant})` when the manifest lists it (`rls.customRoles` in `database` mode) and the tenant scope is a root scope. With `blocks.memberships.options.roles.many`, better-supabase's trigger on `membership_roles` then refuses a role that is neither declared nor a custom role of the row's tenant, such as another organization's custom role, with SQLSTATE `23514` and `MEMBERSHIP_ROLE_SCOPE`. It is off by default so a provider built from an older manifest keeps its output; `problems` reports `roleIn: true` without the helper.
 - `holdersOf` is `permitted_<scope>_users(permission, tenant)`, the user ids holding a permission in a tenant, for a notification's audience. `actorMayWrite` is `permdock_actor_may_write()`, which the inbox and workflow modules call before a write. Each is set when the manifest lists its helper, with the role that runs it in `requires`.
-- `teamIdsOf` is `member_<scope>_ids_of(user)` for a scope named `team` or `teams`. With `blocks.permissions.model: 'provider'`, better-supabase's `team_ids_of()` and the team-sharing policies of `saved-views` and `collections` call it instead of reading the teams block. The helper answers only for the caller and returns no rows for another user's id. `team_ids_of()` itself refuses a signed-in caller who names another user with `TEAM_FORBIDDEN`; the service role and direct database sessions still pass through. It is set when the manifest lists the helper. The RLS generator writes it for a team scope with membership sources; without one, `permdock generate --only supabaseHook` writes `member_team_ids_of` from `supabase.hook.teams` ([teams](/docs/adapters/supabase-hook#teams)). With neither, a scope directly within the tenant scope whose memberships name no `via` is the team scope when it is the only one, read through the caller-bound `member_<scope>_ids()` as `(select m.id from member_<scope>_ids() as m(id) where {user} = (select auth.uid()))`; two such scopes leave it unset with a problem. Otherwise `team_ids_of()` reads the teams block, and doctor reports `BS417`.
+- `teamIdsOf` is `member_<scope>_ids_of(user)` for a scope named `team` or `teams`. With `blocks.permissions.model: 'provider'`, better-supabase's `team_ids_of()` and the team-sharing policies of `saved-views` and `collections` call it instead of reading the teams block. The helper answers only for the caller and returns no rows for another user's id. `team_ids_of()` itself refuses a signed-in caller who names another user with `TEAM_FORBIDDEN`; the service role and direct database sessions still pass through. It is set when the manifest lists the helper. The RLS generator writes it for a team scope with membership sources; without one, the hook output of `permdock generate` writes `member_team_ids_of` from `supabase.hook.teams` ([teams](/docs/adapters/supabase-hook#teams)). With neither, a scope directly within the tenant scope whose memberships name no `via` is the team scope when it is the only one, read through the caller-bound `member_<scope>_ids()` as `(select m.id from member_<scope>_ids() as m(id) where {user} = (select auth.uid()))`; two such scopes leave it unset with a problem. Otherwise `team_ids_of()` reads the teams block, and doctor reports `BS417`.
 - `permitted` answers better-supabase's `permitted(resource, id, permission)`: for a resource that names a scope, whether `id` is among `permitted_<scope>_ids_by_permission(permission)`; for any other resource, whether the key is granted in the tenant. That second branch only holds for a key the catalog marks `rowConditions: false`; a key with row conditions is `false` there, so its table policies decide.
 - `operations` lists each catalog [operation](/docs/concepts/operations) as better-supabase tools: a name without a dot becomes `ai.tool.<name>` and `mcp.tool.<name>`, and a dotted name is used as written. `risk: 'critical'` maps to `high`, and the effects `send` and `spend` to `external`. A permission whose code allows require an approval (the catalog's `approvals`) adds `<resource>:<action>`, the name better-supabase's approvals block reads as an approval floor, with `approval.steps`: `by` is one step and each of `stages` one step, `quorum` is `required` (default 1), and `combine: 'sequential'` sets `mode: 'sequential'`. A step's approvers are `user()` ids, one `holder()` permission, one role at the tenant scope and a one-level `manager()`, alone or in `anyOf()`. `ttl`, `escalation`, `staleOn` and `mode` have no counterpart and are left out. A `"human"` approval sets no floor; an `allOf` list, a relation approver, a role at another scope, or several different approvals on one permission set none either, and `problems` names the permission. `blocks.approvals.options.policies` entries still win.
 - `actionKeys` maps each block, record type, bucket and topic action to the permission whose `meta.answers` names it ([answers](/docs/concepts/permissions)), so `blocks.<name>.permissions` in `better-supabase.config.ts` can go. An action two permissions answer is left out, and `problems` names both keys. Doctor [PD123](/docs/cli/doctor#pd123-block-actions-the-catalog-does-not-answer) lists the installed actions no catalog key answers.
@@ -84,7 +84,7 @@ import {
 - `activeTenant` is better-supabase's `blocks.permissions.activeTenant`. When the token hook reads the active tenant from another place than better-supabase writes it, `problems` names the `supabase.hook.activeFrom` to set: `app_metadata.<tenant claim>` for `"claim"`, or the profile column for `{ profileColumn }`. Doctor reports the same as PD078.
 - `rowHelpers: true` fills better-supabase's `rowsWith` and `rowsWithFor` from the `permitted_<resource>_rows` helpers that `rls.rowHelpers` writes and the manifest names. A better-supabase record type whose action in `recordTypes.<type>.permissions` names `rows: "<resource SQL name>"` with a `key` then checks the rows the caller holds that key on, through the candidate form `permitted_<resource>_rows(permission, ids)` with better-supabase's text ids cast to the manifest's `idType` (`uuid` when a manifest written before 0.22.1 omits it, and the one-argument form when the row helpers disagree on it), and for another user through `permitted_<resource>_rows_for`. Without row helpers in the manifest, `problems` names the step to run.
 - `tokenHook.activeOrganizationFrom` names where the token hook reads the active tenant, from the manifest's `hook.activeFrom`: `"claim"` for `app_metadata.<tenant claim>`, or `{ profileColumn, key? }` for a profile column. better-supabase's doctor BS409 warns when it differs from `blocks.permissions.activeTenant`. It is `"resolver"` when the manifest's `hook.activeTenant` is `"request"` (`supabase.hook.activeTenant`), so BS409 needs no `blocks.permissions.activeTenant` entry and `problems` reports no mismatch. It stays unset for an `app_metadata` key other than the tenant claim, which better-supabase has no name for, and when `activeTenant` is `"resolver"`, where the tenant comes from the request.
-- `permissionFilters` lists the one-argument helpers of `rls.permissionFilters`, which read the tenant from the token. `tenantFilters: true` also lists the two-argument helpers of `rls.tenantPureHelpers` with the position of their tenant argument, so doctor BS430 accepts a shared function that passes its own tenant parameter to them ([Shared cache](/docs/guides/shared-cache)). It needs better-supabase 0.98.0 or later, because an older release checks the key argument only, so the option is off by default.
+- `permissionFilters` lists the one-argument helpers of `rls.permissionFilters`, which read the tenant from the token. `tenantFilters: true` also lists the two-argument helpers of `rls.tenantPureHelpers` with the position of their tenant argument, so doctor BS430 accepts a shared function that passes its own tenant parameter to them ([Shared cache](/docs/guides/shared-cache)). The option is off by default.
 - `isApproverMany: true` also fills `isApproverMany`, the set form of `isApprover`, over `permdock_approver_request_ids` ([Approvers as a set](#approvers-as-a-set)).
 - `approvers` maps each better-supabase request kind to `user()`, `holder()` or `anyOf()` approvers and fills `isApprover`, which better-supabase asks for every request that waits on an approval ([Approvers](#approvers)). It needs `permdock_is_approver`, which `rls.approvals` writes; without it `isApprover` is unset and `problems` names the helper. The provider never sets `canApprove`.
 - `portalParties` comes from a scope directly within the tenant scope whose memberships all name `via`, such as customer contacts: each `(tenant, '<scope>', id)` among `member_<scope>_ids()`, with the tenant read from the membership row's `within` column. `portalParties: false` leaves it out.
@@ -94,7 +94,7 @@ import {
 - `doctor.command` is `["permdock", "doctor", "--format", "findings"]`, so one `better-supabase doctor` run also runs PermDock's checks and reports their findings as BS705, under one baseline. `doctor: { timeoutMs }` passes through as `doctor.timeoutMs`; better-supabase stops the run after 60,000 ms by default. A `timeoutMs` that is not a positive whole number is left out and named in `problems`. The `permdock` bin must resolve from the project root. When `permdock.config.ts` sits in another folder than the one that holds `supabase/`, such as `packages/identity`, `permdock supabase inspect` writes that folder as the manifest's `project.dir`, and the command adds `--cwd packages/identity` so the checks read that config. `doctor: { cwd }` sets the folder by hand and wins over `project.dir`; an absolute or empty `cwd` is left out and named in `problems`.
 - `wildcards` is `'none'` with a catalog whose keys hold no `*`: PermDock grants name exact keys, so better-supabase's `permission_matches` treats a stray `*` row as the literal key.
 - `scopes` carry each scope's `idType`: `uuid`, `text`, `bigint` or `integer`, with `int8`, `int` and `int4` normalised. Any other id type is a problem.
-- `requires` lists each helper with the role that must execute it; `memberships`, `suspension` and `roleSources` come from `rls`; `tokenHook` names the hook function, the claims it owns and the `grantsCommand` that restores the hook's grants for the manifest's `hook.schemas`: `permdock generate --only supabaseHook && supabase db schema declarative sync -f permdock_hook` under pg-delta, the `grantsOut` command under migra. A manifest written without `supabase.hook` (`rls.authorize: 'database'`) has no `hook` section, so `tokenHook` is absent. A manifest that cannot fill a field is recorded in `problems`, which better-supabase's doctor reports, and an invalid manifest throws a `TypeError`.
+- `requires` lists each helper with the role that must execute it; `memberships`, `suspension` and `roleSources` come from `rls`; `tokenHook` names the hook function, the claims it owns and the `grantsCommand` that restores the hook's grants for the manifest's `hook.schemas`: `permdock generate && supabase db schema declarative sync -f permdock_hook` under pg-delta, the `grantsOut` command under migra. A manifest written without `supabase.hook` (`rls.authorize: 'database'`) has no `hook` section, so `tokenHook` is absent. A manifest that cannot fill a field is recorded in `problems`, which better-supabase's doctor reports, and an invalid manifest throws a `TypeError`.
 - `authorizer({ policy, permdockFor?, subject?, operations?, memberships?, version?, versions?, instances?, intent?, store?, onError?, options? })` returns better-supabase's `Authorizer` (`apiVersion: 1`, `name: "PermDock"`) for its `authorizer` server option. It decides every `permission` a resource, action, route guard or MCP tool declares ([Authorizer](#authorizer)).
 - `permdockFor({ policy, subject?, memberships?, version?, versions?, instances?, subjects?, options? })` returns one resolver, `(input, query?, versions?) => Promise<PermDock<V>>` over the policy's vocabulary `V`, for a `bsb.getClaims()` snapshot, a `bsb.currentUser()` (`bsb.bootstrap()` before better-supabase 0.94) or `bsb.getAccess()` result, a session or a `Subject`. Its `sources(versions?)` returns the frozen options to spread into `createPermDock` from `permdock/next`, `permdock/orpc` or `permdock/mcp` ([One instance per version](#one-instance-per-version)).
 - `bucketPolicy(access, options)` and `topicPolicy(access, options)` return the `access` policy for `defineBucket` and `defineTopic`. `access` maps the operations (`read`, `list`, `write`, `delete` for a bucket; `receive`, `send` for a topic) to permissions, and `options` is `{ manifest, catalog, scope, segment? }` or `{ policy, schema?, scope, segment? }`. With `policy`, the `definePolicy` result the app already imports, nothing is read at runtime: the scopes, the permissions with row conditions and the scopes each permission is granted at come from the definitions, and `schema` names the helper schema (`rls.schema`, default `permdock`). The checks below are the same either way. They call `permitted_<scope>_ids_by_permission` and `permdock_has_permission`, which check role and scope only and subtract denies, so a permission the catalog marks `rowConditions: true` (or a conditioned grant in `policy`), or does not grant at `scope`, throws. `scope: "platform"` checks a permission granted globally.
@@ -115,41 +115,149 @@ import {
 
 ## Setup
 
-Generate the helpers, the hook and the manifest first, as on the [Supabase page](/docs/adapters/supabase):
+These steps start from a project where `supabase init` and `better-supabase init` have run, on Supabase CLI 3.x, whose declarative schemas diff with pg-delta by default (`experimental.pgdelta.enabled` in `supabase/config.jsonc`). The [schema workflow](/docs/cli/rls#schema-workflow) covers `supabase db diff` and projects without declarative schemas. A run of exactly these steps with better-supabase 0.101.0 and Supabase CLI 3.5.0 let a member read and insert their organization's rows, refused a non-member with `42501`, and ended with no doctor error.
 
-```bash
-permdock generate --only rls --only supabaseHook # the schema files under supabase/schemas
-supabase db schema declarative sync --no-apply -f permdock # their migration and the role_permissions seeds
-permdock supabase inspect --out
-permdock collect
-```
+1. Install PermDock next to better-supabase 0.100.0 or later. pnpm 11 and later stops on the `@launchql/protobufjs` build script, which both packages bring in through their SQL parser; neither needs it, so set `allowBuilds: { "@launchql/protobufjs": false }` in `pnpm-workspace.yaml`.
 
-That is Declarative Schemas 2.0, the default: `supabase/config.toml` needs `[experimental.pgdelta]` with `enabled = true`. A project on `supabase db diff` sets `supabase.schemas: 'migra'`, and one without declarative schemas sets `supabase.schemas: 'migrations'` ([schema workflow](/docs/cli/rls#schema-workflow)); the manifest records which, and better-supabase's doctor names the matching grants command.
+   ```bash
+   pnpm add permdock zod
+   ```
 
-Then hand the provider to better-supabase. The config runs in Node, so it reads the two files directly:
+2. Declare the keys of the blocks you install. The organizations block checks `organization.update`, `organization.delete`, `organization.transfer_ownership`, `members.read`, `members.remove` and `members.update_role`, and `better-supabase upgrade` stops while the catalog lacks one:
 
-```ts title="better-supabase.config.ts"
-import { readFileSync } from "node:fs";
-import { defineConfig } from "better-supabase/config";
-import { authorizationProvider } from "permdock/better-supabase";
+   ```ts title="src/permissions.ts"
+   import { crud, definePermissions, readable, resource } from "permdock";
+   import { z } from "zod";
 
-const read = (file: string) =>
-  readFileSync(new URL(file, import.meta.url), "utf8");
+   const Project = z.object({
+     id: z.string(),
+     name: z.string(),
+     organization_id: z.string(),
+   });
 
-export default defineConfig({
-  auth: {
-    authorization: authorizationProvider({
-      manifest: read("permdock.manifest.json"),
-      catalog: read("permissions.catalog.json"),
-    }),
-  },
-  blocks: { permissions: { model: "provider" }, organizations: {} },
-});
-```
+   export const permissions = definePermissions({
+     project: resource(
+       Project,
+       crud({
+         id: "id",
+         relations: {
+           organization: { field: "organization_id", memberOf: "organization" },
+         },
+       }),
+     ),
+     organization: resource(
+       z.object({ id: z.string() }),
+       readable({
+         id: "id",
+         relations: { self: { field: "id", memberOf: "organization" } },
+         actions: ["update", "delete", "transfer_ownership"],
+       }),
+     ),
+     members: resource(
+       z.object({ id: z.string(), organization_id: z.string() }),
+       readable({
+         id: "id",
+         relations: {
+           organization: { field: "organization_id", memberOf: "organization" },
+         },
+         actions: ["remove", "update_role"],
+       }),
+     ),
+   });
+   ```
 
-Run `better-supabase upgrade` and `better-supabase gen` after a change to the policy, so the rendered SQL and the provider agree. Rerun `permdock supabase inspect --out` first.
+   Grant them in `src/policy.ts` with roles `on: "organization"`, as on the [Supabase page](/docs/adapters/supabase). Resource fields are column names, so a field is `organization_id`, not `organizationId`.
+
+3. Configure PermDock. `blockMembershipSource()` reads the memberships block's table, `rls.tables` keeps PermDock's policies off the tables the organizations block owns, and `rls.seeds: "view"` writes `role_permissions` as a view in the helpers file, so the schema diff carries the grants and no seeds migration has to sort after it ([seeds](/docs/concepts/seeds#per-backend)):
+
+   ```ts title="permdock.config.ts"
+   import { blockMembershipSource } from "permdock/better-supabase";
+   import { defineConfig } from "permdock/cli";
+   import { rls } from "permdock/cli/plugins/rls";
+
+   export default defineConfig({
+     permissions: "./src/permissions.ts",
+     policy: "./src/policy.ts",
+     plugins: [
+       rls({
+         target: "sql",
+         split: ["helpers", "seeds", "indexes", "policies", "hook"],
+       }),
+     ],
+     rls: { seeds: "view", tables: { organization: false, members: false } },
+     supabase: { hook: { memberships: [blockMembershipSource()] } },
+   });
+   ```
+
+4. Hand the provider to better-supabase. `blocks` is a list. `activeTenant: "claim"` makes `switch_organization` write the active tenant where PermDock's hook reads it, `app_metadata.<auth.tenant.claim>`; without it better-supabase doctor reports BS409. The config runs in Node, so it reads the two files PermDock writes:
+
+   ```ts title="better-supabase.config.ts"
+   import { readFileSync } from "node:fs";
+   import { defineConfig } from "better-supabase/config";
+   import { authorizationProvider } from "permdock/better-supabase";
+
+   const read = (file: string) =>
+     readFileSync(new URL(file, import.meta.url), "utf8");
+
+   export default defineConfig({
+     gen: { casing: "snake", file: "lib/supabase/generated.ts" },
+     auth: {
+       authorization: authorizationProvider({
+         manifest: read("permdock.manifest.json"),
+         catalog: read("permissions.catalog.json"),
+       }),
+     },
+     blocks: [
+       "rls-guard",
+       { block: "permissions", model: "provider", activeTenant: "claim" },
+       "memberships",
+       "organizations",
+     ],
+   });
+   ```
+
+5. Write the files in this order. better-supabase loads the provider from the catalog and a first manifest, and its block files must exist before PermDock generates: the hook and the ownership trigger read `better_supabase.memberships`, and an index the block already declares is not written twice. The manifest describes the generated policies, so it is written again after `generate`:
+
+   ```bash
+   permdock collect                 # permissions.catalog.json
+   permdock supabase inspect --out  # a first permdock.manifest.json
+   better-supabase upgrade          # the block schema files
+   permdock generate                # helpers, role_permissions, indexes, policies and the hook
+   permdock supabase inspect --out  # the manifest of the generated SQL
+   ```
+
+6. Turn the hook on and keep `graphql_public` off the Data API ([GraphQL](/docs/adapters/supabase#graphql)) in `supabase/config.jsonc`:
+
+   ```jsonc title="supabase/config.jsonc"
+   "api": { "schemas": ["public"] },
+   "auth": {
+     "hook": {
+       "custom_access_token": {
+         "enabled": true,
+         "uri": "pg-functions://postgres/permdock/custom_access_token_hook"
+       }
+     }
+   }
+   ```
+
+7. Start the stack, write one migration for every schema file, apply it, then the rows the blocks seed:
+
+   ```bash
+   supabase start
+   supabase db schema declarative sync --no-apply -f init
+   supabase migration up
+   better-supabase add --adopt   # the block data migration
+   supabase migration up
+   better-supabase gen
+   ```
+
+`permdock generate --check`, `permdock supabase inspect --check`, `better-supabase upgrade --check` and `better-supabase gen --check` then pass, and `better-supabase doctor` runs PermDock's checks as BS705. After a policy change, run `permdock collect`, `permdock generate`, `permdock supabase inspect --out`, `better-supabase upgrade` and `better-supabase gen`, then a declarative sync for the new migration.
 
 The provider templates call the generated helpers as prepared statements. Connect through the session pooler, or set `prepare: false` for the transaction pooler ([connection pooling](/docs/adapters/supabase#connection-pooling)).
+
+### Active tenant
+
+The hook writes `tenant_id` from `app_metadata.<auth.tenant.claim>`, which `switch_organization` sets; refresh the session after the call so the next token carries it. Until a user switches, the token has no `tenant_id`. RLS then admits the rows of every organization the user is a member of, while an in-process check denies with `no-tenant` unless the request names one: pass `{ tenant }` to `fromClaims`, `getPermDock` or `getSnapshot`, or switch first. `supabase.hook.activeTenant: "request"` with `activeTenant: "resolver"` takes the tenant from each request instead.
 
 ### Claims
 
@@ -181,10 +289,13 @@ PermDock's token hook writes the membership claims; the memberships block suppli
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: { tables: { memberships: "public.organization_memberships" } },
-    organizations: { options: { assignmentGuard: "external" } },
-  },
+  blocks: [
+    {
+      block: "memberships",
+      tables: { memberships: "public.organization_memberships" },
+    },
+    { block: "organizations", options: { assignmentGuard: "external" } },
+  ],
 });
 ```
 
@@ -235,8 +346,9 @@ A role read through a roles table that also holds system roles, whose tenant col
 
 ```ts title="better-supabase.config.ts"
 export default defineConfig({
-  blocks: {
-    memberships: {
+  blocks: [
+    {
+      block: "memberships",
       options: {
         sameTenant: [
           {
@@ -247,7 +359,7 @@ export default defineConfig({
         ],
       },
     },
-  },
+  ],
 });
 ```
 
@@ -269,8 +381,9 @@ const catalog = parseCatalog(read("permissions.catalog.json"));
 
 export default defineConfig({
   // authorization as above
-  blocks: {
-    sso: {
+  blocks: [
+    {
+      block: "sso",
       options: {
         roleOrder: roleOrderFromCatalog(catalog, {
           scope: "organization",
@@ -279,7 +392,7 @@ export default defineConfig({
         defaultRole: "member",
       },
     },
-  },
+  ],
 });
 ```
 
@@ -356,7 +469,7 @@ The adapter maps the request this way:
 | `denied`            | `denied` with the permission key and the first denial reason as the reason                         |
 | `approval-required` | `approval-required` with the approval token as `approval.id` ([Approval resume](#approval-resume)) |
 
-`evaluations` builds one PermDock instance per caller and tenant, so a list that checks each row costs one instance. With better-supabase's `runtime.memo`, the checks of one request scope share that instance. From better-supabase 0.100.0 the memo key is `runtime.sessionKey` (user, Auth session and authorization version) with the claims' `sub`, `act` and `iat`, the tenant and the intent, so a scope that passes a new claims object for the same token builds no second instance. An earlier release, an API key and a support session send no `sessionKey` and key on the canonical claims ([decision 0064](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0064-authorizer-claims-key-per-scope.md)). `permissions: true` on a resource needs `operations`, a map from a table to the permission of each of `list`, `get`, `create`, `update` and `delete`; without it such a resource is refused. Pass `subject` to change the claim names and `options` for the sources and sinks of each instance (`customRoles`, `sink`, `limits`). `tenant`, `actor`, `delegation`, `session` and `intent` always come from the verified request.
+`evaluations` builds one PermDock instance per caller and tenant, so a list that checks each row costs one instance. With better-supabase's `runtime.memo`, the checks of one request scope share that instance. From better-supabase 0.100.0 the memo key is `runtime.sessionKey` (user, Auth session and authorization version) with the claims' `sub`, `act` and `iat`, the tenant and the intent, so a scope that passes a new claims object for the same token builds no second instance. An API key and a support session send no `sessionKey` and key on the canonical claims ([decision 0064](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0064-authorizer-claims-key-per-scope.md)). `permissions: true` on a resource needs `operations`, a map from a table to the permission of each of `list`, `get`, `create`, `update` and `delete`; without it such a resource is refused. Pass `subject` to change the claim names and `options` for the sources and sinks of each instance (`customRoles`, `sink`, `limits`). `tenant`, `actor`, `delegation`, `session` and `intent` always come from the verified request.
 
 ### Options
 
@@ -551,7 +664,7 @@ async function QuotesIsland({ orgId }: { orgId: string }) {
 
 The second argument is `{ tenant?, intent? }` or a tenant id, so the resolver also fills an approvals handler's `permdockFor` and an access-review handler's `permdockFor`. `intent` defaults to `read`. `authorizationHooks`, `supportPolicy` and `subscriberPolicy` take `instances` too and resolve through the same code.
 
-Other processes learn of a role or membership change from the version table's broadcast. In a better-supabase project, the hook that `permdock generate --only supabaseHook` writes sends every bump as `{ user_id, version }` with event `changed` on `better_supabase:authz` and on the user's own `authz:<uid>`, so `subscribeAuthzVersions` and `SessionProvider` read it with their defaults:
+Other processes learn of a role or membership change from the version table's broadcast. In a better-supabase project, the hook that `permdock generate` writes sends every bump as `{ user_id, version }` with event `changed` on `better_supabase:authz` and on the user's own `authz:<uid>`, so `subscribeAuthzVersions` and `SessionProvider` read it with their defaults:
 
 ```ts title="src/lib/supabase/server.ts"
 import { subscribeAuthzVersions } from "better-supabase/server";
@@ -1054,7 +1167,7 @@ const permdock = await getPermDock(policy, user, {
 
 - `blockApprovalStore` files each `approval-required` decision as a block `request` on the resource, under the permission's action, with the PermDock request in `payload.permdock` and its `fingerprint`. `consume` calls the block's `consume`, which refuses a second use and another fingerprint. `get`, `getById` and `list` read the block's latest 2,000 requests in its tenant; a `cancelled` request reads as `rejected`.
 - With `tenantless: true`, a request whose subject has no tenant is filed with `request(..., { tenantless: true })`, and `get`, `getById` and `list` also read the latest 2,000 requests without one. The resource's type must be in the block's `options.tenantless`.
-- `resolve` checks the verdict against the PermDock request as any store does, then calls the block's `approve` or `reject` with `decidedBy` set to the approver, so `approvalsHandler` works over a service-role client and the block records the user who decided. The block still refuses the requester. A client without `approve` and `reject` makes `resolve` throw.
+- `resolve` checks the verdict against the PermDock request as any store does, then calls the block's `approve` or `reject` with `decidedBy` set to the approver, so `approvalsHandler` works over a client on the secret key and the block records the user who decided. The block still refuses the requester. A client without `approve` and `reject` makes `resolve` throw.
 - `blockApprovalPolicySource` reads `listPolicies`, and with `platform: true` also `listPolicies({ platform: true })`, and maps each enabled policy to `ApprovalPolicy` entries. A tenant policy keeps its tenant; a platform policy has none, so it applies in every tenant and to requests without one. The client must be allowed to list platform policies, or the source fails.
 - Steps become sequential stages whose approvers are any of the step's `permission` (`holder`), `role` (held in `roleScope`, default `tenant`), `users` and `manager` (`manager()`); `required` is the stage quorum, and `required: "all"` over `users` alone needs each of them. `confirm` with `selfApproval` becomes `mode: "confirm"`, and `expiresIn` in seconds, minutes, hours, days or weeks becomes `ttl`.
 - `conditions` become a `check` over the call's input, or the row without one. Each rule reads one top-level field; `is`, `is_not`, `eq`, `neq`, `is_any_of` and `is_none_of` match a number and its text alike, as the block does, and `gt`, `gte`, `lt`, `lte`, `between`, `not_between`, `contains`, `not_contains`, `has_any_of`, `has_all_of`, `has_none_of`, `empty` and `not_empty` map to their PermDock forms. A tree with a nested path, a date or another operator is dropped, so the policy applies to every call: stricter, never looser.
@@ -1367,7 +1480,7 @@ The arguments apply to every listed table, so `user_roles`, which has no `tenant
 
 ## Compatibility
 
-Each `permdock` release fills the provider fields its better-supabase peer floor knows. The floor is 0.87.0. The better-supabase column names the release that added the field; the floor knows every field below, and `authorizationProvider` returns better-supabase's own `AuthorizationProvider` type. A field whose helper the manifest does not list stays unset.
+Each `permdock` release fills the provider fields its better-supabase peer floor knows. The floor is 0.100.0. The better-supabase column names the release that added the field; the floor knows every field below, and `authorizationProvider` returns better-supabase's own `AuthorizationProvider` type. A field whose helper the manifest does not list stays unset.
 
 | Provider option or field                                           | `permdock` | better-supabase | Notes                                                                                                                                                                                            |
 | ------------------------------------------------------------------ | ---------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1389,7 +1502,7 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 | `versions`                                                         | 0.31.0     | 0.84.0          | The hook's `authz_version_for` when `authzVersion` is on.                                                                                                                                        |
 | `versions.bump`                                                    | 0.43.0     | 0.100.0         | `<hook schema>.permdock_bump_authz_version_for({users})` when the manifest lists `authzVersionBump`; keeps `partners` and `sessions` version bumps on PermDock's table.                          |
 | `scopes` (managing scope)                                          | 0.43.0     | 0.100.0         | Lists managing scopes (`manages: <root>`) alongside tenant scopes while keeping `tenantScope` on the root scope; `partner_can`, `partner_tenants` and `add_partner_member` read PermDock grants. |
-| `runtime.sessionKey`, `context.untrusted`, key as `action`         | 0.43.0     | 0.100.0         | Read by `authorizer()` when better-supabase sends them ([authorizer](#authorizer), [agent tools](#agent-tools)); 0.87.0 sends none.                                                              |
+| `runtime.sessionKey`, `context.untrusted`, key as `action`         | 0.43.0     | 0.100.0         | Read by `authorizer()` when better-supabase sends them ([authorizer](#authorizer), [agent tools](#agent-tools)).                                                                                 |
 | `functions.idsReaching`                                            | 0.42.0     | 0.99.0          | Names `reachable_<root>_ids_by_permission({permission})` at the root scope, so an API key may carry a key the creator reaches through a share.                                                   |
 | `wildcards`                                                        | 0.31.0     | 0.84.0          | `'none'` with a catalog whose keys hold no `*`.                                                                                                                                                  |
 | `operations[].approval`                                            | 0.31.0     | 0.84.0          | `<resource>:<action>` floors from the catalog's `approvals`.                                                                                                                                     |

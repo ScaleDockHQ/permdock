@@ -33,10 +33,13 @@ export type SupabaseRpcResult = {
 };
 
 /**
- * PostgREST's code for a function it cannot find in its schema cache: the
- * function is not deployed, or not with these argument names.
+ * The codes of a function that is not there: PostgREST's `PGRST202` when its
+ * schema cache lacks the function (not deployed, or not with these argument
+ * names), and Postgres `42883` when the cache still lists a function that was
+ * dropped. postgrest-js exports no list of these codes
+ * (supabase/supabase-js#3028).
  */
-const FUNCTION_NOT_FOUND = "PGRST202";
+const FUNCTION_NOT_FOUND: ReadonlySet<string> = new Set(["PGRST202", "42883"]);
 
 /** PostgREST's code for a schema it does not expose (`[api] schemas`). */
 const SCHEMA_NOT_EXPOSED = "PGRST106";
@@ -57,7 +60,7 @@ function rpcFailure(
   const fix =
     error.code === SCHEMA_NOT_EXPOSED
       ? ` PostgREST does not expose the ${schema} schema: set supabase.hook.api in permdock.config, regenerate and apply the hook, and pass the same api to postgrestSources or definePermDock (permdock doctor PD159)`
-      : error.code === FUNCTION_NOT_FOUND
+      : error.code !== undefined && FUNCTION_NOT_FOUND.has(error.code)
         ? ` PostgREST cannot find ${schema}.${fn}: run permdock generate, apply the migration, and check the api option matches supabase.hook.api`
         : error.code === INSUFFICIENT_PRIVILEGE
           ? ` the client may not execute ${schema}.${fn}: use a server-side client with the secret key`
@@ -75,7 +78,8 @@ function rpcFailure(
 /**
  * The part of a supabase-js client `postgrestSources` calls:
  * `client.schema(name).rpc(fn, args)`. Pass a client that may execute the
- * function, such as a `service_role` client after the grant the docs show.
+ * function, such as a client on the project's secret key after the grant the
+ * docs show.
  */
 export type SupabaseRpcClient = {
   schema: (name: string) => {
@@ -441,7 +445,7 @@ export function postgrestSources(
           // 5xx, a stale token) falls back for this batch alone.
           if (
             result.error === null ||
-            result.error.code === FUNCTION_NOT_FOUND
+            FUNCTION_NOT_FOUND.has(result.error.code ?? "")
           ) {
             combinedMissing = true;
           }

@@ -106,12 +106,13 @@ A single-tenant-per-user app (the common Supabase case) needs only `tenant_id` i
 `definePermDock(policy, options)` from `permdock/supabase` binds a policy to Supabase claims, a backend client and the caches, without `better-supabase`. It takes the options of [`permdock/app`](/docs/adapters/app) minus `claims`, plus `subject` (the claim mapping of `subjectFromSupabase`), `client`, `api`, `maxStaleMs` and `onSourceCall`.
 
 ```ts
+import { createAdminClient } from "@supabase/server/core";
 import { definePermDock } from "permdock/supabase";
 
 export const app = definePermDock(policy, {
   subject: { claims: { roles: "user_role", tenant: "tenant_id" } },
-  // a server-side client: subject_for, members_of and authz_version_for are revoked from client roles
-  client: () => createClient(url, secretKey),
+  // a client on the secret key: subject_for, members_of and authz_version_for are revoked from client roles
+  client: () => createAdminClient(),
 });
 
 const permdock = await app.fromClaims(claims); // verified claims, or null for anonymous
