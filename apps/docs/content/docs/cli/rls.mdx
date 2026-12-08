@@ -899,7 +899,7 @@ export default {
 
 With `hook` in `rls.split` and `{part}` in `rls.out`, `supabase inspect`, the hook generator and doctor read the hook at the `hook` part, unless `supabase.hook.out` is set. Without `rls.split`, they use the `hook` part when that file carries the `-- permdock:hook v1` marker. Without the `indexes` part, each index is printed as an `index suggestion` warning instead. The part names its indexes `permdock_<table>_<columns>_idx`.
 
-An index is suggested only for a column a generated policy or helper looks rows up by: a scope key, a condition field compared with the subject, a claim or a membership (`ownerId: principal.id`, `memberOf`), and a membership table's user column followed by its scope column. A condition that compares with a constant (`status: 'sent'`), a negation, a range and an array `contains` get no index: they filter rows the scope key already found. With `--db-url-stdin`, `generate` reads the database's columns and indexes and leaves out an index that an existing one already leads with (an index on `(organization_id, created_at)` serves `(organization_id)`), so an index the project already has under another name is not created twice. A target on a table or column the database does not have is left out with a `no index suggested on ...` warning. Partial and expression indexes do not count as covering. Without `--db-url-stdin`, nothing is read and every target is written; drop a line the project already has, or leave the part out and keep the indexes in your own schema files. Because `--db-url-stdin` makes the `indexes` part depend on the database it reads, run `--check` with the same `--db-url-stdin` or without it on both sides.
+An index is suggested only for a column a generated policy or helper looks rows up by: a scope key, a condition field compared with the subject, a claim or a membership (`ownerId: principal.id`, `memberOf`), and a membership table's user column followed by its scope column. A condition that compares with a constant (`status: 'sent'`), a negation, a range and an array `contains` get no index: they filter rows the scope key already found. With `--db-url-stdin`, `generate` reads the database's columns and indexes and leaves out an index that an existing one already leads with (an index on `(organization_id, created_at)` serves `(organization_id)`), so an index the project already has under another name is not created twice. A target on a table or column the database does not have is left out with a `no index suggested on ...` warning. Partial and expression indexes do not count as covering. Without `--db-url-stdin`, `generate` reads the `create index`, primary key and unique constraint statements in the SQL files under `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations` and `db/migrations` (not the `permdock` folders it writes) and leaves out a target that one of them already leads with, under the same rules for partial indexes. An index created any other way, such as in a `do` block or by an extension, is not seen; drop such a line, or leave the part out and keep the indexes in your own schema files. Because `--db-url-stdin` makes the `indexes` part depend on the database it reads, run `--check` with the same `--db-url-stdin` or without it on both sides.
 
 #### Schema workflow
 
@@ -917,7 +917,7 @@ export default {
 };
 ```
 
-The `role_permissions` rows are data, which no schema diff carries. Under `pg-delta` and `migra` the `helpers` part therefore needs the `seeds` part, and the `seeds` part needs `rls({ seeds: { out: '<file>' | '<dir>/' | '-' } })`, a versioned migration. Every policy change that changes a grant key needs a new seeds migration, and doctor PD054 warns when the last seeds in the migrations differ from what the policy compiles to. `permdock generate --only rls --check` compares every part, the grants and the seeds file, and names each part that drifted (`generate --only rls drift: policies: missing supabase/schemas/public/policies/permdock.sql`). Without `rls.split`, `rls.out` is one file as before.
+The `role_permissions` rows are data, which no schema diff carries. Under `pg-delta` and `migra` the `helpers` part therefore needs the `seeds` part, and the `seeds` part needs `rls({ seeds: { out: '<file>' | '<dir>/' | '-' } })`, a versioned migration. Every policy change that changes a grant key needs a new seeds migration, and doctor PD054 warns when the last seeds in the migrations differ from what the policy compiles to. `permdock generate --only rls --check` compares every part, the grants and the seeds file, and names each part that drifted (`generate --only rls drift: policies: missing supabase/schemas/public/policies/permdock.sql`). Without `rls.split`, `rls.out` is one file as before. A file with table policies, the single file or the `policies` and `follows` parts, opens with a summary under its two header lines: the number of policies, the tables they are on, and the grant keys their predicates check, wrapped at 100 columns. A reviewer reads what the file grants there before the SQL. `follows` policies take their keys from the parent, so that part names no keys.
 
 `seeds.out` may name the migrations directory instead of a file (a path that ends in `/` or an existing directory). `generate` then compares the rows with the newest migration there that starts with `-- permdock:seeds v1` and writes a new `<version>_permdock_seeds.sql` only when they differ, numbered one second after the newest versioned migration in the directory (the clock is read only when the directory has none), so the same directory always gives the same name and a repeated `--check` names the same file, so an unchanged policy writes nothing and an applied migration is never rewritten in place. When `seeds.out` and `seeds.backfill` name the same directory and both write in one run, the backfill is numbered one second after the new seeds migration, so the two never share a version. With `--check` it fails when that newest migration is missing or out of date. Run it after `declarative sync` or `db diff`, so the new migration sorts after the one that creates `role_permissions`; doctor PD054 warns when the newest seeds migration no longer matches the policy.
 
@@ -1182,6 +1182,7 @@ While any listed table still has a reader, `--retire-out` writes nothing and the
 permdock rls check                                   # the migration and schema folders
 permdock rls check --sql supabase/schemas --sql db   # these files or folders
 permdock rls check --json                            # { files, findings, errors, warnings }
+permdock rls check --local                           # also create each policy in the local database and roll back
 ```
 
 `check` runs the doctor's policy rules over SQL files alone, with no database and no policy module, so it fits a pre-commit hook or a project that writes its policies by hand. It reads every `create policy` and reports:
@@ -1202,6 +1203,10 @@ permdock rls check --json                            # { files, findings, errors
 | `PD047` | A policy or helper that reads `user_metadata`, which the user can change                          | warning  |
 
 Without `--sql` it reads `doctor.migrations` (default `supabase/migrations`, `supabase/schemas`, `migrations`, `drizzle`, `prisma/migrations`, `db/migrations`). It needs the optional `pgsql-parser` peer, as `import` and `migrate` do. It exits `1` when a finding is an error and `2` when a `--sql` path does not exist. [doctor](/docs/cli/doctor#pd146-to-pd154-policy-shape-clauses-and-privileges) explains each code.
+
+### Dry run against a database
+
+With `--db-url-stdin` or `--local`, `check` also creates every policy the files leave in place against that database and rolls it back. It reads the files as `rls report` does: a later `create policy` replaces one of the same name on the same table, and `drop policy` removes it. Each policy runs in its own transaction: `set local lock_timeout = '2s'`, `drop policy if exists` for the policy of the same name, the `create policy` as written, then `rollback`. Nothing is committed, and the table lock `create policy` takes is held for that one statement, so a busy table fails the policy with `55P03` instead of queueing behind traffic. A policy Postgres refuses is an error with its file, line, SQLSTATE and message, such as `42P01` for a table the database lacks or `42883` for a helper it lacks, and `data.dryRun` is `{ policies, failures }`. The database needs the tables and the helpers the policies call, so run it after the migrations that create them. `DATABASE_URL` alone does not connect: without either flag `check` stays offline.
 
 ## import
 
@@ -1276,6 +1281,16 @@ The origin uses better-supabase BS641's three words:
 | `app`      | Any other                                                                                                                                               |
 
 Without a database URL, `report` reads the migration folders (`doctor.migrations`), `supabase/schemas` and `rls.out` in that order, through libpg_query: a later `create policy` replaces one of the same name on the same table, and `drop policy` removes it. A file libpg_query rejects stops the command with exit `2` and its file, line and column. With `--db-url-stdin` or `--local`, it reads `pg_policies` instead and adds each indexed column, on a table with row level security, whose btree `=` operator is not leakproof (`proleakproof` false), such as an enum `status`: Postgres applies the policies before such a filter, so the filter cannot use the index. `--json` prints the report as `data`. [Doctor PD131](/docs/cli/doctor#pd131-many-policies-for-one-command) warns on the same count.
+
+### Grant keys
+
+With a configured `policy`, `report` ends with every grant key the policies check and the roles of the policy that hold it, as `<role> on <scope>`, with `(deny)` for a deny. A key no role holds always denies, and the line says so. A key with `#1` or `@own` is one condition group or level of a permission. `data.keyHolders` is `[{ key, roles }]`, sorted by key.
+
+```text
+grant keys:
+  order.read: editor on organization, member on organization
+  order.update#1: editor on organization
+```
 
 ### Table reads
 

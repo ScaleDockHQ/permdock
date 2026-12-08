@@ -147,6 +147,7 @@ export default defineConfig({
     "src/cli/index.ts",
     "src/cli/bin.ts",
     "src/cli/generate/watch-worker.ts",
+    "src/cli/doctor/pg-topo-worker.ts",
     "src/cli/plugins/rls.ts",
     "src/cli/plugins/supabase-hook.ts",
     "src/cli/plugins/supabase.ts",

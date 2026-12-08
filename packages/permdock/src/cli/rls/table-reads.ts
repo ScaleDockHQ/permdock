@@ -25,7 +25,7 @@ import {
 import { taggedAccessPolicies } from "../sql/bsb-access.ts";
 import { isPlatformSchema } from "../sql/platform.ts";
 import { tenantCheck } from "../sql/tenant-check.ts";
-import { keyReason, tryKeyReasons } from "./key-reasons.ts";
+import { keyReason, tryKeyHolders, tryKeyReasons } from "./key-reasons.ts";
 import { droppedPolicy, reportFiles } from "./report.ts";
 import { sharedFunctionsOf } from "./shared-functions.ts";
 import {
@@ -595,4 +595,16 @@ export async function configuredTableReads(
     root,
     ...(reasons === undefined ? {} : { reasons }),
   });
+}
+
+/**
+ * Grant key to the roles that hold it, for `permdock rls report`; `undefined`
+ * without a configured policy or for one the generator refuses.
+ */
+export async function configuredKeyHolders(
+  cwd: string,
+  config: PermDockConfig,
+): Promise<ReadonlyMap<string, readonly string[]> | undefined> {
+  const policy = await loadConfiguredPolicy(cwd, config.policy);
+  return policy === undefined ? undefined : tryKeyHolders(config, policy, cwd);
 }

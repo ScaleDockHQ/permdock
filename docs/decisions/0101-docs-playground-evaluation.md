@@ -37,7 +37,7 @@ The persona answers on the page are the in-process `can()` answers, and the page
 
 A definition is JSON, not TypeScript, so the playground covers the parts of PermDock that are data: resources with plain field types, roles, grants with conditions from the operator table, the six RLS presets and hand-written policies. Custom resolvers, relation edges, approvals and anything that needs a function are out of scope.
 
-Revisit the route when the RLS generator's graph no longer imports Node built-ins and the CLI entry is bundle-clean: the SQL could then run in the browser and the route could go. Revisit the missing rate limit if the route's function time shows up in the docs project's usage.
+Revisit the route when the RLS generator's graph no longer imports Node built-ins and the CLI entry is bundle-clean: the SQL could then run in the browser and the route could go. Since `DOCS_BASE` moved to `src/cli/core/docs-base.ts`, the generator's own graph (`src/cli/rls-sql.ts`) no longer reaches the command table (`tests/package/cli-command-table.test.ts`) and imports only `node:async_hooks`, `node:crypto` and `node:path`. esbuild bundles `generateRlsSql` from `permdock/cli` by tree shaking, but a Turbopack build of this app with a static import still walks the whole `permdock/cli` entry, through the generate watch loader, and fails. So the `turbopackIgnore` import and `outputFileTracingIncludes` stay until a narrow `permdock/cli/rls-sql` entry exists; with that entry the route can import the generator statically. Revisit the missing rate limit if the route's function time shows up in the docs project's usage.
 
 ## Alternatives considered
 

@@ -29,14 +29,25 @@ type WatchReply =
     }
   | { readonly ok: false; readonly message: string };
 
+/**
+ * Where the worker module sits next to this code: beside it in the source tree,
+ * and in the build at `dist/cli/generate/watch-worker.js` (its own tsdown
+ * entry), while this module is bundled into a shared chunk at the `dist` root.
+ * `./watch-worker.js` alone missed the built worker, so `generate --watch`
+ * failed from the published package.
+ */
+const WORKER_CANDIDATES = [
+  "./watch-worker.ts",
+  "./cli/generate/watch-worker.js",
+  "./watch-worker.js",
+] as const;
+
 function workerUrl(): URL {
-  const source = new URL("./watch-worker.ts", import.meta.url);
-  if (existsSync(fileURLToPath(source))) {
-    return source;
-  }
-  const built = new URL("./watch-worker.js", import.meta.url);
-  if (existsSync(fileURLToPath(built))) {
-    return built;
+  for (const candidate of WORKER_CANDIDATES) {
+    const url = new URL(candidate, import.meta.url);
+    if (existsSync(fileURLToPath(url))) {
+      return url;
+    }
   }
   throw new CliError(
     "internal",

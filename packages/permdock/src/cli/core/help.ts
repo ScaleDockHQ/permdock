@@ -3,7 +3,8 @@ import type { Entry, GroupEntry, LeafEntry } from "./manifest.ts";
 import type { Style } from "./style.ts";
 
 import { GLOBAL_FLAGS } from "./context.ts";
-import { DOCS_BASE, ROOT, SECTIONS, leaves } from "./manifest.ts";
+import { DOCS_BASE } from "./docs-base.ts";
+import { ROOT, SECTIONS, leaves } from "./manifest.ts";
 import { createStyle } from "./style.ts";
 import { cliVersion } from "./version.ts";
 

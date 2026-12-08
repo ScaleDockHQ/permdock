@@ -77,11 +77,7 @@
       "role": {
         "column": "role"
       },
-      "columns": [
-        "user_id",
-        "organization_id",
-        "role"
-      ]
+      "columns": ["user_id", "organization_id", "role"]
     }
   ],
   "rls": {
@@ -99,73 +95,55 @@
         "name": "permdock_has",
         "args": "p_grant text",
         "returns": "boolean",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permitted_organization_ids",
         "args": "p_grant text",
         "returns": "setof uuid",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "member_organization_ids",
         "args": "",
         "returns": "setof uuid",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "member_organization_ids_for",
         "args": "p_user uuid",
         "returns": "setof uuid",
-        "execute": [
-          "supabase_auth_admin"
-        ]
+        "execute": ["supabase_auth_admin"]
       },
       {
         "name": "permdock_user_id",
         "args": "",
         "returns": "uuid",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permdock_subject",
         "args": "",
         "returns": "jsonb",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permdock_subject",
         "args": "p_tenant text",
         "returns": "jsonb",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permdock_bootstrap_permissions",
         "args": "p_tenant text",
         "returns": "jsonb",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "reachable_organization_ids_by_permission",
         "args": "p_permission text",
         "returns": "setof uuid",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permdock_has_for",
@@ -195,9 +173,7 @@
         "name": "permdock_can_assign",
         "args": "p_role text, p_scope_id text",
         "returns": "boolean",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permdock_can_assign_for",
@@ -209,9 +185,7 @@
         "name": "permdock_can_assign_any",
         "args": "p_role text, p_tenant uuid, p_scope text, p_scope_id text",
         "returns": "boolean",
-        "execute": [
-          "authenticated"
-        ]
+        "execute": ["authenticated"]
       },
       {
         "name": "permdock_can_assign_any_for",
@@ -235,11 +209,7 @@
         "role": {
           "column": "role"
         },
-        "columns": [
-          "user_id",
-          "organization_id",
-          "role"
-        ]
+        "columns": ["user_id", "organization_id", "role"]
       }
     ],
     "customRoles": false,
@@ -256,25 +226,19 @@
       {
         "table": "public.organization_members",
         "share": "row",
-        "rules": [
-          "unknown"
-        ],
+        "rules": ["unknown"],
         "reason": "row level security is on and no permissive select policy applies to authenticated or public, so the table is not read through PostgREST by a signed-in role; inspect does not read grants, so a table grant is not checked"
       },
       {
         "table": "public.organizations",
         "share": "row",
-        "rules": [
-          "unknown"
-        ],
+        "rules": ["unknown"],
         "reason": "row level security is on and no permissive select policy applies to authenticated or public, so the table is not read through PostgREST by a signed-in role; inspect does not read grants, so a table grant is not checked"
       },
       {
         "table": "public.projects",
         "share": "row",
-        "rules": [
-          "form"
-        ],
+        "rules": ["form"],
         "reason": "policy projects_select in supabase/schemas/public/policies/permdock.sql uses permdock.permitted_organization_ids inside a larger expression, not as \"<column> = any(array(select permdock.permitted_organization_ids('<key>')))\" or \"<column> in (select permdock.permitted_organization_ids('<key>'))\"; key project.list: every grant of it is unconditional; key project.read: every grant of it is unconditional"
       }
     ],
@@ -315,9 +279,7 @@
   },
   "requires": {
     "matrix": "capability-matrix-v1.12.0",
-    "capabilities": [
-      "auth.session.get_claims"
-    ]
+    "capabilities": ["auth.session.get_claims"]
   },
   "names": {
     "schema": "permdock",
@@ -341,11 +303,7 @@
       }
     }
   },
-  "fixtureRoles": [
-    "member",
-    "owner",
-    "viewer"
-  ],
+  "fixtureRoles": ["member", "owner", "viewer"],
   "managementApi": {
     "hook_custom_access_token_enabled": true,
     "hook_custom_access_token_uri": "pg-functions://postgres/permdock/custom_access_token_hook",

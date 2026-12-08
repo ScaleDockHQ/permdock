@@ -81,6 +81,11 @@ export type CompiledPolicy = {
   readonly roles: readonly string[];
   readonly using?: string;
   readonly check?: string;
+  /**
+   * The grant keys the predicates check, for the summary at the top of the
+   * policies file; never part of the policy SQL.
+   */
+  readonly keys?: readonly string[];
 };
 
 export type CompiledGrants = {

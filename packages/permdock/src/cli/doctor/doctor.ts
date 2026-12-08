@@ -19,8 +19,8 @@ import { scopeList } from "../../core/scopes.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
 import { runCollect } from "../collect.ts";
 import { didYouMean } from "../core/args.ts";
+import { DOCS_BASE } from "../core/docs-base.ts";
 import { configError } from "../core/errors.ts";
-import { DOCS_BASE } from "../core/manifest.ts";
 import { findingOf } from "../core/output.ts";
 import { createStyle } from "../core/style.ts";
 import { DOCTOR_REPORT_SCHEMA } from "../core/version.ts";
@@ -63,7 +63,7 @@ import { pd111 } from "./perf-limit.ts";
 import { pd112 } from "./perf-snapshot.ts";
 import { pd103, pd104, pd105, pd106, pd107, pd108, pd139 } from "./perf-sql.ts";
 import { pd109, pd110, pd114 } from "./perf-token.ts";
-import { pd125 } from "./pg-topo.ts";
+import { pd125, prestartPd125 } from "./pg-topo.ts";
 import { pd131 } from "./policy-count.ts";
 import { policyRule } from "./policy-rules.ts";
 import { pd017, pd019, pd021, pd024, pd026, pd033, pd035 } from "./policy.ts";
@@ -179,6 +179,11 @@ export type DoctorCheck = {
   readonly run: (
     project: Project,
   ) => readonly DoctorFinding[] | Promise<readonly DoctorFinding[]>;
+  /**
+   * Starts work off the main thread before the checks run; `run` must not need
+   * it.
+   */
+  readonly prestart?: (project: Project) => void;
 };
 
 export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
@@ -643,7 +648,12 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD137", groups: ["rls", "supabase"], run: pd137 },
   { code: "PD155", groups: ["rls", "supabase", "sql"], run: pd155 },
   { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
-  { code: "PD125", groups: ["supabase", "sql"], run: pd125 },
+  {
+    code: "PD125",
+    groups: ["supabase", "sql"],
+    run: pd125,
+    prestart: prestartPd125,
+  },
   { code: "PD124", database: true, groups: ["supabase", "rls"], run: pd124 },
   {
     code: "PD138",
@@ -764,6 +774,9 @@ async function doctorRun(input: DoctorRunInput): Promise<CommandResult> {
   const collected: DoctorFinding[] = [];
   const judged = new Set<string>();
   const timings: CheckTiming[] = [];
+  for (const check of DOCTOR_CHECKS.filter(selected)) {
+    if (check.when?.(input.config) !== false) check.prestart?.(project);
+  }
   for (const check of DOCTOR_CHECKS) {
     if (check.when !== undefined && !check.when(input.config)) {
       continue;

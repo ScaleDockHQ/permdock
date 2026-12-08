@@ -126,6 +126,14 @@ export type RlsReport = {
   };
   /** Absent without a configured policy. */
   readonly tableReads?: TableReadsReport;
+  /**
+   * Each grant key the policies check, sorted, with the roles of the configured
+   * policy that hold it; absent without a policy.
+   */
+  readonly keyHolders?: readonly {
+    readonly key: string;
+    readonly roles: readonly string[];
+  }[];
 };
 
 const COMMANDS: readonly ReportCommand[] = [
@@ -531,23 +539,59 @@ export async function rlsReport(input: {
   readonly connect?: SqlConnect;
   /** `rls.tableReads` of the schema files, counted into the report. */
   readonly tableReads?: readonly SupabaseManifestTableRead[];
+  /** Grant key to the roles that hold it, from `keyHolders`. */
+  readonly keyHolders?: ReadonlyMap<string, readonly string[]>;
 }): Promise<RlsReport> {
   const reads =
     input.tableReads === undefined || input.tableReads.length === 0
       ? {}
       : { tableReads: summariseTableReads(input.tableReads) };
-  if (input.db !== undefined && input.connect !== undefined) {
-    const { policies, leaky } = await fromDatabase(input.db, input.connect);
-    return { ...reportOf("database", policies, leaky), ...reads };
-  }
+  const report =
+    input.db !== undefined && input.connect !== undefined
+      ? await fromDatabase(input.db, input.connect).then(
+          ({ policies, leaky }) => reportOf("database", policies, leaky),
+        )
+      : reportOf(
+          "files",
+          await policiesFromFiles(input.cwd, input.config),
+          undefined,
+        );
   return {
-    ...reportOf(
-      "files",
-      await policiesFromFiles(input.cwd, input.config),
-      undefined,
-    ),
+    ...report,
     ...reads,
+    ...(input.keyHolders === undefined
+      ? {}
+      : { keyHolders: holdersOf(report, input.keyHolders) }),
   };
+}
+
+function holdersOf(
+  report: RlsReport,
+  holders: ReadonlyMap<string, readonly string[]>,
+): NonNullable<RlsReport["keyHolders"]> {
+  const keys = new Set(
+    report.tables.flatMap((table) =>
+      table.policies.flatMap((policy) => policy.keys),
+    ),
+  );
+  return [...keys]
+    .toSorted()
+    .map((key) => ({ key, roles: holders.get(key) ?? [] }));
+}
+
+function renderKeyHolders(
+  holders: NonNullable<RlsReport["keyHolders"]>,
+): readonly string[] {
+  if (holders.length === 0) {
+    return [];
+  }
+  return [
+    "grant keys:",
+    ...holders.map(
+      ({ key, roles }) =>
+        `  ${key}: ${roles.length === 0 ? "no role in the policy holds it" : roles.join(", ")}`,
+    ),
+  ];
 }
 
 function renderTable(table: ReportedTable): readonly string[] {
@@ -598,6 +642,9 @@ function renderRlsReport(report: RlsReport): string {
     ...(report.tableReads === undefined
       ? []
       : renderTableReads(report.tableReads)),
+    ...(report.keyHolders === undefined
+      ? []
+      : renderKeyHolders(report.keyHolders)),
     `${String(totals.policies)} policies on ${String(report.tables.length)} tables: ${String(totals.library)} library, ${String(totals.provider)} provider, ${String(totals.app)} app (from ${report.source === "files" ? "the schema files and migrations" : "pg_policies"})`,
   ].join("\n");
 }
@@ -608,6 +655,7 @@ export async function runRlsReport(input: {
   readonly db?: string;
   readonly connect?: SqlConnect;
   readonly tableReads?: readonly SupabaseManifestTableRead[];
+  readonly keyHolders?: ReadonlyMap<string, readonly string[]>;
 }): Promise<CommandResult> {
   try {
     const report = await rlsReport(input);

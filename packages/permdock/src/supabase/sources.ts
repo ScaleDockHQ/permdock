@@ -29,8 +29,8 @@ export type { SqlQuery } from "../core/sql.ts";
 type Common = {
   readonly table: string;
   /**
-   * Runs the lookups; without it the source only describes SQL (for `permdock
-   * generate --only supabaseHook`).
+   * Runs the lookups; without it the source only describes SQL (for the token
+   * hook `permdock generate` writes).
    */
   readonly query?: SqlQuery;
   /**
@@ -123,7 +123,7 @@ export type MembershipJunctionOptions = Common & {
 };
 
 /**
- * What `permdock generate --only supabaseHook` compiles; the same SQL the
+ * What the token hook `permdock generate` writes compiles; the same SQL the
  * source runs.
  */
 export type MembershipSql = {
@@ -853,9 +853,9 @@ export function hookApiNames(prefix: string = HOOK_API_PREFIX): {
 export { supabaseMembershipsBudget, supabaseTenantClaim } from "./budget.ts";
 
 /**
- * Reads the authorization version `permdock generate --only supabaseHook` keeps
- * in `<schema>.permdock_authz_version`: pass it to `claimsFirst(sources, {
- * version })`.
+ * Reads the authorization version the generated token hook keeps in
+ * `<schema>.permdock_authz_version`: pass it to `claimsFirst(sources, { version
+ * })`.
  */
 export function authzVersion(options: {
   readonly query: SqlQuery;

@@ -687,7 +687,7 @@ Turn `blocks.sessions.authzVersions` off. PermDock's trigger broadcasts each bum
 error PD083  src/lib/permdock.ts uses postgrestSources and supabase/migrations/0001_hook.sql defines subject_for but no authz_version_for, so every version read fails and claimsFirst denies
 ```
 
-Run `permdock generate --only supabaseHook`, with `supabase.hook.api` for the PostgREST wrappers, and apply the migration it writes ([PostgREST sources](/docs/adapters/supabase-hook)). `--only supabase` runs PD083.
+Run `permdock generate`, with `supabase.hook.api` for the PostgREST wrappers, and apply the migration it writes ([PostgREST sources](/docs/adapters/supabase-hook)). `--only supabase` runs PD083.
 
 ### PD084: PowerSync stream reads a token claim
 
@@ -905,7 +905,7 @@ pg-delta orders the declarative schema directory by the dependencies `@supabase/
 - `DUPLICATE_PRODUCER`: an object two statements create. The finding names both files.
 - `UNRESOLVED_DEPENDENCY` on a table `rls.tables` names: no schema file creates it.
 
-pg-topo's analysis of a large schema takes seconds, so PD125 keeps it in the doctor's cache, keyed on the pg-topo version and the content of every schema file ([Time and cache](#time-and-cache)). PD125 needs pg-topo 1.0.0-alpha.9 or later, which tells overloads of one function apart; better-supabase 0.98.0 installs it. It leaves out a schema that only `create schema if not exists` statements create, such as the `create schema if not exists permdock` that the RLS helpers, the auth hook and the SCIM output each write: such statements run in any order. A plain `create schema` next to such a statement is still reported, because the repeat may run first and make it fail.
+pg-topo's analysis of a large schema takes seconds, so PD125 keeps it in the doctor's cache, keyed on the pg-topo version and the content of every schema file ([Time and cache](#time-and-cache)). Without a cached result, doctor starts the analysis on a worker thread before its first check, so it runs while the other checks do and PD125 only reads the answer; `--profile` then shows PD125 at a few milliseconds. The worker holds its own copy of pg-topo and the SQL parser and ends when it answers. PD125 needs pg-topo 1.0.0-alpha.9 or later, which tells overloads of one function apart; better-supabase 0.98.0 installs it. It leaves out a schema that only `create schema if not exists` statements create, such as the `create schema if not exists permdock` that the RLS helpers, the auth hook and the SCIM output each write: such statements run in any order. A plain `create schema` next to such a statement is still reported, because the repeat may run first and make it fail.
 
 PD125 resolves `@supabase/pg-topo` from the app, then from the installed `better-supabase`, which pins it and whose BS709 tells the app to remove its own entry. Without either it prints one info finding that names the package. When the better-supabase config's `authorization` sets `doctor.command`, as `authorizationProvider` does, better-supabase's doctor runs PermDock's under BS705 and reports cycles and duplicates as BS722 and BS723, so PD125 reports only the unresolved table. It runs only in the `pg-delta` workflow. `--only supabase` and `--only sql` run PD125.
 

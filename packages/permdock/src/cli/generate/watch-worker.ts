@@ -76,9 +76,10 @@ function requestOf(value: unknown): WatchRequest {
 export async function watchReply(value: unknown): Promise<WatchReply> {
   try {
     const request = requestOf(value);
-    const loaded = await readConfig(request.cwd, request.configFile, {
-      fresh: true,
-    });
+    // Each cycle runs in a new worker with an empty module cache, so Node's own
+    // import already reads the edited files; jiti stays the fallback it is in
+    // a plain `generate`, and a project without it can still watch.
+    const loaded = await readConfig(request.cwd, request.configFile);
     const executed = await executeGenerate({
       cwd: request.cwd,
       config: loaded.config,

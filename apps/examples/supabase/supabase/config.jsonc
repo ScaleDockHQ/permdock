@@ -9,8 +9,9 @@
   "api": {
     "enabled": true,
     // Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
-    // endpoints. `public` and `graphql_public` schemas are included by default.
-    "schemas": ["public", "graphql_public"],
+    // endpoints. `graphql_public` stays off: pg_graphql counts every row a PermDock policy admits on
+    // each collection query (/docs/adapters/supabase, doctor PD158).
+    "schemas": ["public"],
     // Extra schemas to add to the search_path of every request.
     "extra_search_path": ["public", "extensions"],
     // The maximum number of rows returned from a view, table, or stored procedure. Limits payload size

@@ -51,6 +51,47 @@ function tablesOf(policies: readonly CompiledPolicy[]): string[] {
   return [...new Set(policies.map((item) => item.table))];
 }
 
+const SUMMARY_WIDTH = 100;
+
+/** `-- <lead><items joined by ", ">`, wrapped at 100 columns. */
+function commentList(lead: string, items: readonly string[]): string[] {
+  const lines: string[] = [];
+  let line = `-- ${lead}`;
+  let first = true;
+  for (const item of items) {
+    const piece = first ? item : `, ${item}`;
+    if (!first && line.length + piece.length + 1 > SUMMARY_WIDTH) {
+      lines.push(`${line},`);
+      line = `--   ${item}`;
+    } else {
+      line += piece;
+    }
+    first = false;
+  }
+  lines.push(line);
+  return lines;
+}
+
+/**
+ * What a reviewer reads first: the tables, the number of policies and the grant
+ * keys the predicates check (R10).
+ */
+function summary(policies: readonly CompiledPolicy[]): string {
+  if (policies.length === 0) {
+    return "";
+  }
+  const tables = tablesOf(policies).toSorted();
+  const keys = [
+    ...new Set(policies.flatMap((item) => item.keys ?? [])),
+  ].toSorted();
+  const count = `${String(policies.length)} ${policies.length === 1 ? "policy" : "policies"} on ${String(tables.length)} ${tables.length === 1 ? "table" : "tables"}: `;
+  const lines = [
+    ...commentList(count, tables),
+    ...(keys.length === 0 ? [] : commentList("grant keys: ", keys)),
+  ];
+  return `${lines.join("\n")}\n`;
+}
+
 /**
  * Enable (and force) row level security, then the table grants for the commands
  * a policy allows.
@@ -129,7 +170,7 @@ export function emitSql(
   force = false,
   views: readonly FieldView[] = [],
 ): string {
-  const chunks: string[] = [HEADER];
+  const chunks: string[] = [`${HEADER}${summary(policies)}`];
   if (preamble !== "") {
     chunks.push(preamble);
   }

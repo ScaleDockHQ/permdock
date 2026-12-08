@@ -81,6 +81,7 @@ function policyOf(
   branch: CompiledBranch,
   using: string | undefined,
   check: string | undefined,
+  keys: readonly (string | undefined)[] = [branch.grantKey],
 ): CompiledPolicy {
   const deny = branch.effect === "deny";
   const policy: {
@@ -99,6 +100,12 @@ function policyOf(
   }
   if (finalCheck !== undefined) {
     policy.check = finalCheck;
+  }
+  const named = [
+    ...new Set(keys.filter((key): key is string => key !== undefined)),
+  ];
+  if (named.length > 0) {
+    policy.keys = named;
   }
   return policy;
 }
@@ -213,6 +220,7 @@ function collapsedPolicies(
           { ...first, roles: [audience] },
           usings.length === 0 ? undefined : orSql(usings),
           checks.length === 0 ? undefined : orSql(checks),
+          members.map((branch) => branch.grantKey),
         ),
       ];
     }),

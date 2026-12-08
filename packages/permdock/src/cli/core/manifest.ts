@@ -52,8 +52,6 @@ export type Section = {
   readonly entries: readonly Entry[];
 };
 
-export const DOCS_BASE = "https://permdock.com/docs/cli";
-
 function leaf(
   name: string,
   summary: string,

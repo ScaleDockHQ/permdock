@@ -6,8 +6,8 @@ import type { CommandResult } from "./core/result.ts";
 import type { PermDockConfig } from "./types.ts";
 
 import { arazzoFindings } from "../index.ts";
+import { DOCS_BASE } from "./core/docs-base.ts";
 import { missingInput } from "./core/errors.ts";
-import { DOCS_BASE } from "./core/manifest.ts";
 import { ARAZZO_REPORT_SCHEMA } from "./core/version.ts";
 import { readJsonFile } from "./files.ts";
 import { asPermissionTree, loadModule, pickNamed } from "./project/load.ts";

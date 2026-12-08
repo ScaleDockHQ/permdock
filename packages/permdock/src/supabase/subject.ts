@@ -13,12 +13,14 @@ import type {
 
 import { readClaim } from "../core/claims-map.ts";
 import { clientNameOf } from "../core/clients.ts";
+import { DEFAULT_CLOCK_TOLERANCE_SECONDS } from "../core/clock-tolerance.ts";
 import { compact, isRecord } from "../core/compact.ts";
 import { authorizationDetailsOf } from "../core/delegation-input.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { readMemberships } from "../core/read-memberships.ts";
 import { anonymousSubject } from "../core/subject.ts";
 import { validateRecord } from "../core/thenable.ts";
+import { epochSeconds } from "../core/time.ts";
 import { supabaseAssurance } from "./assurance.ts";
 import { CUSTOM_ROLES_VERSION_CLAIM, supabaseTenantClaim } from "./budget.ts";
 import { IDENTITY_SCOPES } from "./identity-scopes.ts";
@@ -329,6 +331,23 @@ export function actorOf(claims: unknown): SupabaseActorResult {
 }
 
 /**
+ * `auth.getClaims()` checks `exp` and the signature but not `nbf`, so a token
+ * that is not valid yet maps to the anonymous subject here, with the clock
+ * tolerance of `permdock/jwt`. A non-numeric `nbf` is refused, as jose refuses
+ * it. Supabase Auth writes no `nbf`, and the hook may not add one.
+ */
+function validYet(nbf: unknown): boolean {
+  if (nbf === undefined) {
+    return true;
+  }
+  return (
+    typeof nbf === "number" &&
+    Number.isFinite(nbf) &&
+    nbf <= epochSeconds() + DEFAULT_CLOCK_TOLERANCE_SECONDS
+  );
+}
+
+/**
  * The OAuth `scope` claim (a space-separated string or a list) as `scopes`,
  * without the OpenID Connect identity scopes; `undefined` when none is left.
  */
@@ -554,7 +573,7 @@ export function subjectFromSupabase(
   options: SupabaseSubjectOptions = {},
 ): Subject<SupabasePrincipal> {
   try {
-    if (!isRecord(claims)) {
+    if (!isRecord(claims) || !validYet(claims["nbf"])) {
       return anonymousSubject();
     }
     const rest: Record<string, unknown> = {};

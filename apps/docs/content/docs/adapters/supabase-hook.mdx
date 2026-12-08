@@ -231,7 +231,7 @@ The function fails closed. An unknown tenant, a tenant the user holds no members
 - The instance memo and a `memorySubjectCache` key the record by user and tenant, and `evict(id)` drops every tenant's record. A custom `SubjectCache` that ignores the `tenant` argument is never served another tenant's record, because the source discards a record whose `tenant` differs; it only misses.
 - The custom-role version is per tenant, so a scoped record carries the version of its tenant alone.
 
-The generated SQL does not change: the two-argument function already exists after `permdock generate --only rls` or `permdock generate --only supabaseHook`, and no data migration is needed.
+The generated SQL does not change: the two-argument function already exists after `permdock generate`, and no data migration is needed.
 
 `<helpers schema>.permdock_subject()` is `subject_for` for the signed-in user: `security definer`, `stable`, executable by `authenticated` only, and `null` for an anonymous or suspended caller. A backend that holds the user's JWT calls it once and passes the record to `permdockFor` as the bootstrap `subject` ([better-supabase](/docs/adapters/better-supabase#bootstrap-seed)); it cannot name another user.
 
@@ -666,7 +666,7 @@ Supabase Auth builds the claims of a refresh itself. The fast path runs only whe
 
 **OAuth clients.** A token with a `client_id` acts for a scope the user granted to an OAuth client ([token security](https://supabase.com/docs/guides/auth/oauth-server/token-security)), not as the user. `supabase.hook.oauth: 'full'` (the default) writes the same claims as a user session. `'slim'` returns the incoming claims with empty `roles` and `memberships`, and without `user_role`, `attrs`, `team_ids`, the tenant claim, `custom_roles_ver`, `authz_ver` and the `hook.claims` claims. It reads nothing, and a suspended user gets the same empty claims. Every claim Supabase Auth requires comes back unchanged.
 
-Changing `refresh` or `oauth` rewrites only the function: run `permdock generate --only supabaseHook` and apply the new migration. It needs no data migration, and tokens already issued keep their claims until they expire.
+Changing `refresh` or `oauth` rewrites only the function: run `permdock generate` and apply the new migration. It needs no data migration, and tokens already issued keep their claims until they expire.
 
 ## Memberships the identity provider owns
 

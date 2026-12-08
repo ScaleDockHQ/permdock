@@ -2,8 +2,8 @@ import type { Ignore } from "../core/ignores.ts";
 import type { CommandResult, Finding } from "../core/result.ts";
 import type { PermDockConfig } from "../types.ts";
 
+import { DOCS_BASE } from "../core/docs-base.ts";
 import { parseIgnores, splitIgnored } from "../core/ignores.ts";
-import { DOCS_BASE } from "../core/manifest.ts";
 
 const VERIFY_DOCS = `${DOCS_BASE}/rls#verify`;
 

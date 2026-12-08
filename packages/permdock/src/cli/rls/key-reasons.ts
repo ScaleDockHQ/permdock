@@ -54,16 +54,8 @@ function whyNot(
   return undefined;
 }
 
-/**
- * Reads the compiled grants of `policy` and sorts each permission key into the
- * ones the by-permission helper answers like the plain one, and the ones it
- * does not, with the first grant that decides it.
- */
-export function keyReasons(
-  config: PermDockConfig,
-  policy: Policy,
-  cwd: string,
-): KeyReasons {
+/** The grants the RLS generator compiles from `policy` and the config. */
+function compiled(config: PermDockConfig, policy: Policy, cwd: string) {
   const generate = {
     cwd,
     config,
@@ -83,21 +75,70 @@ export function keyReasons(
   if (isRefusal(built)) {
     throw new CliError("usage", built.refusal, { code: "invalid_value" });
   }
-  const compiled = compileGrants(
+  return compileGrants(
     policy,
     built.ctx,
     tableNames(config.rls?.tables),
     [],
     true,
   );
+}
+
+/**
+ * Each grant key the generated helpers know, with the roles that hold it as
+ * `<role> on <scope>`, sorted; a deny reads `<role> on <scope> (deny)`. This is
+ * what a key in a policy predicate means (`permdock rls report`).
+ */
+export function keyHolders(
+  config: PermDockConfig,
+  policy: Policy,
+  cwd: string,
+): ReadonlyMap<string, readonly string[]> {
+  const holders = new Map<string, Set<string>>();
+  for (const row of compiled(config, policy, cwd).rolePermissions) {
+    const holder = `${row.role} on ${row.scope}${row.effect === "deny" ? " (deny)" : ""}`;
+    const set = holders.get(row.grantKey) ?? new Set<string>();
+    set.add(holder);
+    holders.set(row.grantKey, set);
+  }
+  return new Map([...holders].map(([key, set]) => [key, [...set].toSorted()]));
+}
+
+/** `keyHolders`, or `undefined` for a policy or config the generator refuses. */
+export function tryKeyHolders(
+  config: PermDockConfig,
+  policy: Policy,
+  cwd: string,
+): ReadonlyMap<string, readonly string[]> | undefined {
+  try {
+    return keyHolders(config, policy, cwd);
+  } catch (error) {
+    if (error instanceof CliError) {
+      return undefined;
+    }
+    throw error;
+  }
+}
+
+/**
+ * Reads the compiled grants of `policy` and sorts each permission key into the
+ * ones the by-permission helper answers like the plain one, and the ones it
+ * does not, with the first grant that decides it.
+ */
+export function keyReasons(
+  config: PermDockConfig,
+  policy: Policy,
+  cwd: string,
+): KeyReasons {
+  const grants = compiled(config, policy, cwd);
   const found = new Map<
     string,
     { count: number; first: string; deny: boolean }
   >();
   const ok = new Set<string>();
-  for (const row of compiled.rolePermissions) {
+  for (const row of grants.rolePermissions) {
     ok.add(row.permission);
-    const why = whyNot(row, compiled.conditionedKeys);
+    const why = whyNot(row, grants.conditionedKeys);
     if (why === undefined) {
       continue;
     }
