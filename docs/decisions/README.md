@@ -107,3 +107,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0099](./0099-no-shared-sql-facts-with-better-supabase.md)        | PermDock keeps its own SQL facts and does not read better-supabase's                                                                 |
 | [0100](./0100-better-supabase-0-102-0-pin-and-release-age.md)     | better-supabase 0.102.0 is the catalog pin and skips the release age; the floor stays 0.100.0, amending 0093                         |
 | [0101](./0101-docs-playground-evaluation.md)                      | The docs playground evaluates in the browser and generates helper SQL in a bounded route                                             |
+| [0102](./0102-approval-deciders-row-chain-and-depth.md)           | Approval deciders can walk a chain of rows, with a depth of up to 32                                                                 |

@@ -1088,6 +1088,8 @@ export default {
 | `tenant`    | The request's tenant column; required when `managers` has `tenant`, refused when it has none                               |
 | `resource`  | The resource a cover must list to count; without it only covers for every resource count                                   |
 | `match`     | Only rows whose column equals the value, or one of the listed values                                                       |
+| `chain`     | `{ table, id?, reportsTo, user, tenant?, active? }`: walk the requester's own row up `reportsTo` instead of the user edges |
+| `depth`     | How many steps up `chain` the walk goes, default 8, at most 32; needs `chain`                                              |
 
 Each entry writes two functions, closed to `anon`:
 
@@ -1096,7 +1098,7 @@ Each entry writes two functions, closed to `anon`:
 | `permdock_<name>_decides(p_id uuid) returns boolean`        | Whether the caller decides the request             |
 | `permdock_<name>_decides_many(p_ids uuid[]) returns uuid[]` | The ids in `p_ids` the caller decides, in one walk |
 
-The single form passes the request's requester, tenant and `resource` to `permdock_request_approver_ids`. The set form walks down once from the caller and from each delegator whose active cover the caller holds for that tenant and resource, and returns what the single form returns for each id. Both refuse the requester and a caller who is no longer a member of the request's tenant. Set the pair on the block:
+Without `chain`, the single form passes the request's requester, tenant and `resource` to `permdock_request_approver_ids`. The set form walks down once from the caller and from each delegator whose active cover the caller holds for that tenant and resource, and returns what the single form returns for each id. Both refuse the requester and a caller who is no longer a member of the request's tenant. Set the pair on the block:
 
 ```ts title="better-supabase.config.ts"
 blocks: [
@@ -1104,7 +1106,34 @@ blocks: [
 ],
 ```
 
-`deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view shaped like CentraKit's: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user.
+A cover counts for a decider only in the request's tenant (or a cover for every tenant), only when its `resources` is null or lists the decider's `resource`, and never when it is limited to `permissions`. A cover for another resource, such as one written for leave only, does not let its delegate decide an expense, so the generated deciders can answer no where a hand-written walk that reads every cover answers yes.
+
+The walk above follows the user edges of `managers`, so it ends at a row without a user account: a request filed for an employee who has no login has no deciders, and a manager without a login in the middle of the chain hides everyone above them. `chain` walks rows instead. It starts at the requester's own row, follows the self-referencing `reportsTo` column of `chain.table` and resolves each row it passes to its user only at the end, so a row without an account passes the walk on and decides nothing itself. `requester` must be the object form pointing at `chain.table`, and `chain.tenant` is required when the decider has `tenant`; each step stays in its row's tenant. `active` takes the same `{ status, active?, inactive? }` as the self-referencing `managers`, and an inactive manager ends the walk. `depth` sets how many steps the walk goes, 8 by default and at most 32:
+
+```ts title="permdock.config.ts"
+const staff = {
+  table: "public.staff",
+  reportsTo: "reports_to",
+  user: "user_id",
+  tenant: "organization_id",
+  active: { status: "status", inactive: ["left"] },
+};
+
+deciders: {
+  absence: {
+    table: "public.absence_requests",
+    requester: { column: "staff_id", table: "public.staff", user: "user_id" },
+    tenant: "organization_id",
+    resource: "leave",
+    chain: staff,
+    depth: 20,
+  },
+},
+```
+
+With `chain`, the set form walks up from each request's requester row, and the single form asks the set form for its one id, so the two cannot disagree. The requester's own user never decides, and covers count as above. The walk visits at most `depth` rows per request. On a table of 20,000 rows in chains of 25, deciding a batch of 124 requests took 2.1 ms and 10,432 buffers at depth 8 and 4.5 ms and 24,426 buffers at depth 20; one request took about 0.5 ms either way. The planner estimates the same cost for both, because it does not see the depth. `depth` without `chain` is refused: the user-edge walk is `permdock_request_approver_ids`, which `manager()` approvers share and which stops at 8 steps.
+
+`deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view shaped like CentraKit's: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user. `tests/integration/src/approval-deciders-chain.test.ts` does the same for `chain` on a staff table with a requester and a manager in the middle of the chain without an account, a manager who left, a cycle and a chain of 12 steps.
 
 ## Approval delegation
 
