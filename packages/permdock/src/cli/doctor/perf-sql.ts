@@ -1,6 +1,7 @@
 import type { DoctorFiles, DoctorFinding } from "../shared/doctor-types.ts";
 import type { PermDockConfig, RlsTable } from "../types.ts";
 
+import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
 import { outFiles } from "../core/output-files.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
@@ -437,6 +438,20 @@ export function pd105(
 const TEXT_CAST = /(?:^|[^\w"])[\w."]*id"?\s*::\s*text\b/giu;
 
 /**
+ * A `create function` in the PermDock helper schema: PermDock's own helper,
+ * also when `supabase db schema declarative sync` copies it into a migration
+ * without the generated header. Its text casts compare a token claim or an
+ * argument with a row the user column already narrowed, on purpose.
+ */
+function helperFunction(schema: string): RegExp {
+  const name = schema.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+  return new RegExp(
+    String.raw`^create\s+(?:or\s+replace\s+)?function\s+"?${name}"?\s*\.`,
+    "iu",
+  );
+}
+
+/**
  * PD106: a statement of the app's casts a key column to `text`, as in `id::text
  * = any(…)`. The cast hides the column from its index, so the statement scans
  * the table. Cast the other side to the column's type.
@@ -446,8 +461,11 @@ export function pd106(
   config: PermDockConfig,
   files: DoctorFiles = nodeFiles,
 ): readonly DoctorFinding[] {
+  const helper = helperFunction(
+    config.rls?.schema ?? config.rls?.rbac?.schema ?? PERMDOCK_SCHEMA,
+  );
   return statementsOf(cwd, config, files)
-    .filter((statement) => !statement.generated)
+    .filter((statement) => !statement.generated && !helper.test(statement.text))
     .flatMap((statement): DoctorFinding[] => {
       const first = [...statement.text.matchAll(TEXT_CAST)][0];
       if (first === undefined) {
