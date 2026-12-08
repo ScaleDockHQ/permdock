@@ -299,9 +299,7 @@ export const policy = definePolicy(permissions, {
         { cwd },
       );
       expect(result.code).toBe(0);
-      expect(result.stdout + result.stderr).toContain(
-        "permdock generate --only supabaseHook",
-      );
+      expect(result.stdout + result.stderr).toContain("permdock generate");
       const sql = readFileSync(join(cwd, "rls.sql"), "utf8");
       expect(sql).not.toContain("custom_access_token_hook(event jsonb)");
       expect(sql).toContain(

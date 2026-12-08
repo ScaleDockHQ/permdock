@@ -29,6 +29,12 @@ export type { SupabaseApprovalStoreOptions } from "./approval-store.ts";
 export { authorizeSql, supabaseRls } from "./rls.ts";
 export { readSubjectRecord } from "../core/subject-cache.ts";
 export { postgrestSources } from "./postgrest.ts";
+export { setActiveTenant } from "./active-tenant.ts";
+export type {
+  SetActiveTenantInput,
+  SetActiveTenantResult,
+  SupabaseAdminAuthClient,
+} from "./active-tenant.ts";
 export type {
   PostgrestSources,
   PostgrestSourcesOptions,

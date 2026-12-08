@@ -96,7 +96,7 @@ function sqlFiles(
 /**
  * PD097: fixture seed data belongs in `supabase/seeds/permdock.sql`, not in a
  * migration or a schema file. A default that names an unknown role, scope or
- * permission fails too. The `[db.seed]` line is printed, never written.
+ * permission fails too. The seed paths entry is printed, never written.
  */
 export async function pd097(
   project: SeedProject,
@@ -128,8 +128,8 @@ export async function pd097(
         code: "PD097",
         severity: "warning",
         target: configFile,
-        message: `${configFile} does not list ${FIXTURES_PATH}. Add:\n${seedPathsLine()}`,
-        fix: `add the [db.seed] sql_paths entry. PermDock does not edit ${configFile}`,
+        message: `${configFile} does not list ${FIXTURES_PATH}. Add:\n${seedPathsLine(configFile)}`,
+        fix: `add the db.seed sql_paths entry. PermDock does not edit ${configFile}`,
       });
     }
   }

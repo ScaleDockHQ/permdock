@@ -400,7 +400,7 @@ With `rls({ rbacScaffold: 'supabase' })` and `rls.dialect: 'supabase'`, the outp
 
 `rls.force: true` makes the table owner subject to the policies too. The `sql` target adds `ALTER TABLE ... FORCE ROW LEVEL SECURITY` after each `ENABLE`; `drizzle` and `prisma` write it to `<out>.migration.sql`. It is off by default because a migration or seed script that connects as the owner stops seeing rows ([RLS](/docs/adapters/rls)).
 
-With `rls({ rbacScaffold: 'supabase' })`, the RLS generator prints a reminder to run `permdock generate --only supabaseHook` for the token hook.
+With `rls({ rbacScaffold: 'supabase' })`, the RLS generator prints a reminder that `permdock generate` writes the token hook, through the `supabaseHook` or `supabase()` plugin the config lists.
 
 ### Read-only actors
 

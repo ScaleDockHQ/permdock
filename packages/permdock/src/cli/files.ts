@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   globSync,
@@ -242,6 +243,23 @@ export function readJsonFile(path: string): unknown {
 }
 
 /**
+ * A temp name beside `path` that no other write in any process shares: the
+ * process id and 48 random bits. Two writes of one target in one run stage
+ * different files, and the module keeps no counter.
+ */
+export function tempPathFor(path: string): string {
+  return `${path}.permdock-${String(process.pid)}-${randomBytes(6).toString("hex")}.tmp`;
+}
+
+const TEMP_SUFFIX = /\.permdock-\d+-[0-9a-f]{12}\.tmp$/u;
+
+/** The target a `tempPathFor` name renames onto, or `undefined`. */
+export function tempTarget(file: string): string | undefined {
+  const match = TEMP_SUFFIX.exec(file);
+  return match === null ? undefined : file.slice(0, match.index);
+}
+
+/**
  * Writes `text` to `path`, creating its directory first. The bytes land in a
  * temp file beside the target and replace it with one rename, so a reader never
  * sees a partial file. A character device is written in place.
@@ -258,7 +276,7 @@ export function writeFileEnsuringDir(path: string, text: string): void {
       // The path disappeared between the exists check and the stat.
     }
   }
-  const temp = `${path}.permdock-${String(process.pid)}.tmp`;
+  const temp = tempPathFor(path);
   try {
     writeFileSync(temp, text);
     renameSync(temp, path);

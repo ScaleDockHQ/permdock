@@ -764,6 +764,7 @@
     "parseSupabaseManifest",
     "postgrestSources",
     "readSubjectRecord",
+    "setActiveTenant",
     "subjectFromSupabase",
     "subjectFromSupabaseClient",
     "subjectFromSupabaseSession",

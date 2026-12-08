@@ -33,7 +33,7 @@ const GRANTS_LINE =
   /^-- permdock:grants v(?<version>[1-9]\d*)(?: (?<rest>.*))?$/u;
 
 /**
- * The first line of a hook migration `permdock generate --only supabaseHook`
+ * The first line of a hook migration `permdock generate`
  * wrote.
  */
 export type SupabaseHookMarker = {

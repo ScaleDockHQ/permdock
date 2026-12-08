@@ -53,6 +53,9 @@ const config: KnipConfig = {
     "apps/examples/supabase-rls": {
       entry: ["permdock.config.ts", "src/**/*.ts"],
     },
+    "apps/examples/supabase": {
+      entry: ["permdock.config.ts", "src/**/*.ts", "tests/stack/*.test.ts"],
+    },
     "apps/examples/next-better-supabase": {
       entry: [
         "permdock.config.ts",

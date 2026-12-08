@@ -286,7 +286,11 @@ export async function pd082(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   const hook = input.config.supabase?.hook;
-  if (hook === undefined || hook.version === false) {
+  if (
+    hook === undefined ||
+    hook.version === false ||
+    input.config.betterSupabase?.enabled === false
+  ) {
     return [];
   }
   const config = await betterSupabaseConfig(lookupOf(input));
@@ -313,7 +317,11 @@ export async function pd087(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   const hook = input.config.supabase?.hook;
-  if (hook === undefined || hook.version === false) {
+  if (
+    hook === undefined ||
+    hook.version === false ||
+    input.config.betterSupabase?.enabled === false
+  ) {
     return [];
   }
   const config = await betterSupabaseConfig(lookupOf(input));
