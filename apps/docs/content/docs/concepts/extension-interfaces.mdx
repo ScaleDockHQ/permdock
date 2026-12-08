@@ -277,7 +277,14 @@ Both are documented with their evaluation rules on the [tenancy](/docs/concepts/
 
 `createPermDock` calls `rolesFor` once for each tenant the subject has a live membership in, before the first check, and passes `held`: the role names those memberships hold there, nested scopes included, declared and custom alike. Checks are synchronous, so the source cannot be asked later, per decision.
 
-A source with `rolesForMany` is asked once instead when the subject has two or more such tenants: it gets every tenant in one call and answers their roles in one list, so N tenants cost one read. `held` is then the names held in any of them. A role of a tenant that was not asked for is ignored, and a subject of one tenant still goes through `rolesFor`. `memoryCustomRoleSource` implements it, and `customRoleSource` passes a reader's `rolesForMany` through.
+A source with `rolesForMany` is asked once instead when the subject has two or more such tenants: it gets every tenant in one call and answers their roles in one list, so N tenants cost one read. `held` is then the names held in any of them. A role of a tenant that was not asked for is ignored, and a subject of one tenant still goes through `rolesFor`. `customRoleSource` passes a reader's `rolesForMany` through. These shipped sources implement it:
+
+| Source                                      | One read                                                                                                                       |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `memoryCustomRoleSource`                    | The stored list.                                                                                                               |
+| `postgrestSources().customRoles`            | One `subject_for` call. Absent with `tenantScoped: true`, where the function answers one tenant per call.                      |
+| `betterAuthCustomRoleSource`                | One `organizationRole` read through the Better Auth adapter; see [Better Auth](/docs/adapters/better-auth#dynamic-role-reads). |
+| `memoryPostgrestSources(seeds).customRoles` | The seed fixtures.                                                                                                             |
 
 `rolesFor` returns every custom role of the tenant, not only the ones the subject holds. The instance knows only the custom roles the source returned, so `assignableRoles`, `assignablePermissions` and `decideRoleChange` cannot offer or assign a role it left out. `customRoleSource(reader, options?)` builds that source from a function that reads a tenant's roles from the application's store:
 

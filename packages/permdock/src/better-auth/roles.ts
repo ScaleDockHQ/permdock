@@ -2,6 +2,7 @@ import type { DecisionSink, CustomRoleSource } from "../core/interfaces.ts";
 import type { PermissionTree } from "../core/permission-types.ts";
 import type { RoleBinding } from "../core/policy-types.ts";
 import type { CustomRole } from "../core/subject.ts";
+import type { DynamicOrgRole } from "./parse.ts";
 import type {
   BetterAuthAccessControl,
   BetterAuthLike,
@@ -19,6 +20,7 @@ import { role } from "../core/role-builder.ts";
 import { membershipEvent } from "../core/sink.ts";
 import {
   asStatements,
+  parseOrganizationRoleRows,
   parseOrganizationRoles,
   statementsCover,
 } from "./parse.ts";
@@ -65,35 +67,81 @@ export function rolesFromAccessControl(
   return Object.assign(roles, { unmatched });
 }
 
+/** Above any organization's role count; a read that fills it is not trusted. */
+const ROLE_LIMIT = 5000;
+
+/**
+ * The `organizationRole` rows of several organizations in one adapter read, or
+ * `undefined` when the adapter is missing, throws or may have cut the list.
+ */
+async function roleRows(
+  auth: BetterAuthLike,
+  tenants: string[],
+): Promise<Map<string, DynamicOrgRole[]> | undefined> {
+  try {
+    const context = await auth.$context;
+    const findMany = context?.adapter?.findMany;
+    if (findMany === undefined) {
+      return undefined;
+    }
+    const rows = await findMany({
+      model: "organizationRole",
+      where: [{ field: "organizationId", value: tenants, operator: "in" }],
+      limit: ROLE_LIMIT,
+    });
+    return Array.isArray(rows) && rows.length < ROLE_LIMIT
+      ? parseOrganizationRoleRows(rows)
+      : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function betterAuthCustomRoleSource(
   auth: BetterAuthLike,
   options: BetterAuthCustomRoleSourceOptions = {},
 ): CustomRoleSource {
   const assignableRoles = options.assignable ?? [];
+  const customRole = (tenant: string, item: DynamicOrgRole): CustomRole =>
+    freezeDeep(
+      compact<CustomRole>({
+        tenant,
+        name: item.name,
+        includes: assignableRoles
+          .filter((declared) =>
+            statementsCover(item.statements, declared.statements),
+          )
+          .map((declared) => declared.name),
+      }),
+    );
+  const rolesFor = async (tenant: string): Promise<CustomRole[]> => {
+    try {
+      const raw = await auth.api?.listOrganizationRoles?.({
+        query: { organizationId: tenant },
+        headers: options.headers,
+      });
+      return parseOrganizationRoles(raw).map((item) =>
+        customRole(tenant, item),
+      );
+    } catch {
+      return [];
+    }
+  };
   return {
-    async rolesFor(tenant: string): Promise<CustomRole[]> {
-      try {
-        const raw = await auth.api?.listOrganizationRoles?.({
-          query: { organizationId: tenant },
-          headers: options.headers,
-        });
-        const dynamic = parseOrganizationRoles(raw);
-        return dynamic.map((item) =>
-          freezeDeep(
-            compact<CustomRole>({
-              tenant,
-              name: item.name,
-              includes: assignableRoles
-                .filter((declared) =>
-                  statementsCover(item.statements, declared.statements),
-                )
-                .map((declared) => declared.name),
-            }),
-          ),
-        );
-      } catch {
+    rolesFor,
+    async rolesForMany(tenants: readonly string[]): Promise<CustomRole[]> {
+      const asked = [...new Set(tenants)];
+      if (asked.length === 0) {
         return [];
       }
+      const rows = await roleRows(auth, asked);
+      if (rows === undefined) {
+        const each = await Promise.all(asked.map((tenant) => rolesFor(tenant)));
+        return each.flat();
+      }
+      return asked.flatMap((tenant) =>
+        (rows.get(tenant) ?? []).map((item) => customRole(tenant, item)),
+      );
     },
     assignable(): string[] {
       return assignableRoles.map((item) => item.name);

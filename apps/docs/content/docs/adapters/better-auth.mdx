@@ -65,10 +65,25 @@ export const policy = definePolicy(permissions, {
 ```
 
 - `subjectFromBetterAuth(session, { auth, ...options })` returns a principal with `id`, `tenant` (`activeOrganizationId`), `roles` (global roles from `user.role`, managed by the `admin` plugin) and `memberships`: one entry per `member` row the user holds (every organization by default, so the tenant switcher has the full list) with the row's `role` values, plus one entry per `teamMember` row with `via: 'team:<id>'`. Dynamic roles created through Better Auth's `dynamicAccessControl` (`organizationRole` rows) appear by name on the membership and resolve through the `CustomRoleSource` below. The function is async because it reads member and team rows. Rows a `customSession` puts on the session (`members`, `teamMembers`) are used first. Otherwise it reads every `member` row of the user in one query through the database adapter on `auth.$context` (`findMany` on the `member` model, `userId` equal to the session user, at most 5,000 rows). Without that adapter, or when the query fails, it lists organization ids with `auth.api.listOrganizations` and reads the caller's own `member` row in each one: `getActiveMember` for the active organization, and elsewhere `listMembers` filtered with `filterField: 'userId'`. A row whose `userId` is not the session user is dropped, because `listMembers` returns every member of an organization. A failed lookup drops that organization only. Stock `teamMember` rows carry no role, so team memberships from `listUserTeams` appear only when a role is added to the row; otherwise put team roles on the session. `options.memberships: 'active'` limits the read to the active organization.
-- `betterAuthCustomRoleSource(auth)` is a `CustomRoleSource` over the `organizationRole` table: `rolesFor(tenant)` returns each dynamic role as a `CustomRole` whose `includes` are the declared assignable roles the Better Auth role's statement matches, and `assignable(tenant)` returns the declared assignable roles the organization may hand out. A dynamic role whose statement matches no declared assignable role resolves to nothing.
+- `betterAuthCustomRoleSource(auth)` is a `CustomRoleSource` over the `organizationRole` table: `rolesFor(tenant)` returns each dynamic role as a `CustomRole` whose `includes` are the declared assignable roles the Better Auth role's statement matches, and `assignable(tenant)` returns the declared assignable roles the organization may hand out. A dynamic role whose statement matches no declared assignable role resolves to nothing. `rolesForMany(tenants)` answers the same roles for several organizations; see [Dynamic role reads](#dynamic-role-reads).
 - `rolesFromAccessControl(config, permissions, options?)` maps each Better Auth statement entry `resource: [action]` to `allow(permissions.<resource>.<action>)` where a matching PermDock permission exists, producing role fragments that merge with hand-written fragments of the same name. `options.on` sets the scope of the generated roles (`'tenant'` for `organization` plugin roles; omit for `admin` plugin roles). Unmatched entries are reported, never silently dropped.
 - Server adapters accept the provider directly: `createPermDock(policy, { subject: (c) => subjectFromBetterAuth(c.get('session'), { auth }), customRoles: betterAuthCustomRoleSource(auth) })` in `permdock/hono`.
 - `options.schema` (any Standard Schema) parses `user.additionalFields` into `principal.claims`. Without a schema no additional field reaches claims, because a user can edit their own additional fields unless the app sets `input: false` on each one. An invalid record drops the extra fields, never the subject.
+
+### Dynamic role reads
+
+`betterAuthCustomRoleSource` reads dynamic roles two ways:
+
+| Method                  | Read                                                                                                                              | Calls for N organizations |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
+| `rolesFor(tenant)`      | `auth.api.listOrganizationRoles({ query: { organizationId } })` with `options.headers`.                                           | N                         |
+| `rolesForMany(tenants)` | `(await auth.$context).adapter.findMany({ model: 'organizationRole', where: [{ field: 'organizationId', operator: 'in', … }] })`. | 1                         |
+
+`createPermDock` calls `rolesForMany` when the subject has memberships in two or more organizations with a role the policy does not declare ([extension interfaces](/docs/concepts/extension-interfaces#membershipsource-and-customrolesource)).
+
+- The adapter read runs no Better Auth permission check. `listOrganizationRoles` requires the session behind `headers` to hold `ac: ['read']` in the organization; `rolesForMany` reads the rows of the organizations PermDock asks for, which are the subject's own memberships.
+- `rolesForMany` falls back to one `rolesFor` call per organization, started together, when `auth.$context` has no adapter, the adapter throws, or the read returns 5,000 rows (the list may be cut).
+- A row whose `permission` text is not JSON resolves to a role with no `includes`, which grants nothing.
 
 ## Verified material
 

@@ -84,22 +84,24 @@ export function memoryPostgrestSources(seeds: Seeds): {
       }),
     version: () => 1,
   };
+  const rolesOf = (asked: ReadonlySet<string>): CustomRole[] =>
+    seeds.fixtures.customRoles.flatMap((role) => {
+      const id = seeds.fixtures.tenants[role.tenant]?.id ?? role.tenant;
+      if (!asked.has(id) && !asked.has(role.tenant)) {
+        return [];
+      }
+      return [
+        {
+          name: role.key,
+          tenant: id,
+          grants: role.grants.map((permission) => ({ permission })),
+        },
+      ];
+    });
   const customRoles: CustomRoleSource = {
     name: "memory-postgrest",
-    rolesFor: (tenant): CustomRole[] =>
-      seeds.fixtures.customRoles.flatMap((role) => {
-        const id = seeds.fixtures.tenants[role.tenant]?.id ?? role.tenant;
-        if (id !== tenant && role.tenant !== tenant) {
-          return [];
-        }
-        return [
-          {
-            name: role.key,
-            tenant: id,
-            grants: role.grants.map((permission) => ({ permission })),
-          },
-        ];
-      }),
+    rolesFor: (tenant): CustomRole[] => rolesOf(new Set([tenant])),
+    rolesForMany: (tenants): CustomRole[] => rolesOf(new Set(tenants)),
   };
   return { memberships, customRoles };
 }
