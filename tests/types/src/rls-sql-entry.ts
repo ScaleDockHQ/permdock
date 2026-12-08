@@ -30,7 +30,7 @@ const options: GenerateRlsSqlOptions = {
 export const generated: GeneratedRlsSql = generateRlsSql(policy, options);
 // `permdock/cli` keeps re-exporting the same function and types.
 export const same: typeof generateRlsSql = fromCli;
-export const sameResult: FromCli = generated;
+export const sameResult: FromCli = fromCli(policy, options);
 export const keys: readonly GeneratedGrantKey[] = generated.ok
   ? generated.grantKeys
   : [];
