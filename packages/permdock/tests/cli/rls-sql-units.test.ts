@@ -485,7 +485,7 @@ describe("compileConditionSql values and refs", () => {
     );
   });
 
-  it("writes a sqlFunction set as an in-subquery without row fields", () => {
+  it("writes a sqlFunction set as an array of its rows without row fields", () => {
     const call: Condition = {
       op: "sqlFunction",
       name: "app.job_ok",
@@ -494,7 +494,7 @@ describe("compileConditionSql values and refs", () => {
       twin: { op: "eq", field: "owner", value: { ref: "principal.id" } },
     };
     expect(sql(call)).toBe(
-      `"id" in (select "app"."job_ok"((select "permdock".permdock_user_id()), 'x'))`,
+      `"id" = any(array(select "app"."job_ok"((select "permdock".permdock_user_id()), 'x')))`,
     );
     expect(sql(call, { inlineFunctions: true })).toBe(
       `"owner" = (select "permdock".permdock_user_id())`,
@@ -506,7 +506,7 @@ describe("compileConditionSql values and refs", () => {
       set: { column: "id" },
       twin: { op: "eq", field: "owner", value: { ref: "principal.id" } },
     };
-    expect(sql(noArgs)).toBe(`"id" in (select "file_ids_for"())`);
+    expect(sql(noArgs)).toBe(`"id" = any(array(select "file_ids_for"()))`);
   });
 });
 
@@ -621,7 +621,7 @@ describe("compileConditionSql memberOf", () => {
       { memberships },
     );
     expect(out).toBe(
-      `("id" in (select m."doc_id" from "doc_members" m where m."user_id" = (select "permdock".permdock_user_id())) or "parent_id" in (select m."doc_id" from "doc_members" m where m."user_id" = (select "permdock".permdock_user_id())) or "folder_id" in (select m."folder_id" from "folder_members" m where m."user_id" = (select "permdock".permdock_user_id())))`,
+      `("id" = any(array(select m."doc_id" from "doc_members" m where m."user_id" = (select "permdock".permdock_user_id()))) or "parent_id" = any(array(select m."doc_id" from "doc_members" m where m."user_id" = (select "permdock".permdock_user_id()))) or "folder_id" = any(array(select m."folder_id" from "folder_members" m where m."user_id" = (select "permdock".permdock_user_id()))))`,
     );
   });
 

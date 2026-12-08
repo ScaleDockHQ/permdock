@@ -1,6 +1,7 @@
 import type { DoctorFiles, DoctorFinding } from "../shared/doctor-types.ts";
 import type { PermDockConfig, RlsTable } from "../types.ts";
 
+import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
 import { outFiles } from "../core/output-files.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
@@ -434,7 +435,30 @@ export function pd105(
   });
 }
 
-const TEXT_CAST = /(?:^|[^\w"])[\w."]*id"?\s*::\s*text\b/giu;
+const KEY_TEXT = String.raw`[\w."]*id"?\s*::\s*text\b`;
+/**
+ * A key column cast to text on either side of a comparison: `=`, `<>`, `in
+ * (...)`, `= any (...)`. A cast in a select list, a `jsonb` key or an `into`
+ * reads the value and leaves the index alone.
+ */
+const TEXT_CAST = new RegExp(
+  String.raw`(?:^|[^\w"])(?:${KEY_TEXT}\s*(?:=|<>|!=|\bin\s*\(|\bis\s+(?:not\s+)?distinct\s+from\b)|(?:=|<>|!=|\bin\s*\(\s*(?!select\b)|\bis\s+(?:not\s+)?distinct\s+from)\s*${KEY_TEXT})`,
+  "giu",
+);
+
+/**
+ * A `create function` in the PermDock helper schema: PermDock's own helper,
+ * also when `supabase db schema declarative sync` copies it into a migration
+ * without the generated header. Its text casts compare a token claim or an
+ * argument with a row the user column already narrowed, on purpose.
+ */
+function helperFunction(schema: string): RegExp {
+  const name = schema.replaceAll(/[.*+?^${}()|[\]\\]/gu, String.raw`\$&`);
+  return new RegExp(
+    String.raw`^create\s+(?:or\s+replace\s+)?function\s+"?${name}"?\s*\.`,
+    "iu",
+  );
+}
 
 /**
  * PD106: a statement of the app's casts a key column to `text`, as in `id::text
@@ -446,8 +470,11 @@ export function pd106(
   config: PermDockConfig,
   files: DoctorFiles = nodeFiles,
 ): readonly DoctorFinding[] {
+  const helper = helperFunction(
+    config.rls?.schema ?? config.rls?.rbac?.schema ?? PERMDOCK_SCHEMA,
+  );
   return statementsOf(cwd, config, files)
-    .filter((statement) => !statement.generated)
+    .filter((statement) => !statement.generated && !helper.test(statement.text))
     .flatMap((statement): DoctorFinding[] => {
       const first = [...statement.text.matchAll(TEXT_CAST)][0];
       if (first === undefined) {

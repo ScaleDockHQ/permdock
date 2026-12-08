@@ -32,6 +32,7 @@ Flags
   --force                                Rewrite files with uncommitted changes too
   --retire-out <file>                    File dropping the rls.migrate.tables once nothing reads them
   --rewrite-shape                        Rewrite col in (select helper()) to col = any(array(select helper())) where an index leads with col
+  --out <file>                           With --rewrite-shape, a new migration of alter policy statements; the files under --sql stay as written
 
 Global flags
   --cwd --config --json --format --yes --effects-digest --agent --debug --color --help; see permdock --help
@@ -40,6 +41,7 @@ Examples
   permdock rls migrate --sql supabase/migrations --dry-run
   permdock rls migrate --sql supabase/migrations
   permdock rls migrate --rewrite-shape --sql supabase/schemas --dry-run
+  permdock rls migrate --rewrite-shape --sql supabase/migrations --out supabase/migrations/20260101000000_policy_shape.sql
 
 Side effects  rewrite, files
 Docs  https://permdock.com/docs/cli/rls

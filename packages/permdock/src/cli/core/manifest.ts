@@ -443,6 +443,7 @@ export const SECTIONS: readonly Section[] = [
                 "permdock rls migrate --sql supabase/migrations --dry-run",
                 "permdock rls migrate --sql supabase/migrations",
                 "permdock rls migrate --rewrite-shape --sql supabase/schemas --dry-run",
+                "permdock rls migrate --rewrite-shape --sql supabase/migrations --out supabase/migrations/20260101000000_policy_shape.sql",
               ],
               docs: "rls",
               effects: ["rewrite", "files"],

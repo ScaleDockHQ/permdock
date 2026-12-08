@@ -7,6 +7,10 @@ import { localDbUrl } from "../../src/cli/core/local-stack.ts";
 import { supabaseConfig } from "../../src/cli/supabase-config.ts";
 
 const URL = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+const BOTH = {
+  SUPABASE_EXPERIMENTAL_STACK: "1",
+  SUPABASE_EXPERIMENTAL_STACK_ENABLED: "1",
+};
 
 describe(localDbUrl, () => {
   it("reads DB_URL from supabase status --output-format json, with the named stack", async () => {
@@ -51,11 +55,8 @@ describe(localDbUrl, () => {
   });
 
   it.each([
-    ["[experimental]\nstack = true\n", { SUPABASE_EXPERIMENTAL_STACK: "1" }],
-    [
-      "[experimental.stack]\nenabled = true\n",
-      { SUPABASE_EXPERIMENTAL_STACK: "1" },
-    ],
+    ["[experimental]\nstack = true\n", BOTH],
+    ["[experimental.stack]\nenabled = true\n", BOTH],
     ["[experimental.stack]\nenabled = false\n", {}],
     ["[api]\nport = 54321\n", {}],
   ])("selects the stack backend for %j", async (toml, expected) => {
@@ -75,6 +76,23 @@ describe(localDbUrl, () => {
     } finally {
       rmSync(cwd, { recursive: true, force: true });
     }
+  });
+
+  it("asks again with the stack backend when a stack started with the variable alone is not found", async () => {
+    const seen: Readonly<Record<string, string>>[] = [];
+    const url = await localDbUrl("/project", {
+      env: {},
+      run: async (_args, _cwd, env = {}) => {
+        seen.push(env);
+        return JSON.stringify(
+          env["SUPABASE_EXPERIMENTAL_STACK_ENABLED"] === "1"
+            ? { env: { DB_URL: URL } }
+            : { _tag: "Error", error: { message: "No such container" } },
+        );
+      },
+    });
+    expect(url).toBe(URL);
+    expect(seen).toStrictEqual([{}, BOTH]);
   });
 
   it("leaves a SUPABASE_EXPERIMENTAL_STACK the caller set alone", async () => {

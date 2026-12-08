@@ -4,6 +4,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import type { PermDockConfig } from "../../src/cli/types.ts";
 
+import { replayedSeeds, seedDeltaSql } from "../../src/cli/core/seed-delta.ts";
 import { pd054 } from "../../src/cli/doctor/seeds.ts";
 import { project, removeProjects } from "./doctor-kit.ts";
 import { rlsGenerate } from "./rls-call.ts";
@@ -80,6 +81,30 @@ export const policy = definePolicy(permissions, {
       expect(finding?.message).toContain(
         `${SEEDS} seeds permdock.role_permissions with rows the policy no longer compiles to: 1 missing, such as (owner quote.read quote.read#1 organization allow); 1 stale, such as (ghost quote.read quote.read organization allow)`,
       );
+    });
+
+    it("replays a seeds delta migration onto the full seeds before it", async () => {
+      const cwd = await seeded();
+      const file = path.join(cwd, SEEDS);
+      const full = readFileSync(file, "utf8");
+      // The applied full seeds lack one row and hold one the policy dropped.
+      const older = full
+        .replace(/^ {2}\('owner', 'quote\.read'.*,\n/mu, "")
+        .replace(
+          "values\n",
+          "values\n  ('ghost', 'quote.read', 'quote.read', 'organization', 'allow'),\n",
+        );
+      writeFileSync(file, older);
+      const applied = replayedSeeds([older]);
+      expect(applied).toBeDefined();
+      const delta = seedDeltaSql(applied ?? new Map(), full, SEEDS);
+      expect(delta?.added).toBe(1);
+      expect(delta?.removed).toBe(1);
+      writeFileSync(
+        path.join(cwd, "supabase/migrations/20260101000002_permdock_seeds.sql"),
+        delta?.text ?? "",
+      );
+      expect(await pd054({ cwd, config })).toStrictEqual([]);
     });
 
     it("reads a later migration that clears the table as the latest seed", async () => {

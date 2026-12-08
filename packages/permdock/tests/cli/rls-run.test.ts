@@ -464,7 +464,11 @@ export const policy = definePolicy(permissions, {
           io: { ...io, env: { PATH: "/usr/bin" } },
           exec: (command, args) => {
             seen.push([command, ...args]);
-            return { status: 0, stdout: '{"results":[]}', stderr: "" };
+            return {
+              status: 0,
+              stdout: '{"issues":[],"checks":[]}',
+              stderr: "",
+            };
           },
         }),
       );
@@ -474,7 +478,7 @@ export const policy = definePolicy(permissions, {
       ).toStrictEqual(["security", "performance"]);
       expect(result).toMatchObject({
         code: 0,
-        output: "supabase db advisors: no security or performance findings",
+        output: "Supabase advisors: no security or performance findings",
       });
     });
 
@@ -553,6 +557,76 @@ export const policy = definePolicy(permissions, {
       expect(bound.code).toBe(0);
       expect(bound.output).toContain("post -> public.post");
       expect(bound.output).not.toContain("explain");
+    });
+
+    it("refuses a camelCase field the database table has in snake_case", async () => {
+      const snake = fakeSql((call) =>
+        call.sql.includes("indnkeyatts")
+          ? { rows: [] }
+          : {
+              rows: [
+                { target: "public.post", name: "id" },
+                { target: "public.post", name: "author_id" },
+              ],
+            },
+      );
+      const refused = await runRls(
+        input({
+          rest: ["generate"],
+          dialect: "guc",
+          out: "bind.sql",
+          db: "postgres://fake",
+          connect: snake.connect,
+        }),
+      );
+      expect(refused.code).toBe(2);
+      expect(refused.output).toContain(
+        "resource post filters on column authorId, which public.post does not have but has author_id",
+      );
+    });
+
+    it("refuses a camelCase field whose table has the snake_case column", async () => {
+      const project = mkdtempSync(path.join(TMP, "rls-run-columns-"));
+      mkdirSync(path.join(project, "supabase/migrations"), { recursive: true });
+      const migration = path.join(project, "supabase/migrations/0001_init.sql");
+      const generate = () =>
+        runRls(
+          input({
+            cwd: project,
+            rest: ["generate"],
+            dialect: "guc",
+            out: "cols.sql",
+          }),
+        );
+      try {
+        writeFileSync(
+          migration,
+          "create table public.posts (id uuid primary key, author_id uuid);",
+        );
+        const snake = await generate();
+        expect(snake.code).toBe(2);
+        expect(snake.output).toContain(
+          "resource post filters on column authorId, which public.posts does not have but has author_id; policies use a field name as the column name, so name the resource field author_id",
+        );
+        writeFileSync(
+          migration,
+          'create table public.posts (id uuid primary key);\nalter table public.posts add column "authorId" uuid;',
+        );
+        const added = await generate();
+        expect(added.code).toBe(0);
+        expect(added.output).not.toContain("filters on column");
+        writeFileSync(
+          migration,
+          "create table public.posts (id uuid primary key);",
+        );
+        const absent = await generate();
+        expect(absent.code).toBe(0);
+        expect(absent.output).toContain(
+          "resource post filters on column authorId, which public.posts does not have",
+        );
+      } finally {
+        rmSync(project, { recursive: true, force: true });
+      }
     });
 
     it("warns about a bound table that no project SQL file creates", async () => {
@@ -642,7 +716,7 @@ export const policy = definePolicy(permissions, {
       );
       expect(served.code).toBe(0);
       expect(served.output).not.toContain("index suggestion");
-      const lacking = fakeSql(reply(["id", "author_id"], []));
+      const lacking = fakeSql(reply(["id", "title"], []));
       const missing = await runRls(
         input({
           rest: ["generate"],

@@ -23,6 +23,11 @@ export type TenantPredicate = {
   readonly helper: string;
   readonly form: TenantPredicateForm;
   /**
+   * For the `subquery` form, how it is written: `in (select ...)` or `= any
+   * (select ...)`, which Postgres plans the same.
+   */
+  readonly written?: "in" | "= any";
+  /**
    * Byte offset of the `in` keyword for the `subquery` form, where a rewrite
    * starts; `-1` for the other forms.
    */
@@ -201,6 +206,7 @@ export function tenantPredicates(
             column,
             helper: selected.helper,
             form: "subquery",
+            written: node["operName"] === undefined ? "in" : "= any",
             location:
               typeof node["location"] === "number" ? node["location"] : -1,
             plain: selected.plain,

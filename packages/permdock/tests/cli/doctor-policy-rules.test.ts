@@ -51,6 +51,35 @@ describe("doctor policy rules", () => {
       expect(await policyRule("PD146", cwd, config)).toStrictEqual([]);
     });
 
+    it("names = any (select ...) as written", async () => {
+      const cwd = migration(
+        `${TABLE}${INDEX}create policy doc_read on public.doc for select to authenticated using (org_id = any (select permdock.member_organization_ids()));`,
+      );
+      expect(messages(await policyRule("PD146", cwd, config))).toStrictEqual([
+        `${MIGRATION}:3 policy doc_read on public.doc tests org_id = any (select member_organization_ids(...)), which Postgres plans as a hashed SubPlan filter, so a read without its own org_id filter scans the table`,
+      ]);
+    });
+
+    it("judges the policy a later migration altered or dropped", async () => {
+      const slow = `create policy doc_read on public.doc for select to authenticated using (org_id in (select permdock.member_organization_ids()));\n`;
+      const later = "supabase/migrations/20260102000000_shape.sql";
+      const altered = project({
+        [MIGRATION]: `${TABLE}${INDEX}${slow}`,
+        [later]: `alter policy doc_read on public.doc using (org_id = any(array(select permdock.member_organization_ids())));`,
+      });
+      expect(await policyRule("PD146", altered, config)).toStrictEqual([]);
+      const dropped = project({
+        [MIGRATION]: `${TABLE}${INDEX}${slow}`,
+        [later]: "drop policy doc_read on public.doc;",
+      });
+      expect(await policyRule("PD146", dropped, config)).toStrictEqual([]);
+      const renamedOnly = project({
+        [MIGRATION]: `${TABLE}${INDEX}${slow}`,
+        [later]: "alter policy doc_read on public.doc rename to doc_select;",
+      });
+      expect(await policyRule("PD146", renamedOnly, config)).toHaveLength(1);
+    });
+
     it("tells to create the index first when none leads with the column", async () => {
       const cwd = migration(
         `${TABLE}create policy doc_read on public.doc for select to authenticated using (org_id in (select permdock.member_organization_ids()));`,
@@ -64,6 +93,17 @@ describe("doctor policy rules", () => {
 
   describe("PD147 tenant predicate without an index", () => {
     const policy = `create policy doc_read on public.doc for select to authenticated using (org_id = any(array(select permdock.permitted_organization_ids('doc.read'))));`;
+
+    it("tells how to build the index without blocking writes on Supabase", async () => {
+      const [finding] = await policyRule(
+        "PD147",
+        migration(`${TABLE}${policy}`),
+        config,
+      );
+      expect(finding?.fix).toContain(
+        "build it first with create index concurrently if not exists doc_org_id_idx on public.doc (org_id) against the database, then commit create index if not exists doc_org_id_idx on public.doc (org_id) in a migration",
+      );
+    });
 
     it("reports a tested column no index leads with", async () => {
       expect(

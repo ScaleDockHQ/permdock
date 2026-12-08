@@ -8,11 +8,12 @@ import {
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
-import { indexLeads } from "../../src/cli/doctor/policy-rules.ts";
+import { indexLeads, policyRule } from "../../src/cli/doctor/policy-rules.ts";
 import {
   rewriteShapeSql,
   runRewriteShape,
 } from "../../src/cli/rls/rewrite-shape.ts";
+import { nodeFiles } from "../../src/cli/shared/doctor-files.ts";
 
 const TMP = path.join(import.meta.dirname, "../../tmp");
 mkdirSync(TMP, { recursive: true });
@@ -148,5 +149,94 @@ rls migrate --rewrite-shape: would rewrite 1 predicate(s) in 1 policies in 1 fil
     ).toContain(
       "using (org_id = any(array(select permdock.permitted_organization_ids('doc.read'))));",
     );
+  });
+
+  describe("on applied migrations", () => {
+    const SLOW = `create policy doc_read on public.doc for select to authenticated
+  using (org_id in (select permdock.member_organization_ids()));
+create policy doc_write on public.doc for update to authenticated
+  using (org_id in (select permdock.permitted_organization_ids('doc.update')))
+  with check (status <> 'locked');
+create policy doc_gone on public.doc for delete to authenticated
+  using (org_id in (select permdock.member_organization_ids()));
+`;
+    const FIRST = "supabase/migrations/20260101000000_doc.sql";
+    const LATER = "supabase/migrations/20260102000000_more.sql";
+
+    function project(): string {
+      const cwd = mkdtempSync(path.join(root, "history-"));
+      mkdirSync(path.join(cwd, "supabase/migrations"), { recursive: true });
+      writeFileSync(path.join(cwd, FIRST), `${TABLE}${SLOW}`);
+      writeFileSync(
+        path.join(cwd, LATER),
+        `drop policy doc_gone on public.doc;
+alter policy doc_write on public.doc with check (status <> 'archived');
+`,
+      );
+      return cwd;
+    }
+
+    const input = (cwd: string) => ({
+      cwd,
+      sql: "supabase/migrations",
+      schema: "permdock",
+      json: false,
+      now: new Date(Date.UTC(2026, 0, 1)),
+    });
+
+    it("refuses to edit applied history and names the migration to write", async () => {
+      const cwd = project();
+      const result = await runRewriteShape({ ...input(cwd), write: true });
+      expect(result).toStrictEqual({
+        code: 2,
+        output: `rls migrate --rewrite-shape: ${FIRST} is applied migration history, and a database that already ran it never runs an edit of it. Write a new migration that alters each policy instead: permdock rls migrate --rewrite-shape --sql supabase/migrations --out supabase/migrations/20260102000001_permdock_policy_shape.sql`,
+      });
+      expect(readFileSync(path.join(cwd, FIRST), "utf8")).toBe(
+        `${TABLE}${SLOW}`,
+      );
+    });
+
+    it("writes one alter policy per policy the migrations leave, and PD146 stops once it exists", async () => {
+      const cwd = project();
+      const out = "supabase/migrations/20260103000000_policy_shape.sql";
+      const config = { doctor: { migrations: ["supabase/migrations"] } };
+      expect(
+        (await policyRule("PD146", cwd, config)).map((item) => item.target),
+      ).toStrictEqual([
+        `${FIRST}:public.doc:doc_read:org_id`,
+        `${FIRST}:public.doc:doc_write:org_id`,
+      ]);
+      const dry = await runRewriteShape({ ...input(cwd), write: false, out });
+      expect(dry.output).toContain(
+        `would write 2 alter policy statement(s) for 2 predicate(s) to ${out}`,
+      );
+      expect(await policyRule("PD146", cwd, config)).toHaveLength(2);
+      const wrote = await runRewriteShape({ ...input(cwd), write: true, out });
+      expect(wrote.code).toBe(0);
+      const sql = readFileSync(path.join(cwd, out), "utf8");
+      expect(sql).toContain(`-- ${FIRST}:3
+alter policy "doc_read" on "public"."doc"
+  using (org_id = any(array(select permdock.member_organization_ids())));`);
+      expect(sql).toContain(`-- ${LATER}:2
+alter policy "doc_write" on "public"."doc"
+  using (org_id = any(array(select permdock.permitted_organization_ids('doc.update'))))
+  with check (status <> 'archived');`);
+      expect(sql).not.toContain("doc_gone");
+      expect(readFileSync(path.join(cwd, FIRST), "utf8")).toBe(
+        `${TABLE}${SLOW}`,
+      );
+      // A doctor run caches what it read per files object; this is a new run.
+      expect(
+        await policyRule("PD146", cwd, config, { ...nodeFiles }),
+      ).toStrictEqual([]);
+      const same = await runRewriteShape({ ...input(cwd), write: true, out });
+      expect(same.code).toBe(2);
+      const again = await runRewriteShape({
+        ...input(cwd),
+        write: true,
+        out: "supabase/migrations/20260104000000_policy_shape.sql",
+      });
+      expect(again.output).toContain("no policy to rewrite");
+    });
   });
 });

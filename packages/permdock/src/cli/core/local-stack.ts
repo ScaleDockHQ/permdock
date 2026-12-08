@@ -61,30 +61,57 @@ function field(value: unknown, key: string): unknown {
 }
 
 /**
- * `SUPABASE_EXPERIMENTAL_STACK=1` when the project config turns the stack
- * backend on in either shape and the variable is unset. Supabase CLI 3.5.0
- * reads only `[experimental] stack = true`, and later releases deprecate it for
- * `[experimental.stack] enabled = true`; the variable selects the backend in
- * both, so `supabase status` looks for the stack the project starts.
+ * The variables that select the Supabase CLI's stack backend. Supabase CLI
+ * 3.5.0 reads `SUPABASE_EXPERIMENTAL_STACK`; 3.6.0 deprecates it for
+ * `SUPABASE_EXPERIMENTAL_STACK_ENABLED` and prints a warning on stderr for the
+ * old name, which `localDbUrl` does not read. Drop the old name when the
+ * Supabase CLI floor is 3.6.0.
  */
-async function stackEnv(
-  cwd: string,
+const STACK_ENV: Readonly<Record<string, string>> = {
+  SUPABASE_EXPERIMENTAL_STACK: "1",
+  SUPABASE_EXPERIMENTAL_STACK_ENABLED: "1",
+};
+
+function callerChoseBackend(
   env: Readonly<Record<string, string | undefined>>,
-): Promise<Readonly<Record<string, string>>> {
-  const set = env["SUPABASE_EXPERIMENTAL_STACK"];
-  if (set !== undefined && set !== "") {
-    return {};
-  }
+): boolean {
+  return Object.keys(STACK_ENV).some((name) => {
+    const value = env[name];
+    return value !== undefined && value !== "";
+  });
+}
+
+/**
+ * Whether the project config turns the stack backend on in either shape:
+ * `[experimental] stack = true` (3.5.0) or `[experimental.stack] enabled =
+ * true` (3.6.0).
+ */
+async function configChoosesStack(cwd: string): Promise<boolean> {
   // Loaded here: every command imports this module, few pass --local.
   const { supabaseConfig } = await import("../supabase-config.ts");
-  return supabaseConfig(cwd).stack === true
-    ? { SUPABASE_EXPERIMENTAL_STACK: "1" }
-    : {};
+  return supabaseConfig(cwd).stack === true;
+}
+
+type Status = { readonly url?: string; readonly message?: string };
+
+function readStatus(stdout: string): Status {
+  const status: unknown = JSON.parse(stdout);
+  const url = field(field(status, "env"), "DB_URL");
+  if (typeof url === "string" && url !== "") {
+    return { url };
+  }
+  const message = field(field(status, "error"), "message");
+  return typeof message === "string" ? { message } : {};
 }
 
 /**
  * `DB_URL` of the local Supabase stack, from `supabase status --output-format
  * json` in `cwd`, so each git worktree's stack is found without assumed ports.
+ * The stack backend variables are set when the project config selects that
+ * backend; otherwise a status that finds no stack is asked again with them,
+ * because a stack started with `SUPABASE_EXPERIMENTAL_STACK=1` alone is
+ * invisible to a status run without it. A variable the caller set is left
+ * alone.
  */
 export async function localDbUrl(
   cwd: string,
@@ -100,30 +127,32 @@ export async function localDbUrl(
     "json",
     ...(options.stack === undefined ? [] : ["--stack", options.stack]),
   ];
-  let status: unknown;
-  try {
-    status = JSON.parse(
-      await (options.run ?? runSupabase)(
-        args,
-        cwd,
-        await stackEnv(cwd, options.env ?? process.env),
-      ),
-    );
-  } catch (error) {
-    throw new CliError(
-      "usage",
-      `PermDock CLI: --local runs supabase ${args.join(" ")}, which failed: ${error instanceof Error ? error.message : String(error)}. Install the Supabase CLI 3.2.0 or later in the project.`,
-      { code: "invalid_value", extensions: { flag: "--local" } },
-    );
+  const run = options.run ?? runSupabase;
+  const chosen = callerChoseBackend(options.env ?? process.env);
+  const stackFirst = !chosen && (await configChoosesStack(cwd));
+  const attempts: Readonly<Record<string, string>>[] = chosen
+    ? [{}]
+    : stackFirst
+      ? [STACK_ENV]
+      : [{}, STACK_ENV];
+  let status: Status = {};
+  for (const env of attempts) {
+    try {
+      status = readStatus(await run(args, cwd, env));
+    } catch (error) {
+      throw new CliError(
+        "usage",
+        `PermDock CLI: --local runs supabase ${args.join(" ")}, which failed: ${error instanceof Error ? error.message : String(error)}. Install the Supabase CLI 3.2.0 or later in the project.`,
+        { code: "invalid_value", extensions: { flag: "--local" } },
+      );
+    }
+    if (status.url !== undefined) {
+      return status.url;
+    }
   }
-  const url = field(field(status, "env"), "DB_URL");
-  if (typeof url === "string" && url !== "") {
-    return url;
-  }
-  const message = field(field(status, "error"), "message");
   throw new CliError(
     "usage",
-    `PermDock CLI: --local found no running stack${typeof message === "string" ? ` (${message})` : ""}. Start it with supabase start.`,
+    `PermDock CLI: --local found no running stack${status.message === undefined ? "" : ` (${status.message})`}. Start it with supabase start.`,
     { code: "invalid_value", extensions: { flag: "--local" } },
   );
 }

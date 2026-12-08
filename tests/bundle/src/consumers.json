@@ -15,10 +15,10 @@
   "jwt subjectFromJwt": 10095,
   "mcp createPermDock": 60864,
   "ai-sdk createPermDock": 55945,
-  "supabase/middleware createPermDock": 60213,
+  "supabase/middleware createPermDock": 60237,
   "saas client react": 28045,
   "saas client react/lazy": 28468,
   "saas client react/lazy (initial)": 18875,
-  "saas server better-supabase + next": 98869,
+  "saas server better-supabase + next": 98895,
   "openapi securityFor + permissionsExtension + problemDetails": 862
 }

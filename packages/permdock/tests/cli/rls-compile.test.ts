@@ -117,10 +117,10 @@ describe("compileGrant resource scope", () => {
     };
     const sql = usingOf(chainedPolicy, "doc.read", withProject);
     expect(sql).toContain(
-      '"folderId" in (select m."folder_id" from "folder_members" m where',
+      '"folderId" = any(array(select m."folder_id" from "folder_members" m where',
     );
     expect(sql).toContain(
-      '"projectId" in (select m."project_id" from "project_members" m where',
+      '"projectId" = any(array(select m."project_id" from "project_members" m where',
     );
     expect(usingOf(chainedPolicy, "doc.read", ctx)).not.toContain(
       "project_members",
@@ -129,11 +129,11 @@ describe("compileGrant resource scope", () => {
 
   it("keys the role resource by its id and a child row by its parent field", () => {
     expect(usingFor("folder.read")).toContain(
-      '"id" in (select m."folder_id" from',
+      '"id" = any(array(select m."folder_id" from',
     );
     const child = usingFor("file.read");
-    expect(child).toContain('"folderId" in (select m."folder_id" from');
-    expect(child).not.toContain('"id" in (select m."folder_id" from');
+    expect(child).toContain('"folderId" = any(array(select m."folder_id" from');
+    expect(child).not.toContain('"id" = any(array(select m."folder_id" from');
   });
 
   it("compiles a keyed parent hop through that resource mapping only", () => {
@@ -165,7 +165,7 @@ describe("compileGrant resource scope", () => {
       },
     );
     expect(sql).toContain(
-      '"projectId" in (select m."project_id" from "project_members" m where',
+      '"projectId" = any(array(select m."project_id" from "project_members" m where',
     );
     expect(sql).not.toContain('"orgId"');
   });

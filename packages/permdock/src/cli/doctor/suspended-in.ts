@@ -48,7 +48,7 @@ export function pd145(
       severity: "error",
       target: latest.key,
       message: `${latest.key} (${latest.file}:${String(latest.line)}) drops the rows of a suspended tenant in its membership read and then keeps only suspended tenants, so the suspended_in claim is always empty`,
-      fix: "regenerate the hook with `permdock generate --only supabaseHook` (or `permdock generate --only rls`): the reader now reads each source without its tenant suspension filter",
+      fix: "regenerate the hook with `permdock generate`, which runs the plugin that writes it (`supabaseHook`, or `rls` with `rls.split`): the reader now reads each source without its tenant suspension filter",
     },
   ];
 }
