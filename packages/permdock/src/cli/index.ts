@@ -14,6 +14,12 @@ export type {
   SupabaseHookMarker,
 } from "./sql/markers.ts";
 export { run } from "./core/run.ts";
+export { generateRlsSql } from "./rls-sql.ts";
+export type {
+  GeneratedGrantKey,
+  GeneratedRlsSql,
+  GenerateRlsSqlOptions,
+} from "./rls-sql.ts";
 export {
   PUSHED_POLICY_SCHEMA,
   parsePushedPolicy,

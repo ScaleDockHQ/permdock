@@ -1033,6 +1033,7 @@
     "catalogPath",
     "defineConfig",
     "definePlugin",
+    "generateRlsSql",
     "parseGrantsMarker",
     "parseHookMarker",
     "parsePushedPolicy",
