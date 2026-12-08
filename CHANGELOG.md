@@ -2,6 +2,196 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.43.0 (2026-12-08)
+
+- A generated policies file now opens with its policy count, its tables and the grant keys its predicates check, and `permdock rls report` ends with each grant key and the roles of the policy that hold it (`data.keyHolders` with `--json`).
+- A tenant-bound support session (`actor.tenant`) is denied `suspended` when the principal's `suspendedIn` or `disabledIn` lists the bound tenant, and `permdock.tenant(otherTenant)` under such a session denies rows of the bound tenant too, as its snapshot client does.
+- BREAKING: `CatalogFindingCode` gains `operation-reversibility-removed`, so an exhaustive `switch` over it needs a new case.
+
+  Operations describe themselves in more detail, reach MCP decisions and can be offered to a model as three discovery tools.
+
+  - **Operation meta.** `defineOperations` accepts `description`, `reversible`, `undoWindow` (seconds), `explanation` (`{ intent?, impact?, data?, rollback? }`), `tags` and `x` next to `risk`, `effects` and `title`. The `effects` list is unchanged: put an app-specific class in `tags`. The catalog (`catalog-v2.json`) lists the new fields as optional additions, with no version bump.
+  - **Approval policies.** An `ApprovalPolicy` entry may match `tags`, next to `risk` and `effects`.
+  - **Approval prompts.** `approvalPrompt` copies the operation's `description`, `reversible`, `undoWindow`, `explanation` and `tags`, and the `permdock/resend` email and the `permdock/chat-sdk` card show them.
+  - **Catalog findings.** `operationFindings` and `permdock diff` report `operation-reversibility-removed` when an operation stops being reversible.
+  - **`permdock/mcp`.** `createPermDock` takes `operations`, and a tool config may name `operation` in place of `permission`. The decision then carries the operation's name and meta, so an approval policy that matches `risk`, `effects` or `tags` applies to the MCP call, and `openWorldHint` follows the `external` effect.
+  - **Discovery tools.** `protectServer(server).registerOperationTools(tools)` in `permdock/mcp` registers `search_operations`, `describe_operation` and `call_operation`; `permdock/ai-sdk` returns the same three from `operationTools(context)` when `createPermDock` gets the `operationTools` option. Search and describe answer only the operations the caller may use, and `call_operation` is decided as a direct call of the operation it names, with argument validation and approvals.
+  - **`decidePlan(permdock, operations, calls)`.** Simulates a list of operation calls and resolves to one decision per step and the worst outcome overall. It consumes no limit and requests no approval; one approval that covers several calls is not supported.
+
+- BREAKING: `memoryLimitStore` keys now include the limit's `by` value, so in-memory limit counters reset once on upgrade.
+
+  BREAKING: a custom `LimitStore` must partition by the new `by`, `actorId` and `credentialId` fields of `LimitConsumeInput`. A store that ignores `by` fails two new `testLimitStore` checks.
+
+  Agents get an identity, a narrower delegation and their own budgets:
+
+  - `agents` on the agent adapters (`permdock/agent`, `ai-sdk`, `openai`, `claude-agent`, `eve`) takes an `AgentSource`. The run's actor is looked up by id on every instance: an unknown or suspended agent, or one another principal owns, is denied with `no-delegation`. The record's `delegation` caps the run's delegation and its `models` list narrows the model gate. `memoryAgentSource` is the in-process source and `testAgentSource` the conformance runner.
+  - `attenuate(parent, child)` returns the delegation both cover: it intersects `scopes`, `authorizationDetails` and `access` and extends `chain`.
+  - `untrusted` on the agent adapters says a run has read outside content. It sets `DecideOptions.untrusted`, an approval policy matches it with `untrusted: true`, and the decision event records it. PermDock inspects no prompts.
+  - `limit: { count, per, by }` counts per `'principal'` (the default), `'actor'` or `'credential'`. A limit by actor or credential denies with `limit-unavailable` when the call has none.
+  - `agentMemoryKey(subject)` in `permdock/agent` returns the partition key of an agent's memory, a digest over the principal, the tenant, the actor and what the delegation covers.
+
+- BREAKING: `permdock generate --only rls` writes `memberOf` with roles, the `sqlFunction` `set` form and the link capability branch as `column = any(array(select ...))` instead of `column in (select ...)`, so Postgres runs the subquery once and the index on the column serves it. The capability branch casts the claim's ids to the column's type when the resource schema gives one. Measured on 200,000 rows, a `memberOf` read went from 10.7 ms to 0.3 ms (decision 0096). Run `permdock generate --only rls`: a declarative project's schema diff (`supabase db schema declarative sync`) then writes a `drop policy` and `create policy` pair for each changed policy, and a migrations project gets the new policy text in its next generated migration. The rows each policy admits do not change.
+
+  BREAKING: `permdock generate --only rls` exits `2` when a policy filters on a field such as `organizationId` and the bound table has `organization_id` but no `organizationId`, read from the schema files or from the database with `--db-url-stdin`. Policies use a field name as the column name, so rename the field to the column. Doctor PD134 reports the same gap, and a column missing in both forms stays a note.
+
+  BREAKING: `permdock rls migrate --rewrite-shape` refuses a file under `supabase/migrations` and the other migration folders, because a database that already ran a migration never runs an edit of it. Pass `--out <file>` to write a new migration with an `alter policy` statement for each policy instead; the refusal prints the command with a suggested file name.
+
+  BREAKING: `permdock rls verify --advisors` runs `supabase issues --type security` and `--type performance`, and falls back to `supabase db advisors` on a CLI without `issues`. The Splinter lint `unindexed_foreign_keys` now names PD053, the doctor check for an unindexed foreign key, instead of PD105, and `unused_index` findings carry a note to keep an index that covers a foreign key or a policy's tenant column.
+
+  New doctor checks: PD157 warns when a permissive insert or update policy lets a role write a membership table that no `assigns` role and no `rls.assignments` guard, so a member could give themselves any role. PD158 warns when `graphql_public` is exposed in `[api] schemas` of `config.toml` or `config.jsonc` next to PermDock's policies.
+
+  Doctor fixes: PD053 compares every column of a composite foreign key in order and counts a partial index only when its predicate is the key being not null. PD054 applies a seeds delta migration onto the full seeds before it. PD106 leaves out the helpers PermDock writes into `rls.schema` and reports a key cast to text only when it is compared, not when a select list, a `jsonb` key or an `into` reads it. PD146 and PD147 judge the policy the migrations leave after `alter policy`, `drop policy` and `drop table`, PD146 names `= any (select ...)` as written, and PD147's fix and the `--rewrite-shape` index note say how to build the index on a large table without blocking writes.
+
+  `--local` sets both `SUPABASE_EXPERIMENTAL_STACK` and `SUPABASE_EXPERIMENTAL_STACK_ENABLED` when the project config turns the stack backend on, and retries `supabase status` with them when neither the config nor the environment chooses. `supabaseRealtimeRefresh` awaits `realtime.setAuth()` before it joins the private `authz:<uid>` topic, so a client that restores its session from storage no longer joins without a token and gets refused, and it refreshes once after a rejoin. `rls import` checks that each deparsed policy expression parses back to the same expression.
+
+  PD097 prints the seed paths entry in the format of the project's Supabase config, so a `config.jsonc` project gets a JSON object instead of a TOML table. The RLS output's `rbacScaffold` reminder and its header name `permdock generate` for the token hook, because `--only supabaseHook` fails when the `supabase()` plugin writes the hook.
+
+- BREAKING: `permdock init --backend supabase` and the preset builder name Supabase columns in snake_case (`org_id`, `owner_id`, `seller_id`) instead of camelCase, write one table file per resource and an `org_members` table under `supabase/schemas/public/tables/`, and configure the `supabase()` plugin with `supabase.hook.api` so `permdock generate` writes the `public.permdock_*` functions `postgrestSources` calls. A fresh Supabase project now runs `permdock collect`, `permdock generate` and `permdock doctor` without errors. Files `init` wrote before keep their names, because `init` never overwrites a file. To move an existing project, rename the columns in `policy.ts` and `data.ts` to the database's names.
+
+  BREAKING: a Supabase session outside Next.js verifies the bearer token with `verifyAuth` from `@supabase/server/core`, and a Supabase backend reads through `createAdminClient()` from the same package. The install line names `@supabase/server` next to `@supabase/supabase-js`, and `GeneratedPreset` gains `devDependencies`, `jiti` and `typescript`, which `init` prints as a second install line so the CLI can load the TypeScript files. Code that builds a `GeneratedPreset` by hand must add the field.
+
+  BREAKING: `SUPABASE_AMR` gains `oauthProvider: "oauth_provider/authorization_code"`, the method Supabase Auth writes for a token its OAuth 2.1 server issued. An exhaustive mapping over its keys needs the new key.
+
+  - `postgrestSources` treats Postgres `42883` like `PGRST202`: a dropped combined version function falls back to the two single ones instead of failing every batch.
+  - `REGISTERED_CLAIMS` gains `ref`, which auth-js types on the access token, so `supabase.hook.claims` refuses a claim of that name.
+  - PD113's fix names `supabase.auth.getClaims()` and `withClaims` from `@supabase/server` before `permdock/jwt`.
+
+- BREAKING: `permdock/better-supabase` needs better-supabase 0.100.0 or later (decision 0094). Migration: upgrade better-supabase to 0.100.0 or later. Older releases reject the config that `authorizationProvider` fills with "Invalid key" on `functions.idsReaching` or `versions.bump`. CI now validates that config against better-supabase's own config schema at the floor and at the pin.
+
+  BREAKING: `definePermDock(...).fromClaims(claims)` from `permdock/better-supabase` decodes claims as `permdock/supabase` does, through `subjectFromSupabase` and the `subject` option. It reads the hook's compact `memberships` claim and `memberships_truncated`, and accepts `null` for an anonymous caller. The `claims` option is gone from this entry; set `subject` instead.
+
+  The grants command that better-supabase doctor prints for a PermDock hook is now `permdock generate && supabase db schema declarative sync -f permdock_hook` under pg-delta, which writes the hook from `rls({ split: ["hook"] })` as well as from `supabaseHook()`. The better-supabase setup page now runs as written on a fresh project.
+
+- BREAKING: a check for a tenant in the principal's `suspendedIn` or `disabledIn` is denied with the new reason `suspended`, where it answered `no-membership` (or `no-grant` for a principal with no other membership). `DenialReason` and `AccessOutcome` each gain the member `suspended`, so an exhaustive `switch` over either stops compiling until it handles it, and `accessOutcome` answers `suspended` before `no-membership`. A granted decision does not change, a matching `deny` still answers `deny`, and RLS is unchanged. Snapshots carry `suspendedIn` and `disabledIn` on `subject.principal` as optional fields of `v: 3`, so the client answers the same reason.
+
+  BREAKING: `DenialReason` also gains `membership-policy`, which only `decideInvitation` and `decideJoin` answer. An exhaustive `switch` over `DenialReason` needs that case too.
+
+  Access lifecycle, all additive:
+
+  - `permdock/next`: `createPermDock` and `requirePermission` take `outcomes`, one handler per refusing `AccessOutcome`, such as `{ anonymous: () => redirect("/login") }`. A handler runs after `onDenied`; one that returns leaves the default interrupt in place.
+  - A refused `protectAction` result carries `outcome`, the `AccessOutcome` of the decision that refused it, and `code: "read-only-actor"` when the actor is `readOnly` and the permission writes.
+  - `resource({ self: true })` marks a resource whose rows are principals. An instance check with no row reads the principal's own row, on the server and from a snapshot.
+  - `PrincipalSource` takes an optional `display(ids)`, which answers a name per principal id. The approval prompt (`approvalPrompt(request, { display })`), MCP elicitation and access review items read it. `Principal` still carries no display field.
+  - `decideInvitation(permdock, request)` and `decideJoin(permdock, request)` decide an invitation and a join with the `decideRoleChange` rules. `TenantSettings.memberships` holds `verifiedDomains`, `defaultRole`, `joinByDomain` and `restrictInvitations`. Storing the invitation and the membership stays with the application.
+  - `accessSummary(permdock, principalId)` answers the memberships, roles and permissions one member holds in the active tenant, or `null`. `MembershipSource` takes an optional `lastUsed({ tenant, principals })`, which feeds `AccessSummary.lastUsedAt` and `AccessReviewItem.lastUsedAt`; `memoryMembershipSource(entries, { lastUsed })` answers it.
+  - `permdock/scim`: `directoryMembershipSource(store, { nestedGroups: true })` also reads the groups that hold the user's groups, 8 levels up, or `{ depth }` levels up to 32. A group counts once and a group past the bound grants nothing.
+  - Presets gain the `invitations` feature, which writes `src/invitations.ts`, and the `@permdock` registry adds the `invite-member-form` and `access-summary` recipes.
+
+- BREAKING: snapshots are wire format `v: 3` (`schemas/snapshot-v3.json`). `parseSnapshot`, `fromSnapshot`, `snapshotFromClaims` and React Native storage refuse `v: 2` with an error that says to upgrade the server that wrote it, so a client drops a cached v2 snapshot and fetches a new one. Deploy the server before the clients. PermDock Cloud reads snapshots too, so it must ship a v3 reader before it accepts snapshots from this release. The client bundle stays at `v: 2`. On the largest test policy, the snapshot of an admin with one tenant falls from 81,030 B to 28,400 B (5,160 to 3,161 gzip), and with 40 tenants from 174,423 B to 96,599 B (6,433 to 4,318 gzip).
+
+  | v2                                                            | v3                                                                                          |
+  | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+  | `v: 2`                                                        | `v: 3`                                                                                      |
+  | `conditions: [{ effect, role, to, scope, where, … }]`         | `heads: [{ effect, role, to, scope }]` and `conditions: [head]` or `[[head, { where, … }]]` |
+  | `grants: [{ permission, cond }]`                              | `grants: [[permission, cond]]`                                                              |
+  | `permissions: [{ key, scope, resource, action, meta, kind }]` | `permissions: [{ key }]`, with the fields the key, `{}` and `instance` say left out         |
+  | `assignable[].permissions: [0, 1, 2, 3]`                      | `assignable[].permissions: [[0, 3]]` for a run of three or more indexes                     |
+  | `snapshotFor(policy, user, { v: 2 })`                         | `snapshotFor(policy, user, { v: 3 })`                                                       |
+
+- BREAKING: the CLI drops two transition paths. A generate command removed in 0.26 is now an ordinary unknown command, and `--confirm` is an ordinary unknown flag (`unknown_flag`, exit 2) instead of `flag_renamed`. The `flag_renamed` reason stays in `cli-result-v2.json` because better-supabase's CLI contract defines it, but PermDock no longer sends it.
+
+  | Removed                                                     | Use instead                             |
+  | ----------------------------------------------------------- | --------------------------------------- |
+  | `permdock rls generate`                                     | `permdock generate --only rls`          |
+  | `permdock powersync generate`                               | `permdock generate --only powersync`    |
+  | `permdock openapi emit`                                     | `permdock generate --only openapi`      |
+  | `permdock gen`                                              | `permdock generate`                     |
+  | `permdock scim`, `permdock scim generate`                   | `permdock generate --only scim`         |
+  | `permdock supabase hook`, `permdock supabase hook generate` | `permdock generate --only supabaseHook` |
+  | `--confirm <digest>`                                        | `--yes --effects-digest <digest>`       |
+
+- BREAKING: the Supabase hook's default budget, `supabaseMembershipsBudget`, is 384 bytes instead of 1,024. A hook generated with this release keeps 4 UUID-keyed memberships as an array and 9 in the compact form, where 1,024 kept 11 and 28, and an `attrs` object that no longer fits is left out with `memberships_truncated: true`. Set `supabase.hook.budget: 1024` to keep the old tokens. Either way, run `permdock generate --only supabaseHook` and apply the migration; a better-supabase app also runs `permdock supabase inspect --out`.
+
+  `permdock claims size --memberships 60` measured the change for an OAuth sign-in with `tokens-only` cookies, which `@supabase/ssr` splits at 3,180 characters. At 1,024 bytes the cookie is 4,243 characters, two chunks on every request. At 384 it is 3,123, one chunk, and a claim that fills the budget makes 3,163. 384 is the largest 64-byte step that stays in one chunk: 448 needs a second chunk at two roles per membership.
+
+  New names, all opt-in:
+
+  - `definePermDock(policy, { cache: { store, waitUntil, maxStaleMs } })` in `permdock/app`, `permdock/supabase` and `permdock/better-supabase` builds the version, instance and subject caches on one staleness window. `store` is the shared `VersionStore`, and `waitUntil` receives its writes. `versions`, `instances` and `subjects` passed beside it win.
+  - `app.seed({ subject, version, fresh })` stores the authorization version and the `subject_for` record of a bootstrap read in those caches. It seeds only when `fresh` is `true`.
+  - `CustomRoleSource.rolesForMany?(tenants, context)` reads the custom roles of two or more tenants in one call. `memoryCustomRoleSource` implements it, `customRoleSource` passes a reader's through, and `testCustomRoleSource(source, { tenants })` checks it against `rolesFor`.
+  - `permdock.grantedPermissionSets({ tenants?, scope?, reachable? })` answers `grantedPermissions()` for several tenants as `{ sets, tenants }`, with each distinct list stored once.
+  - `joseTokenVerifier({ memo: true })` and `jwtSubjectResolver({ memo: true })` keep verified tokens on the verifier, at most `maxAgeMs` (60,000) and never past `exp`. `purgeKeys()` and a replaced key list empty it.
+  - `intentFor(method)` from `permdock/server` is the kernel's default intent: `read` for `GET`, `HEAD` and `OPTIONS`, `write` for every other method.
+
+- BREAKING: the Supabase token hook names an active tenant when the user stored none: the tenant of the incoming token while the user still holds it, else the user's first membership (`supabase.hook.defaultTenant: "first"`, the default). RLS and the in-process check then agree on one tenant. RLS used to return the rows of every organization a user without a stored tenant belonged to; it now returns the active organization's rows. Migration: run `permdock generate` and apply the hook migration. To keep the old reads, set `supabase.hook.defaultTenant: false`; the in-process check then still needs the tenant from the query.
+
+  The plain Supabase path, on supabase-js, `@supabase/ssr` and `@supabase/server` without better-supabase:
+
+  - `setActiveTenant(admin, { user, tenant })` from `permdock/supabase` stores the active tenant in `app_metadata`, where the hook reads it. Refresh the user's session afterwards.
+  - A read of `postgrestSources` or `definePermDock({ client })` that fails reports why: `PGRST106` names `supabase.hook.api`, and `onSourceCall` receives the error. Doctor PD159 reports a PostgREST source pointed at a schema the project does not expose.
+  - `permdock generate` no longer fails with `ENOENT` on a fresh run that writes the hook through both the `supabase()` plugin and `rls.split`, writes the manifest after the policies of the same run, holds the first seeds migration until a migration creates `permdock.role_permissions`, and prints the hook config block as JSON for `config.json` and `config.jsonc`.
+  - `betterSupabase: { enabled: false }` keeps PermDock's own hook defaults in a workspace where another package depends on better-supabase.
+  - CI tests the plain path on `@supabase/supabase-js` 2.50.0, `@supabase/ssr` 0.6.1 and `@supabase/server` 1.0.0, the floors the new page names. `@supabase/server` needs supabase-js 2.95.0.
+  - The new getting-started page, Plain Supabase, walks one tested project from the first table to RLS, the hook and server guards.
+
+- Breaking: `permdock rls migrate` writes tenant predicates as `col = any(array(select ...))`, and the doctor checks the shape and clauses of every policy.
+
+  - `rls migrate` rewrites the `row`, `membership` and `role` forms to `(col = any(array(select permdock.<helper>(...))))` instead of `(col in (select ...))`. Inside a policy, Postgres keeps the `in` form as a hashed filter over every row; the array form is one helper call and an index condition. On 100,000 rows, an unfiltered read went from about 5 ms and 839 buffers to about 0.1 ms and 8 buffers. Both forms admit the same rows.
+  - `rls migrate --rewrite-shape --sql <dir>` moves hand-written policies to the array form. `--dry-run` prints a diff and the count. It keeps comments, extra conditions and `with check`, and skips a column no index leads with, because the array form is slower there.
+  - `permdock supabase inspect` (`rls.tableReads`), PD128, PD137, `rls report` and `codemod bsb-access-tags` read a tenant select policy written as `= any(array(select ...))` or with the `_id_array` helper as `tenant`, as they read the `in` form, so moving a policy to the array form keeps its table `tenant`.
+  - PD147, `--rewrite-shape` and the helpers-only indexes count only a btree index that is not partial, or one whose only predicate is `<column> is not null`. A partial index cannot serve an unfiltered read in the array form.
+  - `permdock rls check` runs the policy rules over SQL files without a database, and exits 1 on an error.
+  - New doctor checks: PD146 (tenant predicate in the `in` form), PD147 (tenant column without an index), PD148 (`using` on insert, `with check` on select or delete), PD149 (a policy without the clause its command needs), PD150 (duplicate policy name), PD151 (a policy that reads its own table, 42P17), PD152 (a policy for a role without the table privilege its command needs), PD153 (a `realtime.messages` policy on `payload` or `event`, which Realtime never fills) and PD154 (`storage.foldername` in a Storage policy).
+  - `permdock generate --only rls` writes no deny for a role and command that no allow grants: the role holds no privilege for it, so the restrictive policy never applied.
+  - The `rls.storage.buckets` policies read the folder with `split_part` instead of `storage.foldername(name)`, the same value for every name at about a tenth of the cost per object.
+  - With `rls.helpersOnly`, `permdock generate --only rls` writes an index for each tenant column a hand-written policy tests when no index leads with it.
+  - The PD103 and PD108 fix texts suggested `any((select permitted_<scope>_id_array(...)))`, which does not parse without a cast; they now suggest the array form.
+
+  Migration: run `permdock rls check` to list the policies still in the old form and the columns without an index, add the indexes, then run `permdock rls migrate --rewrite-shape --sql supabase/schemas`. Regenerate with `permdock generate --only rls`.
+
+- Messages, generated file headers and docs now name `permdock generate --only rls` and the `rls.*` config keys instead of the `permdock rls generate` command and its flags, which no longer exist. A generated file's first line now reads `-- generated by permdock generate --only rls`, so regenerate once to clear the drift that `generate --check` reports.
+- New entry `permdock/cli/rls-sql` exports `generateRlsSql` and its types without the command runner, so a server route can import it statically and a bundler includes it; `permdock/cli` keeps re-exporting both.
+- Redact UI by role, plan and bot verdict.
+
+  - `useRedaction(permission, row)` in `permdock/react`, `permdock/react-native`, `permdock/vue` and `permdock/solid` (`redaction` in `permdock/svelte`) decides each field of a row against the snapshot: `visible(field)` and `field(field)` with `reason` and `upgrade`, for a placeholder in place of each field a grant's `fields` hides. Pair it with `pick` on the server, so a hidden value is never sent.
+  - `bot({ verified? })` is a grantee for automated visitors. It reads `context.bot` and matches every request not judged `human`, a missing verdict included, so `deny(permission, { to: bot(), fields })` fails closed. A verified Web Bot Auth signer counts as a verified bot. `permdock rls generate` refuses a grant limited to `bot()`.
+  - `permdock/botid` adds `botContext(checkBotId)`, which turns a Vercel BotID check into `{ bot }` for an adapter's `context` hook, and `botVerdictOf`. It imports nothing from `botid`.
+  - The `@permdock` registry adds the `redacted-field` and `redacted-block` recipes, which draw a blurred placeholder and never the hidden value.
+
+- The `@permdock` registry adds four recipes: `api-key-form` over `credentialPermissions`, `consent-screen` over `describeConsent`, `connected-apps` over `ConnectedClientSource` and `plan-preview` over `decidePlan`. `access-summary` takes `undefined` while the summary loads and an `error` with a `retry` control.
+
+  `permdock init --feature api-keys` writes `readKeyPermissions()` in `keys.ts` and asks for `@permdock/api-key-form`, and `--integration mcp` passes the operations to `createPermDock` in `mcp.ts`, so a tool may name an operation and `registerOperationTools` works.
+
+- The better-supabase provider's `functions.canIn` template, `permdock codemod bsb-access-tags` and the approval policies table's member check now write `col = any(array(select ...))` instead of `col in (select ...)`. Postgres runs the helper once and uses the tenant column's index, and doctor PD146 no longer reports the SQL PermDock writes. Regenerate the better-supabase policies to pick it up.
+- The repository now builds and tests on better-supabase 0.101.0; the peer floor stays 0.87.0. If you take permdock 0.43 and better-supabase 0.101.0 together, first add an index that leads with the tenant column to every app table that a generated policy covers (better-supabase doctor BS247 names the ones without it). Then run `better-supabase upgrade`, the declarative schema sync and `better-supabase add --adopt`, and rewrite your own `column in (select permdock.<helper>(...))` policies as `column = any(array(select permdock.<helper>(...)))`. better-supabase doctor BS246 reports the old form. No PermDock option changes: `tenant_ids_with` still calls PermDock's `permitted_<root>_ids_by_permission`. The Upgrade to 0.43 guide lists the steps.
+- Three additions for key forms, consent screens and connected-client lists.
+
+  - **`credentialPermissions(permdock, pick, { tenant?, kind? })`.** Turns a picker choice (`{ preset: 'read' | 'write' }`, `{ role }`, `{ pattern: 'invoice.*' }`, `{ permissions }`, or a list of them) into `{ permissions, refused }`: the permissions the subject may put on an API key, and the others with `cause` `interactive-only`, `global` or `not-held`.
+  - **`describeConsent(permdock, delegation, { operations? })`.** Lists what a delegation covers as readable entries grouped by resource, from permission and operation meta, plus `unknown`: the scopes and types that reach no permission.
+  - **`ConnectedClientSource`.** Lists and revokes the clients a principal authorised (`clientsFor`, `revoke`) and publishes each revocation to the `RevocationFeed`. `memoryConnectedClientSource` is the in-process default and `testConnectedClientSource` in `permdock/testing` is its conformance runner.
+
+- Token verification, PostgREST version reads, scaffolds, the advisors call and `generate --check`.
+
+  - `joseTokenVerifier` from `permdock/jwt` imports each JWKS key once per fetched key list instead of on every verification. An ES256 verification costs 79 to 87 µs of CPU, down from 122 to 135 µs.
+  - `postgrestSources` turns the combined `authz_versions_for` read off only when PostgREST answers `PGRST202`, the code for a function it cannot find, or when the answer has another shape. A timeout or another error falls back to the single reads for that batch alone, and a combined answer whose versions are null counts as an answer. `SupabaseRpcResult.error` gains an optional `code`.
+  - The Supabase scaffolds from `permdock init` build one server client for token checks instead of one per request, and every server `createClient` sets `autoRefreshToken: false`, `persistSession: false` and `detectSessionInUrl: false`, so no client keeps a refresh timer.
+  - `permdock rls verify --advisors` calls `supabase db advisors` with no target flag for the local stack and `--remote=<url>` for a database, instead of the deprecated `--local` and `--db-url` that Supabase CLI v4 removes.
+  - `permdock generate --check` and `--dry-run` no longer write `hook.sql`, the extra hook files or `permdock.manifest.json` from the `supabase()` and `supabaseHook()` plugins. Those files now appear in the drift report, and a stale hook makes `--check` exit 1.
+  - The docs no longer promise that the client retries a request refused with `PT401`. They show the single refresh and retry an app writes itself, and they recommend against exposing `pg_graphql` with PermDock policies.
+
+- Write hand-written RLS policies from the database types, and check them per persona.
+
+  - `permdock/rls` adds `rlsPolicies<Database>()`, a typed builder for `--helpers-only` projects. It checks tables, columns and values against the generated database types, escapes every identifier and literal, wraps `auth.uid()` and the helpers in scalar subqueries, and matches tenants with `= any(array(select ...))`. The output passes `permdock doctor`.
+  - Six presets build common tables: `ownerOnly`, `tenantMember`, `tenantRole`, `publicReadTenantWrite`, `softDeleteTenant` and `storageTenantFolder`, which reads the first path segment with `split_part`.
+  - `rls.verify.personas` declares named actors, `'anonymous'` included. `rls verify` runs every fixture as each persona, checks the outcomes a fixture states under `personas`, and prints the access matrix.
+
+- `--db-url-stdin` help names `$DATABASE_URL` and `$SUPABASE_DB_URL` only on the commands that read them (`rls measure`, `powersync verify`, `rls import` without `--sql`, `rls verify` with `--introspect`, `--tree` or `--shadow`); `rls check`, `rls report`, `doctor` and `generate` connect only with a flag.
+- `--local` finds the stack of a project whose Supabase config turns the stack backend on as `[experimental.stack] enabled = true` as well as `[experimental] stack = true`: it sets `SUPABASE_EXPERIMENTAL_STACK=1` for `supabase status` when the variable is unset. The repository now tests against Supabase CLI 3.5.0.
+- `SUPABASE_AMR` gains `recovery`, `emailSignup` (`email/signup`) and `emailChange` (`email_change`), the three methods Supabase Auth writes into the `amr` claim after a recovery, sign-up confirmation or email change link in the PKCE flow. auth-js's `AMRMethod` type lacks them (supabase/supabase-js#3046). Unknown methods still reach `principal.assurance.amr` as written.
+- `authorizer()` in `permdock/better-supabase` reads three inputs of better-supabase 0.100.0. With `runtime.sessionKey` the checks of one request scope share an instance keyed on the session and the claims' `sub`, `act` and `iat` instead of the whole claims. `context.untrusted: true` is passed to `decide` as `untrusted`, so an approval policy with `untrusted: true` answers `approval-required`. An `action` and `key()` accept a permission key of the policy, so `createAgentRuntime({ authorizer })` and `agentPermittedTools` decide each tool; before, every tool with a permission was denied. The peer floor stays 0.87.0.
+- `decidePlan(permdock, operations, calls, { untrusted: true })` decides every step with `DecideOptions.untrusted`, so an approval policy with `untrusted: true` answers a plan as it answers the calls of a run that has read outside content. `DecidePlanOptions` is the type of the new argument.
+- `definePolicy` supports managing-party scopes (`manages: <root>`, `support: { kind, forbid }`) and tenant-bound support sessions (`actor.tenant`, `actor.sessionKind`, `actor.grantRef`), parsed fail-closed by `permdock/supabase` and `permdock/jwt`. `permdock/cli` adds `rls.manages` (`managed_<root>_ids`, `managed_<root>_ids_for`, `managed_<root>_rows`, `permdock_bump_authz_version_managed`), `rls.supportSessions` (`permdock_support_live`, `permdock_support_tenant`, `permdock_support_kind`, `permdock_support_allows`), additive `supabase-manifest-v2` fields, and doctor checks `PD155` and `PD156`. `permdock/better-supabase` populates `versions.bump` and lists managing scopes in `authorizationProvider.scopes` for `better-supabase@0.100.0`.
+- `permdock doctor` and `permdock generate` parse each SQL file once per run and keep the facts they derive from it, and pg-topo's analysis for PD125, in `node_modules/.cache/permdock`, so a run over an unchanged schema reads it from there. On a project with 537 tables and 9,000 source files the doctor's peak memory fell from 3.1 GB to about 1.7 GB on a cold run and 1.2 GB when the cache is warm, and its CPU time from 52 s to 34 s cold and 16 s warm. `permdock doctor --profile` prints the time of each check, `--no-cache` and `--cache-dir` work as on `generate`, `doctor.actionGuards` accepts `*` in a name (`"tenant*Action"`), and PD116 passes a Server Action that reaches a guard through a function of the same module.
+- `permdock doctor` runs PD125's pg-topo analysis on a worker thread beside the other checks when the result is not cached, which takes it off the run's wall time.
+- `permdock generate --watch` works from the published package again. The built watch code looked for its worker next to a shared chunk at the root of `dist`, while the build writes it to `dist/cli/generate/watch-worker.js`, so every watch failed with "generate watch worker is missing from this build". Each watch cycle also loads the config with Node first, as a plain `generate` does, so a project without the optional `jiti` peer can watch.
+- `permdock init --feature api-keys` writes a `decideReadKey(permdock, id, expiresAt)` that passes the expiry to `decideCredential`. The earlier `decideReadKey(permdock, id)` asked for a key with no expiry, which the default credential settings refuse with `credential-policy` (`rule: 'no-expiry'`).
+- `permdock rls check --db-url-stdin` and `--local` also create each policy against the database in a transaction they roll back, and report the Postgres error for every policy it refuses.
+- `permdock.manifest.json` is now written the way oxfmt and Prettier format a JSON file: each array that fits in 80 columns stays on one line. A formatter run over the project no longer changes the file, so it no longer needs an ignore entry. The next `permdock generate` rewrites an existing manifest once with the same content in the new layout, and `generate --check` reports that rewrite until it runs.
+- `permdock/cli` exports `generateRlsSql(policy, options)`, which returns the SQL `permdock generate --only rls --target sql` writes, built in memory without reading a file, a database or the network: the whole script, the table policies, helpers and seeds apart, the grant keys and the warnings, or the refusal the CLI exits 2 with. The docs site uses it for the new playground at `/docs/playground`, where a definition typed in the browser shows its RLS policies, helper SQL, grant keys and each persona's in-process access.
+- `postgrestSources().customRoles`, `betterAuthCustomRoleSource` and `memoryPostgrestSources().customRoles` implement `rolesForMany`, so a subject with custom roles in several tenants costs one read instead of one per tenant. The Better Auth source reads `organizationRole` through `auth.$context.adapter` for that call and falls back to `listOrganizationRoles` per organisation.
+- `rlsPolicies({ idSet: 'id-array' })` writes `col = any((select permitted_<scope>_id_array(k))::uuid[])`. It wrote `any((select ...))` without the cast, which Postgres parses as `= any (subquery)`: the same hashed filter as `in (select ...)` that doctor PD146 reports, and a type error at run time. The new `idType` option sets the cast for a scope whose ids are not `uuid`, and the storage preset casts the array to `text[]` outside the subquery.
+- `subjectFromSupabase` and `subjectFromSupabaseClient` now return the anonymous subject for claims whose `nbf` is more than 5 seconds in the future or is not a number. `auth.getClaims()` checks `exp` and the signature but not `nbf`, so a token that is not valid yet was accepted before. The 5 second tolerance is the default of `permdock/jwt`.
+
 ## 0.42.0 (2026-12-07)
 
 - `authorizationProvider` fills better-supabase's `functions.idsReaching` from `reachable_<root>_ids_by_permission` at the root scope, so better-supabase's API key scope check accepts a key the creator reaches through a share. It needs better-supabase 0.99.0 or later to take effect.
