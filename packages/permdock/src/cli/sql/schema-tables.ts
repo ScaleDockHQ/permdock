@@ -3,6 +3,7 @@ import { join } from "node:path";
 
 import type { Policy } from "../../index.ts";
 import type { PermDockConfig, RlsTable } from "../types.ts";
+import type { SqlNode } from "./ast.ts";
 import type { SqlFactsReader } from "./memo.ts";
 
 import { isRecord } from "../../core/compact.ts";
@@ -60,11 +61,24 @@ function columnTypes(elements: unknown): Map<string, string> {
   return columns;
 }
 
-/** The `create table` statements of one file, in order, as name and columns. */
+/**
+ * The table statements of one file, in order: `create` with its columns, and
+ * the `add`, `drop` and `rename` column changes of `alter table` (a rename as
+ * old and new name).
+ */
+type TableOp = "create" | "add" | "drop" | "rename";
 type FileTables = readonly (readonly [
+  TableOp,
   string,
   readonly (readonly [string, string])[],
 ])[];
+
+const TABLE_OPS: ReadonlySet<unknown> = new Set([
+  "create",
+  "add",
+  "drop",
+  "rename",
+]);
 
 function isFileTables(value: unknown): value is FileTables {
   return (
@@ -72,9 +86,10 @@ function isFileTables(value: unknown): value is FileTables {
     value.every(
       (entry: unknown) =>
         Array.isArray(entry) &&
-        typeof entry[0] === "string" &&
-        Array.isArray(entry[1]) &&
-        entry[1].every(
+        TABLE_OPS.has(entry[0]) &&
+        typeof entry[1] === "string" &&
+        Array.isArray(entry[2]) &&
+        entry[2].every(
           (column: unknown) =>
             Array.isArray(column) &&
             typeof column[0] === "string" &&
@@ -84,10 +99,63 @@ function isFileTables(value: unknown): value is FileTables {
   );
 }
 
+function relationName(relation: unknown): string | undefined {
+  if (!isRecord(relation) || typeof relation["relname"] !== "string") {
+    return undefined;
+  }
+  const schema =
+    typeof relation["schemaname"] === "string"
+      ? relation["schemaname"]
+      : "public";
+  return `${schema}.${relation["relname"]}`;
+}
+
+/** The column changes of one `alter table`, grouped by kind in order. */
+function alterOps(table: string, cmds: unknown): FileTables {
+  const ops: (readonly [TableOp, string, (readonly [string, string])[]])[] = [];
+  for (const item of Array.isArray(cmds) ? cmds : []) {
+    const cmd: unknown = isRecord(item) ? item["AlterTableCmd"] : undefined;
+    if (!isRecord(cmd)) {
+      continue;
+    }
+    if (cmd["subtype"] === "AT_AddColumn") {
+      ops.push(["add", table, [...columnTypes([cmd["def"]])]]);
+    } else if (
+      cmd["subtype"] === "AT_DropColumn" &&
+      typeof cmd["name"] === "string"
+    ) {
+      ops.push(["drop", table, [[cmd["name"], ""]]]);
+    }
+  }
+  return ops;
+}
+
+function fileOps(node: SqlNode): FileTables {
+  const table = relationName(node.node["relation"]);
+  if (table === undefined) {
+    return [];
+  }
+  if (node.kind === "CreateStmt") {
+    return [["create", table, [...columnTypes(node.node["tableElts"])]]];
+  }
+  if (node.kind === "AlterTableStmt") {
+    return alterOps(table, node.node["cmds"]);
+  }
+  if (
+    node.kind === "RenameStmt" &&
+    node.node["renameType"] === "OBJECT_COLUMN" &&
+    typeof node.node["subname"] === "string" &&
+    typeof node.node["newname"] === "string"
+  ) {
+    return [["rename", table, [[node.node["subname"], node.node["newname"]]]]];
+  }
+  return [];
+}
+
 /** A file the parser rejects creates no table here. */
 const FILE_TABLES: SqlFactsReader<FileTables> = {
   name: "schema-tables",
-  version: 1,
+  version: 2,
   read: async (text) => {
     let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
     try {
@@ -98,40 +166,60 @@ const FILE_TABLES: SqlFactsReader<FileTables> = {
       }
       throw error;
     }
-    return nodes.flatMap((node): FileTables => {
-      const relation = node.node["relation"];
-      if (node.kind !== "CreateStmt" || !isRecord(relation)) {
-        return [];
-      }
-      const schema =
-        typeof relation["schemaname"] === "string"
-          ? relation["schemaname"]
-          : "public";
-      return [
-        [
-          `${schema}.${String(relation["relname"])}`,
-          [...columnTypes(node.node["tableElts"])],
-        ],
-      ];
-    });
+    return nodes.flatMap(fileOps);
   },
   revive: (value) => (isFileTables(value) ? value : undefined),
 };
 
+function applyOp(
+  tables: Map<string, Map<string, string>>,
+  [op, name, columns]: FileTables[number],
+): void {
+  if (op === "create") {
+    tables.set(name, new Map(columns));
+    return;
+  }
+  const table = tables.get(name);
+  if (table === undefined) {
+    return;
+  }
+  for (const [column, other] of columns) {
+    switch (op) {
+      case "add": {
+        table.set(column, other);
+        break;
+      }
+      case "drop": {
+        table.delete(column);
+        break;
+      }
+      case "rename": {
+        table.set(other, table.get(column) ?? "");
+        table.delete(column);
+        break;
+      }
+      default: {
+        const never: never = op;
+        throw new Error(`unknown table op ${String(never)}`);
+      }
+    }
+  }
+}
+
 /**
  * The tables `supabase/schemas` and `supabase/migrations` create, read from the
- * parsed `CreateStmt` nodes, in the nearest Supabase project at or above `cwd`.
- * A file the parser rejects is skipped; the generated files under `permdock/`
- * are not read.
+ * parsed `create table` statements and the column changes of `alter table`, in
+ * the nearest Supabase project at or above `cwd`. A file the parser rejects is
+ * skipped; the generated files under `permdock/` are not read.
  */
 export async function schemaTables(cwd: string): Promise<SchemaTables> {
   const tables = new Map<string, Map<string, string>>();
   const supabase = supabaseDir(cwd);
   for (const dir of ["schemas", "migrations"]) {
     for (const file of sqlFiles(join(cwd, supabase, dir))) {
-      const created = await sqlFacts(FILE_TABLES, readFileSync(file, "utf8"));
-      for (const [name, columns] of created) {
-        tables.set(name, new Map(columns));
+      const ops = await sqlFacts(FILE_TABLES, readFileSync(file, "utf8"));
+      for (const op of ops) {
+        applyOp(tables, op);
       }
     }
   }

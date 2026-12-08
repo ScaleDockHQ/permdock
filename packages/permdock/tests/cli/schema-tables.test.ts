@@ -10,7 +10,14 @@ import {
   schemaTables,
   withSchemaDefaults,
 } from "../../src/cli/sql/schema-tables.ts";
-import { definePermissions, definePolicy, resource } from "../../src/index.ts";
+import {
+  allow,
+  definePermissions,
+  definePolicy,
+  principal,
+  resource,
+  role,
+} from "../../src/index.ts";
 
 const permissions = definePermissions({
   teamMember: resource({ actions: ["read"] }),
@@ -137,6 +144,61 @@ describe(withSchemaDefaults, () => {
     expect(findings.map((finding) => finding.target)).toStrictEqual([
       "rls.tables.ghost",
     ]);
+  });
+
+  it("follows added, dropped and renamed columns through the migrations", async () => {
+    const cwd = project(`
+create table public.doc (id uuid primary key, a text, b text);
+alter table public.doc add column c text, drop column a;
+alter table only public.doc rename column b to d;
+`);
+    const tables = await schemaTables(cwd);
+    expect([...(tables.get("public.doc")?.keys() ?? [])]).toStrictEqual([
+      "id",
+      "c",
+      "d",
+    ]);
+  });
+
+  it("reports a field whose column the bound table lacks as PD134", async () => {
+    const owned = definePermissions({ note: resource({ actions: ["read"] }) });
+    const camel = definePolicy(owned, {
+      scopes: { organization: { key: "organization_id" } },
+      roles: [
+        role("member", [
+          allow(owned.note.read, { where: { ownerId: principal.id } }),
+        ]),
+      ],
+      subject: () => null,
+    });
+    const run = async (sql: string) =>
+      pd134({
+        cwd: project(sql),
+        config: { policy: "./policy.ts", rls: {} },
+        policy: () => Promise.resolve(camel),
+      });
+    const snake = await run(
+      "create table public.notes (id uuid primary key, organization_id text, owner_id uuid);",
+    );
+    expect(
+      snake.map(({ severity, target, message }) => ({
+        severity,
+        target,
+        message,
+      })),
+    ).toStrictEqual([
+      {
+        severity: "warning",
+        target: "note.ownerId",
+        message:
+          "resource note filters on column ownerId, which public.notes does not have but has owner_id, so the generated policies name a column that may not exist",
+      },
+    ]);
+    expect(
+      await run(
+        'create table public.notes (id uuid primary key, organization_id text, "ownerId" uuid);',
+      ),
+    ).toStrictEqual([]);
   });
 
   it("suggests rls.seeds: 'view' for a pg-delta project as PD135", () => {

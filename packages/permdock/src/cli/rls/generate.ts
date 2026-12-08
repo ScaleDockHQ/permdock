@@ -11,7 +11,13 @@ import { renamedKeys } from "../../core/permission-registry.ts";
 import { policyRowConditionKeys } from "../../core/row-conditions.ts";
 import { listPermissions } from "../../index.ts";
 import { describeError, exitCodeOfError } from "../core/errors.ts";
-import { withSchemaDefaults } from "../sql/schema-tables.ts";
+import {
+  missingColumnText,
+  missingPolicyColumns,
+  qualifiedTable,
+  schemaColumnsOf,
+} from "../sql/policy-columns.ts";
+import { schemaTables, withSchemaDefaults } from "../sql/schema-tables.ts";
 import { schemaWrites } from "../sql/schema-writes.ts";
 import { tableNames } from "../sql/tables.ts";
 import {
@@ -81,6 +87,25 @@ function refused(output: string): GenerateOutcome {
   return { code: 2, output, text: "" };
 }
 
+/**
+ * The refusal for policy columns the bound table lacks while it has their
+ * snake_case form, else the notes for columns it lacks outright.
+ */
+function columnCheck(
+  rowColumns: Parameters<typeof missingPolicyColumns>[0],
+  columnsOf: Parameters<typeof missingPolicyColumns>[1],
+): { readonly refusal?: string; readonly notes: readonly string[] } {
+  const missing = missingPolicyColumns(rowColumns, columnsOf);
+  const renamed = missing.filter((item) => item.snake !== undefined);
+  if (renamed.length > 0) {
+    return {
+      refusal: `generate --only rls: ${renamed.map(missingColumnText).join("; ")}`,
+      notes: [],
+    };
+  }
+  return { notes: missing.map(missingColumnText) };
+}
+
 export async function runRlsGenerate(
   given: RlsGenerateInput,
 ): Promise<GenerateOutcome> {
@@ -140,7 +165,16 @@ export async function runRlsGenerate(
       ),
     );
   }
+  const rowColumns = helpersOnly ? [] : generated.compiled.rowColumns;
   if (input.db === undefined) {
+    const columns = columnCheck(
+      rowColumns,
+      schemaColumnsOf(await schemaTables(input.cwd)),
+    );
+    if (columns.refusal !== undefined) {
+      return refused(columns.refusal);
+    }
+    warnings.push(...columns.notes);
     indexes = withoutServedTargets(
       indexes,
       await indexKeysFromProject(input.cwd),
@@ -167,6 +201,19 @@ export async function runRlsGenerate(
           `generate --only rls: ${missing.map((binding) => `resource ${binding.resource} is bound to ${binding.table}, which the database does not have`).join("; ")}; name the table in rls.tables, or set rls.tables.<resource>: false for a resource with no table`,
         );
       }
+      const found = new Map(
+        Object.entries(facts.columns).map(([table, names]) => [
+          qualifiedTable(table),
+          new Set(names),
+        ]),
+      );
+      const columns = columnCheck(rowColumns, (table) =>
+        found.get(qualifiedTable(table)),
+      );
+      if (columns.refusal !== undefined) {
+        return refused(columns.refusal);
+      }
+      warnings.push(...columns.notes);
       const pruned = pruneIndexTargets(indexes, facts);
       indexes = pruned.targets;
       warnings.push(...pruned.warnings);
