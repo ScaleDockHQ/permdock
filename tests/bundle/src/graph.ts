@@ -77,6 +77,7 @@ export const ENTRIES = {
   "./testing/saas": "testing/saas/index.js",
   "./testing/saas/permissions": "testing/saas/permissions.js",
   "./cli": "cli/index.js",
+  "./cli/rls-sql": "cli/rls-sql.js",
   "./cli/plugins/rls": "cli/plugins/rls.js",
   "./cli/plugins/supabase-hook": "cli/plugins/supabase-hook.js",
   "./cli/plugins/powersync": "cli/plugins/powersync.js",
@@ -101,6 +102,7 @@ export type Entry = keyof typeof ENTRIES;
 const NODE_ONLY_ENTRIES = [
   "./terminal",
   "./cli",
+  "./cli/rls-sql",
   "./cli/plugins/rls",
   "./cli/plugins/supabase-hook",
   "./cli/plugins/powersync",

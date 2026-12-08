@@ -14,7 +14,7 @@ import { isSupabaseSchemas, schemasRefusal } from "../supabase-schemas.ts";
 import { runRlsAdvisors } from "./advisors.ts";
 import { describeExplain } from "./explain.ts";
 import { runRlsGenerate } from "./generate.ts";
-import { readTableIndexFacts } from "./indexes.ts";
+import { readTableIndexFacts } from "./index-facts.ts";
 import {
   diffMixed,
   diffRls,

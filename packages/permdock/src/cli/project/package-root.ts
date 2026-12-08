@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { readJsonFile } from "../files.ts";
+import { readJsonFile } from "../files-base.ts";
 
 let cached: string | undefined;
 

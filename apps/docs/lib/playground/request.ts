@@ -65,7 +65,7 @@ export async function handlePlaygroundRequest(
       `The playground reads at most ${String(SQL_BODY_LIMIT)} bytes.`,
     );
   }
-  return Response.json(await playgroundSql(text), {
+  return Response.json(playgroundSql(text), {
     headers: { "Cache-Control": "no-store" },
   });
 }

@@ -167,7 +167,7 @@ A command that writes files takes `--dry-run` to print the plan, or `--check` to
 `generateRlsSql(policy, options)` returns the SQL `permdock generate --only rls --target sql` writes, without reading or writing a file, opening a database or using the network. A server can call it on a policy it built from data, which is how the [playground](/docs/playground) shows the helpers, seeds and grant keys for a definition typed in the browser.
 
 ```ts
-import { generateRlsSql } from "permdock/cli";
+import { generateRlsSql } from "permdock/cli/rls-sql";
 
 const result = generateRlsSql(policy, {
   rls: { tables: { invoice: "public.invoices" } },
@@ -182,7 +182,7 @@ if (result.ok) {
 
 `options.rls` takes the `rls` section of `permdock.config.ts`, and `dialect` defaults to `rls.dialect`, then `supabase`. With `helpersOnly: true` the result has the helpers and seeds and no table policies, as `--helpers-only` writes them. `text` is the whole script, and `warnings` holds what the CLI prints to stderr.
 
-`permdock/cli` is a Node entry and its graph reaches the whole command runner, so a bundler that follows dynamic imports, such as Turbopack, cannot bundle it. Load it at run time instead, for example `import(/* turbopackIgnore: true */ "permdock/cli")`, and copy the package into the deployment with your framework's file tracing.
+Import it from `permdock/cli/rls-sql`, a Node entry with the generator and its types only: its graph imports no package and none of the command runner, so Turbopack and other bundlers include it in a server route like any other module. `permdock/cli` re-exports the same function and types, but its graph reaches the whole command runner, which a bundler cannot follow.
 
 ## How the CLI reads definitions
 

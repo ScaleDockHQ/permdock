@@ -6,6 +6,8 @@ import { DOCS_BASE } from "./docs-base.ts";
 import { CLI_ERRORS_URL, isActionRequired, isRetryable } from "./errors.ts";
 import { cliVersion } from "./version.ts";
 
+export { nonEmptyOr } from "./non-empty.ts";
+
 export const CLI_RESULT_SCHEMA =
   "https://permdock.com/schemas/cli-result-v2.json" as const;
 
@@ -251,9 +253,4 @@ export function sarifLog(
     null,
     2,
   )}\n`;
-}
-
-/** `text`, or `fallback` when `text` is empty. */
-export function nonEmptyOr<T>(text: string, fallback: T): string | T {
-  return text === "" ? fallback : text;
 }

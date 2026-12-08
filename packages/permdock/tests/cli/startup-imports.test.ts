@@ -70,7 +70,7 @@ describe("CLI startup", () => {
     expect(staticGraph("cli/core/version.ts")).toStrictEqual({
       files: [
         "cli/core/version.ts",
-        "cli/files.ts",
+        "cli/files-base.ts",
         "cli/project/package-root.ts",
       ],
       packages: [],

@@ -79,3 +79,14 @@ describe("modules an app may bundle from permdock/cli", () => {
     expect(reached(entry).has(TABLE)).toBe(false);
   });
 });
+
+describe("the permdock/cli/rls-sql entry a server route bundles", () => {
+  // `files.ts` walks directories with paths Turbopack cannot scope, which made
+  // it trace the whole project into the route; `pg.ts` loads the pg peer.
+  it.each(["src/cli/files.ts", "src/cli/pg.ts"])(
+    "does not reach %s",
+    (module) => {
+      expect(reached("src/cli/rls-sql.ts").has(module)).toBe(false);
+    },
+  );
+});

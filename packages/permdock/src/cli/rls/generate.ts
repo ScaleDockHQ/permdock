@@ -32,12 +32,13 @@ import { isPolicyLoadFailure, loadGeneratePolicy } from "./generate-load.ts";
 import { generateOptions, isRefusal, splitsPart } from "./generate-options.ts";
 import { generateSql } from "./generate-sql.ts";
 import { generatedFiles, writeGenerated } from "./generate-write.ts";
+import { readTableIndexFacts } from "./index-facts.ts";
 import {
   indexKeysFromProject,
   tablesFromProject,
   withoutServedTargets,
 } from "./index-scan.ts";
-import { pruneIndexTargets, readTableIndexFacts } from "./indexes.ts";
+import { pruneIndexTargets } from "./indexes.ts";
 import { readOnlyActorKinds } from "./policies.ts";
 import { rowConditionCoverage } from "./row-coverage.ts";
 import { levelKeys } from "./rows.ts";

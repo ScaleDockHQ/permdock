@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
-import { tempPathFor } from "../files.ts";
+import { tempPathFor } from "../files-base.ts";
 import { CliError } from "./errors.ts";
 
 /** A file a command writes, relative to the working directory or absolute. */

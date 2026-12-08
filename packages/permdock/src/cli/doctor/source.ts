@@ -35,6 +35,7 @@ export const SERVER_SPECIFIERS = [
   "permdock/chat-sdk",
   "permdock/claude-agent",
   "permdock/clerk",
+  "permdock/cli/rls-sql",
   "permdock/cloud",
   "permdock/convex",
   "permdock/delivery",

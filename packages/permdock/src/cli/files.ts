@@ -1,9 +1,7 @@
-import { randomBytes } from "node:crypto";
 import {
   existsSync,
   globSync,
   mkdirSync,
-  readFileSync,
   readdirSync,
   realpathSync,
   renameSync,
@@ -12,6 +10,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, extname, join, relative, resolve } from "node:path";
+
+import { tempPathFor } from "./files-base.ts";
+
+export { readJsonFile, tempPathFor } from "./files-base.ts";
 
 const SOURCE_EXT: ReadonlySet<string> = new Set([
   ".ts",
@@ -238,18 +240,6 @@ export function doctorSrcPath(config: {
 }
 
 /** The parsed JSON at `path`; throws when it is unreadable or not JSON. */
-export function readJsonFile(path: string): unknown {
-  return JSON.parse(readFileSync(path, "utf8"));
-}
-
-/**
- * A temp name beside `path` that no other write in any process shares: the
- * process id and 48 random bits. Two writes of one target in one run stage
- * different files, and the module keeps no counter.
- */
-export function tempPathFor(path: string): string {
-  return `${path}.permdock-${String(process.pid)}-${randomBytes(6).toString("hex")}.tmp`;
-}
 
 const TEMP_SUFFIX = /\.permdock-\d+-[0-9a-f]{12}\.tmp$/u;
 
