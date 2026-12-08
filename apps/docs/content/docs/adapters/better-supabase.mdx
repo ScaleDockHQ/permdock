@@ -344,7 +344,9 @@ The adapter maps the request this way:
 - `context.tenant` selects the active tenant only among the memberships the claims hold. A tenant with no membership is no tenant.
 - `resource.properties` is the row, and `decide` treats it as untrusted data: a `claims` or `memberships` key in it changes nothing. A row better-supabase loaded itself (`source: "loaded"`) skips schema validation; a row from the request (`source: "input"`, or no `source`) is validated against the resource schema.
 - `resource.change` is a write. A create (`{ next }`) decides on the new values. An update (`{ current, next }`) decides on the stored row and on the stored row with `next` over it, so a condition must hold before and after the write. Both are validated.
-- A throw, a value that is not a PermDock permission and an unknown role deny.
+- `action` is a permission of the policy or its key. better-supabase names a tool's permission by key, from the provider's `operations` or the agent runtime's `permissions`; `key()` answers the key for both forms and throws for a key the policy does not define.
+- `context.untrusted: true` is `decide`'s `untrusted` option, so an [approval policy](/docs/adapters/approvals#approval-policies-as-data) with `untrusted: true` answers `approval-required` ([agent tools](#agent-tools)). Any other value is ignored.
+- A throw, a value that is neither a PermDock permission nor a key of the policy, and an unknown role deny.
 
 | PermDock outcome    | better-supabase outcome                                                                            |
 | ------------------- | -------------------------------------------------------------------------------------------------- |
@@ -352,7 +354,7 @@ The adapter maps the request this way:
 | `denied`            | `denied` with the permission key and the first denial reason as the reason                         |
 | `approval-required` | `approval-required` with the approval token as `approval.id` ([Approval resume](#approval-resume)) |
 
-`evaluations` builds one PermDock instance per caller and tenant, so a list that checks each row costs one instance. `permissions: true` on a resource needs `operations`, a map from a table to the permission of each of `list`, `get`, `create`, `update` and `delete`; without it such a resource is refused. Pass `subject` to change the claim names and `options` for the sources and sinks of each instance (`customRoles`, `sink`, `limits`). `tenant`, `actor`, `delegation`, `session` and `intent` always come from the verified request.
+`evaluations` builds one PermDock instance per caller and tenant, so a list that checks each row costs one instance. With better-supabase's `runtime.memo`, the checks of one request scope share that instance. From better-supabase 0.100.0 the memo key is `runtime.sessionKey` (user, Auth session and authorization version) with the claims' `sub`, `act` and `iat`, the tenant and the intent, so a scope that passes a new claims object for the same token builds no second instance. An earlier release, an API key and a support session send no `sessionKey` and key on the canonical claims ([decision 0064](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0064-authorizer-claims-key-per-scope.md)). `permissions: true` on a resource needs `operations`, a map from a table to the permission of each of `list`, `get`, `create`, `update` and `delete`; without it such a resource is refused. Pass `subject` to change the claim names and `options` for the sources and sinks of each instance (`customRoles`, `sink`, `limits`). `tenant`, `actor`, `delegation`, `session` and `intent` always come from the verified request.
 
 ### Options
 
@@ -1261,6 +1263,47 @@ PermDock's own SQL helpers (`permitted_<scope>_ids`, `permdock_has`, the table p
 
 better-supabase's `createAgentRuntime({ toolApproval })` from `better-supabase/ai-sdk/agents` takes an AI SDK tool-approval function and combines it with the tenant's `ask` tools; the stricter answer wins. `toolApproval` and `composeToolApproval(...)` from [`permdock/ai-sdk`](/docs/adapters/ai-sdk) are such functions: a call PermDock answers `approval-required` asks for the user's approval, and a denied call is refused. `tests/better-supabase/agents.test-d.ts` type-checks the pairing.
 
+### Agent tools
+
+From better-supabase 0.100.0, `createAgentRuntime` and `agentPermittedTools` take the server's `authorizer` and check each tool's permission through it:
+
+```ts title="src/lib/agents.ts"
+import {
+  agentPermittedTools,
+  agentRunContext,
+  createAgentRuntime,
+} from "better-supabase/ai-sdk/agents";
+import { authorizer } from "permdock/better-supabase";
+import { policy } from "../policy";
+
+const toolAuthorizer = authorizer({ policy, options: { approvalPolicies } });
+const permissions = { update_invoice: "invoice.update", current_time: false };
+
+const runtime = createAgentRuntime({
+  agent,
+  model,
+  tools,
+  caller,
+  authorizer: toolAuthorizer,
+  context: ctx.db.$context,
+  permissions,
+  untrusted: (run) => readExternalContent(run),
+});
+
+const shown = await agentPermittedTools(toolAuthorizer, Object.keys(tools), {
+  run: agentRunContext(agent, caller, Object.keys(tools)),
+  context: ctx.db.$context,
+  permissions,
+});
+```
+
+- `context` is the verified request context. Its `memo` and `sessionKey` reach the authorizer as the runtime, so the tool list and every tool call of the request share one instance per tenant and intent.
+- A tool's permission is a key: the provider's `operations` entry `ai.tool.<name>` first, then `permissions`. `false` marks a public tool. A tool with no permission, or with a key the policy does not define, is hidden and refused.
+- `untrusted` answers whether the run has read [outside content](/docs/concepts/agents#outside-content). better-supabase sends it as `context.untrusted`, and an approval policy with `untrusted: true` then answers `approval-required`: the tool stays in the `agentPermittedTools` list and the call waits for the user.
+- A tool check has no row (`resource` is `{ type: "ai_tool", id }`), so a row condition is not decided here. Check the row in the tool's `execute` with `decide`.
+
+`tests/integration/src/better-supabase-agent-tools.test.ts` runs the list against better-supabase 0.100.0.
+
 For Eve agents, `strictestApproval` from `better-supabase/eve` (0.81.0 or later) combines `permdock/eve`'s `approvalFor` with `approvalPolicy` and `tenantToolApproval` on one tool ([Eve with better-supabase](/docs/adapters/eve#use-with-better-supabase)).
 
 ## Agent and team claims
@@ -1344,6 +1387,7 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 | `versions`                                                         | 0.31.0     | 0.84.0          | The hook's `authz_version_for` when `authzVersion` is on.                                                                                                                                        |
 | `versions.bump`                                                    | 0.43.0     | 0.100.0         | `<hook schema>.permdock_bump_authz_version_for({users})` when the manifest lists `authzVersionBump`; keeps `partners` and `sessions` version bumps on PermDock's table.                          |
 | `scopes` (managing scope)                                          | 0.43.0     | 0.100.0         | Lists managing scopes (`manages: <root>`) alongside tenant scopes while keeping `tenantScope` on the root scope; `partner_can`, `partner_tenants` and `add_partner_member` read PermDock grants. |
+| `runtime.sessionKey`, `context.untrusted`, key as `action`         | 0.43.0     | 0.100.0         | Read by `authorizer()` when better-supabase sends them ([authorizer](#authorizer), [agent tools](#agent-tools)); 0.87.0 sends none.                                                              |
 | `functions.idsReaching`                                            | 0.42.0     | 0.99.0          | Names `reachable_<root>_ids_by_permission({permission})` at the root scope, so an API key may carry a key the creator reaches through a share.                                                   |
 | `wildcards`                                                        | 0.31.0     | 0.84.0          | `'none'` with a catalog whose keys hold no `*`.                                                                                                                                                  |
 | `operations[].approval`                                            | 0.31.0     | 0.84.0          | `<resource>:<action>` floors from the catalog's `approvals`.                                                                                                                                     |
