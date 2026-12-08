@@ -95,6 +95,7 @@ export function evaluate(
         ? given
         : subjectForPermission(given, permission.key),
       scopes,
+      given.principal?.unheldTenant ?? given.principal?.tenant,
     ),
     permission,
     options,
