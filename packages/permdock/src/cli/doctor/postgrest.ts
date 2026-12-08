@@ -49,7 +49,7 @@ export function pd083(
       code: "PD083",
       severity: "error",
       message: `${rel(cwd, user.file)} uses postgrestSources and ${rel(cwd, subject.file)} defines subject_for but no authz_version_for, so every version read fails and claimsFirst denies`,
-      fix: "run permdock supabase hook generate (with supabase.hook.api for the PostgREST wrappers) and apply the migration it writes",
+      fix: "run permdock generate --only supabaseHook (with supabase.hook.api for the PostgREST wrappers) and apply the migration it writes",
     },
   ];
 }

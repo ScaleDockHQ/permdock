@@ -36,7 +36,7 @@ export type ImportedFieldColumn = {
   readonly denies: readonly ImportedGrant[];
 };
 
-/** A `<table>_visible` view in the shape `rls generate --fields views` writes. */
+/** A `<table>_visible` view in the shape `rls.fields: 'views'` writes. */
 export type ImportedFieldView = {
   readonly view: string;
   readonly table: string;
@@ -234,10 +234,10 @@ async function grantsOf(
 }
 
 /**
- * Reads back the field views `rls generate --fields views` writes: a
- * `security_invoker` `<table>_visible` whose restricted columns are `case when
- * <mask> then col end`, either inline or through the `<table>_visible_fields`
- * companion it joins. Other views are ignored.
+ * Reads back the field views `rls.fields: 'views'` writes: a `security_invoker`
+ * `<table>_visible` whose restricted columns are `case when <mask> then col
+ * end`, either inline or through the `<table>_visible_fields` companion it
+ * joins. Other views are ignored.
  */
 export async function fieldViewsFromSql(
   sql: string,

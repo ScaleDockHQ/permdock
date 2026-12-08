@@ -406,8 +406,8 @@ describe("rls suspension", () => {
       );
       expect(code).toBe(0);
       expect(sql).not.toContain("custom_access_token_hook(event jsonb)");
-      expect(sql).toContain("permdock supabase hook generate");
-      expect(output).toContain("permdock supabase hook generate");
+      expect(sql).toContain("permdock generate --only supabaseHook");
+      expect(output).toContain("permdock generate --only supabaseHook");
       expect(sql).not.toMatch(/service_role/iu);
     });
 

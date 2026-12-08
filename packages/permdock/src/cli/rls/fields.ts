@@ -208,7 +208,7 @@ export function fieldViews(
     const names = schemaColumns(policy, resource);
     if (names === undefined) {
       throw configError(
-        `PermDock CLI: --fields ${options.mask === true ? "mask" : "views"} needs the ${resource} schema's JSON Schema (Standard JSON Schema) to list the columns of ${table}`,
+        `PermDock CLI: rls.fields: '${options.mask === true ? "mask" : "views"}' needs the ${resource} schema's JSON Schema (Standard JSON Schema) to list the columns of ${table}`,
       );
     }
     const key = policy.resources.get(resource)?.id ?? "id";
@@ -247,7 +247,7 @@ export function fieldViews(
       );
     } else if (!options.revokeColumns) {
       warnings.push(
-        `field view ${view}: ${table} still returns ${hidden.join(", ")} to direct reads; add --revoke-columns so clients read through the view`,
+        `field view ${view}: ${table} still returns ${hidden.join(", ")} to direct reads; set rls.revokeColumns: true so clients read through the view`,
       );
     }
     views.push({

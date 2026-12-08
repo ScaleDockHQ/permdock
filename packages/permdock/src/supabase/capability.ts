@@ -36,8 +36,9 @@ function isSecret(
 /**
  * Exchanges a verified link subject (from `subjectFromCapability`) for a
  * short-lived Supabase access token with role `anon` and the capability in a
- * `capability` claim, which `permdock rls generate --capabilities` policies
- * read. `undefined` for any subject that is not a live link.
+ * `capability` claim, which `permdock generate --only rls with
+ * rls.capabilities` policies read. `undefined` for any subject that is not a
+ * live link.
  */
 export async function exchangeCapability(
   subject: Subject,

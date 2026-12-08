@@ -240,7 +240,7 @@ describe("rls fields", () => {
       const alone = await generate(cwd, ["--revoke-columns"]);
       expect(alone.code).toBe(2);
       expect(alone.stderr).toContain(
-        "--revoke-columns needs --fields views or mask",
+        "rls.revokeColumns needs rls.fields views or mask",
       );
     });
 
@@ -286,7 +286,7 @@ export const permissions = definePermissions({
       );
       expect(result.code).not.toBe(0);
       expect(`${result.stdout}${result.stderr}`).toContain(
-        "--fields views needs the invoice schema's JSON Schema",
+        "rls.fields: 'views' needs the invoice schema's JSON Schema",
       );
     });
   });

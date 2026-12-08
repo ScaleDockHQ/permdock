@@ -3,7 +3,7 @@ title: login
 description: permdock login, logout and whoami sign a person in to the PermDock Cloud platform issuer with the OAuth device flow or a loopback redirect, store the credentials outside the repository, and revoke them on logout.
 ---
 
-`permdock login` signs a person in at the platform issuer, `https://permdock.com/api`, and stores the token for [cloud pull](/docs/cli/cloud), [rls generate --project](/docs/cli/rls#generate-from-a-cloud-project) and, with `--scope catalog:write`, [cloud push](/docs/cli/cloud). `permdock logout` revokes the token and deletes it; `permdock whoami` prints which credential the CLI would use.
+`permdock login` signs a person in at the platform issuer, `https://permdock.com/api`, and stores the token for [cloud pull](/docs/cli/cloud) and, with `--scope catalog:write`, [cloud push](/docs/cli/cloud). `permdock logout` revokes the token and deletes it; `permdock whoami` prints which credential the CLI would use.
 
 ## Usage
 

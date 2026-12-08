@@ -89,9 +89,14 @@ export type RlsPoliciesOptions = {
   /**
    * `array` (default) writes `col = any(array(select
    * permitted_<scope>_ids(k)))`; `id-array` writes `col = any((select
-   * permitted_<scope>_id_array(k)))`, which needs the set helpers.
+   * permitted_<scope>_id_array(k))::<idType>[])`, which needs the set helpers.
    */
   readonly idSet?: RlsIdSet;
+  /**
+   * The scope id type `id-array` casts the helper's array to: `uuid` (the
+   * default) or the type in `rls.scopeTypes`.
+   */
+  readonly idType?: string;
   /** Prefix each policy with `drop policy if exists`, for a migration. */
   readonly drop?: boolean;
 };
@@ -212,7 +217,7 @@ function checkName(name: string): void {
   }
 }
 
-/** The `create policy` statement, in the layout `rls generate` writes. */
+/** The `create policy` statement, in the layout the RLS generator writes. */
 function policySql(policy: Omit<RlsPolicy, "sql">, drop: boolean): string {
   const name = rlsIdent(policy.name, "policy name");
   const on = `${rlsIdent(policy.schema, "schema")}.${rlsIdent(policy.table, "table")}`;
@@ -288,6 +293,9 @@ function policiesSql(policies: readonly RlsPolicy[]): string {
   return `${policies.map((policy) => policy.sql).join("\n\n")}\n`;
 }
 
+/** A built-in type name: `uuid`, `text`, `bigint`, `integer`. */
+const ID_TYPE = /^[a-z][a-z0-9_]*$/u;
+
 /**
  * The policy builder for `DB`, the type `supabase gen types` writes. Table and
  * column names are checked against it; without it every name is a string.
@@ -300,9 +308,15 @@ export function rlsPolicies<DB = UntypedDatabase>(
     scope: options.scope ?? "tenant",
     user: options.user ?? "auth",
     idSet: options.idSet ?? "array",
+    idType: options.idType ?? "uuid",
     drop: options.drop ?? false,
   });
   rlsIdent(resolved.helpers, "helpers schema");
+  if (!ID_TYPE.test(resolved.idType)) {
+    throw new TypeError(
+      `PermDock: rlsPolicies idType must be a type name, got ${JSON.stringify(resolved.idType)}`,
+    );
+  }
   return Object.freeze({
     options: resolved,
     policy: <T extends RlsTableName<DB>>(

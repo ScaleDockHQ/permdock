@@ -9,6 +9,19 @@ import { jsonData } from "./envelope.ts";
 describe("doctor", () => {
   afterEach(removeProjects);
 
+  it("prints each check's time on stderr with --profile and leaves stdout alone", async () => {
+    const cwd = miniAppCopy();
+    const argv = ["doctor", "--json", "--only", "imports,naming", "--no-cache"];
+    const plain = await run(argv, { cwd });
+    const profiled = await run([...argv, "--profile"], { cwd });
+    expect(profiled.stdout).toBe(plain.stdout);
+    expect(profiled.code).toBe(plain.code);
+    expect(profiled.stderr).toMatch(
+      /doctor profile: check, time, heap after the check\n {2}PD00[18] +\d+ ms +\d+ MB\n {2}PD00[18] +\d+ ms +\d+ MB\n {2}total +\d+ ms, peak RSS \d+ MB/u,
+    );
+    expect(plain.stderr).not.toContain("doctor profile");
+  });
+
   describe("doctor checks", () => {
     it("PD001 reports a client file importing a server entry", async () => {
       const cwd = miniAppCopy();

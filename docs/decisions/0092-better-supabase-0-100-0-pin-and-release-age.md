@@ -1,4 +1,4 @@
-# 0091. better-supabase 0.100.0 is the catalog pin and skips the release age; the floor stays 0.87.0
+# 0092. better-supabase 0.100.0 is the catalog pin and skips the release age; the floor stays 0.87.0
 
 - Status: accepted
 - Date: 2026-12-07

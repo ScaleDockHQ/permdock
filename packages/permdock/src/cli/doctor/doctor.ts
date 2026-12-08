@@ -28,6 +28,7 @@ import { listSourceFiles, rel } from "../files.ts";
 import { pgConnector } from "../pg.ts";
 import { loadProject } from "../project/project.ts";
 import { runSkillsInstall } from "../skills.ts";
+import { withSqlMemo } from "../sql/memo.ts";
 import { withSchemaDefaults } from "../sql/schema-tables.ts";
 import { pd045, pd074, pd127, pd136 } from "../supabase-config.ts";
 import { attrsPlan } from "../supabase-hook/claims.ts";
@@ -129,7 +130,7 @@ import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
 import { pd138 } from "./truncated-users.ts";
 
-export type { DoctorFinding, DoctorSeverity } from "../shared/doctor-types.ts";
+export type { DoctorFinding } from "../shared/doctor-types.ts";
 
 /** Static checks over the Supabase migrations; `--only sql` runs them alone. */
 const SQL_CHECKS = [
@@ -668,7 +669,7 @@ function dedupe(findings: readonly DoctorFinding[]): readonly DoctorFinding[] {
   return out;
 }
 
-export async function runDoctor(input: {
+export type DoctorRunInput = {
   readonly cwd: string;
   readonly config: PermDockConfig;
   readonly only: readonly string[];
@@ -684,7 +685,24 @@ export async function runDoctor(input: {
   /** From `--db-url-stdin`: the checks that run SQL connect to it. */
   readonly db?: string;
   readonly connect?: SqlConnect;
-}): Promise<CommandResult> {
+  /**
+   * Where SQL facts persist between runs, keyed on content hash; without it
+   * they last for this run.
+   */
+  readonly cacheDir?: string;
+  /** Print each check's time and the heap after it to stderr. */
+  readonly profile?: boolean;
+};
+
+/**
+ * Runs the selected checks. Every check reads SQL through one memo, so a file
+ * several checks read is parsed once.
+ */
+export function runDoctor(input: DoctorRunInput): Promise<CommandResult> {
+  return withSqlMemo({ cacheDir: input.cacheDir }, () => doctorRun(input));
+}
+
+async function doctorRun(input: DoctorRunInput): Promise<CommandResult> {
   const wanted = new Set(input.only.map((item) => item.toLowerCase()));
   const unknown = unknownOnly(wanted);
   if (unknown !== undefined) {
@@ -731,6 +749,7 @@ export async function runDoctor(input: {
 
   const collected: DoctorFinding[] = [];
   const judged = new Set<string>();
+  const timings: CheckTiming[] = [];
   for (const check of DOCTOR_CHECKS) {
     if (check.when !== undefined && !check.when(input.config)) {
       continue;
@@ -740,13 +759,24 @@ export async function runDoctor(input: {
         judged.add(check.code);
       }
       const level = overrides.get(check.code);
+      const started = performance.now();
       const found = dedupe(await check.run(project));
+      if (input.profile === true) {
+        timings.push({
+          code: check.code,
+          ms: performance.now() - started,
+          heap: process.memoryUsage().heapUsed,
+        });
+      }
       collected.push(
         ...(level === undefined || level === "off"
           ? found
           : found.map((finding) => ({ ...finding, severity: level }))),
       );
     }
+  }
+  if (input.profile === true) {
+    input.io.stderr(formatProfile(timings));
   }
   const { findings, ignored, wrote } = settleBaseline({
     cwd: input.cwd,
@@ -782,6 +812,35 @@ export async function runDoctor(input: {
       findingOf({ ...item, docs: `${DOCS_BASE}/doctor#checks` }),
     ),
   };
+}
+
+type CheckTiming = {
+  readonly code: string;
+  readonly ms: number;
+  /** `heapUsed` in bytes once the check returned. */
+  readonly heap: number;
+};
+
+const MB = 1024 * 1024;
+
+/**
+ * `--profile`: the checks slowest first. A check that is first to read the
+ * sources, the policy or the SQL files pays for the read; the checks after it
+ * reuse what it read.
+ */
+function formatProfile(timings: readonly CheckTiming[]): string {
+  const total = timings.reduce((sum, timing) => sum + timing.ms, 0);
+  const lines = [
+    "doctor profile: check, time, heap after the check",
+    ...timings
+      .toSorted((left, right) => right.ms - left.ms)
+      .map(
+        (timing) =>
+          `  ${timing.code.padEnd(6)} ${String(Math.round(timing.ms)).padStart(7)} ms ${String(Math.round(timing.heap / MB)).padStart(6)} MB`,
+      ),
+    `  total  ${String(Math.round(total)).padStart(7)} ms, peak RSS ${String(Math.round((process.resourceUsage().maxRSS * 1024) / MB))} MB`,
+  ];
+  return lines.join("\n");
 }
 
 /**

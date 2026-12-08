@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { customRoleRecord } from "../../src/core/custom-role-record.ts";
 import { expandSnapshot } from "../../src/core/snapshot-compact.ts";
+import { expandedSnapshotFor } from "../../src/core/snapshot-for.ts";
 import {
   getPermDockSync,
   fromSnapshot,
@@ -52,7 +53,7 @@ describe(snapshotFor, () => {
     const actual = snapshotFor(policy, alice, {
       tenant: "acme",
       now: Temporal.Instant.from(expected.issuedAt),
-      v: 2,
+      v: 3,
     });
     expect(actual).toStrictEqual(expected);
   });
@@ -161,7 +162,7 @@ describe(snapshotFor, () => {
   });
 
   it("builds an anonymous snapshot for a null user", () => {
-    const snapshot = snapshotFor(policy, null, { v: 2 });
+    const snapshot = snapshotFor(policy, null, { v: 3 });
     expect(snapshot.subject.principal).toBeNull();
     expect(
       expandSnapshot(snapshot).grants.filter(
@@ -170,12 +171,13 @@ describe(snapshotFor, () => {
     ).toStrictEqual([]);
   });
 
-  it("refuses a wire version it does not write, v 1 included", () => {
-    // SAFETY: deliberately the dropped version, which snapshotFor must refuse.
-    const v1 = 1 as unknown as 2;
-    expect(() => snapshotFor(policy, alice, { v: v1 })).toThrow(
-      /version 2 only/u,
-    );
+  it("refuses a wire version it does not write, v 1 and v 2 included", () => {
+    // SAFETY: deliberately the dropped versions, which snapshotFor must refuse.
+    for (const dropped of [1, 2] as unknown as 3[]) {
+      expect(() => snapshotFor(policy, alice, { v: dropped })).toThrow(
+        /version 3 only/u,
+      );
+    }
   });
 
   it("rejects async mappers instead of returning a promise", () => {
@@ -224,5 +226,22 @@ describe(mayAccess, () => {
         tenant: "acme",
       }),
     ).toBe(true);
+  });
+
+  describe("snapshot wire v3", () => {
+    it("reads back through JSON as the flat form it was written from", () => {
+      const options = { tenant: "acme", tenants: "all" as const };
+      const flat = expandedSnapshotFor(policy, alice, options);
+      const wire = snapshotFor(policy, alice, {
+        ...options,
+        now: Temporal.Instant.from(flat.issuedAt),
+      });
+      const read = expandSnapshot(parseSnapshot(JSON.stringify(wire)));
+      expect(JSON.stringify(read.grants)).toBe(JSON.stringify(flat.grants));
+      expect(JSON.parse(JSON.stringify(read.assignable))).toStrictEqual(
+        JSON.parse(JSON.stringify(flat.assignable)),
+      );
+      expect(wire.heads.length).toBeLessThanOrEqual(wire.conditions.length);
+    });
   });
 });

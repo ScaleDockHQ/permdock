@@ -1,14 +1,14 @@
 ---
 title: powersync
-description: permdock powersync generate compiles the policy's read grants into PowerSync Sync Streams, and verify checks that no stream syncs a row the policy denies.
+description: permdock generate --only powersync compiles the policy's read grants into PowerSync Sync Streams, and permdock powersync verify checks that no stream syncs a row the policy denies.
 ---
 
 ```bash
-permdock powersync generate [--out sync-config.yaml] [--check] [--policy <module>]
+permdock generate --only powersync [--check] [--policy <module>]
 permdock powersync verify [--db-url-stdin] [--fixtures rls.fixtures.json] [--policy <module>]
 ```
 
-`generate` writes an edition 3 [Sync Streams](https://docs.powersync.com/sync/streams/overview) file with one auto-subscribed stream per synced resource. Each stream's `queries` are the ways a user may read a row: one query per allow grant of the read permission, and one per role source of the membership table. The tables and memberships come from `rls`: `rls.tables`, and per scope its `rls.memberships` table, else its `rls.membershipSources`. That is the same `database`-mode mapping [`permdock rls generate`](/docs/cli/rls) reads.
+There is no `permdock powersync generate` command: `permdock generate --only powersync` runs the `powersync()` plugin, and `powersync({ out })` or `powersync.out` names the file. `generate` writes an edition 3 [Sync Streams](https://docs.powersync.com/sync/streams/overview) file with one auto-subscribed stream per synced resource. Each stream's `queries` are the ways a user may read a row: one query per allow grant of the read permission, and one per role source of the membership table. The tables and memberships come from `rls`: `rls.tables`, and per scope its `rls.memberships` table, else its `rls.membershipSources`. That is the same `database`-mode mapping [`permdock generate --only rls`](/docs/cli/rls) reads.
 
 ```ts
 // permdock.config.ts
@@ -48,10 +48,10 @@ streams:
       - "SELECT * FROM jobs WHERE jobs.organization_id IN (SELECT organization_users.organization_id FROM organization_users INNER JOIN roles ON roles.id = organization_users.role_id WHERE organization_users.user_id = auth.user_id() AND roles.key IN ('admin'))"
 ```
 
-| Flag             | Values   | Default                                  | Effect                                                                                                                                                        |
+| Key or flag      | Values   | Default                                  | Effect                                                                                                                                                        |
 | ---------------- | -------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--out`          | a path   | `powersync.out`, else `sync-config.yaml` | Where `generate` writes and what `verify` compares                                                                                                            |
-| `check`          | flag     | off                                      | `generate`: exit `1` when the file on disk is stale; write nothing. The command is `permdock generate --check`.                                               |
+| `--out`          | a path   | `powersync.out`, else `sync-config.yaml` | `verify`: the file it compares. `generate` writes `powersync({ out })` or `powersync.out`                                                                     |
+| `check`          | flag     | off                                      | `generate`: exit `1` when the file on disk is stale; write nothing. The command is `permdock generate --only powersync --check`.                              |
 | `--db-url-stdin` | flag     | off                                      | `verify`: read the connection string from stdin and run every stream query against that database per fixture (default `DATABASE_URL`, then `SUPABASE_DB_URL`) |
 | `--local`        | flag     | off                                      | `verify`: connect to the local Supabase stack, `DB_URL` from `supabase status`                                                                                |
 | `--stack`        | a name   | none                                     | `verify`: with `--local`, the named stack of this worktree                                                                                                    |

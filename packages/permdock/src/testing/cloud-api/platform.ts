@@ -443,7 +443,7 @@ export const PLATFORM_PATHS: Readonly<Record<string, Node>> = {
     parameters: [PROJECT_ID],
     ...read(
       "policy:read",
-      "The pushed catalog, manifest and policy, for permdock cloud pull and rls generate --project",
+      "The pushed catalog, manifest and policy, for permdock cloud pull",
       {
         "200": limited("The pushed policy", ref("ProjectPolicy")),
         "404": problem(

@@ -209,7 +209,7 @@ function snapshotGrant(
 
 function docSnapshot(extra: Partial<ExpandedSnapshot> = {}): Snapshot {
   return compactSnapshot({
-    v: 2,
+    v: 3,
     issuedAt: "1970-01-01T00:00:01Z",
     subject: {
       principal: {
@@ -424,7 +424,10 @@ describe("fromSnapshot instance surface", () => {
       ["custom", true],
     ]);
     expect(withEntries.assignableRoles({ tenant: "t2" })).toStrictEqual([]);
-    expect(withEntries.assignablePermissions()).toStrictEqual([permission]);
+    // The wire drops the leaf's non-enumerable kind; the reader puts it back as a plain field.
+    expect(withEntries.assignablePermissions()).toStrictEqual([
+      { ...permission, kind: permission.kind },
+    ]);
     expect(withEntries.assignablePermissions({ tenant: "t2" })).toStrictEqual(
       [],
     );

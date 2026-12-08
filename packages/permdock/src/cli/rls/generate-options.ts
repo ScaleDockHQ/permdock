@@ -102,7 +102,7 @@ export type RlsGenerateInput = {
   readonly io: CliIo;
 };
 
-/** A flag or config combination `rls generate` refuses with exit code 2. */
+/** A flag or config combination the RLS generator refuses with exit code 2. */
 export type Refusal = { readonly refusal: string };
 
 export function isRefusal(value: object): value is Refusal {
@@ -125,16 +125,12 @@ export function generateOptions(
     fieldsMode !== "views" &&
     fieldsMode !== "mask"
   ) {
-    return {
-      refusal: `rls generate --fields must be views or mask (got ${fieldsMode})`,
-    };
+    return { refusal: `rls.fields must be views or mask (got ${fieldsMode})` };
   }
   const revokeColumns =
     input.revokeColumns === true || rls?.revokeColumns === true;
   if (revokeColumns && fieldsMode === undefined) {
-    return {
-      refusal: "rls generate --revoke-columns needs --fields views or mask",
-    };
+    return { refusal: "rls.revokeColumns needs rls.fields views or mask" };
   }
   return { fieldsMode, revokeColumns };
 }

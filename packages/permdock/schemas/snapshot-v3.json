@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://permdock.com/schemas/snapshot-v2.json",
-  "title": "PermDock snapshot v2",
-  "description": "A compact Snapshot as /snapshot serves it. Grant terms that repeat are stored once in `conditions` without their membership; each grant names its permission and references its terms by index, or as `[term, memberships]` with the indexes of the principal memberships it holds through. An id list used by more than one `in` condition is stored once in `lists` and referenced as `{ \"list\": n }`. `assignable` entries reference `permissions` by index. A membership that carries only scope, id, roles and via is written `[shape, id]` with its scope, roles and via in `shapes`. `requires` holds, once per key, where each `requires` key is held; a client places it back into the grants that list the key. `bundle` names the client bundle the snapshot leaves its vocabulary, scopes, shared grants or bit-set `typeLevel` to; a client with another bundle resolves no grant. `parseSnapshot` validates it and `readSnapshot` flattens it. Signed as a vnd.permdock.snapshot+jwt, issuedAt and expiresAt move to iat and exp and the rest is the snapshot claim. Version 1 is refused. Unknown properties are allowed so a v2 minor release can add one.",
+  "$id": "https://permdock.com/schemas/snapshot-v3.json",
+  "title": "PermDock snapshot v3",
+  "description": "A compact Snapshot as /snapshot serves it. Each distinct effect, role, grantee and scope is stored once in `heads`. Grant terms that repeat are stored once in `conditions` without their membership, as a `heads` index or as `[head, rest]` with the other terms; each grant is `[permission, cond]` and references its terms by index, or as `[term, memberships]` with the indexes of the principal memberships it holds through. An id list used by more than one `in` condition is stored once in `lists` and referenced as `{ \"list\": n }`. `assignable` entries reference `permissions` by index, or by `[from, to]` for a run of indexes. A `permissions` entry leaves out `resource` and `action` when its key is `<resource>.<action>`, `scope` when it is the key with each `.` as `:`, `meta` when it is empty and `kind` when it is `instance`. A membership that carries only scope, id, roles and via is written `[shape, id]` with its scope, roles and via in `shapes`. `requires` holds, once per key, where each `requires` key is held; a client places it back into the grants that list the key. `bundle` names the client bundle the snapshot leaves its vocabulary, scopes, shared grants or bit-set `typeLevel` to; a client with another bundle resolves no grant. `parseSnapshot` validates it and `readSnapshot` flattens it. Signed as a vnd.permdock.snapshot+jwt, issuedAt and expiresAt move to iat and exp and the rest is the snapshot claim. Version 1 is refused. Unknown properties are allowed so a v2 minor release can add one.",
   "type": "object",
   "required": [
     "v",
@@ -11,11 +11,12 @@
     "roles",
     "grants",
     "tenants",
-    "conditions"
+    "conditions",
+    "heads"
   ],
   "properties": {
     "v": {
-      "const": 2
+      "const": 3
     },
     "issuedAt": {
       "$ref": "#/$defs/instant"
@@ -104,14 +105,13 @@
     "grants": {
       "type": "array",
       "items": {
-        "type": "object",
-        "required": ["permission", "cond"],
-        "properties": {
-          "permission": {
+        "type": "array",
+        "prefixItems": [
+          {
             "type": "string",
             "minLength": 1
           },
-          "cond": {
+          {
             "anyOf": [
               {
                 "type": "integer",
@@ -158,7 +158,9 @@
               }
             ]
           }
-        }
+        ],
+        "items": false,
+        "minItems": 2
       }
     },
     "tenants": {
@@ -215,8 +217,27 @@
           "permissions": {
             "type": "array",
             "items": {
-              "type": "integer",
-              "minimum": 0
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 2
+                }
+              ]
             }
           }
         }
@@ -237,10 +258,36 @@
     "delegated": {
       "$ref": "#/$defs/strings"
     },
+    "heads": {
+      "type": "array",
+      "description": "Each distinct effect, role, grantee and scope, once.",
+      "items": {
+        "$ref": "#/$defs/head"
+      }
+    },
     "conditions": {
       "type": "array",
       "items": {
-        "$ref": "#/$defs/terms"
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 0
+          },
+          {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "$ref": "#/$defs/rest"
+              }
+            ],
+            "items": false,
+            "minItems": 2
+          }
+        ]
       }
     },
     "static": {
@@ -286,9 +333,16 @@
           "items": {
             "type": "array",
             "prefixItems": [
-              { "type": "string" },
-              { "type": ["integer", "null"], "minimum": 0 },
-              { "type": "string" }
+              {
+                "type": "string"
+              },
+              {
+                "type": ["integer", "null"],
+                "minimum": 0
+              },
+              {
+                "type": "string"
+              }
             ],
             "items": false,
             "minItems": 3
@@ -315,7 +369,23 @@
         "required": ["key"],
         "properties": {
           "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "scope": {
             "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "meta": {
+            "type": "object"
+          },
+          "kind": {
+            "enum": ["instance", "collection"]
           }
         }
       }
@@ -449,7 +519,15 @@
         }
       }
     },
-    "terms": {
+    "digest": {
+      "type": "string",
+      "pattern": "^sha-256:"
+    },
+    "bits": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]*$"
+    },
+    "head": {
       "type": "object",
       "required": ["effect", "role", "to"],
       "properties": {
@@ -472,22 +550,6 @@
             }
           ]
         },
-        "where": {
-          "type": "object"
-        },
-        "check": {
-          "type": "object"
-        },
-        "approval": {
-          "anyOf": [
-            {
-              "const": "human"
-            },
-            {
-              "type": "object"
-            }
-          ]
-        },
         "scope": {
           "anyOf": [
             {
@@ -501,6 +563,28 @@
                   "type": "string"
                 }
               }
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "rest": {
+      "type": "object",
+      "properties": {
+        "where": {
+          "type": "object"
+        },
+        "check": {
+          "type": "object"
+        },
+        "approval": {
+          "anyOf": [
+            {
+              "const": "human"
+            },
+            {
+              "type": "object"
             }
           ]
         },
@@ -564,14 +648,6 @@
           "description": "The `where` already holds the placed requirement; the client does not place it again."
         }
       }
-    },
-    "digest": {
-      "type": "string",
-      "pattern": "^sha-256:"
-    },
-    "bits": {
-      "type": "string",
-      "pattern": "^[A-Za-z0-9_-]*$"
     }
   }
 }

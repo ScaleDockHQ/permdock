@@ -18,7 +18,7 @@ A distinct-approver refusal is not a single decision, so it lives in `testApprov
 
 The expectations are never computed by the engine. Every suite runs the same cases through its own surface and compares against the hand-written outcome, so a bug in `decide` cannot make its own test pass. `client: false` marks a case that depends on a quota store or an approval, which a snapshot client cannot see; `clientOutcome` records where the client is deliberately stricter (a closure deny fails closed in a snapshot).
 
-`saasSchemaSql` and `saasSeedSql` create the same domain in Postgres, with RLS forced on the row tables and policies from `permdock rls generate`. `signSaasToken` signs ES256 access tokens under a test-only key; never reuse that key outside tests.
+`saasSchemaSql` and `saasSeedSql` create the same domain in Postgres, with RLS forced on the row tables and policies from `permdock generate --only rls`. `signSaasToken` signs ES256 access tokens under a test-only key; never reuse that key outside tests.
 
 ## Runners
 

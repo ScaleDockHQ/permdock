@@ -400,13 +400,7 @@ export async function run(
         .filter((child) => child.kind === "group" || child.hidden !== true)
         .map((child) => child.name);
       const where = command === "" ? "permdock" : `permdock ${command}`;
-      const replacement = replacedGenerate(
-        [...resolved.path, resolved.unknown].join(" "),
-      );
-      const hint =
-        replacement === undefined
-          ? `${suggestion(resolved.unknown, names)} Commands: ${names.join(", ")}.`
-          : ` Did you mean permdock ${replacement}?`;
+      const hint = `${suggestion(resolved.unknown, names)} Commands: ${names.join(", ")}.`;
       return fail(
         new CliError(
           "usage",
@@ -515,21 +509,6 @@ export async function run(
         new CliError("usage", `--cwd ${cwd} is not a directory`, {
           code: "invalid_value",
         }),
-      );
-    }
-    if (removedConfirm(tokens)) {
-      return fail(
-        new CliError(
-          "usage",
-          "--confirm was removed. Use --yes --effects-digest <digest> instead.",
-          {
-            code: "flag_renamed",
-            extensions: {
-              flag: "--confirm",
-              suggestion: "--yes --effects-digest <digest>",
-            },
-          },
-        ),
       );
     }
     let leaf: Leaf;
@@ -731,36 +710,6 @@ export async function run(
     }
     return done(result.code);
   }
-}
-
-/** The one replacement for a generate command 0.26 removed. */
-function replacedGenerate(command: string): string | undefined {
-  switch (command) {
-    case "rls generate":
-      return "generate --only rls";
-    case "powersync generate":
-      return "generate --only powersync";
-    case "openapi emit":
-      return "generate --only openapi";
-    case "gen":
-      return "generate";
-    case "scim":
-    case "scim generate":
-      return "generate --only scim";
-    case "supabase hook":
-    case "supabase hook generate":
-      return "generate --only supabaseHook";
-    default:
-      return undefined;
-  }
-}
-
-/** `--confirm` before `--`: removed in favour of `--yes --effects-digest`. */
-function removedConfirm(tokens: readonly string[]): boolean {
-  const end = tokens.indexOf("--");
-  return (end === -1 ? tokens : tokens.slice(0, end)).some(
-    (token) => token === "--confirm" || token.startsWith("--confirm="),
-  );
 }
 
 /** A report as the error document's `data`: an object as is, else `{ result }`. */

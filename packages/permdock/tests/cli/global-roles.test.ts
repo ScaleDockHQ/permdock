@@ -188,7 +188,7 @@ export default {
       );
       expect(result.code).toBe(2);
       expect(result.stdout + result.stderr).toContain(
-        "rls generate --rbac supabase creates its own user_roles",
+        "rls({ rbacScaffold: 'supabase' }) creates its own user_roles",
       );
     });
   });

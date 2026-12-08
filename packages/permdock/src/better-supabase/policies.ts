@@ -56,8 +56,8 @@ export type AccessPolicyOptions = AccessScope &
          */
         readonly policy: Policy;
         /**
-         * The schema `rls generate` put the helpers in (`rls.schema`). Default
-         * `permdock`.
+         * The schema the RLS generator put the helpers in (`rls.schema`).
+         * Default `permdock`.
          */
         readonly schema?: string;
         readonly manifest?: undefined;
@@ -103,7 +103,7 @@ function checkedKey(
   const key = permission.key;
   if (SPLIT_KEY.test(key)) {
     throw new TypeError(
-      `PermDock: ${where} "${key}" is one part of a permission split by row condition. Use the policies \`permdock rls generate\` writes for it.`,
+      `PermDock: ${where} "${key}" is one part of a permission split by row condition. Use the policies \`permdock generate --only rls\` writes for it.`,
     );
   }
   const entry = facts(key);
@@ -114,7 +114,7 @@ function checkedKey(
   }
   if (entry.rowConditions) {
     throw new TypeError(
-      `PermDock: ${where} "${key}" has row conditions (rowConditions: true), which the SQL helpers don't check, so the policy would grant every object in the scope. Use the policies \`permdock rls generate\` writes for it.`,
+      `PermDock: ${where} "${key}" has row conditions (rowConditions: true), which the SQL helpers don't check, so the policy would grant every object in the scope. Use the policies \`permdock generate --only rls\` writes for it.`,
     );
   }
   const grantScope = scope === "platform" ? "global" : scope;
@@ -187,9 +187,9 @@ function target(options: AccessPolicyOptions): {
 
 /**
  * A better-supabase bucket `policy` that checks PermDock permissions with the
- * `rls generate` helpers at `scope`. The helpers check role and scope only, so
- * a permission with row conditions (`rowConditions: true` in the catalog, or a
- * conditioned grant in `policy`), or one not granted at `scope`, throws.
+ * the RLS generator helpers at `scope`. The helpers check role and scope only,
+ * so a permission with row conditions (`rowConditions: true` in the catalog, or
+ * a conditioned grant in `policy`), or one not granted at `scope`, throws.
  */
 export function bucketPolicy(
   access: BucketAccess,

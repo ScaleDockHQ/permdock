@@ -180,14 +180,8 @@ describe("rls run", () => {
     );
 
     it.each([
-      [
-        { target: "kysely" },
-        "rls generate --target must be drizzle, sql or prisma",
-      ],
-      [
-        { dialect: "mysql" },
-        "rls generate --dialect (or rls.dialect) must be supabase, neon or guc",
-      ],
+      [{ target: "kysely" }, "rls({ target }) must be drizzle, sql or prisma"],
+      [{ dialect: "mysql" }, "rls.dialect must be supabase, neon or guc"],
     ])("refuses generate with %j", async (flags, output) => {
       expect(
         await runRls(input({ rest: ["generate"], ...flags })),
@@ -715,7 +709,7 @@ export const policy = definePolicy(permissions, {
       [
         { migrate: { helpers: {} } },
         { sql: "migrations", fields: "columns" },
-        "rls generate --fields must be views or mask (got columns)",
+        "rls.fields must be views or mask (got columns)",
       ],
     ])("refuses rls %j with %j", async (rls, flags, output) => {
       expect(
@@ -861,7 +855,7 @@ export const policy = definePolicy(permissions, {
       ],
       [
         { db: "postgres://fake", fields: "columns" },
-        "rls generate --fields must be views or mask (got columns)",
+        "rls.fields must be views or mask (got columns)",
       ],
     ])("refuses %j", async (flags, output) => {
       expect(

@@ -75,9 +75,9 @@ to permdock.manifest.json without a path; --check exits 1 when that file differs
 `;
 
 /**
- * The hook part of `rls generate --split`: `rls.out` with `{part}` replaced by
- * `hook`, when `rls.split` lists `hook`, or, without `rls.split`, when that
- * file carries the hook marker.
+ * The hook part of `rls.split`: `rls.out` with `{part}` replaced by `hook`,
+ * when `rls.split` lists `hook`, or, without `rls.split`, when that file
+ * carries the hook marker.
  */
 function splitHookOut(cwd: string, config: PermDockConfig): string | undefined {
   const out = config.rls?.out;
@@ -96,9 +96,8 @@ function splitHookOut(cwd: string, config: PermDockConfig): string | undefined {
 }
 
 /**
- * `supabase.hook.out`, else the hook part of `rls generate --split`, else
- * pg-delta's per-schema path under pg-delta, else
- * `supabase/permdock-hook.sql`.
+ * `supabase.hook.out`, else the hook part of `rls.split`, else pg-delta's
+ * per-schema path under pg-delta, else `supabase/permdock-hook.sql`.
  */
 export function hookOut(
   cwd: string,
@@ -285,7 +284,7 @@ function loadHookPolicy(cwd: string, config: PermDockConfig): Promise<Policy> {
   return requirePolicy(
     cwd,
     config.policy,
-    "supabase hook generate needs policy in permdock.config.ts",
+    "the supabaseHook plugin needs policy in permdock.config.ts",
   );
 }
 
@@ -411,7 +410,7 @@ export async function runSupabase(input: {
   if (input.grantsOut !== undefined && schemas.mode !== "migra") {
     return {
       code: 2,
-      output: `supabase hook generate --grants-out is for --schemas migra: ${schemas.mode === "pg-delta" ? "pg-delta keeps the grants in the hook file" : "a hand-written migration keeps its grants"}, so drop --grants-out`,
+      output: `supabaseHook({ grantsOut }) is for schemas: 'migra': ${schemas.mode === "pg-delta" ? "pg-delta keeps the grants in the hook file" : "a hand-written migration keeps its grants"}, so drop --grants-out`,
     };
   }
   const scopes = await loadScopes(input.cwd, input.config);

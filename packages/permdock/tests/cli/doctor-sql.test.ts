@@ -248,7 +248,7 @@ revoke execute on function auth_checks.require_sso(jsonb) from public, anon;`;
         `${MIGRATION}:2 hook claim function auth_checks.require_sso returns any user's claims and can be executed by authenticated`,
       ]);
       expect(findings[0]?.fix).toBe(
-        "regenerate the hook (permdock rls generate), which revokes it, or add revoke all on function billing.feature_claims(uuid) from public, anon, authenticated;",
+        "regenerate the hook (permdock generate --only rls), which revokes it, or add revoke all on function billing.feature_claims(uuid) from public, anon, authenticated;",
       );
       const revoked = migration(
         `${create}\nrevoke all on function billing.feature_claims(uuid) from public, anon, authenticated;\nrevoke all on function auth_checks.require_sso(jsonb) from public, anon, authenticated;`,

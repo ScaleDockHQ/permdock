@@ -7,7 +7,7 @@ import { saasSeed } from "./seed.ts";
  * Postgres tables for the SaaS domain. Column names match the resource fields
  * (`"orgId"`, `"ownerId"`) so generated RLS and ORM filters compile against
  * them without a column map. RLS is enabled and forced on the row tables;
- * policies come from `permdock rls generate`.
+ * policies come from `permdock generate --only rls`.
  */
 export const saasSchemaSql = `
 create table org (

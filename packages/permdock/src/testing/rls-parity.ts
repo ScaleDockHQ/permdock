@@ -90,7 +90,7 @@ export type RlsParityOptions = {
    */
   readonly snapshot?: boolean;
   /**
-   * With `rls generate --fields views`: for each instance read, the row of
+   * With `rls.fields: 'views'`: for each instance read, the row of
    * `<table>_visible` must hold exactly the columns `pick` keeps (plus the key,
    * which always passes through). A table with no view is read directly.
    */

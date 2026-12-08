@@ -13,7 +13,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import type { DoctorFinding, DoctorSource } from "../shared/doctor-types.ts";
 
-import { createVisitor, jiti, parseSync, parseTree } from "../core/optional.ts";
+import { jiti, parseSync, parseTree } from "../core/optional.ts";
+import { visitTree } from "../core/visit.ts";
 
 /**
  * Entries a client file must not import; `tests/cli/doctor-entries.test.ts`
@@ -201,12 +202,34 @@ export function pd001(
     policy === undefined
       ? undefined
       : realFile(resolve(policy.cwd, policy.path));
+  // A specifier resolves the same from every file of one directory, so a
+  // project with 2,000 client files in 180 directories resolves per directory.
+  const resolvers = new Map<
+    string,
+    (specifier: string) => string | undefined
+  >();
+  const resolved = new Map<string, string | undefined>();
   for (const source of sources) {
     if (!isClientSource(source, clientEntries)) {
       continue;
     }
     if (policy !== undefined && policyFile !== undefined) {
-      const resolveImport = resolverFor(resolve(policy.cwd, source.file));
+      const file = resolve(policy.cwd, source.file);
+      const dir = dirname(file);
+      const resolveImport = (specifier: string): string | undefined => {
+        const key = `${dir}\u0000${specifier}`;
+        if (resolved.has(key)) {
+          return resolved.get(key);
+        }
+        let resolver = resolvers.get(dir);
+        if (resolver === undefined) {
+          resolver = resolverFor(file);
+          resolvers.set(dir, resolver);
+        }
+        const path = resolver(specifier);
+        resolved.set(key, path);
+        return path;
+      };
       for (const specifier of runtimeSpecifiers(source)) {
         if (
           specifier !== "permdock" &&
@@ -299,7 +322,7 @@ function permdockOptionObjects(
   const namespaces = new Set<string>();
   const constants = new Map<string, ObjectExpression>();
   const calls: CallExpression[] = [];
-  createVisitor({
+  visitTree(program, {
     ImportDeclaration(node) {
       if (
         node.importKind === "type" ||
@@ -333,7 +356,7 @@ function permdockOptionObjects(
     CallExpression(node) {
       calls.push(node);
     },
-  }).visit(program);
+  });
   const objects: ObjectExpression[] = [];
   const collect = (node: OptionExpression): void => {
     const value = unwrapped(node);

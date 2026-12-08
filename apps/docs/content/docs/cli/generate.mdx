@@ -22,7 +22,7 @@ permdock generate --dry-run
 | `--check`           | Exit 1 when a file on disk differs or a budget is exceeded; write nothing. The diff is stdout. |
 | `--dry-run`         | Report each change as `planned`, with its byte delta; write nothing.                           |
 | `--policy <module>` | The module exporting the policy. Default: `policy` in the config.                              |
-| `--no-cache`        | Emit and write even when a cache entry matches.                                                |
+| `--no-cache`        | Emit and write even when a cache entry matches, and parse every SQL file again.                |
 | `--cache-dir <dir>` | Cache directory. Default `node_modules/.cache/permdock`, or `PERMDOCK_CACHE_DIR`.              |
 | `--concurrency <n>` | How many tasks run at once. `1` runs them one at a time.                                       |
 | `--watch`           | Generate again when a policy, config or plugin input changes. Ctrl-C exits 130.                |

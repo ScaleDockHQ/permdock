@@ -5,7 +5,7 @@ import { outFiles } from "../core/output-files.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
 
-/** The stamp `rls generate` writes on the first line of its helpers. */
+/** The stamp the RLS generator writes on the first line of its helpers. */
 const STAMP = /^-- permdock helpers \(.*\) (sha-256:[A-Za-z0-9_-]+)$/gmu;
 
 function stampOf(text: string): string | undefined {
@@ -27,9 +27,9 @@ function stamped(
 
 /**
  * PD115: the newest migration that holds the generated helpers carries a
- * different digest from the schema file `rls generate` writes. A change to the
- * policy reached the schema file and no migration applies it, so the database
- * still runs the older helper bodies.
+ * different digest from the schema file the RLS generator writes. A change to
+ * the policy reached the schema file and no migration applies it, so the
+ * database still runs the older helper bodies.
  */
 export function pd115(
   cwd: string,

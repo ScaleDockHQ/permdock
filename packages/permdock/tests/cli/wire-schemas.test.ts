@@ -175,8 +175,8 @@ const leanPolicy = definePolicy(leanPermissions, {
   }),
 });
 
-describe("snapshot-v2.json", () => {
-  const check = validator("snapshot-v2.json");
+describe("snapshot-v3.json", () => {
+  const check = validator("snapshot-v3.json");
 
   it("accepts the snapshot fixture and a snapshot read back from its token", () => {
     expect(
