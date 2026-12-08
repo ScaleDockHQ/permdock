@@ -6,6 +6,7 @@ import type {
 import type { PermDockConfig } from "../types.ts";
 
 import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
+import { isSeedDelta } from "../core/seed-delta.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { buildContext } from "../rls/generate-context.ts";
 import { generateOptions, isRefusal } from "../rls/generate-options.ts";
@@ -58,9 +59,28 @@ function seedStatements(sql: string): readonly { readonly text: string }[] {
   });
 }
 
+/** `(role, grant_key, scope)`, the conflict key of a `role_permissions` row. */
+function conflictKey(row: string): string {
+  const [role = "", , grantKey = "", scope = ""] = row.split(" ");
+  return rowKey([role, grantKey, scope]);
+}
+
+const DELTA_DELETE =
+  /^delete\s+from\s+((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)\s+where\s+\(\s*role\s*,\s*grant_key\s*,\s*scope\s*\)\s+in\s*\(\s*values\s*([\s\S]*)\)\s*$/iu;
+const KEY_ROW = new RegExp(
+  String.raw`\(\s*${LITERAL}\s*,\s*${LITERAL}\s*,\s*${LITERAL}\s*\)`,
+  "gu",
+);
+
+function unescaped(values: readonly string[]): readonly string[] {
+  return values.map((value) => value.replaceAll("''", "'"));
+}
+
 /**
- * The rows of the last statement that seeds or clears `table`, in migration
- * order.
+ * The rows the migrations leave in `table`, in migration order: a full seed or
+ * a clear replaces them, and a seeds delta migration (`seedDeltaSql`, marked on
+ * its second line) upserts its rows on `(role, grant_key, scope)` and deletes
+ * the keys it lists. `file` is the last migration that changed them.
  */
 function lastSeed(
   files: DoctorFiles,
@@ -69,16 +89,20 @@ function lastSeed(
   table: string,
 ): Seeded | undefined {
   let seeded: Seeded | undefined;
+  let rows = new Map<string, string>();
   for (const file of sqlFiles(
     cwd,
     config.doctor?.migrations ?? MIGRATION_DIRS,
   )) {
-    for (const { text } of seedStatements(files.read(file))) {
+    const source = files.read(file);
+    const delta = isSeedDelta(source);
+    for (const { text } of seedStatements(source)) {
       const insert = SEED_INSERT.exec(text) ?? SEED_VIEW.exec(text);
       if (insert !== null && tableKey(group(insert, 1)) === table) {
         const body = group(insert, 2);
         if (body.includes(POLICY_BUNDLE_TABLE)) {
           const pinned = BUNDLE_HASH.exec(body);
+          rows = new Map();
           seeded = {
             file: rel(cwd, file),
             rows: new Set(),
@@ -86,17 +110,27 @@ function lastSeed(
           };
           continue;
         }
-        const rows = new Set<string>();
-        for (const row of group(insert, 2).matchAll(SEED_ROW)) {
-          rows.add(
-            rowKey(row.slice(1, 6).map((value) => value.replaceAll("''", "'"))),
-          );
+        if (!delta) {
+          rows = new Map();
         }
-        seeded = { file: rel(cwd, file), rows };
+        for (const row of body.matchAll(SEED_ROW)) {
+          const key = rowKey(unescaped(row.slice(1, 6)));
+          rows.set(conflictKey(key), key);
+        }
+        seeded = { file: rel(cwd, file), rows: new Set(rows.values()) };
+        continue;
+      }
+      const removed = DELTA_DELETE.exec(text);
+      if (removed !== null && tableKey(group(removed, 1)) === table) {
+        for (const key of group(removed, 2).matchAll(KEY_ROW)) {
+          rows.delete(rowKey(unescaped(key.slice(1, 4))));
+        }
+        seeded = { file: rel(cwd, file), rows: new Set(rows.values()) };
         continue;
       }
       const clear = SEED_CLEAR.exec(text);
       if (clear !== null && tableKey(group(clear, 1)) === table) {
+        rows = new Map();
         seeded = { file: rel(cwd, file), rows: new Set() };
       }
     }
