@@ -423,7 +423,10 @@ function finishSubject(
             ? undefined
             : assembled.principal.plans,
       tenant: activeTenant,
-      unheldTenant: activeTenant === undefined ? options.tenant : undefined,
+      unheldTenant:
+        activeTenant === undefined
+          ? (options.tenant ?? supportBound)
+          : undefined,
     }),
   );
   return freezeCopy(
