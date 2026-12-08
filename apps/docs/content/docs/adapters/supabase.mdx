@@ -628,7 +628,7 @@ The option marks only a token with a `session_id`, and a `liveSession` claim is 
 
 ### Claim size and membership mode
 
-`permdock generate --only supabaseHook` builds the whole hook from the app's membership sources, with a byte budget, `memberships_truncated`, `authz_ver` for `fresh` permissions and IdP-row protection ([Supabase token hook](/docs/adapters/supabase-hook)). It writes these claims, and `permdock supabase inspect` lists them for a given config:
+`permdock generate` builds the whole hook from the app's membership sources when the config lists `supabaseHook()` or `supabase()`, or when `rls.split` includes `hook`, with a byte budget, `memberships_truncated`, `authz_ver` for `fresh` permissions and IdP-row protection ([Supabase token hook](/docs/adapters/supabase-hook)). It writes these claims, and `permdock supabase inspect` lists them for a given config:
 
 | Claim                           | Source                                                                                                                                                                   | Counts toward the budget |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------ |
@@ -812,7 +812,7 @@ An app on better-supabase uses the same claims, hook and helpers, and adds `perm
 
 ## Request lifecycle
 
-1. The client signs in; Supabase Auth runs the `custom_access_token_hook` from `permdock generate --only supabaseHook`, which reads `user_roles` and the membership sources and adds `user_role`, `memberships` and the tenant claim to the JWT.
+1. The client signs in; Supabase Auth runs the `custom_access_token_hook` from `permdock generate`, which reads `user_roles` and the membership sources and adds `user_role`, `memberships` and the tenant claim to the JWT.
 2. Server request: the adapter in use (`permdock/next` over `@supabase/ssr`, `permdock/hono` over `@supabase/server`'s Hono adapter, or `withPermDock` after `withClaims` in a pipeline) takes the claims Supabase verified, calls `subjectFromSupabase`, and creates the request-scoped `PermDock`.
 3. In-process checks (`can`, `assert`, `filter`, `where`) run with `principal.roles` and `principal.tenant` from the claims, `principal.memberships` from the claim or the membership source, and `subject.claims` for other conditions.
 4. Database access: with `toWhere` the filter travels in the query; with RLS the database evaluates the helpers (once per statement) and the compiled conditions under the `authenticated` role with `request.jwt.claims` set by PostgREST or by the app's transaction preamble.

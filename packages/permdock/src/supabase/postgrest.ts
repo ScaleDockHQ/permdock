@@ -322,16 +322,16 @@ function repeatedVersionReads(): (userId: string, read: VersionRead) => void {
 
 /**
  * Membership, custom-role and subject sources over the `subject_for(p_user)`,
- * `authz_version_for(p_user)` and `members_of(p_scope, p_id)` functions
- * `permdock generate --only supabaseHook` writes, for a backend that reaches
- * Postgres only through PostgREST. `memberships.version` reads only the
- * version, so `claimsFirst` with `onStale: 'reread'` reads the full subject
- * only for a stale token; a missing version function throws, and `permdock
- * doctor` PD083 reports it. With `policy`, a token that claims a custom role
- * has its subject read in one `subject_for` call instead, and custom roles are
- * read only for a subject that holds one. It keeps no answers: create it once
- * at module scope, and `getPermDock` shares each read within one instance. Pass
- * `claimsFirst(…, { versions })` to share version reads across instances.
+ * `authz_version_for(p_user)` and `members_of(p_scope, p_id)` functions the
+ * generated token hook writes, for a backend that reaches Postgres only through
+ * PostgREST. `memberships.version` reads only the version, so `claimsFirst`
+ * with `onStale: 'reread'` reads the full subject only for a stale token; a
+ * missing version function throws, and `permdock doctor` PD083 reports it. With
+ * `policy`, a token that claims a custom role has its subject read in one
+ * `subject_for` call instead, and custom roles are read only for a subject that
+ * holds one. It keeps no answers: create it once at module scope, and
+ * `getPermDock` shares each read within one instance. Pass `claimsFirst(…, {
+ * versions })` to share version reads across instances.
  */
 export function postgrestSources(
   client: SupabaseRpcCaller,
