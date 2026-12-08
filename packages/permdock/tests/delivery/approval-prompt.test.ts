@@ -100,6 +100,26 @@ describe(approvalPrompt, () => {
     ).toBeNull();
   });
 
+  it("carries the operation's meta and the requester's display name together", () => {
+    const prompt = approvalPrompt(request, {
+      operation: {
+        name: "invoice.pay",
+        meta: { title: "Pay an invoice", risk: "high", tags: ["finance"] },
+      },
+      display: new Map([["u_2", { name: "Ben Okri" }]]),
+    });
+    expect(prompt.operation).toStrictEqual({
+      name: "invoice.pay",
+      title: "Pay an invoice",
+      risk: "high",
+      tags: ["finance"],
+    });
+    expect(prompt.requester).toStrictEqual({
+      principal: { id: "u_2", name: "Ben Okri" },
+      actor: { id: "agent_1", kind: "agent" },
+    });
+  });
+
   it("throws for a request that is no longer pending", () => {
     expect(() => approvalPrompt({ ...request, status: "approved" })).toThrow(
       TypeError,

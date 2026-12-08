@@ -98,6 +98,8 @@ Each step is decided as `permdock.simulate` decides: no limit is consumed, no ap
 | A `data` loader that throws, or an instance operation without a row | `denied`, reason `validation`                    |
 | Anything else                                                       | What `decide` would answer, without side effects |
 
+`decidePlan(permdock, operations, calls, { untrusted: true })` decides every step as a call from a run that has read [outside content](/docs/concepts/agents#outside-content), so an approval policy with `untrusted: true` answers the plan as it will answer the calls. Only `true` counts. An agent adapter reads its `untrusted` option on the calls it decides, not on a plan, so pass the same run state here.
+
 A plan is not an approval. One approval that covers several calls is not supported: each step that answers `approval-required` gets its own token when the call is made. A snapshot instance decides each step through its own `simulate`, without approval policies.
 
 ## Why

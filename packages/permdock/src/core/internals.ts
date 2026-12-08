@@ -38,7 +38,10 @@ export type InstanceInternals = {
       decide: (
         permission: Permission,
         data: unknown,
-        how?: Pick<DecideOptions, "operation" | "trusted" | "boundary">,
+        how?: Pick<
+          DecideOptions,
+          "operation" | "trusted" | "boundary" | "untrusted"
+        >,
       ) => Decision,
     ) => T,
   ) => T;

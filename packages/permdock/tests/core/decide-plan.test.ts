@@ -207,6 +207,33 @@ describe(decidePlan, () => {
     expect(outcomes(plan)).toStrictEqual(["approval-required", "granted"]);
   });
 
+  it("applies an untrusted approval policy only to a plan decided with untrusted: true", async () => {
+    const permdock = getPermDockSync(policy, adminUser, {
+      approvalPolicies: memoryApprovalPolicySource([
+        { tags: ["content"], untrusted: true, approval: "human" },
+      ]),
+    });
+    const calls = [
+      { operation: "update_post", input: { id: "p1" } },
+      { operation: "publish_post", input: { id: "p1" } },
+    ];
+    expect(
+      outcomes(await decidePlan(permdock, operations, calls)),
+    ).toStrictEqual(["granted", "granted"]);
+    const plan = await decidePlan(permdock, operations, calls, {
+      untrusted: true,
+    });
+    expect(plan.outcome).toBe("approval-required");
+    expect(outcomes(plan)).toStrictEqual(["approval-required", "granted"]);
+    for (const untrusted of [false, "true", 1, undefined]) {
+      const trusted = await decidePlan(permdock, operations, calls, {
+        // SAFETY: stands for an option read from untyped run state.
+        untrusted: untrusted as boolean,
+      });
+      expect(outcomes(trusted)).toStrictEqual(["granted", "granted"]);
+    }
+  });
+
   it("denies an operation an agent actor was not handed", async () => {
     const subject: Subject = {
       principal: { id: "u2", orgId: "o1", roles: ["admin"] },

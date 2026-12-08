@@ -10,7 +10,10 @@ import type { User } from "../fixtures/quick-start.ts";
 
 import { createPermDock } from "../../src/ai-sdk/index.ts";
 import { memoryApprovalStore } from "../../src/approvals/index.ts";
-import { defineOperations } from "../../src/index.ts";
+import {
+  defineOperations,
+  memoryApprovalPolicySource,
+} from "../../src/index.ts";
 import {
   adminUser,
   memberUser,
@@ -276,6 +279,35 @@ describe("permdock/ai-sdk discovery tools", () => {
         call("call_operation", { name: "delete_post", input: { id: "p1" } }),
       ),
     ).toMatchObject({ type: "user-approval", token: expect.any(String) });
+  });
+
+  it("decides call_operation with the adapter's untrusted option", async () => {
+    const { toolApproval } = setup(adminUser, {
+      untrusted: (context) => context["readOutside"] === true,
+      approvalPolicies: memoryApprovalPolicySource([
+        { effects: ["external"], untrusted: true, approval: "human" },
+      ]),
+    }).permdock;
+    const publish = call("call_operation", {
+      name: "publish_post",
+      input: { id: "p1" },
+    });
+    expect(await toolApproval(publish)).toBe("approved");
+    expect(
+      await toolApproval({
+        ...publish,
+        runtimeContext: { readOutside: false },
+      }),
+    ).toBe("approved");
+    expect(
+      await toolApproval({ ...publish, runtimeContext: { readOutside: true } }),
+    ).toMatchObject({ type: "user-approval", token: expect.any(String) });
+    expect(
+      await toolApproval({
+        ...call("call_operation", { name: "list_posts" }),
+        runtimeContext: { readOutside: true },
+      }),
+    ).toBe("approved");
   });
 
   it("denies a call_operation call that names no operation or carries invalid input", async () => {

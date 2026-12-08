@@ -298,6 +298,7 @@ export type {
 } from "./core/arazzo.ts";
 export { decidePlan } from "./core/decide-plan.ts";
 export type {
+  DecidePlanOptions,
   OperationPlan,
   OperationPlanCall,
   OperationPlanStep,

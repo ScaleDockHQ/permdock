@@ -28,6 +28,15 @@ export type OperationPlan = {
   readonly steps: readonly OperationPlanStep[];
 };
 
+export type DecidePlanOptions = {
+  /**
+   * Decides every step as a call from a run that has read outside content
+   * (`DecideOptions.untrusted`), so an `ApprovalPolicy` with `untrusted: true`
+   * applies to the plan as it would to the calls.
+   */
+  readonly untrusted?: boolean;
+};
+
 type Loaded =
   | {
       readonly name: string;
@@ -104,7 +113,10 @@ export async function decidePlan(
   permdock: PermDock,
   operations: Readonly<Record<string, Operation>>,
   calls: readonly OperationPlanCall[],
+  options: DecidePlanOptions = {},
 ): Promise<OperationPlan> {
+  // Anything but `true` leaves the plan trusted: the option is the application's, never a model's.
+  const untrusted = isRecord(options) && options.untrusted === true;
   const loaded: Loaded[] = [];
   for (const call of Array.isArray(calls) ? calls : []) {
     // oxlint-disable-next-line no-await-in-loop -- loaders run in plan order, as the calls would
@@ -114,7 +126,10 @@ export async function decidePlan(
     decide: (
       permission: Permission,
       data: unknown,
-      how: Pick<DecideOptions, "operation" | "trusted" | "boundary">,
+      how: Pick<
+        DecideOptions,
+        "operation" | "trusted" | "boundary" | "untrusted"
+      >,
     ) => Decision,
   ): OperationPlanStep[] =>
     loaded.map((step) =>
@@ -128,6 +143,7 @@ export async function decidePlan(
                 operation: { name: step.name, meta: step.operation.meta ?? {} },
                 trusted: false,
                 boundary: "tool-args",
+                ...(untrusted ? { untrusted: true } : {}),
               }),
       }),
     );

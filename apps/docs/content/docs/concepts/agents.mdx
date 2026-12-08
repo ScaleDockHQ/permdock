@@ -108,6 +108,8 @@ const agent = createPermDock(policy, {
 - Anything but `false` counts as untrusted: `true`, a throw, a rejected promise and a value that is not a boolean.
 - The flag never grants and never denies by itself. Without a matching approval policy the decision is the same as for a trusted call.
 - The value comes from the application's run state, never from model output or tool arguments.
+- On `permdock/ai-sdk`, `call_operation`, the [discovery tool](/docs/adapters/ai-sdk#discovery-tools) that runs an operation by name, is decided with the same option as a direct call. `permdock/mcp` has no `untrusted` option: a server does not know what its client's model has read.
+- A plan pre-flight does not read the option. Pass the run state to [`decidePlan(permdock, operations, calls, { untrusted })`](/docs/concepts/operations#deciding-a-plan).
 
 ## Model gate
 

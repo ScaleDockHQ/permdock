@@ -104,6 +104,33 @@ describe(approvalEmail, () => {
     expect(email.html).not.toContain("<b>Okri</b>");
   });
 
+  it("shows the operation's meta and the requester's display name in one email", () => {
+    const email = approvalEmail(
+      {
+        ...prompt,
+        requester: {
+          principal: { id: "u_2", name: "Ben Okri" },
+          actor: { id: "agent_1", kind: "agent" },
+        },
+        operation: {
+          name: "invoice.pay",
+          title: "Pay an invoice",
+          risk: "high",
+          reversible: false,
+          tags: ["finance"],
+        },
+      },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    expect(email.subject).toBe("Approval needed: Pay an invoice");
+    expect(email.text).toContain(
+      "Requested by Ben Okri (u_2) through agent agent_1",
+    );
+    expect(email.text).toContain("Risk: high");
+    expect(email.text).toContain("Reversible: no");
+    expect(email.text).toContain("Tags: finance");
+  });
+
   it("names no approve or reject action: the page decides", () => {
     const email = approvalEmail(prompt, {
       approvalUrl: (entry) => `https://acme.test/review?id=${entry.id}`,
