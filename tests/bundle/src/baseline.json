@@ -51,7 +51,7 @@
   "./kysely": 27601,
   "./supabase": 228055,
   "./supabase/middleware": 201898,
-  "./supabase/client": 1004,
+  "./supabase/client": 1170,
   "./ssf": 74430,
   "./better-auth": 39682,
   "./better-supabase": 287358,

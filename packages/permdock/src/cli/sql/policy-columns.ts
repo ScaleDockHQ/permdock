@@ -10,7 +10,7 @@ export type MissingPolicyColumn = {
 };
 
 /** `organizationId` to `organization_id`. */
-export function snakeColumn(name: string): string {
+function snakeColumn(name: string): string {
   return name.replaceAll(/([a-z0-9])([A-Z])/gu, "$1_$2").toLowerCase();
 }
 

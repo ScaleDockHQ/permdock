@@ -68,7 +68,7 @@ function holds(
  * update privilege on the table is left out; `to public` counts as everyone.
  * Generated policies count too.
  */
-export async function tableWriters(
+async function tableWriters(
   cwd: string,
   config: PermDockConfig,
   tables: ReadonlySet<string>,
