@@ -60,7 +60,7 @@ Nothing changes for applications that do not declare a managing scope (`manages`
 
 ## better-supabase 0.101.0
 
-permdock 0.43 works on better-supabase 0.87.0 and later, and the repository tests it on 0.101.0. When you take 0.101.0 with this release:
+permdock 0.43 needs better-supabase 0.100.0 or later ([decision 0094](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0094-better-supabase-0-100-0-floor.md)), and the repository tests it on 0.101.0. When you take 0.101.0 with this release:
 
 1. Check that every app table a generated policy covers has an index that leads with its tenant column. better-supabase 0.101.0 writes `column = any(array(select better_supabase.tenant_ids_with(...)))`, which needs that index, and `better-supabase doctor` BS247 names a table without one. Add the index before you apply the migration.
 2. Run `better-supabase upgrade`, then `supabase db schema declarative sync` (or your diff script), then `better-supabase add --adopt` for the block data rows the upgrade changed. The migration drops and recreates the generated policies.
