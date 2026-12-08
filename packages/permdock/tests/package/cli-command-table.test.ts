@@ -12,7 +12,12 @@ import { describe, expect, it } from "vitest";
  */
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const TABLE = "src/cli/core/manifest.ts";
-const LEAVES = ["src/cli/core/output.ts", "src/cli/core/docs-base.ts"] as const;
+const LEAVES = [
+  "src/cli/core/output.ts",
+  "src/cli/core/docs-base.ts",
+  // The in-memory RLS generator the docs playground route runs.
+  "src/cli/rls-sql.ts",
+] as const;
 
 /** Relative specifiers a file loads, static and literal dynamic imports. */
 function relativeSpecifiers(file: string, text: string): readonly string[] {
