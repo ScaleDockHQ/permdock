@@ -118,6 +118,51 @@ describe(definePermDock, () => {
     expect(calls).toContain("permdock.authz_version_for");
   });
 
+  it("reports a schema PostgREST does not expose, and keeps fresh permissions denied", async () => {
+    const guarded = definePermissions({
+      post: resource({ actions: ["read", "delete"] }),
+    });
+    const freshPolicy = definePolicy(guarded, {
+      roles: [
+        role("member", [allow(guarded.post.read), allow(guarded.post.delete)]),
+      ],
+      fresh: [guarded.post.delete],
+      subject: (user: { id: string; roles: string[] } | null) => user,
+    });
+    const errors: string[] = [];
+    const app = definePermDock(freshPolicy, {
+      subject: options,
+      onSourceCall: (call) => {
+        if (call.error !== undefined) errors.push(call.error);
+      },
+      client: () => ({
+        schema: () => ({
+          rpc: async () => ({
+            data: null,
+            error: { message: "Invalid schema: permdock", code: "PGRST106" },
+          }),
+        }),
+      }),
+    });
+    const permdock = await app.fromClaims({ ...claims, authz_ver: 3 });
+    const auth: unknown[] = [];
+    permdock.on("auth", (event) => {
+      auth.push(event);
+    });
+    expect(permdock.can(guarded.post.delete, {})).toBe(false);
+    // A permission outside `fresh` trusts the token until it expires.
+    expect(permdock.can(guarded.post.read, {})).toBe(true);
+    expect(auth).toContainEqual(
+      expect.objectContaining({
+        reason: "source-threw",
+        source: "memberships",
+      }),
+    );
+    expect(errors[0]).toMatch(/Invalid schema: permdock/u);
+    expect(errors[0]).toMatch(/supabase\.hook\.api/u);
+    expect(errors[0]).toMatch(/PD159/u);
+  });
+
   it("answers a permission map and denies all for a failing build", async () => {
     const app = definePermDock(policy, { subject: options });
     const map = await app.getPermissions(claims, {

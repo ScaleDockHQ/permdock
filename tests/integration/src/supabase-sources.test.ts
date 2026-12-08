@@ -254,7 +254,8 @@ describe("permdock supabase hook generate against Postgres", () => {
         entitlements: ["dev-mode"],
       },
     ]);
-    expect(seated).not.toHaveProperty("tenant_id");
+    // No stored active tenant: supabase.hook.defaultTenant names the only one.
+    expect(seated["tenant_id"]).toBe("T");
     const admin = await mint(ADMIN);
     expect(admin["user_role"]).toBe("platform-admin");
     expect(admin["roles"]).toStrictEqual(["platform-admin"]);

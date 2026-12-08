@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { dirname, relative, resolve } from "node:path";
 
+import { tempPathFor } from "../files.ts";
 import { CliError } from "./errors.ts";
 
 /** A file a command writes, relative to the working directory or absolute. */
@@ -71,17 +72,32 @@ export function applyFiles(
     return planned;
   }
   const staged: { readonly temp: string; readonly target: string }[] = [];
+  const seen = new Map<string, string>();
+  for (const file of files) {
+    const target = resolve(cwd, file.path);
+    const earlier = seen.get(target);
+    if (earlier !== undefined && earlier !== file.text) {
+      throw new CliError(
+        "failed",
+        `two outputs write ${file.path} with different contents; wrote nothing`,
+        { code: "failed" },
+      );
+    }
+    seen.set(target, file.text);
+  }
+  const written = new Set<string>();
   try {
     for (const [index, file] of files.entries()) {
-      if (planned[index]?.outcome === "unchanged") {
+      const target = resolve(cwd, file.path);
+      if (planned[index]?.outcome === "unchanged" || written.has(target)) {
         continue;
       }
-      const target = resolve(cwd, file.path);
+      written.add(target);
       if (isCharacterDevice(target)) {
         writeFileSync(target, file.text);
         continue;
       }
-      const temp = `${target}.permdock-${String(process.pid)}.tmp`;
+      const temp = tempPathFor(target);
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(temp, file.text);
       staged.push({ temp, target });

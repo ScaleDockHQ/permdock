@@ -1,0 +1,3 @@
+{
+  "api": { "schemas": ["public", "graphql_public"] },
+}

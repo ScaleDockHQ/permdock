@@ -4,6 +4,7 @@
   "pages": [
     "installation",
     "quick-start",
+    "supabase",
     "larger-apps",
     "existing-apps",
     "naming",

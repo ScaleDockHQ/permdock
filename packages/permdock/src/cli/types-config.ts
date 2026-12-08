@@ -129,9 +129,14 @@ export type PermDockConfig = {
   readonly rls?: RlsConfig;
   /**
    * Where better-supabase's config lives, when it is not found from
-   * `permdock.config.ts` up to the workspace root.
+   * `permdock.config.ts` up to the workspace root. `enabled: false` keeps
+   * PermDock's own hook defaults in a project that does not use better-supabase
+   * while another package of the workspace does.
    */
-  readonly betterSupabase?: { readonly config?: string };
+  readonly betterSupabase?: {
+    readonly config?: string;
+    readonly enabled?: boolean;
+  };
   readonly supabase?: SupabaseConfig;
   readonly powersync?: PowerSyncConfig;
   readonly doctor?: DoctorConfig;

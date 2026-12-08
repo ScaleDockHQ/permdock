@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - apps/examples/next-better-supabase/**
+      - apps/examples/supabase/**
       - packages/permdock/src/cli/**
       - packages/permdock/src/supabase/**
       - packages/permdock/src/better-supabase/**
@@ -13,6 +14,7 @@ on:
     branches: [main]
     paths:
       - apps/examples/next-better-supabase/**
+      - apps/examples/supabase/**
       - packages/permdock/src/cli/**
       - packages/permdock/src/supabase/**
       - packages/permdock/src/better-supabase/**
@@ -96,6 +98,100 @@ jobs:
       # Signed agent tokens through the hook, permdock/ai-sdk and RLS.
       - name: Agent stack test
         run: pnpm run test:stack
+
+      - name: Stop the local stack
+        if: always()
+        run: pnpm run supabase:stop
+
+  supabase-plain:
+    # supabase-js, @supabase/ssr and @supabase/server without better-supabase, on the catalog
+    # pins and on the floor the plain Supabase getting-started page names. @supabase/server
+    # 1.0.0 imports @supabase/supabase-js/cors, which supabase-js has from 2.95.0, so the floor
+    # leg runs the @supabase/server suite after raising supabase-js to that release.
+    name: Supabase stack (plain, ${{ matrix.versions }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        versions: [catalog, floor]
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/examples/supabase
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+        with:
+          turbo-team: ${{ vars.TURBO_TEAM }}
+
+      # Before the stack starts: pnpm add relinks node_modules, the supabase binary included.
+      - name: Pin the floor releases
+        if: matrix.versions == 'floor'
+        run: >-
+          pnpm add --config.catalog-mode=manual
+          @supabase/supabase-js@2.50.0 @supabase/ssr@0.6.1 @supabase/server@1.0.0
+
+      # Native runtime; Postgres comes up while permdock builds.
+      - name: Start the local stack
+        id: stack
+        background: true
+        run: pnpm run supabase:start
+
+      - name: Build permdock
+        run: pnpm --filter permdock build
+        working-directory: .
+
+      - name: Typecheck
+        run: pnpm run typecheck
+
+      - name: Supabase config is valid
+        run: pnpm exec supabase config validate
+
+      - name: Generated SQL and manifest are current
+        run: pnpm run gen:check
+
+      - wait: stack
+
+      # pg-delta replays the migrations, then diffs them against supabase/schemas.
+      - name: Declarative schemas match the migrations
+        run: |
+          pnpm run supabase:diff drift_check --strict-coverage --fail-on-destructive
+          drift="$(git status --porcelain -- supabase/migrations)"
+          if [ -n "$drift" ]; then
+            echo "::error::supabase/schemas differ from the migrations: $drift"
+            exit 1
+          fi
+
+      - name: Database types are current
+        run: |
+          pnpm run gen:types
+          git diff --exit-code -- src/database.types.ts
+
+      - name: Lint and doctor
+        run: pnpm run supabase:check
+
+      - name: pgTAP
+        run: pnpm run supabase:test
+
+      - name: Stack tests
+        if: matrix.versions == 'catalog'
+        run: pnpm run test:stack
+
+      - name: Stack tests on supabase-js 2.50.0
+        if: matrix.versions == 'floor'
+        run: pnpm exec vitest run tests/stack/access.stack.test.ts tests/stack/tenants.stack.test.ts
+
+      - name: Stack tests for @supabase/server 1.0.0 on supabase-js 2.95.0
+        if: matrix.versions == 'floor'
+        run: |
+          pnpm add --config.catalog-mode=manual @supabase/supabase-js@2.95.0
+          pnpm exec vitest run tests/stack/clients.stack.test.ts
 
       - name: Stop the local stack
         if: always()

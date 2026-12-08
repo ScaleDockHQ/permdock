@@ -2,7 +2,7 @@ import type { SqlMembershipSource } from "../supabase/sources.ts";
 import type { GlobalRoles } from "./types-rls-roles.ts";
 import type { RlsSuspension } from "./types-rls.ts";
 
-/** `permdock generate --only supabaseHook` input. */
+/** The `supabase.hook` input `permdock generate` writes the token hook from. */
 export type SupabaseHookConfig = {
   /**
    * The same `tableMembershipSource` / `junctionMembershipSource` sources the
@@ -35,6 +35,15 @@ export type SupabaseHookConfig = {
    * stays silent.
    */
   readonly activeTenant?: "request";
+  /**
+   * The tenant the token names when `activeFrom` holds none: `"first"` (the
+   * default) takes the user's first membership in the first scope, by source
+   * order and then id, so a user with one organization needs nothing stored,
+   * and RLS and the in-process check both narrow to it. `false` leaves the
+   * claim unset: RLS then allows every member tenant while the in-process check
+   * denies with `no-tenant`.
+   */
+  readonly defaultTenant?: "first" | false;
   /**
    * The `attrs` claim, for attribute conditions such as
    * `principal.claims.attrs.region`: allow-listed columns of a server-owned
@@ -180,9 +189,9 @@ export type SupabaseSchemas = "pg-delta" | "migra" | "migrations";
 export type SupabaseConfig = {
   readonly hook?: SupabaseHookConfig;
   /**
-   * The schema workflow `rls.split`, `generate --only supabaseHook` and doctor
-   * follow. Default: `'migra'` when `supabase/config.toml` sets
-   * `[experimental.pgdelta] enabled = false`, else `'pg-delta'`.
+   * The schema workflow `rls.split`, `permdock generate` and doctor follow.
+   * Default: `'migra'` when `supabase/config.toml` sets `[experimental.pgdelta]
+   * enabled = false`, else `'pg-delta'`.
    */
   readonly schemas?: SupabaseSchemas;
 };

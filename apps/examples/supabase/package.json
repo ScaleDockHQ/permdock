@@ -1,0 +1,36 @@
+{
+  "name": "@permdock/example-supabase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "doctor": "permdock doctor",
+    "gen": "permdock generate",
+    "gen:check": "permdock generate --check",
+    "gen:types": "supabase gen types typescript --schema public > src/database.types.ts",
+    "lint": "oxlint --disable-nested-config --type-aware",
+    "supabase:check": "supabase db lint -s public,permdock --fail-on warning && permdock doctor",
+    "supabase:diff": "supabase db schema declarative sync --no-apply -f",
+    "supabase:start": "supabase start --runtime native",
+    "supabase:stop": "supabase stop",
+    "supabase:test": "supabase test db",
+    "test:stack": "vitest run tests/stack",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/server": "catalog:",
+    "@supabase/ssr": "catalog:",
+    "@supabase/supabase-js": "catalog:",
+    "permdock": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@permdock/typescript-config": "workspace:*",
+    "@types/node": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "supabase": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

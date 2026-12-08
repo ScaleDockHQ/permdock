@@ -69,6 +69,12 @@ export type SourceCall = {
    * token whose memberships were cut to fit.
    */
   readonly reason?: "live" | "stale" | "truncated";
+  /**
+   * The message of a read that failed. The instance then reports `source-threw`
+   * on `on('auth')` and keeps what the token says, so this is where the caller
+   * sees why.
+   */
+  readonly error?: string;
 };
 
 /** What `getPermDock` passes to every source call besides its query. */
