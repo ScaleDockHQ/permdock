@@ -521,10 +521,15 @@ import { permissions } from "./permissions";
 
 /**
  * Decides whether the signed-in user may create a read-only key for
- * ${resource.name}s${ctx.has("tenancy") ? " in their organisation" : ""}. Store the granted credential's hash; show the
- * key once.
+ * ${resource.name}s${ctx.has("tenancy") ? " in their organisation" : ""}, valid until \`expiresAt\` (RFC 3339). A key
+ * with no expiry is refused unless the credential settings allow one. Store
+ * the granted credential's hash; show the key once.
  */
-export function decideReadKey(permdock: PermDock, id: string) {
+export function decideReadKey(
+  permdock: PermDock,
+  id: string,
+  expiresAt: string,
+) {
   return decideCredential(permdock, {
     kind: "service",
     id,
@@ -533,6 +538,7 @@ export function decideReadKey(permdock: PermDock, id: string) {
     roles: ["${ctx.domain.demoRole}"],
     permissions: [permissions.${resource.name}.read, permissions.${resource.name}.list],
     name: "read-only key",
+    expiresAt,
   });
 }
 `,

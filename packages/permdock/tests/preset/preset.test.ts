@@ -451,6 +451,51 @@ describe("the invitations feature", () => {
   }, 120_000);
 });
 
+describe("the api-keys feature", () => {
+  const preset = resolvePreset({ archetype: "api" });
+
+  it("writes a decideReadKey that grants a key with an expiry to a role that assigns", async () => {
+    writeCases();
+    const dir = path.join(OUT, name(preset), "src");
+    const {
+      policy,
+    }: { readonly policy: Parameters<typeof getPermDockSync>[0] } =
+      await import(path.join(dir, "policy.ts"));
+    const keys: {
+      readonly decideReadKey: (
+        permdock: unknown,
+        id: string,
+        expiresAt: string,
+      ) => Promise<{ readonly outcome: string; readonly credential?: unknown }>;
+    } = await import(path.join(dir, "keys.ts"));
+    const user = (id: string, roles: readonly string[]) =>
+      getPermDockSync(policy, { id, roles, orgId: "o1", plans: ["free"] });
+    const expiresAt = Temporal.Now.instant().add({ hours: 24 }).toString();
+
+    await expect(
+      keys.decideReadKey(user("o", ["owner"]), "k1", expiresAt),
+    ).resolves.toMatchObject({
+      outcome: "granted",
+      credential: {
+        kind: "service",
+        tenant: "o1",
+        roles: ["developer"],
+        permissions: [
+          { permission: "project.read" },
+          { permission: "project.list" },
+        ],
+        expiresAt,
+      },
+    });
+    await expect(
+      keys.decideReadKey(user("d", ["developer"]), "k2", expiresAt),
+    ).resolves.toMatchObject({
+      outcome: "denied",
+      denials: [{ reason: "exceeds-creator" }],
+    });
+  }, 120_000);
+});
+
 describe(presetMatrix, () => {
   it("agrees with the generated policy on the demo user's collection actions", async () => {
     writeCases();
