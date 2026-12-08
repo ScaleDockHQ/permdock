@@ -1,0 +1,292 @@
+---
+title: Plain Supabase
+description: Set up PermDock on a Supabase project that uses supabase-js, @supabase/ssr and @supabase/server without better-supabase, from the first table to RLS, the token hook and server guards, with every step tested in CI.
+---
+
+This page builds one project from an empty folder: organizations, members with a role, and one tenant table, guarded by generated RLS policies, a custom access token hook and in-process checks that agree with them. It uses only Supabase's own packages. With better-supabase, follow the [better-supabase page](/docs/adapters/better-supabase) instead; the files and names below are the same on both paths.
+
+The finished project is [`apps/examples/supabase`](https://github.com/ScaleDockHQ/permdock/tree/main/apps/examples/supabase). The `database.yml` workflow runs it on a local stack on every pull request, once on the catalog releases and once on the floors in the table below.
+
+## Packages
+
+| Package                 | Floor   | Needed for                                                                    |
+| ----------------------- | ------- | ----------------------------------------------------------------------------- |
+| `permdock`              | current | the definitions, `permdock generate` and `permdock/supabase`                  |
+| `@supabase/supabase-js` | 2.50.0  | `auth.getClaims`, which `fromClient` reads                                    |
+| `@supabase/ssr`         | 0.6.1   | cookie sessions in server components and route handlers (optional)            |
+| `@supabase/server`      | 1.0.0   | `withSupabase` handlers (optional); needs `@supabase/supabase-js` 2.95.0      |
+| `supabase` (CLI)        | 3.5.0   | `supabase init`, the native runtime and `supabase db schema declarative sync` |
+| `zod`                   | 4       | the resource schemas, or any other Standard Schema library                    |
+
+```bash
+pnpm add permdock @supabase/supabase-js @supabase/ssr @supabase/server zod
+pnpm add -D supabase
+pnpm exec supabase init
+```
+
+`@supabase/server` 1.0.0 declares `@supabase/supabase-js ^2.0.0` but imports `@supabase/supabase-js/cors`, which supabase-js ships from 2.95.0. The three Supabase packages are optional peers of `permdock` with these floors, so pnpm warns about an older release.
+
+`supabase init` on CLI 3 writes `supabase/config.jsonc`. Other pages show the Supabase settings as `config.toml` sections; the keys are the same in JSON.
+
+## Tables
+
+Write the tables the policy names as declarative schema files. Members are rows the server changes, so the client roles may only read them:
+
+```sql title="supabase/schemas/public/tables/tenancy.sql"
+create table public.organizations (
+  id uuid primary key default gen_random_uuid(),
+  name text not null
+);
+alter table public.organizations enable row level security;
+
+create table public.organization_members (
+  organization_id uuid not null references public.organizations (id) on delete cascade,
+  user_id uuid not null references auth.users (id) on delete cascade,
+  role text not null check (role in ('owner', 'member', 'viewer')),
+  primary key (organization_id, user_id)
+);
+create index organization_members_user_id_idx on public.organization_members (user_id);
+alter table public.organization_members enable row level security;
+revoke insert, update, delete on table public.organization_members from anon, authenticated;
+
+create table public.projects (
+  id uuid primary key default gen_random_uuid(),
+  organization_id uuid not null references public.organizations (id) on delete cascade,
+  name text not null
+);
+create index projects_organization_id_idx on public.projects (organization_id);
+alter table public.projects enable row level security;
+```
+
+Name schema fields after the columns: RLS compiles `organization_id` to the column of that name.
+
+## Define
+
+```ts title="src/permissions.ts"
+import { crud, definePermissions, resource } from "permdock";
+import { z } from "zod";
+
+export const Project = z.object({
+  id: z.string(),
+  organization_id: z.string(),
+  name: z.string(),
+});
+
+export const permissions = definePermissions({
+  project: resource(
+    Project,
+    crud({
+      id: "id",
+      relations: {
+        organization: { field: "organization_id", memberOf: "organization" },
+      },
+    }),
+  ),
+});
+```
+
+```ts title="src/policy.ts"
+import type { Principal } from "permdock";
+import { allow, definePolicy, role } from "permdock";
+import { permissions } from "./permissions.ts";
+
+const { project } = permissions;
+
+export const policy = definePolicy(permissions, {
+  scopes: { organization: { key: "organization_id" } },
+  roles: [
+    role("owner", [allow(project)], {
+      on: "organization",
+      min: 1,
+      assigns: ["owner", "member", "viewer"],
+    }),
+    role(
+      "member",
+      [
+        allow(project.read),
+        allow(project.list),
+        allow(project.create),
+        allow(project.update),
+      ],
+      { on: "organization" },
+    ),
+    role("viewer", [allow(project.read), allow(project.list)], {
+      on: "organization",
+    }),
+  ],
+  subject: (user: Principal | null) => user,
+});
+```
+
+`subject` maps whatever the app passes to `getPermDock` to a principal. The Supabase entries build the principal from verified claims, so the identity function is enough here. `min: 1` makes the generated SQL refuse a change that leaves an organization without an owner.
+
+## Configure
+
+```ts title="permdock.config.ts"
+import { defineConfig } from "permdock/cli";
+import { supabase } from "permdock/cli/plugins/supabase";
+import { junctionMembershipSource, supabaseRls } from "permdock/supabase";
+
+export default defineConfig({
+  permissions: "./src/permissions.ts",
+  policy: "./src/policy.ts",
+  rls: {
+    ...supabaseRls({
+      memberships: {
+        table: "organization_members",
+        tenant: "organization_id",
+        user: "user_id",
+        role: "role",
+      },
+    }),
+    scopeTypes: { tenant: "uuid" },
+    tables: { project: "projects" },
+    split: ["helpers", "seeds", "indexes", "policies", "hook"],
+  },
+  supabase: {
+    hook: {
+      memberships: [
+        junctionMembershipSource({
+          table: "organization_members",
+          scope: "organization",
+          roles: "role",
+        }),
+      ],
+      api: { schema: "public" },
+    },
+  },
+  plugins: [supabase({ seeds: { out: "supabase/migrations/" } })],
+});
+```
+
+- `split` writes the helpers, indexes, policies and hook as schema files under `supabase/schemas/` and the `role_permissions` rows as a data migration.
+- `supabase.hook.api` adds `public.permdock_subject_for` and the other read wrappers, which the server code calls through PostgREST. PostgREST serves `public` and `graphql_public` by default; without `api`, the reads go to the `permdock` schema and fail with `PGRST106` ([PD159](/docs/cli/doctor#pd159-postgrest-sources-that-cannot-reach-their-schema)).
+- In a monorepo where another package depends on better-supabase, add `betterSupabase: { enabled: false }`, or the hook takes better-supabase's broadcast topic.
+
+## Generate and apply
+
+The seeds migration fills `permdock.role_permissions`, so it has to come after the migration that creates the table. Run the steps in this order:
+
+```bash
+pnpm exec permdock generate            # schema files; holds the seeds until a migration creates role_permissions
+pnpm exec supabase db schema declarative sync --no-apply -f permdock   # the schema migration
+pnpm exec permdock generate            # the seeds migration
+pnpm exec permdock collect             # permissions.catalog.json
+pnpm exec supabase start --runtime native
+```
+
+`permdock generate` prints the Supabase config block in the project's format. Add it to `supabase/config.jsonc`:
+
+```jsonc title="supabase/config.jsonc"
+{
+  "auth": {
+    "jwt_expiry": 900,
+    "hook": {
+      "custom_access_token": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/permdock/custom_access_token_hook",
+      },
+    },
+  },
+}
+```
+
+`jwt_expiry` bounds how long a demotion takes to reach a token. After a change to the policy, run `permdock generate` again; it writes a new seeds migration with only the rows that changed. After a change to a table, run the three generate and sync steps again.
+
+## Server code
+
+`definePermDock` from `permdock/supabase` reads the hook's wrappers with a secret-key client. Pass the same `api` as the hook:
+
+```ts title="src/permdock.ts"
+import { createClient } from "@supabase/supabase-js";
+import { definePermDock } from "permdock/supabase";
+import { policy } from "./policy.ts";
+
+const admin = () =>
+  createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+export const app = definePermDock(policy, {
+  client: admin,
+  api: { schema: "public" },
+});
+```
+
+`app.fromClient(supabase)` takes a supabase-js or `@supabase/ssr` client and verifies its session with `auth.getClaims`. `app.fromClaims(claims)` takes claims another library verified, such as `ctx.jwtClaims` in a `@supabase/server` handler:
+
+```ts title="src/rename-project.ts"
+import { withSupabase } from "@supabase/server";
+import { app } from "./permdock.ts";
+import { Project, permissions } from "./permissions.ts";
+
+export const renameProject = withSupabase(
+  { auth: "user" },
+  async (request, ctx) => {
+    const input = Project.pick({ id: true, name: true }).parse(
+      await request.json(),
+    );
+    const { data } = await ctx.supabase
+      .from("projects")
+      .select("id, organization_id, name")
+      .eq("id", input.id)
+      .maybeSingle();
+    if (data === null) return Response.json({ ok: false }, { status: 404 });
+    const permdock = await app.fromClaims(ctx.jwtClaims);
+    if (!permdock.can(permissions.project.update, Project.parse(data))) {
+      return Response.json({ ok: false }, { status: 403 });
+    }
+    await ctx.supabase
+      .from("projects")
+      .update({ name: input.name })
+      .eq("id", input.id);
+    return Response.json({ ok: true });
+  },
+);
+```
+
+The update still runs as the caller, so RLS decides again in the database.
+
+## Active tenant
+
+The token carries one active organization as `tenant_id`. The RLS helpers narrow every organization grant to it, and the in-process check reads the same claim, so both answer for the same organization. When the user stored none, the hook names one: the organization of the incoming token while the user still belongs to it, else the user's first membership (`supabase.hook.defaultTenant: "first"`). With `defaultTenant: false` the claim stays empty: RLS then allows every organization the user belongs to, while the in-process check denies organization permissions with `no-tenant` unless the query names a tenant.
+
+To switch, store the choice with the secret-key client and refresh the user's session:
+
+```ts
+import { setActiveTenant } from "permdock/supabase";
+
+await setActiveTenant(admin(), { user: claims.sub, tenant: organizationId });
+// then, on the user's client:
+await supabase.auth.refreshSession();
+```
+
+`setActiveTenant` writes `app_metadata.active_organization`, which only the admin API can change. Take `user` from verified claims, never from the request body. A tenant the user does not belong to is ignored by the hook.
+
+## Freshness
+
+A role change bumps the user's authorization version. RLS sees that the token is behind and reads the membership table at once. The in-process check keeps the token's roles until the session refreshes, except for permissions the policy marks `fresh`, which it denies on a stale token ([authorization version](/docs/adapters/supabase-hook#authorization-version)). A user in more organizations than the claim budget gets `memberships_truncated`; RLS and the in-process check then read the memberships from the database.
+
+## Verify
+
+```bash
+pnpm exec permdock generate --check   # generated files are current
+pnpm exec permdock doctor             # PD159 for a source that cannot reach its schema, among others
+pnpm exec supabase test db            # pgTAP over the generated policies
+```
+
+The example's `tests/stack/` suites run against real Auth and PostgREST: a member is allowed and a non-member refused in both RLS and the in-process check, a role change shows after the refresh, `setActiveTenant` moves both to the new organization, a user past the claim budget still reaches every organization, and a source pointed at an unexposed schema reports the PD159 message through `onSourceCall`.
+
+## Compared with better-supabase
+
+| Capability                                    | Plain Supabase                                              | better-supabase                                   |
+| --------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------- |
+| Policies, helpers, hook, seeds, doctor, pgTAP | the same generated SQL                                      | the same generated SQL                            |
+| Active tenant                                 | `defaultTenant` and `setActiveTenant`                       | `switch_organization`                             |
+| API keys                                      | Supabase secret keys as service principals; no key store    | `apiKeyVerifier` over better-supabase's API keys  |
+| Share links                                   | link capabilities (`exchangeCapability`); no table of links | `subjectFromShareLink` over the share-links block |
+| Support sessions                              | `actorOf` reads the `act` claim; the app issues the session | the support-sessions block issues and ends them   |
+| Access reviews                                | reviews run; the app writes the applier                     | `accessReviewApplier`                             |
+| Subscriber fan-out and workflows              | `permdock/workflow-sdk`                                     | `subscriberPolicy`, `workflowResource`            |
+
+The rows where the plain path does more by hand are data stores that better-supabase owns as blocks. PermDock decides over them on both paths; it does not ship the tables.

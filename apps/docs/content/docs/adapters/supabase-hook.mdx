@@ -296,7 +296,7 @@ The output is one idempotent migration:
 - `permdock_authz_version (user_id, version)` and the `permdock_bump_authz_version` function, run by three statement triggers (`_insert`, `_update`, `_delete`, with transition tables) on every source table and the global-roles table: a statement bumps each affected user once, however many rows it changes, and the version table's own statement triggers send one broadcast per bumped user. With `through` on the global roles or on a source, `permdock_bump_authz_version_role_keys` on each referenced roles table bumps every user who holds a renamed role, globally or through a membership, when its key or id changes, since a rename changes their `roles` and `memberships` claims. A source that reads its user through another table gets `permdock_bump_authz_version_member_users` instead, which bumps the users its old and new rows reference, and the referenced table gets `permdock_bump_authz_version_linked_users` on updates of its user and id columns and on delete, which bumps both the old and the new user when a profile is re-linked to another login. That trigger skips a login that no longer exists in `auth.users`, so deleting a user whose profile is set to `null` still succeeds.
 - `permdock_bump_authz_version_for(p_users uuid[])`, which bumps each listed user once, for membership data the hook does not read (below).
 - The `permdock_protect_managed` trigger on sources with `managedBy`.
-- The `config.toml` block, printed and repeated as a comment:
+- The Supabase config block, printed in the project's format and repeated as a comment. TOML for `config.toml`; for `config.json` or `config.jsonc` (what `supabase init` writes from CLI 3) the same keys as JSON, `{ "auth": { "jwt_expiry": 900, "hook": { "custom_access_token": { "enabled": true, "uri": "..." } } } }`:
 
 ```toml
 [auth]
@@ -336,7 +336,7 @@ await supabase.auth.refreshSession();
 
 ## Hosted rollout
 
-`config.toml` configures the local stack and a branch. A hosted project takes the same settings from the Management API, and the order matters.
+The Supabase config file (`config.toml`, `config.json` or `config.jsonc`) configures the local stack and a branch. A hosted project takes the same settings from the Management API, and the order matters.
 
 1. Apply the migration that creates `custom_access_token_hook` and its grants. Auth calls the function as soon as the hook is enabled; a missing function makes every sign-in fail.
 2. Set the hook on the project: `hook_custom_access_token_enabled` to `true`, `hook_custom_access_token_uri` to `pg-functions://postgres/<schema>/custom_access_token_hook`, and `jwt_exp` to the lifetime `[auth] jwt_expiry` sets. `permdock supabase inspect` prints all three under `managementApi`, so the values to send come from the same run that wrote the SQL.
