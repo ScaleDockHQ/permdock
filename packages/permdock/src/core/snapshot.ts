@@ -298,10 +298,12 @@ export function buildSnapshot(input: {
   const ids: Record<string, string> = {};
   const idFields = new Map<string, string | undefined>();
   const own = new Set<string>();
+  const selves = new Map<string, boolean>();
   for (const item of input.grants) {
     const name = item.grant.permission.resource;
     if (!idFields.has(name)) {
       idFields.set(name, input.idOf?.(name));
+      selves.set(name, input.selfOf?.(name) === true);
     }
     const field = idFields.get(name);
     if (
@@ -313,8 +315,8 @@ export function buildSnapshot(input: {
       ids[name] = field;
     }
     if (
+      selves.get(name) === true &&
       !own.has(name) &&
-      input.selfOf?.(name) === true &&
       included(item.grant.permission)
     ) {
       own.add(name);
