@@ -110,9 +110,7 @@ export function missingHelpersInFiles(
 export async function missingHelpersInDb(
   db: string,
   manifest: HelperManifest,
-  connect: SqlConnect = pgConnector(
-    "permdock generate --only supabaseHook --db-url-stdin",
-  ),
+  connect: SqlConnect = pgConnector("permdock generate --db-url-stdin"),
 ): Promise<readonly string[]> {
   const client = await connect(db);
   try {

@@ -17,7 +17,16 @@ export type EmitSource = {
 };
 
 /** One unit of emit. `out` is the file the task owns, relative to the project. */
-export type PluginTask = { readonly id: string; readonly out: string };
+export type PluginTask = {
+  readonly id: string;
+  readonly out: string;
+  /**
+   * The task reads files other tasks of the run write, such as a manifest
+   * inspected from the generated policies: a writing run emits it after it
+   * writes the others.
+   */
+  readonly after?: boolean;
+};
 
 export type EmittedFile = { readonly path: string; readonly contents: string };
 

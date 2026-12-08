@@ -41,6 +41,36 @@ export type SupabaseRpcResult = {
  */
 const FUNCTION_NOT_FOUND: ReadonlySet<string> = new Set(["PGRST202", "42883"]);
 
+/** PostgREST's code for a schema it does not expose (`[api] schemas`). */
+const SCHEMA_NOT_EXPOSED = "PGRST106";
+
+/** Postgres's code for a missing privilege, such as `execute` on a function. */
+const INSUFFICIENT_PRIVILEGE = "42501";
+
+/**
+ * The error a failed read throws. A setup that can never succeed (a schema
+ * PostgREST does not expose, a function it cannot find, a missing grant) says
+ * how to fix it, since every later read fails the same way.
+ */
+function rpcFailure(
+  schema: string,
+  fn: string,
+  error: { readonly message: string; readonly code?: string },
+): Error {
+  const fix =
+    error.code === SCHEMA_NOT_EXPOSED
+      ? ` PostgREST does not expose the ${schema} schema: set supabase.hook.api in permdock.config, regenerate and apply the hook, and pass the same api to postgrestSources or definePermDock (permdock doctor PD159)`
+      : error.code !== undefined && FUNCTION_NOT_FOUND.has(error.code)
+        ? ` PostgREST cannot find ${schema}.${fn}: run permdock generate, apply the migration, and check the api option matches supabase.hook.api`
+        : error.code === INSUFFICIENT_PRIVILEGE
+          ? ` the client may not execute ${schema}.${fn}: use a server-side client with the secret key`
+          : "";
+  return new Error(
+    `PermDock: ${schema}.${fn} failed: ${error.message}${fix === "" ? "" : `;${fix}`}`,
+    { cause: error },
+  );
+}
+
 // Structural because of supabase/supabase-js#2902 (exact sub-package pins
 // install two postgrest-js copies) and supabase/supabase-js#2949. Import a
 // published client interface once supabase-js exports one that every copy
@@ -487,7 +517,7 @@ export function postgrestSources(
     if (hook === undefined) {
       return answer;
     }
-    return answer.finally(() => {
+    const observe = (error?: unknown): void => {
       try {
         hook({
           source: "postgrest",
@@ -495,11 +525,31 @@ export function postgrestSources(
           durationMs: performance.now() - started,
           cached: !ran,
           ...meta,
+          ...(error === undefined
+            ? {}
+            : {
+                error:
+                  error instanceof Error
+                    ? error.message
+                    : typeof error === "string"
+                      ? error
+                      : "the read rejected",
+              }),
         });
       } catch {
         // A failing observer never changes the read.
       }
-    });
+    };
+    return answer.then(
+      (value) => {
+        observe();
+        return value;
+      },
+      (error: unknown) => {
+        observe(error);
+        throw error;
+      },
+    );
   };
   const members = async (query: {
     readonly scope: string;
@@ -510,9 +560,7 @@ export function postgrestSources(
       p_id: query.id,
     });
     if (result.error !== null) {
-      throw new Error(
-        `PermDock: ${schema}.${membersFn} failed: ${result.error.message}`,
-      );
+      throw rpcFailure(schema, membersFn, result.error);
     }
     return readMemberEntries(result.data);
   };
@@ -565,9 +613,7 @@ export function postgrestSources(
             : { p_user: userId, p_tenant: tenant },
         );
         if (result.error !== null) {
-          throw new Error(
-            `PermDock: ${schema}.${fn} failed: ${result.error.message}`,
-          );
+          throw rpcFailure(schema, fn, result.error);
         }
         const parsed = readSubjectRecord(result.data);
         const read =
@@ -595,9 +641,7 @@ export function postgrestSources(
         noteVersionRead(userId, { intent, live });
         const result = await versionRpc(memo, "authz", userId);
         if (result.error !== null) {
-          throw new Error(
-            `PermDock: ${schema}.${versionFn} failed: ${result.error.message}`,
-          );
+          throw rpcFailure(schema, versionFn, result.error);
         }
         const current = versionOf(result.data);
         if (memo !== undefined && current !== undefined) {
@@ -643,9 +687,7 @@ export function postgrestSources(
           ? callRpc(client, schema, rolesVersionFn, { p_tenant: tenant })
           : versionRpc(memo, "roles", user, tenant));
         if (result.error !== null) {
-          throw new Error(
-            `PermDock: ${schema}.${rolesVersionFn} failed: ${result.error.message}`,
-          );
+          throw rpcFailure(schema, rolesVersionFn, result.error);
         }
         const current = versionOf(result.data);
         if (memo !== undefined && current !== undefined) {

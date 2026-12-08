@@ -13,7 +13,8 @@ export const VERSION_COLUMN = "version";
 
 /**
  * `<schema>.permdock_authz_version` when `supabase.hook` keeps the version
- * table, the one `generate --only supabaseHook` writes; otherwise `undefined`.
+ * table, the one `permdock generate` writes with the token hook; otherwise
+ * `undefined`.
  */
 export function authzVersionTable(config: PermDockConfig): string | undefined {
   const hook = config.supabase?.hook;

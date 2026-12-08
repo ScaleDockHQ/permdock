@@ -139,9 +139,7 @@ describe("supabase setup", () => {
           "postgres://permdock:permdock@127.0.0.1:1/missing",
           manifestOf("public"),
         ),
-      ).rejects.toThrow(
-        "generate --only supabaseHook --db-url-stdin could not connect",
-      );
+      ).rejects.toThrow("generate --db-url-stdin could not connect");
     });
   });
 

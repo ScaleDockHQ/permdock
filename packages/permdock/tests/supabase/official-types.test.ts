@@ -11,6 +11,7 @@ import { createServerClient } from "@supabase/ssr";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type {
+  SupabaseAdminAuthClient,
   SupabaseClaimsClient,
   SupabasePostgres,
   SupabaseRpcClient,
@@ -57,6 +58,10 @@ describe("structural types against the official Supabase exports", () => {
 
   it("accepts a supabase-js client as the rpc client", () => {
     expectTypeOf<SupabaseClient>().toExtend<SupabaseRpcClient>();
+  });
+
+  it("accepts a supabase-js client as the admin auth client", () => {
+    expectTypeOf<SupabaseClient>().toExtend<SupabaseAdminAuthClient>();
   });
 
   it("accepts supabase-js and @supabase/ssr clients as the claims client", () => {

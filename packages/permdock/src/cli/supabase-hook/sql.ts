@@ -1,3 +1,5 @@
+import { basename, join, posix } from "node:path";
+
 import type { Scope } from "../../core/scopes.ts";
 import type { PermDockConfig } from "../types.ts";
 import type { ExtraClaim } from "./claims.ts";
@@ -28,6 +30,7 @@ import {
 } from "../sql/quote.ts";
 import { customRolesOn } from "../sql/shared.ts";
 import { membershipSourcesOf } from "../sql/sources.ts";
+import { supabaseConfigFile, supabaseDir } from "../supabase-dir.ts";
 import {
   attrsPlan,
   beforePlan,
@@ -384,7 +387,7 @@ declare
   used integer := 0;${teamsConfig === undefined ? "" : "\n  team_ids jsonb := '[]'::jsonb;\n  team_truncated boolean := false;"}${parts.tenants === undefined && !parts.disabledIn ? "" : "\n  suspended jsonb;"}${typedUsers(parts)}${plan === undefined ? "" : "\n  attrs jsonb;"}${parts.extra.length === 0 ? "" : "\n  extra jsonb;"}${parts.version ? "\n  ver bigint;" : ""}${parts.refreshReuse ? "\n  fast boolean := false;" : ""}${parts.before.length === 0 ? "" : "\n  checked jsonb;"}
 begin${beforeSql(parts.before)}${suspended}${slim}
   claims := claims - 'attrs'${dropTeams}${dropCustom}${dropExtra}${dropIssued};
-  active := ${parts.active.sql};${attrs}
+  active := ${parts.active.sql};${defaultTenantSql(parts, schemaName)}${attrs}
 ${oneQuery}${teams}${suspendedIn}
   if truncated then
     claims := jsonb_set(claims, '{memberships_truncated}', 'true'::jsonb);
@@ -397,6 +400,30 @@ ${oneQuery}${teams}${suspendedIn}
   return jsonb_set(event, '{claims}', claims);
 end;
 $$;`;
+}
+
+/**
+ * `supabase.hook.defaultTenant: "first"`: with no stored active tenant, the
+ * tenant the incoming token named, else the user's first membership in the
+ * first scope. The membership check that follows drops either when the user no
+ * longer holds it.
+ */
+function defaultTenantSql(parts: Parts, schemaName: string): string {
+  if (
+    parts.hook.defaultTenant === false ||
+    parts.hook.activeTenant === "request"
+  ) {
+    return "";
+  }
+  const first = entryTenantSql(parts, "e");
+  return `
+  -- supabase.hook.defaultTenant: with no stored active tenant, the one the token named, else the first membership
+  if active is null then
+    active := coalesce(
+      event -> 'claims' ->> ${quoteLiteral(parts.tenantClaim)},
+      (select ${first} from ${schemaName}.${MEMBERSHIPS_FOR}(uid) e where ${first} is not null order by e.ord, 1 limit 1)
+    );
+  end if;`;
 }
 
 /** Everything the hook grants `supabase_auth_admin`, and the execute revoke. */
@@ -601,6 +628,32 @@ jwt_expiry = ${String(jwtExpiry)}
 [auth.hook.custom_access_token]
 enabled = true
 uri = "${hookUri(schema)}"`;
+}
+
+/**
+ * The Supabase config block that enables the hook, in the format of the
+ * project's config file (`config.json`, `config.jsonc` or `config.toml`, as the
+ * CLI prefers them), with the file to add it to. A project with none gets
+ * TOML.
+ */
+export function configBlock(
+  cwd: string,
+  schema: string,
+  jwtExpiry: number,
+): { readonly file: string; readonly text: string } {
+  const dir = supabaseDir(cwd);
+  const found = supabaseConfigFile(join(cwd, dir, ".."));
+  const file = posix.join(dir, basename(found?.file ?? "config.toml"));
+  if (found === undefined || found.format === "toml") {
+    return { file, text: configToml(schema, jwtExpiry) };
+  }
+  const block = {
+    auth: {
+      jwt_expiry: jwtExpiry,
+      hook: { custom_access_token: { enabled: true, uri: hookUri(schema) } },
+    },
+  };
+  return { file, text: JSON.stringify(block, null, 2) };
 }
 
 export const BUDGET_MEASURE =

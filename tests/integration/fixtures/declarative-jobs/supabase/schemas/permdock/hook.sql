@@ -180,6 +180,13 @@ declare
 begin
   claims := claims - 'attrs' - 'team_ids' - 'team_ids_truncated' - 'custom_roles_ver' - 'user_role' - 'tenant_id';
   active := claims -> 'app_metadata' ->> 'active_tenant';
+  -- supabase.hook.defaultTenant: with no stored active tenant, the one the token named, else the first membership
+  if active is null then
+    active := coalesce(
+      event -> 'claims' ->> 'tenant_id',
+      (select case when e.entry ->> 'scope' = 'tenant' then e.entry ->> 'id' else e.entry -> 'within' ->> 'tenant' end from "permdock".memberships_for(uid) e where case when e.entry ->> 'scope' = 'tenant' then e.entry ->> 'id' else e.entry -> 'within' ->> 'tenant' end is not null order by e.ord, 1 limit 1)
+    );
+  end if;
 
   -- a refresh whose token carries the current authz_ver keeps the roles, memberships and teams it holds; any doubt reads them again
   if event ->> 'authentication_method' = 'token_refresh'

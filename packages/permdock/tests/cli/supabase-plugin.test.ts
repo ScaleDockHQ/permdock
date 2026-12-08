@@ -1,4 +1,6 @@
 import {
+  cpSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   readdirSync,
@@ -12,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PermDockPlugin } from "../../src/cli/generate/plugin.ts";
 import type { PermDockConfig } from "../../src/cli/types.ts";
 
+import { run } from "../../src/cli/core/run.ts";
 import { projectContext } from "../../src/cli/generate/context.ts";
 import { policyModel } from "../../src/cli/generate/model.ts";
 import { runGenerate } from "../../src/cli/generate/pipeline.ts";
@@ -152,6 +155,154 @@ describe("supabase plugin", () => {
       }
     },
   );
+
+  it("writes the split hook part once on a fresh run", async () => {
+    // The sql task's split `hook` part and the plugin's hook task plan the same
+    // file; a fresh run used to stage it twice and fail the second rename.
+    const split: PermDockConfig = {
+      ...config,
+      rls: {
+        ...config.rls,
+        split: ["helpers", "seeds", "indexes", "policies", "hook"],
+      },
+    };
+    const { code, dir } = await generate(
+      [supabase({ seeds: { out: "-" } })],
+      split,
+    );
+    expect(code).toBe(0);
+    const paths = Object.keys(filesOf(dir));
+    const hooks = paths.filter((path) =>
+      path.endsWith("custom_access_token_hook.sql"),
+    );
+    expect(hooks).toHaveLength(1);
+    expect(paths.filter((path) => path.includes(".permdock-"))).toStrictEqual(
+      [],
+    );
+    // The manifest reads the policies the same run wrote: one run is current.
+    const checked = await runGenerate({
+      cwd: dir,
+      policy: await requirePolicy(dir, POLICY, "missing policy"),
+      config: split,
+      plugins: [supabase({ seeds: { out: "-" } })],
+      ctx: await projectContext(dir),
+      noCache: true,
+      check: true,
+      dryRun: false,
+    });
+    expect(
+      checked.files.filter((file) => file.outcome !== "unchanged"),
+    ).toStrictEqual([]);
+    expect(checked.code).toBe(0);
+  });
+
+  it.each([
+    ["config.toml", "[auth.hook.custom_access_token]"],
+    ["config.jsonc", '"custom_access_token": {'],
+    ["config.json", '"custom_access_token": {'],
+  ])(
+    "prints the hook config block for supabase/%s in its format",
+    async (file, expected) => {
+      const cwd = mkdtempSync(join(tmpdir(), "permdock-supabase-plugin-"));
+      dirs.push(cwd);
+      mkdirSync(join(cwd, "supabase"));
+      writeFileSync(
+        join(cwd, "supabase", file),
+        file.endsWith(".toml") ? "" : "{}\n",
+      );
+      const result = await runGenerate({
+        cwd,
+        policy: await requirePolicy(cwd, POLICY, "missing policy"),
+        config,
+        plugins: [supabase()],
+        ctx: await projectContext(cwd),
+        check: false,
+        dryRun: false,
+      });
+      const notes = result.notes.join("\n");
+      expect(notes).toContain(`add to supabase/${file}:`);
+      expect(notes).toContain(expected);
+      if (!file.endsWith(".toml")) {
+        const start = notes.indexOf(`add to supabase/${file}:`);
+        const block = notes.slice(
+          notes.indexOf("{", start),
+          notes.indexOf("\n}", start) + 2,
+        );
+        expect(JSON.parse(block)).toStrictEqual({
+          auth: {
+            jwt_expiry: 900,
+            hook: {
+              custom_access_token: {
+                enabled: true,
+                uri: "pg-functions://postgres/permdock/custom_access_token_hook",
+              },
+            },
+          },
+        });
+      }
+    },
+  );
+
+  it("is current after one run on a fresh plain Supabase project", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-plain-"));
+    dirs.push(cwd);
+    cpSync(join(import.meta.dirname, "fixtures/plain-supabase"), cwd, {
+      recursive: true,
+    });
+    const wrote = await run(["generate"], { cwd });
+    expect(wrote.code).toBe(0);
+    expect(`${wrote.stdout}${wrote.stderr}`).toContain(
+      "add to supabase/config.jsonc:",
+    );
+    const checked = await run(["generate", "--check", "--no-cache"], { cwd });
+    expect({ code: checked.code, out: checked.stdout }).toMatchObject({
+      code: 0,
+    });
+  });
+
+  it("writes the first seeds migration only after a migration creates role_permissions", async () => {
+    const split: PermDockConfig = {
+      ...config,
+      rls: {
+        ...config.rls,
+        split: ["helpers", "seeds", "indexes", "policies", "hook"],
+      },
+    };
+    const plugins = () => [
+      supabase({ seeds: { out: "supabase/migrations/" } }),
+    ];
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-supabase-plugin-"));
+    dirs.push(cwd);
+    mkdirSync(join(cwd, "supabase/migrations"), { recursive: true });
+    const once = async () =>
+      runGenerate({
+        cwd,
+        policy: await requirePolicy(cwd, POLICY, "missing policy"),
+        config: split,
+        plugins: plugins(),
+        ctx: await projectContext(cwd),
+
+        check: false,
+        dryRun: false,
+      });
+    const fresh = await once();
+    // A second run settles the cache on the files the first one wrote.
+    await once();
+    expect(readdirSync(join(cwd, "supabase/migrations"))).toStrictEqual([]);
+    expect(fresh.notes.join("\n")).toMatch(
+      /no migration in supabase\/migrations creates permdock\.role_permissions/u,
+    );
+    // What supabase db schema declarative sync writes from the helpers file. The
+    // generate cache keys on the migrations, so the cached run sees it.
+    writeFileSync(
+      join(cwd, "supabase/migrations/20260101000000_permdock.sql"),
+      "CREATE TABLE permdock.role_permissions (role text);\n",
+    );
+    await once();
+    const names = readdirSync(join(cwd, "supabase/migrations")).toSorted();
+    expect(names).toHaveLength(2);
+    expect(names[1]).toMatch(/_permdock_seeds\.sql$/u);
+  });
 
   it("skips the hook and the manifest on request", async () => {
     const { dir } = await generate([

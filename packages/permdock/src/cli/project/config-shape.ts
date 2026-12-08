@@ -55,7 +55,10 @@ const OPENAPI = {
   KeyShape
 >;
 
-const BETTER_SUPABASE = { config: STRING } as const satisfies Record<
+const BETTER_SUPABASE = {
+  config: STRING,
+  enabled: BOOLEAN,
+} as const satisfies Record<
   keyof NonNullable<PermDockConfig["betterSupabase"]>,
   KeyShape
 >;

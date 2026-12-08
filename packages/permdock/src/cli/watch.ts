@@ -10,7 +10,7 @@ import type { CollectConfig, PermDockPluginOptions } from "./types.ts";
 import { dateAt, nowMillis } from "../core/time.ts";
 import { runCollect } from "./collect.ts";
 import { describeError } from "./core/errors.ts";
-import { defaultSrcPath } from "./files.ts";
+import { defaultSrcPath, tempTarget } from "./files.ts";
 import { isConfigFile, loadConfig } from "./project/config.ts";
 
 const DEBOUNCE_MS = 50;
@@ -133,17 +133,13 @@ export function createChangeScheduler(options: {
   let watchingSince = 0;
   const watchers: FSWatcher[] = [];
 
-  const tempSuffix = `.permdock-${String(process.pid)}.tmp`;
-
   /** The file itself, or the temp name `writeFileEnsuringDir` renames onto it. */
   function ownWrite(file: string): boolean {
     if (ignored.has(file)) {
       return true;
     }
-    return (
-      file.endsWith(tempSuffix) &&
-      ignored.has(file.slice(0, -tempSuffix.length))
-    );
+    const target = tempTarget(file);
+    return target !== undefined && ignored.has(target);
   }
 
   function apply(result: ChangeCycle): string | undefined {

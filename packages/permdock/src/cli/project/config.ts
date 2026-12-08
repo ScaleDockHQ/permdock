@@ -104,6 +104,12 @@ export async function withDerivedDefaults(
   path: string,
   parsed: ParsedConfig,
 ): Promise<ParsedConfig> {
+  if (parsed.config.betterSupabase?.enabled === false) {
+    return {
+      ...parsed,
+      config: withSourcedRls(withPluginOutputs(parsed.config)),
+    };
+  }
   const lookup = {
     cwd,
     from: dirname(path),
