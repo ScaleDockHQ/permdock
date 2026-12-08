@@ -20,6 +20,7 @@ import { freezeDeep } from "../core/freeze.ts";
 import { readMemberships } from "../core/read-memberships.ts";
 import { anonymousSubject } from "../core/subject.ts";
 import { validateRecord } from "../core/thenable.ts";
+import { epochSeconds } from "../core/time.ts";
 import { supabaseAssurance } from "./assurance.ts";
 import { CUSTOM_ROLES_VERSION_CLAIM, supabaseTenantClaim } from "./budget.ts";
 import { IDENTITY_SCOPES } from "./identity-scopes.ts";
@@ -342,7 +343,7 @@ function validYet(nbf: unknown): boolean {
   return (
     typeof nbf === "number" &&
     Number.isFinite(nbf) &&
-    nbf <= Date.now() / 1000 + DEFAULT_CLOCK_TOLERANCE_SECONDS
+    nbf <= epochSeconds() + DEFAULT_CLOCK_TOLERANCE_SECONDS
   );
 }
 
