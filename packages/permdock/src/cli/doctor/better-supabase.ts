@@ -111,7 +111,7 @@ export async function pd078(
           code: "PD078",
           severity: "warning",
           message: mismatch,
-          fix: 'set supabase.hook.activeFrom, then run permdock generate --only supabaseHook; or, when the request resolves the tenant, set supabase.hook.activeTenant: "request"',
+          fix: 'set supabase.hook.activeFrom, then run permdock generate; or, when the request resolves the tenant, set supabase.hook.activeTenant: "request"',
         },
       ];
 }
@@ -331,7 +331,7 @@ export async function pd087(
         code: "PD087",
         severity: "error",
         message: `supabase.hook broadcasts authorization version changes on ${topic}, and better-supabase's subscribeAuthzVersions and SessionProvider listen on ${BETTER_SUPABASE_AUTHZ_TOPIC}: a role change never reaches a signed-in client`,
-        fix: `remove supabase.hook.broadcast.topic, or set it to ${BETTER_SUPABASE_AUTHZ_TOPIC}, then run permdock generate --only supabaseHook`,
+        fix: `remove supabase.hook.broadcast.topic, or set it to ${BETTER_SUPABASE_AUTHZ_TOPIC}, then run permdock generate`,
       });
     }
   }
