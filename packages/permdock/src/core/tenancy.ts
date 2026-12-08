@@ -279,7 +279,7 @@ export function nestedAppliesWithoutRow(
  * Whether the tenant the subject asked for is one `suspendedIn` or `disabledIn`
  * lists.
  */
-export function inSuspendedTenant(principal: Principal): boolean {
+function inSuspendedTenant(principal: Principal): boolean {
   const requested = principal.unheldTenant ?? principal.tenant;
   return requested !== undefined && isSuspendedIn(principal, requested);
 }
