@@ -8,6 +8,7 @@ import type {
   JwtSubjectOptions,
 } from "./types.ts";
 
+import { DEFAULT_CLOCK_TOLERANCE_SECONDS } from "../core/clock-tolerance.ts";
 import { isForbiddenKey, splitPath } from "../core/paths.ts";
 
 const DEFAULT_ALGORITHMS: readonly JwtAlgorithm[] = [
@@ -26,7 +27,7 @@ export const DEFAULT_DECRYPTION_ALGS: readonly string[] = [
   "dir",
 ];
 
-const DEFAULT_CLOCK_TOLERANCE = 5;
+const DEFAULT_CLOCK_TOLERANCE = DEFAULT_CLOCK_TOLERANCE_SECONDS;
 const FAPI2_CLOCK_TOLERANCE = 5;
 export const DEFAULT_JWKS_MIN_TTL = 60;
 export const DEFAULT_JWKS_MAX_TTL = 3600;
