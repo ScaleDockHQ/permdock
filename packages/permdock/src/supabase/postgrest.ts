@@ -33,10 +33,13 @@ export type SupabaseRpcResult = {
 };
 
 /**
- * PostgREST's code for a function it cannot find in its schema cache: the
- * function is not deployed, or not with these argument names.
+ * The codes of a function that is not there: PostgREST's `PGRST202` when its
+ * schema cache lacks the function (not deployed, or not with these argument
+ * names), and Postgres `42883` when the cache still lists a function that was
+ * dropped. postgrest-js exports no list of these codes
+ * (supabase/supabase-js#3028).
  */
-const FUNCTION_NOT_FOUND = "PGRST202";
+const FUNCTION_NOT_FOUND: ReadonlySet<string> = new Set(["PGRST202", "42883"]);
 
 // Structural because of supabase/supabase-js#2902 (exact sub-package pins
 // install two postgrest-js copies) and supabase/supabase-js#2949. Import a
@@ -45,7 +48,8 @@ const FUNCTION_NOT_FOUND = "PGRST202";
 /**
  * The part of a supabase-js client `postgrestSources` calls:
  * `client.schema(name).rpc(fn, args)`. Pass a client that may execute the
- * function, such as a `service_role` client after the grant the docs show.
+ * function, such as a client on the project's secret key after the grant the
+ * docs show.
  */
 export type SupabaseRpcClient = {
   schema: (name: string) => {
@@ -411,7 +415,7 @@ export function postgrestSources(
           // 5xx, a stale token) falls back for this batch alone.
           if (
             result.error === null ||
-            result.error.code === FUNCTION_NOT_FOUND
+            FUNCTION_NOT_FOUND.has(result.error.code ?? "")
           ) {
             combinedMissing = true;
           }
