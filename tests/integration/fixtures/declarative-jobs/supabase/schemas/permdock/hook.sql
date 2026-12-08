@@ -1,4 +1,4 @@
--- permdock:hook v1 schema=permdock tenant=tenant_id budget=1024 claims=user_role,roles,memberships,memberships_truncated,tenant_id,team_ids,team_ids_truncated,authz_ver
+-- permdock:hook v1 schema=permdock tenant=tenant_id budget=384 claims=user_role,roles,memberships,memberships_truncated,disabled_in,tenant_id,team_ids,team_ids_truncated,authz_ver
 -- custom_access_token_hook(jsonb): memberships go active tenant first and stop at the budget
 -- supabase/config.toml:
 --   [auth]
@@ -107,6 +107,54 @@ end;
 $$;
 revoke execute on function "permdock".memberships_for(uuid, text) from public, anon, authenticated;
 
+-- the tenants where p_user holds only disabled membership rows, so a reader tells a disabled membership from a missing one; no client role may execute it
+create or replace function "permdock".disabled_in_for(p_user uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_user_0 "better_supabase"."memberships"."user_id"%type := p_user;
+  ids jsonb;
+begin
+  select coalesce(jsonb_agg(t.tenant order by t.tenant), '[]'::jsonb) into ids
+  from (
+    select distinct x.tenant
+    from (
+      select 0 as ord,
+        (case when s.scope = 'tenant' then s.id else s.within ->> 'tenant' end) as tenant,
+        s.disabled as disabled,
+        jsonb_strip_nulls(jsonb_build_object(
+          'scope', s.scope, 'id', s.id, 'within', s.within, 'roles', s.roles, 'via', s.via,
+          'expires_at', s.expires_at, 'granted_by', s.granted_by, 'reason', s.reason,
+          'member', case when s.member_group is not null then jsonb_build_object('group', s.member_group) end,
+          'managed_by', s.managed_by, 'entitlements', s.seats
+        )) as entry
+      from (
+        select 'tenant'::text as scope, m."organization_id"::text as id, null::jsonb as within, jsonb_agg(distinct mk."role"::text order by mk."role"::text) filter (where mk."role"::text is not null) as roles, null::text as via, null::bigint as expires_at, null::text as granted_by, null::text as reason, null::text as member_group, null::text as managed_by, null::jsonb as seats, (not (m."disabled_at" is null)) as disabled
+        from "better_supabase"."memberships" m
+        join "better_supabase"."membership_roles" mk on mk."organization_id" = m."organization_id" and mk."user_id" = m."user_id"
+        where m."user_id" = v_user_0
+        group by m."organization_id", (m."disabled_at" is null)
+        having jsonb_agg(distinct mk."role"::text order by mk."role"::text) filter (where mk."role"::text is not null) is not null
+      ) s
+    ) x
+    where x.tenant is not null
+      and x.disabled
+      and not exists (
+        select 1 from "permdock".memberships_for(p_user, x.tenant) e
+      )
+    order by x.tenant
+    limit 16
+  ) t;
+  return ids;
+end;
+$$;
+revoke execute on function "permdock".disabled_in_for(uuid) from public, anon, authenticated;
+
 create or replace function "permdock".custom_access_token_hook(event jsonb)
 returns jsonb
 language plpgsql
@@ -122,10 +170,11 @@ declare
   kept jsonb := '[]'::jsonb;
   truncated boolean := false;
   in_active boolean := false;
-  budget integer := 1024;
+  budget integer := 384;
   used integer := 0;
   team_ids jsonb := '[]'::jsonb;
   team_truncated boolean := false;
+  suspended jsonb;
   ver bigint;
   fast boolean := false;
 begin
@@ -260,6 +309,14 @@ begin
     claims := claims - 'team_ids_truncated';
     if team_ids <> '[]'::jsonb then
       claims := jsonb_set(claims, '{team_ids}', team_ids);
+    end if;
+  end if;
+  -- outside the memberships budget: the tenants where every membership row of the user is disabled
+  if not fast then
+    claims := claims - 'disabled_in';
+    suspended := "permdock".disabled_in_for(uid);
+    if suspended <> '[]'::jsonb then
+      claims := jsonb_set(claims, '{disabled_in}', suspended);
     end if;
   end if;
   if truncated then
@@ -466,6 +523,7 @@ declare
   custom jsonb := '[]'::jsonb;
   custom_versions jsonb := '{}'::jsonb;
   ver bigint;
+  disabled_ids jsonb := '[]'::jsonb;
   claims jsonb := '{}'::jsonb;
   team_ids jsonb := '[]'::jsonb;
 begin
@@ -476,6 +534,7 @@ begin
   select coalesce(jsonb_agg(x.entry order by x.ord, x.entry ->> 'scope', x.entry ->> 'id', x.entry::text), '[]'::jsonb)
     into memberships
     from "permdock".memberships_for(uid) x;
+  disabled_ids := "permdock".disabled_in_for(uid);
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
       'name', c.role,
       'shared', case when c.tenant_id is null and c.scope <> 'global' then true end,
@@ -535,6 +594,7 @@ begin
     'active', true,
     'roles', held,
     'memberships', memberships,
+    'disabledIn', case when disabled_ids = '[]'::jsonb then null else disabled_ids end,
     'customRoles', custom,
     'customRolesVersions', case when custom_versions = '{}'::jsonb then null else custom_versions end,
     'authzVersion', ver
@@ -558,6 +618,7 @@ declare
   custom jsonb := '[]'::jsonb;
   custom_versions jsonb := '{}'::jsonb;
   ver bigint;
+  disabled_ids jsonb := '[]'::jsonb;
   claims jsonb := '{}'::jsonb;
   team_ids jsonb := '[]'::jsonb;
 begin
@@ -568,6 +629,9 @@ begin
   select coalesce(jsonb_agg(x.entry order by x.ord, x.entry ->> 'scope', x.entry ->> 'id', x.entry::text), '[]'::jsonb)
     into memberships
     from "permdock".memberships_for(uid, p_tenant::text) x;
+  select case when ids ? p_tenant::text then jsonb_build_array(p_tenant::text) else '[]'::jsonb end
+    into disabled_ids
+    from (select "permdock".disabled_in_for(uid) as ids) s;
   select coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
       'name', c.role,
       'shared', case when c.tenant_id is null and c.scope <> 'global' then true end,
@@ -631,6 +695,7 @@ begin
     'active', true,
     'roles', held,
     'memberships', memberships,
+    'disabledIn', case when disabled_ids = '[]'::jsonb then null else disabled_ids end,
     'customRoles', custom,
     'customRolesVersions', case when custom_versions = '{}'::jsonb then null else custom_versions end,
     'authzVersion', ver
@@ -682,7 +747,7 @@ begin
   subject := "permdock".subject_for((select "permdock".permdock_user_id()), v_tenant);
   if subject is null
     or (subject ->> 'active') is distinct from 'true'
-    or (coalesce(jsonb_array_length(subject -> 'memberships'), 0) = 0) then
+    or (coalesce(jsonb_array_length(subject -> 'memberships'), 0) = 0 and subject -> 'disabledIn' is null) then
     return null;
   end if;
   return subject || jsonb_build_object('tenant', v_tenant::text);
