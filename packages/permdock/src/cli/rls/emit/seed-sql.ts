@@ -6,11 +6,18 @@ export const DEFAULTS_MARKER = "-- permdock:defaults v1";
 export const FIXTURES_MARKER = "-- permdock:fixtures v1";
 export const FIXTURES_PATH = "supabase/seeds/permdock.sql";
 
-const SEED_LINE = "[db.seed]\nsql_paths = ['./seeds/permdock.sql']";
+const SEED_PATHS = ["./seeds/permdock.sql"];
 
-/** The line to add under `supabase/config.toml`. The CLI never writes that file. */
-export function seedPathsLine(): string {
-  return SEED_LINE;
+/**
+ * The seed paths entry to add to the project's Supabase config, in that file's
+ * format: a TOML table for `config.toml`, a JSON object for `config.json` and
+ * `config.jsonc`. The CLI never writes that file.
+ */
+export function seedPathsLine(configFile: string): string {
+  if (configFile.endsWith(".toml")) {
+    return `[db.seed]\nsql_paths = [${SEED_PATHS.map((path) => `'${path}'`).join(", ")}]`;
+  }
+  return JSON.stringify({ db: { seed: { sql_paths: SEED_PATHS } } }, null, 2);
 }
 
 function hasFixtures(seeds: Seeds): boolean {

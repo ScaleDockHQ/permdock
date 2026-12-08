@@ -1,3 +1,13 @@
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import type { DoctorFiles } from "../../src/cli/shared/doctor-types.ts";
@@ -192,5 +202,31 @@ describe("PD097", () => {
       findings.find((finding) => finding.target === "supabase/config.toml")
         ?.message,
     ).toContain("sql_paths = ['./seeds/permdock.sql']");
+  });
+
+  it("prints the seed paths in the format of the project's config file", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-pd097-"));
+    try {
+      mkdirSync(join(cwd, "supabase/seeds"), { recursive: true });
+      writeFileSync(join(cwd, "supabase/config.jsonc"), "{}\n");
+      writeFileSync(
+        join(cwd, "supabase/seeds/permdock.sql"),
+        `${FIXTURES_MARKER}\n`,
+      );
+      const reader: DoctorFiles = {
+        exists: (path) => existsSync(path),
+        read: (path) => readFileSync(path, "utf8"),
+        list: () => [],
+        isDirectory: () => false,
+      };
+      const findings = await pd097({ cwd, config: {}, files: reader });
+      const message = findings.find(
+        (finding) => finding.target === "supabase/config.jsonc",
+      )?.message;
+      expect(message).toContain('"sql_paths": [');
+      expect(message).not.toContain("[db.seed]");
+    } finally {
+      rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

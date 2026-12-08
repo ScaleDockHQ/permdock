@@ -11,7 +11,9 @@ export type RealtimeRefreshChannel = {
     filter: { readonly event: string },
     callback: (message: unknown) => void,
   ) => unknown;
-  readonly subscribe: () => unknown;
+  readonly subscribe: (
+    callback?: (status: string, error?: Error) => void,
+  ) => unknown;
 };
 
 // Structural because of supabase/supabase-js#2897 and
@@ -25,6 +27,13 @@ export type RealtimeRefreshClient<
     options: { readonly config: { readonly private: boolean } },
   ) => C;
   readonly removeChannel: (channel: C) => unknown;
+  /**
+   * The client's Realtime connection. When present, the trigger awaits
+   * `setAuth()` before it joins, so the first join carries the user's token.
+   */
+  readonly realtime?: {
+    readonly setAuth: (token?: string | null) => Promise<void>;
+  };
 };
 
 export type SupabaseRealtimeRefreshOptions<
@@ -69,6 +78,24 @@ export function supabaseRealtimeRefresh<C extends RealtimeRefreshChannel>(
     if (shared !== undefined) {
       shared.on("broadcast", { event: AUTHZ_EVENT }, onChange);
     }
+    // A join with no token is refused on a private topic. realtime-js rejoins
+    // an errored channel on its own timer, with the token setAuth stores.
+    let rejoined = false;
+    const onStatus = (status: string): void => {
+      if (stopped) {
+        return;
+      }
+      if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        rejoined = true;
+        client.realtime?.setAuth().catch(() => undefined);
+        return;
+      }
+      if (status === "SUBSCRIBED" && rejoined) {
+        // Bumps sent while the channel was out were missed.
+        rejoined = false;
+        refresh();
+      }
+    };
     const open = (): C | undefined => {
       if (shared !== undefined) {
         return undefined;
@@ -77,7 +104,18 @@ export function supabaseRealtimeRefresh<C extends RealtimeRefreshChannel>(
         config: { private: true },
       });
       channel.on("broadcast", { event: AUTHZ_EVENT }, onChange);
-      channel.subscribe();
+      const auth = client.realtime?.setAuth();
+      if (auth === undefined) {
+        channel.subscribe(onStatus);
+        return channel;
+      }
+      // A channel closed while the token loads is never joined.
+      const join = (): void => {
+        if (owned === channel) {
+          channel.subscribe(onStatus);
+        }
+      };
+      auth.then(join, join);
       return channel;
     };
     let owned = open();

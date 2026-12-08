@@ -31,6 +31,10 @@ function fake(
   performance?: string,
 ): CliExec {
   return (command, args, options) => {
+    if (args[0] === "issues") {
+      // A Supabase CLI without `supabase issues`.
+      return { status: 1, stdout: "", stderr: 'unknown command "issues"' };
+    }
     seen.push([command, ...args, String(options.env["PATH"])]);
     const type = args[args.indexOf("--type") + 1];
     return {
@@ -44,6 +48,165 @@ function fake(
 const NO_ROWS = JSON.stringify({ results: [] });
 
 describe("rls verify --advisors", () => {
+  describe("supabase issues", () => {
+    /** The document Supabase CLI 3.5.0 prints for `issues --output-format json`. */
+    const ISSUES = {
+      issues: [
+        {
+          id: "unindexed_foreign_keys",
+          severity: "info",
+          category: "performance",
+          affected: [
+            {
+              id: "unindexed_foreign_keys_public_lines_lines_order_fkey",
+              detail:
+                "Table `public.lines` has a foreign key `lines_order_fkey` without a covering index.",
+              severity: "info",
+              remediation:
+                "https://supabase.com/docs/guides/database/database-linter?lint=0001_unindexed_foreign_keys",
+            },
+          ],
+        },
+        {
+          id: "rls_disabled_in_public",
+          severity: "critical",
+          category: "security",
+          affected: [
+            {
+              id: "rls_disabled_in_public_public_notes",
+              detail:
+                "Table `public.notes` is public, but RLS has not been enabled.",
+              severity: "critical",
+              remediation: "https://supabase.com/docs",
+            },
+          ],
+        },
+      ],
+      checks: [{ type: "security", status: "complete" }],
+      message: "issues",
+    };
+
+    it("runs supabase issues per type and maps each affected object to a finding", async () => {
+      const seen: string[][] = [];
+      const result = await runRlsAdvisors({
+        cwd: "/app",
+        db: "postgresql://localhost/postgres",
+        json: true,
+        env: {},
+        exec: (command, args) => {
+          seen.push([command, ...args]);
+          return { status: 0, stdout: JSON.stringify(ISSUES), stderr: "" };
+        },
+      });
+      expect(seen).toStrictEqual(
+        ["security", "performance"].map((type) => [
+          "supabase",
+          "issues",
+          "--remote=postgresql://localhost/postgres",
+          "--type",
+          type,
+          "--output-format",
+          "json",
+        ]),
+      );
+      expect(result.code).toBe(1);
+      expect(JSON.parse(result.output)).toMatchObject({
+        errors: 1,
+        warnings: 0,
+        findings: [
+          {
+            name: "unindexed_foreign_keys",
+            level: "INFO",
+            code: "PD053",
+            cacheKey: "unindexed_foreign_keys_public_lines_lines_order_fkey",
+          },
+          { name: "rls_disabled_in_public", level: "ERROR", code: "PD050" },
+        ],
+      });
+    });
+
+    it("fails when supabase issues could not check a category", async () => {
+      const result = await runRlsAdvisors({
+        cwd: "/app",
+        json: false,
+        env: {},
+        exec: () => ({
+          status: 1,
+          stdout: JSON.stringify({
+            issues: [],
+            checks: [{ type: "security", status: "unavailable" }],
+          }),
+          stderr: "",
+        }),
+      });
+      expect(result).toStrictEqual({
+        code: 2,
+        output: "supabase issues could not check security",
+      });
+    });
+
+    it("reports a connection error of supabase issues without running db advisors", async () => {
+      const seen: string[][] = [];
+      const result = await runRlsAdvisors({
+        cwd: "/app",
+        db: "postgresql://localhost:1/postgres",
+        json: false,
+        env: {},
+        exec: (command, args) => {
+          seen.push([command, ...args]);
+          return {
+            status: 1,
+            stdout: JSON.stringify({
+              _tag: "Error",
+              error: {
+                code: "DbConnectError",
+                message: "failed to connect to postgres",
+              },
+            }),
+            stderr: "",
+          };
+        },
+      });
+      expect(seen).toHaveLength(1);
+      expect(result).toStrictEqual({
+        code: 2,
+        output: "supabase issues failed: failed to connect to postgres",
+      });
+    });
+
+    it("notes beside unused_index that an index covering a key stays", async () => {
+      const result = await runRlsAdvisors({
+        cwd: "/app",
+        json: false,
+        env: {},
+        exec: () => ({
+          status: 0,
+          stdout: JSON.stringify({
+            issues: [
+              {
+                id: "unused_index",
+                affected: [
+                  {
+                    id: "unused_index_public_lines_lines_order",
+                    detail:
+                      "Index `lines_order` on table `public.lines` has not been used",
+                    severity: "info",
+                    remediation: "https://supabase.com/docs",
+                  },
+                ],
+              },
+            ],
+            checks: [],
+          }),
+          stderr: "",
+        }),
+      });
+      expect(result.output).toContain(
+        "Keep it when it is the only index that covers a foreign key (PD053)",
+      );
+    });
+  });
+
   it("runs the security advisors on --remote=<url> and maps lints to doctor codes", async () => {
     const seen: string[][] = [];
     const result = await runRlsAdvisors({
@@ -140,7 +303,7 @@ describe("rls verify --advisors", () => {
       warnings: 1,
       findings: [
         { name: "multiple_permissive_policies", code: "PD104" },
-        { name: "unindexed_foreign_keys", code: "PD105" },
+        { name: "unindexed_foreign_keys", code: "PD053" },
       ],
     });
   });

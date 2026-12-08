@@ -3,7 +3,7 @@
 
 -- rbac scaffold (Supabase Custom Claims and RBAC)
 -- authorize: jwt (reads the hook claims; stale until the token refreshes)
--- the custom access token hook that writes user_role and memberships: permdock generate --only supabaseHook
+-- the custom access token hook that writes user_role and memberships: permdock generate
 create schema if not exists "app";
 do $permdock$ begin
   create type "app"."app_role" as enum ('admin', 'member');

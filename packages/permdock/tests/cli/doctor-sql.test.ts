@@ -333,6 +333,35 @@ alter table only public.notes add constraint notes_author_key unique (author_id,
 alter table public.prefs add constraint prefs_org_key unique nulls distinct (org_id);`);
       expect(pd053(cwd, config)).toStrictEqual([]);
     });
+
+    it("counts a partial index only when its predicate is the key being not null", () => {
+      const cwd = migration(`create table public.children (
+  id uuid primary key,
+  parent_id uuid references public.parents (id),
+  owner_id uuid references auth.users (id)
+);
+create index children_parent on public.children (parent_id) where parent_id is not null and id is null;
+create index children_owner on public.children (owner_id) where (owner_id is not null);`);
+      expect(messages(pd053(cwd, config))).toStrictEqual([
+        `${MIGRATION}:1 public.children.parent_id is a foreign key no index starts with, so policies that join on it and deletes of the referenced row scan public.children`,
+      ]);
+    });
+
+    it("compares every column of a composite key in order", () => {
+      const cwd = migration(`create table public.lines (
+  id uuid primary key,
+  org_id uuid not null,
+  order_id uuid not null,
+  foreign key (org_id, order_id) references public.orders (org_id, id)
+);
+create index lines_order_org on public.lines (order_id, org_id);
+create index lines_org on public.lines (org_id);
+alter table public.items add constraint items_order foreign key (org_id, order_id) references public.orders (org_id, id);
+create index items_order on public.items using btree (org_id, order_id desc, id);`);
+      expect(messages(pd053(cwd, config))).toStrictEqual([
+        `${MIGRATION}:1 public.lines.(org_id, order_id) is a foreign key no index starts with, so policies that join on it and deletes of the referenced row scan public.lines`,
+      ]);
+    });
   });
 
   describe("PD062 legacy request.jwt.claim settings", () => {

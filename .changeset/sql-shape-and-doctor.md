@@ -1,0 +1,19 @@
+---
+"permdock": minor
+---
+
+BREAKING: `permdock generate --only rls` writes `memberOf` with roles, the `sqlFunction` `set` form and the link capability branch as `column = any(array(select ...))` instead of `column in (select ...)`, so Postgres runs the subquery once and the index on the column serves it. The capability branch casts the claim's ids to the column's type when the resource schema gives one. Measured on 200,000 rows, a `memberOf` read went from 10.7 ms to 0.3 ms (decision 0096). Run `permdock generate --only rls`: a declarative project's schema diff (`supabase db schema declarative sync`) then writes a `drop policy` and `create policy` pair for each changed policy, and a migrations project gets the new policy text in its next generated migration. The rows each policy admits do not change.
+
+BREAKING: `permdock generate --only rls` exits `2` when a policy filters on a field such as `organizationId` and the bound table has `organization_id` but no `organizationId`, read from the schema files or from the database with `--db-url-stdin`. Policies use a field name as the column name, so rename the field to the column. Doctor PD134 reports the same gap, and a column missing in both forms stays a note.
+
+BREAKING: `permdock rls migrate --rewrite-shape` refuses a file under `supabase/migrations` and the other migration folders, because a database that already ran a migration never runs an edit of it. Pass `--out <file>` to write a new migration with an `alter policy` statement for each policy instead; the refusal prints the command with a suggested file name.
+
+BREAKING: `permdock rls verify --advisors` runs `supabase issues --type security` and `--type performance`, and falls back to `supabase db advisors` on a CLI without `issues`. The Splinter lint `unindexed_foreign_keys` now names PD053, the doctor check for an unindexed foreign key, instead of PD105, and `unused_index` findings carry a note to keep an index that covers a foreign key or a policy's tenant column.
+
+New doctor checks: PD157 warns when a permissive insert or update policy lets a role write a membership table that no `assigns` role and no `rls.assignments` guard, so a member could give themselves any role. PD158 warns when `graphql_public` is exposed in `[api] schemas` of `config.toml` or `config.jsonc` next to PermDock's policies.
+
+Doctor fixes: PD053 compares every column of a composite foreign key in order and counts a partial index only when its predicate is the key being not null. PD054 applies a seeds delta migration onto the full seeds before it. PD106 leaves out the helpers PermDock writes into `rls.schema` and reports a key cast to text only when it is compared, not when a select list, a `jsonb` key or an `into` reads it. PD146 and PD147 judge the policy the migrations leave after `alter policy`, `drop policy` and `drop table`, PD146 names `= any (select ...)` as written, and PD147's fix and the `--rewrite-shape` index note say how to build the index on a large table without blocking writes.
+
+`--local` sets both `SUPABASE_EXPERIMENTAL_STACK` and `SUPABASE_EXPERIMENTAL_STACK_ENABLED` when the project config turns the stack backend on, and retries `supabase status` with them when neither the config nor the environment chooses. `supabaseRealtimeRefresh` awaits `realtime.setAuth()` before it joins the private `authz:<uid>` topic, so a client that restores its session from storage no longer joins without a token and gets refused, and it refreshes once after a rejoin. `rls import` checks that each deparsed policy expression parses back to the same expression.
+
+PD097 prints the seed paths entry in the format of the project's Supabase config, so a `config.jsonc` project gets a JSON object instead of a TOML table. The RLS output's `rbacScaffold` reminder and its header name `permdock generate` for the token hook, because `--only supabaseHook` fails when the `supabase()` plugin writes the hook.

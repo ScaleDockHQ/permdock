@@ -29,7 +29,7 @@ create policy "quotes_select_anon"
   as permissive
   for select
   to anon
-  using ("id"::text in (select "permdock".permdock_capability_ids('quotes', 'guest', 'quotes.read')));
+  using ("id" = any(array(select c.id::uuid from "permdock".permdock_capability_ids('quotes', 'guest', 'quotes.read') as c(id))));
 
 create policy "quotes_update"
   on "public"."quotes"

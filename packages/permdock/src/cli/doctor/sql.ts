@@ -518,12 +518,12 @@ function topLevelParts(body: string): readonly string[] {
 }
 
 /**
- * One column definition or table constraint of a `create table` body: its first
- * column, whether it is a foreign key, and whether a primary key or unique
- * constraint indexes that column.
+ * One column definition or table constraint of a `create table` body: its
+ * columns in order, whether it is a foreign key, and whether a primary key or
+ * unique constraint indexes those columns.
  */
 function tablePart(raw: string): {
-  readonly column: string;
+  readonly columns: readonly string[];
   readonly foreign: boolean;
   readonly indexed: boolean;
 } {
@@ -535,25 +535,40 @@ function tablePart(raw: string): {
   if (listed !== null) {
     const foreign = /^foreign/iu.test(group(listed, 1));
     return {
-      column: firstColumn(group(listed, 2)),
+      columns: columnList(group(listed, 2)),
       foreign,
       indexed: !foreign,
     };
   }
   return {
-    column: unquote(/^("[^"]+"|\w+)/u.exec(part)?.[1] ?? ""),
+    columns: [unquote(/^("[^"]+"|\w+)/u.exec(part)?.[1] ?? "")],
     foreign: /\breferences\b/iu.test(part),
     indexed: /\b(?:primary\s+key|unique)\b/iu.test(part),
   };
 }
 
-function firstColumn(list: string): string {
-  return unquote(list.replace(/,[\s\S]*$/u, "").trim());
+/** The plain column names of a key list, folded as Postgres folds them. */
+function columnList(list: string): readonly string[] {
+  return list
+    .split(",")
+    .map((item) => unquote(item.trim()))
+    .filter((item) => item !== "");
 }
 
 type ForeignKey = SqlStatement & {
   readonly table: string;
-  readonly column: string;
+  readonly columns: readonly string[];
+};
+
+/**
+ * One index usable for a foreign key lookup: its leading plain columns (an
+ * expression ends the list) and, for a partial index, the columns its predicate
+ * requires to be not null. `undefined` means a predicate that is anything else,
+ * which a lookup by key value does not imply.
+ */
+type KeyIndex = {
+  readonly columns: readonly string[];
+  readonly notNull: readonly string[] | undefined;
 };
 
 const ADD_CONSTRAINT = new RegExp(
@@ -561,13 +576,93 @@ const ADD_CONSTRAINT = new RegExp(
   "iu",
 );
 const CREATE_INDEX = new RegExp(
-  String.raw`^create\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(?:${IDENT}\s+)?on\s+(?:only\s+)?${NAME}\s*(?:using\s+\w+\s*)?\(\s*${IDENT}`,
+  String.raw`^create\s+(?:unique\s+)?index\s+(?:concurrently\s+)?(?:if\s+not\s+exists\s+)?(?:${IDENT}\s+)?on\s+(?:only\s+)?${NAME}\s*(?:using\s+\w+\s*)?\(`,
   "iu",
 );
+const INDEX_COLUMN =
+  /^("[^"]+"|\w+)(?:\s+(?:collate\s+\S+|asc|desc|nulls\s+(?:first|last)|\w+_ops))*$/iu;
+const NOT_NULL = /^\(*\s*("[^"]+"|\w+)\s+is\s+not\s+null\s*\)*$/iu;
+
+/** The text from `open` (a `(`) to its matching `)`, exclusive. */
+function balanced(text: string, open: number): string {
+  let depth = 0;
+  for (let index = open; index < text.length; index += 1) {
+    const char = text[index];
+    if (char === "(") {
+      depth += 1;
+    } else if (char === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return text.slice(open + 1, index);
+      }
+    }
+  }
+  return text.slice(open + 1);
+}
+
+/** The columns a `where` predicate of a partial index requires not null. */
+function notNullColumns(predicate: string): readonly string[] | undefined {
+  const out: string[] = [];
+  for (const term of predicate.trim().split(/\s+and\s+/iu)) {
+    const match = NOT_NULL.exec(term.trim());
+    if (match === null) {
+      return undefined;
+    }
+    out.push(unquote(group(match, 1)));
+  }
+  return out;
+}
+
+function keyIndex(text: string, match: RegExpExecArray): KeyIndex {
+  const open = match[0].length - 1;
+  const list = balanced(text, open);
+  const columns: string[] = [];
+  for (const part of topLevelParts(list)) {
+    const column = INDEX_COLUMN.exec(part);
+    if (column === null) {
+      break;
+    }
+    columns.push(unquote(group(column, 1)));
+  }
+  const rest = text.slice(open + list.length + 2);
+  const where = /\bwhere\b([\s\S]*?);?\s*$/iu.exec(rest);
+  return {
+    columns,
+    notNull: where === null ? [] : notNullColumns(group(where, 1)),
+  };
+}
+
+/**
+ * Whether an index serves lookups by the foreign key's columns: its leading
+ * columns are the key's columns in the same order, and a partial index only
+ * requires key columns to be not null, which an equality lookup implies.
+ */
+function covers(index: KeyIndex, fk: ForeignKey): boolean {
+  if (index.notNull === undefined || index.columns.length < fk.columns.length) {
+    return false;
+  }
+  return (
+    fk.columns.every(
+      (column, position) => index.columns[position] === column,
+    ) && index.notNull.every((column) => fk.columns.includes(column))
+  );
+}
+
+function addIndex(
+  indexes: Map<string, KeyIndex[]>,
+  table: string,
+  index: KeyIndex,
+): void {
+  const list = indexes.get(table) ?? [];
+  list.push(index);
+  indexes.set(table, list);
+}
 
 /**
  * PD053: a foreign key no index starts with, so joins and deletes on the
- * referenced row scan the table.
+ * referenced row scan the table. An index covers a key when its leading columns
+ * are the key's columns in order; a partial index counts only when its
+ * predicate is `<key column> is not null`.
  */
 export function pd053(
   cwd: string,
@@ -578,7 +673,7 @@ export function pd053(
     return [];
   }
   const keys: ForeignKey[] = [];
-  const indexed = new Set<string>();
+  const indexes = new Map<string, KeyIndex[]>();
   for (const statement of migrationStatements(files, cwd, config)) {
     const table = CREATE_TABLE.exec(statement.text);
     if (table !== null) {
@@ -591,10 +686,10 @@ export function pd053(
       for (const raw of topLevelParts(body)) {
         const found = tablePart(raw);
         if (found.foreign) {
-          keys.push({ ...statement, table: key, column: found.column });
+          keys.push({ ...statement, table: key, columns: found.columns });
         }
         if (found.indexed) {
-          indexed.add(`${key}.${found.column}`);
+          addIndex(indexes, key, { columns: found.columns, notNull: [] });
         }
       }
       continue;
@@ -602,27 +697,38 @@ export function pd053(
     const added = ADD_CONSTRAINT.exec(statement.text);
     if (added !== null) {
       const key = tableKey(group(added, 1));
-      const column = firstColumn(group(added, 4));
+      const columns = columnList(group(added, 4));
       if (/^foreign/iu.test(group(added, 3))) {
-        keys.push({ ...statement, table: key, column });
+        keys.push({ ...statement, table: key, columns });
       } else {
-        indexed.add(`${key}.${column}`);
+        addIndex(indexes, key, { columns, notNull: [] });
       }
       continue;
     }
     const index = CREATE_INDEX.exec(statement.text);
     if (index !== null) {
-      indexed.add(`${tableKey(group(index, 2))}.${unquote(group(index, 3))}`);
+      addIndex(
+        indexes,
+        tableKey(group(index, 2)),
+        keyIndex(statement.text, index),
+      );
     }
   }
   return keys
-    .filter((fk) => !indexed.has(`${fk.table}.${fk.column}`))
-    .map((fk) => ({
-      code: "PD053",
-      severity: "warning",
-      message: `${fk.file}:${String(fk.line)} ${fk.table}.${fk.column} is a foreign key no index starts with, so policies that join on it and deletes of the referenced row scan ${fk.table}`,
-      fix: `create index on ${fk.table} (${fk.column}); (Supabase advisor unindexed_foreign_keys)`,
-    }));
+    .filter(
+      (fk) =>
+        fk.columns.length > 0 &&
+        !(indexes.get(fk.table) ?? []).some((index) => covers(index, fk)),
+    )
+    .map((fk) => {
+      const list = fk.columns.join(", ");
+      return {
+        code: "PD053",
+        severity: "warning" as const,
+        message: `${fk.file}:${String(fk.line)} ${fk.table}.${fk.columns.length === 1 ? list : `(${list})`} is a foreign key no index starts with, so policies that join on it and deletes of the referenced row scan ${fk.table}`,
+        fix: `create index on ${fk.table} (${list}); a partial index counts only when its where clause is ${fk.columns[0] ?? "the key"} is not null (Supabase advisor unindexed_foreign_keys)`,
+      };
+    });
 }
 
 const LEGACY_CLAIM = /\brequest\.jwt\.claim\.(\w+)/giu;

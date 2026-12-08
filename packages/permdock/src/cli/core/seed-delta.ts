@@ -1,6 +1,11 @@
 /** The second line of a seeds migration that holds only the changed rows. */
 const DELTA_PREFIX = "-- permdock seeds delta since ";
 
+/** Whether a migration holds only the changed seed rows (`seedDeltaSql`). */
+export function isSeedDelta(text: string): boolean {
+  return (text.split("\n", 2)[1] ?? "").startsWith(DELTA_PREFIX);
+}
+
 /** Ends the changed rows in a delta migration; the closure backfill follows. */
 const DELTA_END = "-- end of the changed role_permissions rows";
 
@@ -38,7 +43,7 @@ function parts(
     }
   | undefined {
   const lines = text.split("\n");
-  const delta = (lines[1] ?? "").startsWith(DELTA_PREFIX);
+  const delta = isSeedDelta(text);
   const tableLine = lines.find(
     (line) => INSERT.test(line) || line.startsWith("delete from "),
   );

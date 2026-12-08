@@ -3,7 +3,7 @@
 
 -- rbac scaffold (Supabase Custom Claims and RBAC)
 -- authorize: database (reads user_roles on every statement)
--- the custom access token hook that writes user_role: permdock generate --only supabaseHook
+-- the custom access token hook that writes user_role: permdock generate
 create schema if not exists "permdock";
 do $permdock$ begin
   create type "permdock"."app_role" as enum ('admin', 'member');
