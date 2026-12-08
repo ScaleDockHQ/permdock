@@ -8,6 +8,7 @@ export type {
   OperationVerdict,
 } from "./create.ts";
 export type { DeniedText, DeniedTextEvent } from "./denied-text.ts";
+export { agentMemoryKey } from "./memory-key.ts";
 export type { StepUp } from "./step-up.ts";
 export type {
   AgentAdapterOptions,

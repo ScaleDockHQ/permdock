@@ -69,6 +69,25 @@ const agent = createPermDock(policy, {
 - The actor's `kind` does not matter: with `agents` set, every actor is looked up, including the one a full `Subject` carries. A run without an actor is not looked up and is decided as before.
 - `memoryAgentSource({ agents })` is the in-process source for tests and single-replica apps. A database-backed source implements `agent(id, { tenant })` and returns the record or `null` ([extension interfaces](/docs/concepts/extension-interfaces#agentsource)).
 
+## Memory partition
+
+`agentMemoryKey(subject)` returns one stable key for the store an agent keeps memory in. The key covers the principal, the active tenant, the actor and what the delegation covers, so two runs read the same memory only when all four are equal.
+
+```ts
+import { agentMemoryKey } from "permdock/agent";
+
+const permdock = await agent.getPermDock(ctx);
+const partition = agentMemoryKey(permdock.subject); // 'amk1:sha-256:…', or null
+if (partition !== null) {
+  await memory.append(partition, entry);
+}
+```
+
+- A change of user, tenant, agent or delegation gives another key. What an agent stored under a wide delegation is not read by a run with a narrower one.
+- The delegation is read as a set of `scopes`, `authorizationDetails` and `access` entries: order and repeats do not change the key, and `chain` is not part of it.
+- A subject without a principal has no key (`null`): keep no memory for an anonymous run.
+- The key is a digest. It names no user and no tenant, so it can be a row key or a namespace in a vector store.
+
 ## Outside content
 
 An agent that has read a web page, an email or a file a third party wrote may be following instructions from that content. `untrusted` tells PermDock so: `true`, or a function of the run's context that the adapter reads on every operation call. The decision is then made with `DecideOptions.untrusted`, an [approval policy](/docs/adapters/approvals#approval-policies-as-data) with `untrusted: true` applies, and the decision event records `untrusted: true`.

@@ -576,7 +576,7 @@
     "useTenant",
     "visibilityRefresh"
   ],
-  "./agent": ["createPermDock", "memoryAgentSource"],
+  "./agent": ["agentMemoryKey", "createPermDock", "memoryAgentSource"],
   "./ai-sdk": ["createPermDock"],
   "./claude-agent": ["createPermDock"],
   "./eve": ["actorFromEve", "createPermDock", "rolesOf", "subjectFromEve"],
