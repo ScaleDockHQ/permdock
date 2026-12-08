@@ -16,6 +16,18 @@ describe("PD113 legacy HS256 verification", () => {
     expect(findings[0]?.target).toBe("src/auth.ts:1");
   });
 
+  it("names the Supabase verifiers before permdock/jwt in the fix", () => {
+    const fix =
+      pd113([{ file: "b.ts", text: 'Deno.env.get("JWT_SECRET")' }])[0]?.fix ??
+      "";
+    const claims = fix.indexOf("getClaims()");
+    const withClaims = fix.indexOf("withClaims");
+    const jwt = fix.indexOf("permdock/jwt");
+    expect(claims).toBeGreaterThan(-1);
+    expect(withClaims).toBeGreaterThan(-1);
+    expect(jwt).toBeGreaterThan(Math.max(claims, withClaims));
+  });
+
   it("flags an HS256-only algorithm list and a Deno secret", () => {
     expect(
       pd113([

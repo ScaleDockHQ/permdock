@@ -103,15 +103,16 @@ A single-tenant-per-user app (the common Supabase case) needs only `tenant_id` i
 
 ## Definition: `definePermDock`
 
-`definePermDock(policy, options)` from `permdock/supabase` binds a policy to Supabase claims, a backend client and the caches, without `better-supabase`. It takes the options of [`permdock/app`](/docs/adapters/app) minus `claims`, plus `subject` (the claim mapping of `subjectFromSupabase`), `client`, `api` and `maxStaleMs`.
+`definePermDock(policy, options)` from `permdock/supabase` binds a policy to Supabase claims, a backend client and the caches, without `better-supabase`. It takes the options of [`permdock/app`](/docs/adapters/app) minus `claims`, plus `subject` (the claim mapping of `subjectFromSupabase`), `client`, `api`, `maxStaleMs` and `onSourceCall`.
 
 ```ts
+import { createAdminClient } from "@supabase/server/core";
 import { definePermDock } from "permdock/supabase";
 
 export const app = definePermDock(policy, {
   subject: { claims: { roles: "user_role", tenant: "tenant_id" } },
-  // a server-side client: subject_for, members_of and authz_version_for are revoked from client roles
-  client: () => createClient(url, secretKey),
+  // a client on the secret key: subject_for, members_of and authz_version_for are revoked from client roles
+  client: () => createAdminClient(),
 });
 
 const permdock = await app.fromClaims(claims); // verified claims, or null for anonymous
@@ -121,6 +122,8 @@ const fromSession = await app.fromClient(supabase); // a supabase-js or @supabas
 - `client()` is called once, on first use. Without it, only the claims count and `app.forClient(client)` binds one later.
 - The default `sources(client)` is `postgrestSources(client)`: memberships through `members_of`, custom roles through `subject_for`, the version through `authz_version_for`. `postgrestSources(client, { tenantScoped: true })` reads one tenant through `subject_for(p_user, p_tenant)` ([one tenant over PostgREST](/docs/adapters/supabase-hook#one-tenant-over-postgrest)).
 - `fromClaims(claims, { version })` compares the token's `authz_ver` with the database before it trusts the claims, as [freshness](#freshness-and-the-version-cache) describes. A token's `authz_ver` is never taken as current.
+- Pass `api` with the value of `supabase.hook.api`. Without it the default sources read the `permdock` schema, which PostgREST does not expose, and every read fails with "Invalid schema: permdock"; `permdock doctor` PD159 reports that setup.
+- A read that fails keeps what the token says, denies the policy's `fresh` permissions and reports `source-threw` on `on('auth')`. `onSourceCall` receives every read, with `error` set to the message of a failed one, which names the fix for a schema PostgREST does not expose, a missing function and a missing grant.
 - `cache: { store, waitUntil, maxStaleMs }` builds the version, instance and subject caches with a shared version store, and `app.seed({ subject, version, fresh })` stores a bootstrap read in them ([caches](/docs/concepts/apps#caches)). `cache.maxStaleMs` defaults to the definition's `maxStaleMs`.
 - `getPermissions(app, input, checks)` is the same batch decision `permdock/better-supabase` offers; both import one resolver.
 - `permdock/supabase` does not import `better-supabase`; `tests/package/supabase-layering.test.ts` fails if it does. `permdock/better-supabase`'s `definePermDock` builds on the same resolver and adds `.server`, `.authorizer` and `.next`.

@@ -3,10 +3,12 @@ import type { Context, GeneratedFile } from "./generate-shared.ts";
 
 import {
   env,
+  fieldName,
   fieldsOf,
+  orgField,
   ownedFile,
   pascal,
-  supabaseServerOptions,
+  supabaseGlobal,
 } from "./generate-shared.ts";
 
 function memoryData(ctx: Context): string {
@@ -18,10 +20,13 @@ function memoryData(ctx: Context): string {
         if (name === "id") {
           return `id: "${resource.name}_1"`;
         }
-        if (name === "orgId") {
-          return `orgId: "o1"`;
+        if (name === orgField(ctx.preset)) {
+          return `${name}: "o1"`;
         }
-        if (name === resource.owner) {
+        if (
+          resource.owner !== undefined &&
+          name === fieldName(ctx.preset, resource.owner)
+        ) {
           return `${name}: "u1"`;
         }
         return kind.startsWith("z.number") ? `${name}: 1` : `${name}: ""`;
@@ -220,21 +225,21 @@ export function backendApp(ctx: Context): {
   if (ctx.preset.backend !== "supabase") {
     return { imports: [], preamble: [], options: [] };
   }
+  const global = supabaseGlobal(ctx);
   return {
     imports: [
-      `import { createClient } from "@supabase/supabase-js";`,
+      `import { createAdminClient } from "@supabase/server/core";`,
       `import { postgrestSources } from "permdock/supabase";`,
     ],
     preamble: [
-      `// Server-only: the secret key lets subject_for read any user's memberships.`,
-      `// One module-level client with no session and no refresh timer.`,
+      `// Server-only: createAdminClient reads SUPABASE_URL and the secret key`,
+      `// (SUPABASE_SECRET_KEY), which lets subject_for read any user's memberships.`,
+      `// One module-level client; it keeps no session and starts no refresh timer.`,
+      `// api: {} calls the public.permdock_* wrappers permdock generate writes,`,
+      `// because the Data API does not expose the permdock schema.`,
       `const sources = postgrestSources(`,
-      `  createClient(`,
-      `    ${env("SUPABASE_URL")} ?? "",`,
-      `    ${env("SUPABASE_SECRET_KEY")} ?? "",`,
-      `    ${supabaseServerOptions(ctx)},`,
-      `  ),`,
-      `  { policy },`,
+      `  createAdminClient(${global === undefined ? "" : `{ supabaseOptions: { ${global} } }`}),`,
+      `  { api: {}, policy },`,
       `);`,
     ],
     options: ["  memberships: sources.memberships,"],
@@ -246,7 +251,7 @@ export function backendDependencies(ctx: Context): string[] {
     case "memory":
       return [];
     case "supabase":
-      return ["@supabase/supabase-js"];
+      return ["@supabase/server", "@supabase/supabase-js"];
     case "drizzle":
       return ["drizzle-orm", "pg"];
     case "prisma":

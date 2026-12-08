@@ -586,8 +586,7 @@ function fixtureRolesOf(
 
 /**
  * A hook manifest built without the policy: no `names` or `fixtureRoles`, so it
- * is never written. `generate --only supabaseHook` reads its hook marker from
- * one.
+ * is never written. `permdock generate` reads its hook marker from one.
  */
 export type SupabaseHookManifestDraft = Omit<
   SupabaseHookManifest,

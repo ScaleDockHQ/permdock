@@ -63,6 +63,12 @@ export type SupabaseDefineOptions<
   readonly api?: PostgrestSourcesOptions["api"];
   /** The `maxStaleMs` of the caches this definition owns. */
   readonly maxStaleMs?: number;
+  /**
+   * Called after every read of the default sources, with `error` set on a read
+   * that failed. A failed read keeps what the token says and reports
+   * `source-threw` on `on('auth')`; this is where the message arrives.
+   */
+  readonly onSourceCall?: PostgrestSourcesOptions["onSourceCall"];
 };
 
 /** The Supabase definition: the app members, plus the Supabase members. */
@@ -114,6 +120,7 @@ export function definePermDock<
     client: load,
     subject: subjectOptions,
     api,
+    onSourceCall,
     maxStaleMs: _maxStaleMs,
     cache: _cache,
     sources: given,
@@ -131,6 +138,7 @@ export function definePermDock<
           policy,
           subjects: caches.subjects,
           ...(api === undefined ? {} : { api }),
+          ...(onSourceCall === undefined ? {} : { onSourceCall }),
         });
         return {
           memberships: pg.memberships,

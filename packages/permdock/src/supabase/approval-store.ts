@@ -73,10 +73,10 @@ function filterOf(filter: ApprovalListFilter): Record<string, string> {
 /**
  * An `ApprovalStore` over the table and functions `rls.approvals` generates,
  * called through supabase-js (`client.schema(schema).rpc(...)`) with a client
- * that may execute them, such as a `service_role` client. Each method is one
- * atomic statement in the database: a repeated ask keeps the open request, two
- * racing approvers both count towards a quorum, and two racing resumes never
- * both consume an approval.
+ * that may execute them, such as a client on the project's secret key. Each
+ * method is one atomic statement in the database: a repeated ask keeps the open
+ * request, two racing approvers both count towards a quorum, and two racing
+ * resumes never both consume an approval.
  */
 export function supabaseApprovalStore(
   client: SupabaseRpcCaller,

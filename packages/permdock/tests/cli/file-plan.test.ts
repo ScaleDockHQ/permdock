@@ -22,7 +22,11 @@ import {
   refuseDirty,
 } from "../../src/cli/core/files.ts";
 import { run } from "../../src/cli/core/run.ts";
-import { writeFileEnsuringDir } from "../../src/cli/files.ts";
+import {
+  tempPathFor,
+  tempTarget,
+  writeFileEnsuringDir,
+} from "../../src/cli/files.ts";
 
 const FIXTURE = join(import.meta.dirname, "fixtures/mini-app");
 const dirs: string[] = [];
@@ -106,6 +110,41 @@ describe("file plan", () => {
         expect(readdirSync(cwd)).toStrictEqual(["locked"]);
       },
     );
+  });
+
+  describe("duplicate targets", () => {
+    it("writes a target planned twice with the same bytes once", () => {
+      const cwd = dir();
+      const files = [
+        { path: "hook.sql", text: "select 1;\n" },
+        { path: "./hook.sql", text: "select 1;\n" },
+      ];
+      expect(applyFiles(cwd, files).map((file) => file.outcome)).toStrictEqual([
+        "created",
+        "created",
+      ]);
+      expect(readdirSync(cwd)).toStrictEqual(["hook.sql"]);
+    });
+
+    it("refuses a target planned twice with different bytes and writes nothing", () => {
+      const cwd = dir();
+      expect(() =>
+        applyFiles(cwd, [
+          { path: "first.txt", text: "1" },
+          { path: "hook.sql", text: "a" },
+          { path: "hook.sql", text: "b" },
+        ]),
+      ).toThrow(/two outputs write hook\.sql/u);
+      expect(readdirSync(cwd)).toStrictEqual([]);
+    });
+
+    it("gives every staged write its own temp name", () => {
+      const first = tempPathFor("/x/hook.sql");
+      const second = tempPathFor("/x/hook.sql");
+      expect(first).not.toBe(second);
+      expect(tempTarget(first)).toBe("/x/hook.sql");
+      expect(tempTarget("/x/hook.sql")).toBeUndefined();
+    });
   });
 
   describe(refuseDirty, () => {

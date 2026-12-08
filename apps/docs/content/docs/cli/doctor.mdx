@@ -236,6 +236,7 @@ PD004 compares the catalog on disk with the one `collect` would write from `coll
 | `PD154` | A `storage.objects` policy calls `storage.foldername(name)`, a PL/pgSQL call per object                                                                                                                                                                                                                                                                                                                               | warning         |
 | `PD155` | A policy on a table mapped to a resource in the tenant tree calls `managed_<root>_ids`, `managed_<root>_rows` or `permitted_<managing>_ids`                                                                                                                                                                                                                                                                           | error           |
 | `PD156` | A scope declares `support` or `rls.manages` is set without `rls.supportSessions`, or `support.forbid` differs from better-supabase's `blocks.impersonation.options.kinds.<kind>.deny.permissions`                                                                                                                                                                                                                     | warning         |
+| `PD159` | `postgrestSources`, or `definePermDock` with a `client`, reads the `permdock` schema PostgREST does not expose, or its `api` option and `supabase.hook.api` disagree                                                                                                                                                                                                                                                  | warning         |
 | `PD125` | pg-topo finds a cycle, an object two schema files create, or a table `rls.tables` names that no schema file creates                                                                                                                                                                                                                                                                                                   | warning         |
 | `PD126` | The app lists `oxc-parser` or `pgsql-parser` and installs another version than `permdock` pins                                                                                                                                                                                                                                                                                                                        | info            |
 | `PD127` | `rls` is configured and `[db] driver` is `sqlite` or `sqlite-postgres` (Supabase Lite), where generated policies and helpers do not exist                                                                                                                                                                                                                                                                             | warning         |
@@ -850,7 +851,7 @@ A list that takes no limit returns every row the policies allow, and Lienlink's 
 
 ### PD113: legacy HS256 verification
 
-A Supabase project that still signs with the legacy shared secret verifies a token only by calling `GET /auth/v1/user`, or by holding the secret, which also mints any user's token. Asymmetric signing keys (ES256) let the app verify locally against `/auth/v1/.well-known/jwks.json`, and `supabase.auth.getClaims()` does that for you. PD113 is a warning for each source file that reads `SUPABASE_JWT_SECRET` or `JWT_SECRET` from the environment, or passes `algorithms: ["HS256"]`. Rotate to an ES256 signing key, verify with `permdock/jwt` or `subjectFromSupabaseClient`, and drop the secret. `--only supabase` or `--only jwt` runs PD113. See [signing keys](https://supabase.com/docs/guides/auth/signing-keys) and [JWTs](https://supabase.com/docs/guides/auth/jwts).
+A Supabase project that still signs with the legacy shared secret verifies a token only by calling `GET /auth/v1/user`, or by holding the secret, which also mints any user's token. Asymmetric signing keys (ES256) let the app verify locally against `/auth/v1/.well-known/jwks.json`, and `supabase.auth.getClaims()` does that for you. PD113 is a warning for each source file that reads `SUPABASE_JWT_SECRET` or `JWT_SECRET` from the environment, or passes `algorithms: ["HS256"]`. Rotate to an ES256 signing key, verify with `supabase.auth.getClaims()` (or `subjectFromSupabaseClient`, which calls it) or `withClaims` from `@supabase/server`, and drop the secret. `permdock/jwt` is for a token from another issuer. `--only supabase` or `--only jwt` runs PD113. See [signing keys](https://supabase.com/docs/guides/auth/signing-keys) and [JWTs](https://supabase.com/docs/guides/auth/jwts).
 
 ### PD114: truncated tokens in jwt mode
 
@@ -1002,6 +1003,20 @@ PD156 warns in two cases:
 
 - A scope declares `support` or `rls.manages` is set, and `rls.supportSessions` is unset. Without a session source, the SQL helpers narrow by the JWT claim alone and do not check whether the session row is still open and unexpired. Set `rls.supportSessions` to `'better-supabase'` or `{ table: '<sessions table>' }` and regenerate.
 - With `rls.supportSessions: 'better-supabase'`, a scope's `support.forbid` permission keys differ from `blocks.impersonation.options.kinds.<kind>.deny.permissions` in the better-supabase config. Keep both lists identical so TypeScript evaluation and database policies enforce the same denied keys. `--only rls`, `--only supabase` and `--only better-supabase` run PD156.
+
+### PD159: PostgREST sources that cannot reach their schema
+
+`postgrestSources` reads `subject_for`, `authz_version_for` and `members_of` from the `permdock` schema unless it gets the `api` option. Supabase keeps `permdock` out of `[api] schemas`, so without `supabase.hook.api` every read answers "Invalid schema: permdock". The instance then reports `source-threw` on `on('auth')`, keeps what the token says, and denies the policy's `fresh` permissions. PD159 reads the source files and warns when a file calls `postgrestSources`, or `definePermDock` from `permdock/supabase` with a `client`, and:
+
+- passes no `api`, and `[api] schemas` does not list `permdock`;
+- passes no `api` while `permdock.config` sets `supabase.hook.api`;
+- passes `api` while `permdock.config` sets no `supabase.hook.api`, so the hook file has no wrappers.
+
+```text
+warning PD159  src/lib/permdock.ts reads permdock.subject_for through PostgREST, which does not expose the permdock schema, so every read fails and the instance keeps what the token says
+```
+
+Set `supabase.hook.api` (for example `{ schema: 'public' }`), run `permdock generate`, apply the migration, and pass the same `api` to `postgrestSources` or `definePermDock`. A call that names its own `schema` is skipped. `--only supabase` runs PD159.
 
 ### PD116: unguarded Server Actions
 

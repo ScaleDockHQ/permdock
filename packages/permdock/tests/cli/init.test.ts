@@ -168,8 +168,9 @@ describe("init", () => {
       } = JSON.parse(result.stdout);
       expect(envelope.status).toBe("success");
       expect(envelope.next[0]?.command).toMatch(
-        / permdock zod hono @supabase\/supabase-js drizzle-orm pg$/u,
+        / permdock zod hono @supabase\/server @supabase\/supabase-js drizzle-orm pg$/u,
       );
+      expect(envelope.next[1]?.command).toBe("pnpm add -D jiti typescript");
       expect(readFileSync(join(cwd, "src/session.ts"), "utf8")).toContain(
         "subjectFromSupabase",
       );

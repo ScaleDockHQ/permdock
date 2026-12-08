@@ -187,6 +187,13 @@ begin
   end if;
   claims := claims - 'attrs';
   active := claims -> 'app_metadata' ->> 'tenant_id';
+  -- supabase.hook.defaultTenant: with no stored active tenant, the one the token named, else the first membership
+  if active is null then
+    active := coalesce(
+      event -> 'claims' ->> 'tenant_id',
+      (select case when e.entry ->> 'scope' = 'organization' then e.entry ->> 'id' else e.entry -> 'within' ->> 'organization' end from "permdock".memberships_for(uid) e where case when e.entry ->> 'scope' = 'organization' then e.entry ->> 'id' else e.entry -> 'within' ->> 'organization' end is not null order by e.ord, 1 limit 1)
+    );
+  end if;
   -- one statement reads the roles, the memberships and the authorization version; the budget counts every slice
   with pdk_roles as (
       select "permdock".global_roles_for(uid) as held

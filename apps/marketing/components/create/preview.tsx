@@ -179,9 +179,14 @@ export function InstallPanel({ generated }: { generated: GeneratedPreset }) {
             Both write the same files. Then add the dependencies:
           </p>
           {generated.dependencies.length > 0 ? (
-            <InstallCopy
-              command={`npm install ${generated.dependencies.join(" ")}`}
-            />
+            <>
+              <InstallCopy
+                command={`npm install ${generated.dependencies.join(" ")}`}
+              />
+              <InstallCopy
+                command={`npm install -D ${generated.devDependencies.join(" ")}`}
+              />
+            </>
           ) : (
             <p className="text-sm text-muted-foreground">
               None beyond permdock.

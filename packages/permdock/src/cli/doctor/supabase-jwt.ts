@@ -26,7 +26,7 @@ export function pd113(
       severity: "warning",
       target: `${source.file}:${String(line)}`,
       message: `${source.file}:${String(line)} verifies with the legacy HS256 JWT secret: whoever holds it can mint any user's token, and without it the only check is GET /auth/v1/user`,
-      fix: "rotate to an ES256 signing key, verify against the JWKS with permdock/jwt or supabase.auth.getClaims(), and remove the secret",
+      fix: "rotate to an ES256 signing key, verify against the JWKS with supabase.auth.getClaims() or withClaims from @supabase/server (permdock/jwt for a token from another issuer), and remove the secret",
     });
   }
   return findings;

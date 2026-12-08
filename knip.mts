@@ -49,6 +49,9 @@ const config: KnipConfig = {
     "apps/examples/supabase-rls": {
       entry: ["permdock.config.ts", "src/**/*.ts"],
     },
+    "apps/examples/supabase": {
+      entry: ["permdock.config.ts", "src/**/*.ts", "tests/stack/*.test.ts"],
+    },
     "apps/examples/next-better-supabase": {
       entry: [
         "permdock.config.ts",
@@ -67,8 +70,7 @@ const config: KnipConfig = {
     },
     "packages/permdock": {
       // libpg-query: imported for PL/pgSQL bodies once the SQL readers parse them (decision 0077).
-      // @supabase/ssr: tests/preset type-checks the generated preset files, which import it.
-      ignoreDependencies: ["libpg-query", "@supabase/ssr"],
+      ignoreDependencies: ["libpg-query"],
       entry: [
         "tests/cli/fixtures/*/permdock.config.ts",
         "tests/cli/fixtures/*/src/*.ts",
