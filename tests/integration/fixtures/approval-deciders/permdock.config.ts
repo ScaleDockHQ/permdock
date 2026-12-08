@@ -1,6 +1,6 @@
 /**
- * Manager deciders over an edge view, shaped like CentraKit: requests point at
- * an employees row that holds the user.
+ * Manager deciders over an edge view, as a consumer app keeps one: requests
+ * point at an employees row that holds the user.
  */
 export default {
   permissions: "../custom-role-writes/permissions.ts",
@@ -11,7 +11,7 @@ export default {
     approvals: {
       delegations: true,
       managers: {
-        table: "public.approval_reporting_lines",
+        table: "public.reporting_edges",
         user: "user_id",
         manager: "manager_id",
         tenant: "organization_id",
