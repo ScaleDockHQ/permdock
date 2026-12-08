@@ -61,7 +61,8 @@ export { supabaseHookManifest, supabaseHookSql };
 
 const SUPABASE_HELP = `permdock supabase inspect [--json] [--out [permdock.manifest.json]] [--check]
 
-The token hook is written by \`permdock generate --only supabaseHook\`, which reads supabase.hook from
+The token hook is written by \`permdock generate\` (from the supabaseHook() or supabase() plugin or
+rls.split), which reads supabase.hook from
 permdock.config.ts: the tableMembershipSource / junctionMembershipSource sources the app passes as
 memberships. It emits custom_access_token_hook(jsonb), the grants it needs, the permdock_authz_version
 table and its triggers. Under pg-delta (the default) the file goes to
