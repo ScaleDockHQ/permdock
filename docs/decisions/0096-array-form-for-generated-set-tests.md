@@ -26,7 +26,7 @@ Every `in` row is a sequential scan with the subquery as a filter. The array for
 ## Decision
 
 - `memberOf` with roles and the `sqlFunction` `set` form compile to `column = any(array(select ...))`.
-- The capability branch compiles to `column = any(array(select permdock_capability_ids(...)::<type>))` when the resource schema gives the column a type, and to `column::text = any(array(select permdock_capability_ids(...)))` otherwise.
+- The capability branch compiles to `column = any(array(select c.id::<type> from permdock_capability_ids(...) as c(id)))` when the resource schema gives the column a type (the call sits in `from` because a cast on the call deparses as `select (fn(...))::uuid`, which better-supabase's BS386 reads as a per-row call), and to `column::text = any(array(select permdock_capability_ids(...)))` otherwise.
 - `tests/cli/generated-policy-shape.test.ts` fails when a `using` clause of any generated SQL file in the repository, or of the three branches above, tests a column with `in (select ...)`. A `related` walk over `permdock_closure` keeps its semi-join and is exempt. A `with check` clause tests one row and is not read.
 
 ## Consequences

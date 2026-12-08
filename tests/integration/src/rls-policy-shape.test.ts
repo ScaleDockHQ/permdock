@@ -266,7 +266,7 @@ describe("tenant policy shapes and the tenant index", () => {
     },
     anyArrayOrCapability: {
       expect: "fast",
-      using: `organization_id = any(array(${ids("doc.read")})) or id = any(array(select ${capability}::uuid))`,
+      using: `organization_id = any(array(${ids("doc.read")})) or id = any(array(select c.id::uuid from ${capability} as c(id)))`,
     },
   };
 

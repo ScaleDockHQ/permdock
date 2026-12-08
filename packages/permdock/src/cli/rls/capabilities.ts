@@ -16,7 +16,9 @@ const CAPABILITIES = { ids: "permdock_capability_ids" } as const;
  * statement (an InitPlan), so the comparison is an index condition. The claim
  * holds text: the ids are cast to the column's type when the resource schema
  * gives one, which keeps the index usable, and the column is compared as text
- * otherwise.
+ * otherwise. The typed form calls the helper in a `from` clause: a cast on the
+ * call itself deparses as `select (fn(...))::uuid`, which per-row call checks
+ * such as better-supabase's BS386 read as a call outside `(select ...)`.
  */
 export function capabilityAccessSql(
   ctx: RlsSqlContext,
@@ -30,7 +32,7 @@ export function capabilityAccessSql(
   const type = ctx.columnTypes?.[field];
   return type === undefined || type === "text"
     ? `${quoteIdent(field)}::text = any(array(select ${ids}))`
-    : `${quoteIdent(field)} = any(array(select ${ids}::${type}))`;
+    : `${quoteIdent(field)} = any(array(select c.id::${type} from ${ids} as c(id)))`;
 }
 
 export function capabilitiesSql(ctx: RlsSqlContext): string {

@@ -284,7 +284,7 @@ describe(capabilityAccessSql, () => {
         "quote.read",
       ),
     ).toBe(
-      `"id" = any(array(select "permdock".permdock_capability_ids('quote', 'guest', 'quote.read')::uuid))`,
+      `"id" = any(array(select c.id::uuid from "permdock".permdock_capability_ids('quote', 'guest', 'quote.read') as c(id)))`,
     );
     expect(
       capabilityAccessSql(base, "id", "quote", "guest", "quote.read"),
