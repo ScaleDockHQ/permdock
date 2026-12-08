@@ -454,6 +454,61 @@ describe("the invitations feature", () => {
 describe("the api-keys feature", () => {
   const preset = resolvePreset({ archetype: "api" });
 
+  it("writes keys.ts and asks for the key form", () => {
+    const generated = generatePreset(
+      resolvePreset({ ...preset, integrations: ["shadcn"] }),
+    );
+    expect(generated.files.map((file) => file.path)).toContain("src/keys.ts");
+    expect(generated.recipes).toContain("@permdock/api-key-form");
+    const without = generatePreset(
+      resolvePreset({ archetype: "consumer", integrations: ["shadcn"] }),
+    );
+    expect(without.recipes).not.toContain("@permdock/api-key-form");
+  });
+
+  it("lists the permissions a read key may carry, and refuses the ones the creator lacks", async () => {
+    writeCases();
+    const dir = path.join(OUT, name(preset), "src");
+    const {
+      policy,
+    }: { readonly policy: Parameters<typeof getPermDockSync>[0] } =
+      await import(path.join(dir, "policy.ts"));
+    const keys: {
+      readonly readKeyPermissions: (permdock: unknown) => {
+        readonly permissions: readonly { readonly key: string }[];
+        readonly refused: readonly {
+          readonly permission: { readonly key: string };
+          readonly cause: string;
+        }[];
+      };
+    } = await import(path.join(dir, "keys.ts"));
+    const user = (id: string, roles: readonly string[]) =>
+      getPermDockSync(policy, { id, roles, orgId: "o1", plans: ["free"] });
+
+    const listed = keys.readKeyPermissions(user("o", ["owner"]));
+    expect(
+      listed.permissions.map((permission) => permission.key),
+    ).toStrictEqual(["project.read", "project.list"]);
+    expect(listed.refused).toStrictEqual([]);
+
+    // A developer holds both permissions, so the listing has them; the role on
+    // the key is what decideReadKey refuses for a role that assigns none.
+    expect(
+      keys
+        .readKeyPermissions(user("d", ["developer"]))
+        .permissions.map((permission) => permission.key),
+    ).toStrictEqual(["project.read", "project.list"]);
+
+    const refused = keys.readKeyPermissions(user("n", []));
+    expect(refused.permissions).toStrictEqual([]);
+    expect(
+      refused.refused.map((item) => [item.permission.key, item.cause]),
+    ).toStrictEqual([
+      ["project.read", "not-held"],
+      ["project.list", "not-held"],
+    ]);
+  }, 120_000);
+
   it("writes a decideReadKey that grants a key with an expiry to a role that assigns", async () => {
     writeCases();
     const dir = path.join(OUT, name(preset), "src");
@@ -491,9 +546,22 @@ describe("the api-keys feature", () => {
       keys.decideReadKey(user("d", ["developer"]), "k2", expiresAt),
     ).resolves.toMatchObject({
       outcome: "denied",
-      denials: [{ reason: "exceeds-creator" }],
+      denials: [{ reason: "exceeds-creator", detail: { role: "developer" } }],
     });
   }, 120_000);
+});
+
+describe("the MCP integration", () => {
+  it("passes the operations to createPermDock, so a tool may name an operation", () => {
+    const generated = generatePreset(
+      resolvePreset({ archetype: "agent", integrations: ["mcp"] }),
+    );
+    const mcp = generated.files.find((file) => file.path === "src/mcp.ts");
+    expect(mcp?.contents).toContain(
+      `import { operations } from "./operations";`,
+    );
+    expect(mcp?.contents).toMatch(/createPermDock\(app, \{[^}]*\boperations,/u);
+  });
 });
 
 describe(presetMatrix, () => {

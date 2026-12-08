@@ -488,6 +488,7 @@ export const { toolApproval, needsApproval, capabilityMiddleware } =
       path: `${ctx.src}/mcp.ts`,
       contents: `import { createPermDock } from "permdock/mcp";
 
+import { operations } from "./operations";
 import { app } from "./permdock";
 import type { User } from "./policy";
 
@@ -496,9 +497,12 @@ function userFor(_authInfo: unknown): User | null {
   return null;
 }
 
-// protectServer(new McpServer(...)) returns a server whose registerTool takes a permission.
+// protectServer(new McpServer(...)) returns a server whose registerTool takes a
+// permission or an operation, and whose registerOperationTools adds
+// search_operations, describe_operation and call_operation.
 export const { protectServer } = createPermDock(app, {
   subject: (authInfo) => userFor(authInfo),
+  operations,
 });
 `,
       kind: "owned",
@@ -515,9 +519,28 @@ function keysFile(ctx: Context): GeneratedFile[] {
   return [
     {
       path: `${ctx.src}/keys.ts`,
-      contents: `import { type PermDock, decideCredential } from "permdock";
+      contents: `import {
+  type PermDock,
+  credentialPermissions,
+  decideCredential,
+} from "permdock";
 
 import { permissions } from "./permissions";
+
+/** What a read-only key asks for. */
+const READ = [permissions.${resource.name}.read, permissions.${resource.name}.list];
+
+/**
+ * What the signed-in user may put on a read-only key and what they may not,
+ * for a key form. A listing, never a decision: decideReadKey decides.
+ */
+export function readKeyPermissions(permdock: PermDock) {
+  return credentialPermissions(
+    permdock,
+    { permissions: READ },
+    { kind: "service" },
+  );
+}
 
 /**
  * Decides whether the signed-in user may create a read-only key for
@@ -536,7 +559,7 @@ export function decideReadKey(
     principal: \`service:\${id}\`,
     tenant: permdock.subject.principal?.tenant ?? "",
     roles: ["${ctx.domain.demoRole}"],
-    permissions: [permissions.${resource.name}.read, permissions.${resource.name}.list],
+    permissions: READ,
     name: "read-only key",
     expiresAt,
   });
@@ -647,6 +670,9 @@ function recipesFor(ctx: Context): string[] {
   }
   if (ctx.has("invitations")) {
     web.push("invite-member-form");
+  }
+  if (ctx.has("api-keys")) {
+    web.push("api-key-form");
   }
   const native = [
     "gated-button",
