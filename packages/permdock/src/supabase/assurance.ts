@@ -7,9 +7,21 @@ import { assurance } from "../core/grantee.ts";
 /**
  * The `amr` methods Supabase Auth writes, as it names them. Supabase's `amr`
  * claim is a list of `{ method, timestamp }` objects; `subjectFromSupabase`
- * copies each `method` into `principal.assurance.amr` unchanged. The strings
- * follow `AuthenticationMethod.String` in the auth server, which writes `totp`
- * for a TOTP step and never the `mfa/totp` that auth-js also lists.
+ * copies each `method` into `principal.assurance.amr` unchanged, so a method
+ * missing here still reaches a policy as a plain string.
+ *
+ * The list is every `AuthenticationMethod` that supabase/auth (at 0c8e2523)
+ * passes to `AddClaimToSession`. `invite` and `token_refresh` are left out: an
+ * invite link has no flow state that issues a session, and `token_refresh` only
+ * reaches the custom access token hook. TOTP is `totp`; only Auth v2.19.0 and
+ * v2.19.1 (October 2022) wrote `mfa/totp`. Auth keeps a session's stored
+ * methods, so a session from those releases can still carry `mfa/totp`; it
+ * passes through as a plain string, and `supabaseMfa()` reads `aal`, not the
+ * method, so it treats such a session like any other `aal2` session.
+ *
+ * auth-js's `AMRMethod` lacks `passkey`, `recovery`, `email/signup` and
+ * `email_change` (supabase/supabase-js#3046, fixed by
+ * supabase/supabase-js#3047).
  */
 export const SUPABASE_AMR: Readonly<{
   password: "password";
@@ -19,6 +31,9 @@ export const SUPABASE_AMR: Readonly<{
   sso: "sso/saml";
   web3: "web3";
   anonymous: "anonymous";
+  recovery: "recovery";
+  emailSignup: "email/signup";
+  emailChange: "email_change";
   passkey: "passkey";
   totp: "totp";
   phone: "mfa/phone";
@@ -33,6 +48,12 @@ export const SUPABASE_AMR: Readonly<{
   sso: "sso/saml",
   web3: "web3",
   anonymous: "anonymous",
+  /** A password recovery link or code (`resetPasswordForEmail`, PKCE flow). */
+  recovery: "recovery",
+  /** An email confirmation link or code after `signUp` (PKCE flow). */
+  emailSignup: "email/signup",
+  /** An email change confirmation link or code (`updateUser`, PKCE flow). */
+  emailChange: "email_change",
   /** Passkey sign-in (`signInWithPasskey`); the session stays at `aal1`. */
   passkey: "passkey",
   /** An MFA step with a TOTP factor; the session moves to `aal2`. */

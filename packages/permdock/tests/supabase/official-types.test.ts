@@ -38,13 +38,17 @@ type KnownKeys<T> = keyof {
 /** The literal members of an open union such as `"a" | (string & {})`. */
 type Literals<T> = T extends string ? (string extends T ? never : T) : never;
 
-// The auth server (supabase/auth internal/models/factor.go at cb30720,
-// AuthenticationMethod.String) writes "totp" for a TOTP MFA step and never
-// "mfa/totp" or a bare "mfa". auth-js lists both; SUPABASE_AMR leaves them out.
+// supabase/auth at 0c8e2523 (internal/models/factor.go AuthenticationMethod.String
+// and every AddClaimToSession call) writes "totp" for a TOTP MFA step. Only Auth
+// v2.19.0 and v2.19.1 (October 2022) wrote "mfa/totp"; auth-js still lists it.
 type NotWrittenByAuth = "mfa/totp";
-// The auth server writes "passkey" for passkey sign-in; auth-js 2.120 does not
-// list it yet.
-type MissingFromAuthJs = "passkey";
+// Methods that reach the amr claim and that auth-js 2.120 does not list:
+// supabase/supabase-js#3046, fixed by supabase/supabase-js#3047.
+type MissingFromAuthJs =
+  | "passkey"
+  | "recovery"
+  | "email/signup"
+  | "email_change";
 
 describe("structural types against the official Supabase exports", () => {
   it("accepts a PostgrestError as the rpc error, code included", () => {
@@ -125,7 +129,19 @@ describe("structural types against the official Supabase exports", () => {
     expectTypeOf<Exclude<Ours, MissingFromAuthJs>>().toEqualTypeOf<
       Exclude<Literals<AMRMethod>, NotWrittenByAuth>
     >();
-    expect(Object.values(SUPABASE_AMR)).not.toContain("mfa/totp");
-    expect(Object.values(SUPABASE_AMR)).toContain("passkey");
+    const methods = Object.values(SUPABASE_AMR);
+    expect(methods).not.toContain("mfa/totp");
+    // Auth never writes these into amr: invite has no flow state, and
+    // token_refresh only reaches the custom access token hook.
+    expect(methods).not.toContain("invite");
+    expect(methods).not.toContain("token_refresh");
+    for (const method of [
+      "passkey",
+      "recovery",
+      "email/signup",
+      "email_change",
+    ] as const) {
+      expect(methods).toContain(method);
+    }
   });
 });
