@@ -459,8 +459,8 @@ catalogs:
       specifier: 3.0.1
       version: 3.0.1
     better-supabase:
-      specifier: 0.101.0
-      version: 0.101.0
+      specifier: 0.102.0
+      version: 0.102.0
     botid:
       specifier: 1.5.14
       version: 1.5.14
@@ -1771,7 +1771,7 @@ importers:
         version: 3.14.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.101.0(c4b5aa9704958083e06bc4fdb4772e43)
+        version: 0.102.0(c4b5aa9704958083e06bc4fdb4772e43)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -2845,7 +2845,7 @@ importers:
         version: 1.0.0
       better-supabase:
         specifier: 'catalog:'
-        version: 0.101.0(3cacfbe97b999ab7c85da87216bec66e)
+        version: 0.102.0(3cacfbe97b999ab7c85da87216bec66e)
       better-supabase-floor:
         specifier: npm:better-supabase@0.100.0
         version: better-supabase@0.100.0(3cacfbe97b999ab7c85da87216bec66e)
@@ -3172,7 +3172,7 @@ importers:
         version: 7.0.184(zod@4.6.7)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.101.0(c4b5aa9704958083e06bc4fdb4772e43)
+        version: 0.102.0(c4b5aa9704958083e06bc4fdb4772e43)
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@electric-sql/pglite@0.5.10)(@opentelemetry/api@1.10.0)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(arktype@2.2.10)(effect@3.22.6)(mysql2@3.24.5(@types/node@26.6.11))(pg@8.23.1)(postgres@3.4.7)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
@@ -10321,8 +10321,8 @@ packages:
       zod:
         optional: true
 
-  better-supabase@0.101.0:
-    resolution: {integrity: sha512-HFF32ZxEO1xFjTkU7MnoE3FWopKQZVcxOJEbNnufbHq8yUGTJ0gEfpXCSSMYWAtnnfUa5dHMMvuUeTghJTZABg==}
+  better-supabase@0.102.0:
+    resolution: {integrity: sha512-DVi2kuBi1orlWFWWyk/G0xhMpPcPUMHSiDrVlO1QGCJWd5Auz/WOgmi65yIwg7mML/GUtlgCb9iMk8eMfS6EGQ==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -23525,7 +23525,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.101.0(3cacfbe97b999ab7c85da87216bec66e):
+  better-supabase@0.102.0(3cacfbe97b999ab7c85da87216bec66e):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
@@ -23536,6 +23536,7 @@ snapshots:
       '@supabase/server': 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/ssr': 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))
       '@supabase/supabase-js': 2.120.0(@opentelemetry/api@1.10.0)
+      jose: 6.2.18
       oxc-parser: 0.161.0
     optionalDependencies:
       '@ai-sdk/mcp': 2.0.106(zod@4.6.7)
@@ -23585,7 +23586,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.101.0(c4b5aa9704958083e06bc4fdb4772e43):
+  better-supabase@0.102.0(c4b5aa9704958083e06bc4fdb4772e43):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
@@ -23596,6 +23597,7 @@ snapshots:
       '@supabase/server': 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
       '@supabase/ssr': 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))
       '@supabase/supabase-js': 2.120.0(@opentelemetry/api@1.10.0)
+      jose: 6.2.18
       oxc-parser: 0.161.0
     optionalDependencies:
       '@ai-sdk/mcp': 2.0.106(zod@4.6.7)

@@ -162,7 +162,7 @@ catalog:
   "@ai-sdk/otel": 1.0.184
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.101.0
+  better-supabase: 0.102.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.9.0
   supabase: 3.5.0
@@ -278,14 +278,11 @@ engineStrict: true
 minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
-# better-supabase 0.101.0 (published 2026-12-08 08:11 UTC) is taken before its release age (decision 0093):
-# its generated policies use the `= any(array(select ...))` form that PermDock's own policies use.
-# Drop that entry after 2026-12-09 08:11 UTC.
-# better-supabase 0.100.0 (published 2026-12-07 17:18 UTC) is the peer floor that `better-supabase-floor` aliases
-# (decision 0094). Drop that entry after 2026-12-08 17:18 UTC.
+# better-supabase 0.102.0 (published 2026-12-08 17:53 UTC) is taken before its release age (decision 0100):
+# its doctor reads the permission literals PermDock's generated policies store. Drop that entry after
+# 2026-12-09 17:53 UTC.
 minimumReleaseAgeExclude:
-  - better-supabase@0.100.0
-  - better-supabase@0.101.0
+  - better-supabase@0.102.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated
