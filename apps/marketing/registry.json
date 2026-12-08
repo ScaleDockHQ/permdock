@@ -140,9 +140,9 @@
       "name": "access-summary",
       "type": "registry:component",
       "title": "Access summary",
-      "description": "The roles and permissions one member holds in the active tenant, with their name, a suspended badge and the last use.",
+      "description": "The roles and permissions one member holds in the active tenant, with their name, a suspended badge and the last use; a skeleton while it loads and the error when it does not.",
       "dependencies": ["permdock"],
-      "registryDependencies": ["badge"],
+      "registryDependencies": ["alert", "badge", "skeleton"],
       "files": [
         {
           "path": "registry/permdock/access-summary.tsx",
@@ -150,6 +150,66 @@
         }
       ],
       "docs": "Load the summary on the server with accessSummary, behind your own permission check (https://permdock.com/docs/concepts/tenancy#access-summary-for-one-member)."
+    },
+    {
+      "name": "api-key-form",
+      "type": "registry:component",
+      "title": "API key form",
+      "description": "A name and an access level for a new API key, with the permissions the key would carry and the ones it may not.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["button", "input", "label", "select"],
+      "files": [
+        {
+          "path": "registry/permdock/api-key-form.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "List each access level on the server with credentialPermissions and decide in a server action with decideCredential (https://permdock.com/docs/concepts/credentials#picking-permissions)."
+    },
+    {
+      "name": "consent-screen",
+      "type": "registry:component",
+      "title": "Consent screen",
+      "description": "What a client asks for, grouped by resource, with Allow and Deny; a request that names unknown access cannot be allowed.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["alert", "badge", "button"],
+      "files": [
+        {
+          "path": "registry/permdock/consent-screen.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "Describe the requested delegation on the server with describeConsent; your authorization server records the answer (https://permdock.com/docs/concepts/credentials#consent-screens)."
+    },
+    {
+      "name": "connected-apps",
+      "type": "registry:component",
+      "title": "Connected apps",
+      "description": "The clients the signed-in user authorised, each with a button that ends the authorisation.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["alert", "button", "skeleton"],
+      "files": [
+        {
+          "path": "registry/permdock/connected-apps.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "List on the server with ConnectedClientSource.clientsFor and end one in a server action with revoke, for the principal of the session (https://permdock.com/docs/concepts/credentials#connected-clients)."
+    },
+    {
+      "name": "plan-preview",
+      "type": "registry:component",
+      "title": "Plan preview",
+      "description": "The steps an agent proposes, each with the outcome decidePlan answered and the reason for a step that is not allowed.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["alert", "badge", "skeleton"],
+      "files": [
+        {
+          "path": "registry/permdock/plan-preview.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "Decide the plan on the server with decidePlan; every call is decided again when it runs (https://permdock.com/docs/concepts/operations#deciding-a-plan)."
     },
     {
       "name": "gated-button-native",
