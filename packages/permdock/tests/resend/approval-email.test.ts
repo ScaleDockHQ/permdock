@@ -38,6 +38,19 @@ describe(approvalEmail, () => {
     expect(email.unsubscribe).toBeUndefined();
   });
 
+  it("shows the requester's display name beside the id", () => {
+    const email = approvalEmail(
+      {
+        ...prompt,
+        requester: { principal: { id: "u_2", name: "Ben <b>Okri</b>" } },
+      },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    expect(email.text).toContain("Requested by Ben <b>Okri</b> (u_2).");
+    expect(email.html).toContain("Ben &lt;b&gt;Okri&lt;/b&gt; (u_2)");
+    expect(email.html).not.toContain("<b>Okri</b>");
+  });
+
   it("names no approve or reject action: the page decides", () => {
     const email = approvalEmail(prompt, {
       approvalUrl: (entry) => `https://acme.test/review?id=${entry.id}`,

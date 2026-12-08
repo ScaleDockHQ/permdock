@@ -106,6 +106,42 @@ describe("ChatPermDock.protect", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
+  it("names the requester in the prompt from the source's display, and by id when it throws", async () => {
+    const named = createPermDock(chatPolicy, {
+      principals: {
+        ...chatPrincipals,
+        display: () => new Map([["u_1", { name: "Bill Ling" }]]),
+      },
+      memberships: chatMemberships,
+      store: memoryApprovalStore(),
+    });
+    const first = await named.protect(
+      chatOperations["invoice.pay"],
+      () => "paid",
+    )(billing, { id: "i1" });
+    expect(
+      first.outcome === "approval-required" && first.prompt?.requester,
+    ).toStrictEqual({ principal: { id: "u_1", name: "Bill Ling" } });
+
+    const failing = createPermDock(chatPolicy, {
+      principals: {
+        ...chatPrincipals,
+        display: () => {
+          throw new Error("directory down");
+        },
+      },
+      memberships: chatMemberships,
+      store: memoryApprovalStore(),
+    });
+    const second = await failing.protect(
+      chatOperations["invoice.pay"],
+      () => "paid",
+    )(billing, { id: "i1" });
+    expect(
+      second.outcome === "approval-required" && second.prompt?.requester,
+    ).toStrictEqual({ principal: { id: "u_1" } });
+  });
+
   it("runs once after an approver approves through resolveAction", async () => {
     const { chat: permdock } = chat();
     const handler = vi.fn<() => string>(() => "paid");

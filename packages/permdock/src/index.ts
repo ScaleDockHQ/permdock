@@ -74,8 +74,12 @@ export {
   memorySnapshotSource,
   memorySettingsSource,
 } from "./core/memory-sources.ts";
-export { memoryPrincipalSource } from "./core/principal-source.ts";
+export {
+  memoryPrincipalSource,
+  principalDisplay,
+} from "./core/principal-source.ts";
 export type {
+  PrincipalDisplay,
   PrincipalIdentity,
   PrincipalIdentityLink,
   PrincipalSource,

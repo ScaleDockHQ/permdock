@@ -1,5 +1,6 @@
 import type { ApprovalRequest } from "../approvals/types.ts";
 import type { Operation, OperationMeta } from "../core/operations.ts";
+import type { PrincipalDisplay } from "../core/principal-source.ts";
 
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
@@ -17,7 +18,11 @@ export type ApprovalPrompt = {
   readonly scope: string;
   readonly resource: { readonly type: string; readonly id?: string };
   readonly requester: {
-    readonly principal: { readonly id: string } | null;
+    /**
+     * `name` is the requester's `PrincipalSource.display` entry, when one was
+     * passed.
+     */
+    readonly principal: { readonly id: string; readonly name?: string } | null;
     readonly actor?: { readonly id: string; readonly kind: string };
   };
   readonly tenant?: string;
@@ -44,12 +49,17 @@ export type ApprovalUrl =
   | ((prompt: ApprovalPrompt) => string | URL);
 
 /**
- * The prompt for a pending request. Throws a `TypeError` for a request that is
- * not pending: a resolved or expired request has nothing to approve.
+ * The prompt for a pending request. `display` is the answer of
+ * `principalDisplay(principals, [requesterId])`: without an entry the prompt
+ * names the requester by id. Throws a `TypeError` for a request that is not
+ * pending: a resolved or expired request has nothing to approve.
  */
 export function approvalPrompt(
   request: ApprovalRequest,
-  options: { readonly operation?: Pick<Operation, "name" | "meta"> } = {},
+  options: {
+    readonly operation?: Pick<Operation, "name" | "meta">;
+    readonly display?: ReadonlyMap<string, PrincipalDisplay>;
+  } = {},
 ): ApprovalPrompt {
   if (request.status !== "pending") {
     throw new TypeError(
@@ -70,7 +80,13 @@ export function approvalPrompt(
         id: request.resource.id,
       }),
       requester: compact({
-        principal: principal === null ? null : { id: principal.id },
+        principal:
+          principal === null
+            ? null
+            : compact({
+                id: principal.id,
+                name: options.display?.get(principal.id)?.name,
+              }),
         actor:
           actor === undefined ? undefined : { id: actor.id, kind: actor.kind },
       }),

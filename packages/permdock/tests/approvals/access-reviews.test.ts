@@ -108,6 +108,54 @@ describe("access reviews", () => {
     ]);
   });
 
+  it("stores each holder's display entry, and the id alone when the source has none or throws", async () => {
+    const opener = getPermDockSync(policy, inTenant("ann", ["owner"]));
+    const input = {
+      permissions: [permissions.billing.manage],
+      reviewers: user("ann"),
+      dueAt: "2026-12-31T00:00:00.000Z",
+    };
+    const holders = [
+      { principal: "ann", permission: "billing.manage", via: ["owner"] },
+      { principal: "ben", permission: "billing.manage", via: ["owner"] },
+    ];
+    const store = memoryAccessReviewStore();
+    await startAccessReview(
+      opener,
+      { ...input, id: "named" },
+      {
+        reviews: store,
+        holders,
+        principals: { display: () => new Map([["ann", { name: "Ann Lee" }]]) },
+      },
+    );
+    expect(
+      (await store.items({ review: "named" })).items.map((item) => [
+        item.principal,
+        item.display,
+      ]),
+    ).toStrictEqual([
+      ["ann", { name: "Ann Lee" }],
+      ["ben", undefined],
+    ]);
+    await startAccessReview(
+      opener,
+      { ...input, id: "down" },
+      {
+        reviews: store,
+        holders,
+        principals: {
+          display: () => {
+            throw new Error("directory down");
+          },
+        },
+      },
+    );
+    const down = (await store.items({ review: "down" })).items;
+    expect(down).toHaveLength(2);
+    expect(down.every((item) => !("display" in item))).toBe(true);
+  });
+
   it("uses a supplied holder list and refuses a reviewer deciding their own row", async () => {
     const opener = getPermDockSync(policy, inTenant("ann", ["owner"]));
     const store = memoryAccessReviewStore();

@@ -197,6 +197,28 @@ describe("approver kinds", () => {
     expect(() => anyOf()).toThrow(/at least one approver/u);
   });
 
+  it("describe names a user approver with its display entry beside the id", () => {
+    const permdock = getPermDockSync(policy, inTenant("cara", ["clerk"]));
+    const decision = permdock.decide(permissions.payment.send, {
+      id: "p1",
+      orgId: "o1",
+    });
+    expect(
+      describeDecision(decision, {
+        display: new Map([["cfo", { name: "Dana Cole" }]]),
+      }).detail,
+    ).toBe(
+      "payment.send requires approval from one of (Dana Cole (user cfo), a holder of payment.approve).",
+    );
+    expect(
+      describeDecision(decision, {
+        display: new Map([["someone-else", { name: "Dana Cole" }]]),
+      }).detail,
+    ).toBe(
+      "payment.send requires approval from one of (user cfo, a holder of payment.approve).",
+    );
+  });
+
   it("describe names holders and any-of groups", async () => {
     const permdock = getPermDockSync(policy, inTenant("cara", ["clerk"]));
     expect(

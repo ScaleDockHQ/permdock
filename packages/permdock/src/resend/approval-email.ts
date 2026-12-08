@@ -33,7 +33,13 @@ function oneLine(value: string): string {
 }
 
 function requesterLine(prompt: ApprovalPrompt): string {
-  const principal = prompt.requester.principal?.id ?? "an anonymous caller";
+  const requester = prompt.requester.principal;
+  const principal =
+    requester === null
+      ? "an anonymous caller"
+      : requester.name === undefined
+        ? requester.id
+        : `${requester.name} (${requester.id})`;
   const actor = prompt.requester.actor;
   return actor === undefined
     ? `Requested by ${principal}`

@@ -10,6 +10,7 @@ import {
   loadPrincipalByIdentity,
   memoryPrincipalSource,
   normalizeIdentity,
+  principalDisplay,
 } from "../../src/core/principal-source.ts";
 import { testPrincipalSource } from "../../src/testing/conformance/principals.ts";
 
@@ -49,6 +50,7 @@ const source = memoryPrincipalSource({
       principal: "u_ghost",
     },
   ],
+  display: { u_alice: { name: "Alice Adams" } },
 });
 
 describe("a principal source that throws for one id", () => {
@@ -104,6 +106,95 @@ describe("memoryPrincipalSource conformance", () => {
         expect: null,
       },
     ],
+    display: [
+      { id: "u_alice", expect: { name: "Alice Adams" } },
+      { id: "c_carol", expect: null },
+    ],
+  });
+});
+
+describe(principalDisplay, () => {
+  it("answers an empty map without a source or a display method", async () => {
+    expect((await principalDisplay(undefined, ["u_alice"])).size).toBe(0);
+    const bare: PrincipalSource = { principal: () => null };
+    expect((await principalDisplay(bare, ["u_alice"])).size).toBe(0);
+  });
+
+  it("answers an empty map for a source that throws, rejects or answers no Map", async () => {
+    const failing: readonly NonNullable<PrincipalSource["display"]>[] = [
+      () => {
+        throw new Error("directory down");
+      },
+      () => Promise.reject(new Error("directory down")),
+      // SAFETY: a source that breaks the contract, to show the reader ignores it.
+      () => ({ u_alice: { name: "Alice" } }) as never,
+      // SAFETY: a source that breaks the contract, to show the reader ignores it.
+      () => null as never,
+    ];
+    for (const display of failing) {
+      expect((await principalDisplay({ display }, ["u_alice"])).size).toBe(0);
+    }
+  });
+
+  it("asks once per distinct non-empty id and keeps only asked ids", async () => {
+    const asked: string[][] = [];
+    const found = await principalDisplay(
+      {
+        display: (ids) => {
+          asked.push([...ids]);
+          return new Map([
+            ["u_alice", { name: "Alice Adams" }],
+            ["u_mallory", { name: "Mallory" }],
+          ]);
+        },
+      },
+      ["u_alice", "", "u_alice", "u_bob"],
+    );
+    expect(asked).toStrictEqual([["u_alice", "u_bob"]]);
+    expect([...found]).toStrictEqual([["u_alice", { name: "Alice Adams" }]]);
+    expect(Object.isFrozen(found.get("u_alice"))).toBe(true);
+  });
+
+  it("asks 100 ids at a time and keeps the batches that answered", async () => {
+    const ids = Array.from({ length: 250 }, (_, index) => `u_${index}`);
+    const sizes: number[] = [];
+    const found = await principalDisplay(
+      {
+        display: (batch) => {
+          sizes.push(batch.length);
+          if (batch.includes("u_100")) {
+            throw new Error("directory down");
+          }
+          return new Map(batch.map((id) => [id, { name: `User ${id}` }]));
+        },
+      },
+      ids,
+    );
+    expect(sizes).toStrictEqual([100, 100, 50]);
+    expect(found.size).toBe(150);
+    expect(found.has("u_100")).toBe(false);
+    expect(found.get("u_249")).toStrictEqual({ name: "User u_249" });
+  });
+
+  it("shows a name as one line of at most 120 characters and drops an unusable one", async () => {
+    const found = await principalDisplay(
+      {
+        display: () =>
+          new Map<string, { readonly name: string }>([
+            ["a", { name: "  Ada\n\tLovelace\u0000\u202E  " }],
+            ["b", { name: "x".repeat(300) }],
+            ["c", { name: " \n " }],
+            // SAFETY: a name that is not a string, to show the reader drops the entry.
+            ["d", { name: 7 as never }],
+            // SAFETY: an entry that is not an object, to show the reader drops it.
+            ["e", "Eve" as never],
+          ]),
+      },
+      ["a", "b", "c", "d", "e"],
+    );
+    expect(found.get("a")).toStrictEqual({ name: "Ada Lovelace" });
+    expect(found.get("b")?.name).toHaveLength(120);
+    expect([...found.keys()]).toStrictEqual(["a", "b"]);
   });
 });
 
@@ -126,6 +217,29 @@ describe(memoryPrincipalSource, () => {
         value: "ghost@example.com",
       }),
     ).toBeNull();
+  });
+
+  it("answers display for the listed ids that have an entry", async () => {
+    const found = await source.display(["c_carol", "u_alice", "nobody"]);
+    expect([...found]).toStrictEqual([["u_alice", { name: "Alice Adams" }]]);
+    expect(
+      await memoryPrincipalSource({ principals: [alice] }).display(["u_alice"]),
+    ).toStrictEqual(new Map());
+  });
+
+  it("refuses a display entry for an unknown principal or without a name", () => {
+    expect(() =>
+      memoryPrincipalSource({
+        principals: [alice],
+        display: { u_ghost: { name: "Ghost" } },
+      }),
+    ).toThrow(TypeError);
+    expect(() =>
+      memoryPrincipalSource({
+        principals: [alice],
+        display: { u_alice: { name: " " } },
+      }),
+    ).toThrow(TypeError);
   });
 
   it("works without identities", async () => {

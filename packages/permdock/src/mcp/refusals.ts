@@ -6,8 +6,10 @@ import type { BearerChallenge } from "../server/problem.ts";
 import type { Context } from "./mcp-auth.ts";
 import type { McpPermDockOptions } from "./types.ts";
 
+import { approverLeaves } from "../core/approvers.ts";
 import { compact, isRecord } from "../core/compact.ts";
 import { describe } from "../core/describe.ts";
+import { principalDisplay } from "../core/principal-source.ts";
 import { resourceRef } from "../core/resource-ref.ts";
 import {
   approvalToolRefusal,
@@ -181,11 +183,36 @@ export function throwRefusal(refusal: Refusal): unknown {
 }
 
 /**
+ * The approval text with each `user()` approver named by its
+ * `PrincipalSource.display` entry. Without a source it is the plain text.
+ */
+async function approvalMessage(
+  principals: McpPermDockOptions["principals"],
+  decision: Extract<Decision, { readonly outcome: "approval-required" }>,
+): Promise<string> {
+  const approval = decision.grant.approval;
+  if (
+    principals?.display === undefined ||
+    approval === undefined ||
+    approval === "human"
+  ) {
+    return describe(decision).detail;
+  }
+  const ids = [
+    ...approverLeaves(approval.by),
+    ...(approval.stages ?? []).flatMap((stage) => approverLeaves(stage.by)),
+  ].flatMap((approver) => (approver.kind === "user" ? [approver.id] : []));
+  return describe(decision, {
+    display: await principalDisplay(principals, ids),
+  }).detail;
+}
+
+/**
  * The MRTR URL elicitation that sends the user to `options.approval.at`, when
  * the client accepts one.
  */
 export async function approvalInput(
-  options: Pick<McpPermDockOptions, "approval" | "requestState">,
+  options: Pick<McpPermDockOptions, "approval" | "requestState" | "principals">,
   decision: Extract<Decision, { readonly outcome: "approval-required" }>,
   handlerContext: unknown,
   context: Context,
@@ -209,7 +236,8 @@ export async function approvalInput(
         );
   return urlElicitation(
     "approval",
-    options.approval?.hint ?? describe(decision).detail,
+    options.approval?.hint ??
+      (await approvalMessage(options.principals, decision)),
     url,
     requestState,
   );

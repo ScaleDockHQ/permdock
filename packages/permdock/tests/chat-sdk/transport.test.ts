@@ -219,6 +219,14 @@ describe(approvalCard, () => {
     expect(json).not.toMatch(/token/iu);
   });
 
+  it("shows the requester's display name beside the id", () => {
+    const card = approvalCard(
+      { ...prompt, requester: { principal: { id: "u_2", name: "Ben Okri" } } },
+      { approvalUrl: "https://acme.test/approvals" },
+    );
+    expect(JSON.stringify(card)).toContain('"value":"Ben Okri (u_2)"');
+  });
+
   it("leaves out the buttons when buttons is false", () => {
     const card = approvalCard(prompt, {
       approvalUrl: "https://acme.test/approvals",

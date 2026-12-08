@@ -504,7 +504,7 @@ Stored by an `AccessReviewStore`. See [access reviews](/docs/concepts/access-rev
 
 An `AccessReview` holds `id`, `tenant`, `permissions` (permission keys), `reviewers` (the same approver object an approval request stores), `createdBy`, `createdAt`, `dueAt`, `status` (`open` or `closed`) and `complete`. `complete: false` means the population may have missed holders the membership list cannot see.
 
-An `AccessReviewItem` holds `id`, `review`, `principal`, `permission`, `via` (role or relation names), and `status` (`pending`, `kept` or `revoked`). `decidedBy`, `decidedAt` and `note` appear once decided. `appliedAt` appears once the application has changed the source for a revoked item.
+An `AccessReviewItem` holds `id`, `review`, `principal`, `permission`, `via` (role or relation names), and `status` (`pending`, `kept` or `revoked`). `display` (`{ name }`) is the holder's `PrincipalSource.display` entry as read when the review opened; it is an optional `v: 1` field, absent when the source has none. `decidedBy`, `decidedAt` and `note` appear once decided. `appliedAt` appears once the application has changed the source for a revoked item.
 
 ## Policy document
 

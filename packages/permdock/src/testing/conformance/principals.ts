@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 
 import type {
   Principal,
+  PrincipalDisplay,
   PrincipalIdentity,
   PrincipalSource,
 } from "../../index.ts";
@@ -9,6 +10,7 @@ import type {
 import {
   loadPrincipal,
   loadPrincipalByIdentity,
+  principalDisplay,
 } from "../../core/principal-source.ts";
 
 function isFrozenDeep(value: unknown): boolean {
@@ -25,7 +27,8 @@ function isFrozenDeep(value: unknown): boolean {
  * Checks a `PrincipalSource`: `principal` answers each listed id with the
  * expected principal or `null`, never another id; `principalByIdentity`
  * resolves each listed identity to the expected principal id or `null`, and an
- * email matches trimmed and in any case.
+ * email matches trimmed and in any case; `display` answers a `Map` with an
+ * entry for each listed id that has one and for no other id.
  */
 export function testPrincipalSource(
   source: PrincipalSource,
@@ -43,6 +46,11 @@ export function testPrincipalSource(
       readonly identity: PrincipalIdentity;
       /** The id of the principal the identity resolves to, or `null` for none. */
       readonly expect: string | null;
+    }[];
+    readonly display?: readonly {
+      readonly id: string;
+      /** The entry `display([id])` holds for the id, or `null` for none. */
+      readonly expect: PrincipalDisplay | null;
     }[];
   },
 ): void {
@@ -104,6 +112,37 @@ export function testPrincipalSource(
           value: `  ${entry.identity.value.toUpperCase()}  `,
         });
         expect(shouted?.id ?? null).toBe(entry.expect);
+      }
+    });
+  }
+
+  if (source.display !== undefined) {
+    const display = source.display.bind(source);
+    const listed = options.display ?? [];
+    const unknown = "permdock-conformance-unknown-principal";
+
+    it("answers display with a Map that holds only asked ids", async () => {
+      const ids = [...listed.map((entry) => entry.id), unknown];
+      const answer = await display(ids);
+      expect(answer).toBeInstanceOf(Map);
+      for (const [id, entry] of answer) {
+        expect(ids).toContain(id);
+        expect(entry.name).toBeTypeOf("string");
+        expect(entry.name.trim()).not.toBe("");
+      }
+      expect(answer.has(unknown)).toBe(false);
+      expect((await display([])).size).toBe(0);
+    });
+
+    it("answers each listed id with its display entry, alone or in a batch", async () => {
+      const batch = await principalDisplay(
+        source,
+        listed.map((entry) => entry.id),
+      );
+      for (const entry of listed) {
+        const alone = await principalDisplay(source, [entry.id]);
+        expect(alone.get(entry.id) ?? null).toStrictEqual(entry.expect);
+        expect(batch.get(entry.id) ?? null).toStrictEqual(entry.expect);
       }
     });
   }

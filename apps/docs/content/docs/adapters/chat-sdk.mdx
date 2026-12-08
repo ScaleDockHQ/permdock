@@ -41,7 +41,7 @@ chat.onNewMention(async (thread, message) => {
 
 ## Approval cards
 
-`approvalCard(prompt, { approvalUrl, buttons? })` returns a Chat SDK `CardElement`: the prompt's detail, who asked, the permission, resource, risk and expiry, a Review link to the approval page, and Approve and Reject buttons. The buttons carry the request id as `value`, never the token. `buttons: false` leaves only the link.
+`approvalCard(prompt, { approvalUrl, buttons? })` returns a Chat SDK `CardElement`: the prompt's detail, who asked (by `requester.principal.name` beside the id when the prompt has one), the permission, resource, risk and expiry, a Review link to the approval page, and Approve and Reject buttons. The buttons carry the request id as `value`, never the token. `buttons: false` leaves only the link.
 
 `approvalActions(permdock, { workspace?, onResult? })` applies the buttons:
 

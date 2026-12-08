@@ -51,7 +51,13 @@ export function approvalCard(
   options: ApprovalCardOptions,
 ): CardElement {
   const url = approvalUrlFor(prompt, options.approvalUrl);
-  const requester = prompt.requester.principal?.id ?? "an anonymous caller";
+  const principal = prompt.requester.principal;
+  const requester =
+    principal === null
+      ? "an anonymous caller"
+      : principal.name === undefined
+        ? principal.id
+        : `${principal.name} (${principal.id})`;
   const actor = prompt.requester.actor;
   const fields = [
     Field({

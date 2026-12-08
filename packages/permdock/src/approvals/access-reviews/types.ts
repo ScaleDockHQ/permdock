@@ -1,4 +1,5 @@
 import type { Approver } from "../../core/approvers.ts";
+import type { PrincipalDisplay } from "../../core/principal-source.ts";
 
 export type AccessReviewStatus = "open" | "closed";
 
@@ -32,6 +33,11 @@ export type AccessReviewItem = {
   readonly id: string;
   readonly review: string;
   readonly principal: string;
+  /**
+   * The principal's `PrincipalSource.display` entry as read when the review
+   * opened. Absent when the source has none.
+   */
+  readonly display?: PrincipalDisplay;
   readonly permission: string;
   readonly via: readonly string[];
   readonly status: AccessReviewItemStatus;
