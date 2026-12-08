@@ -5,6 +5,7 @@
   "pages": [
     "index",
     "[Ask AI](/docs/ask)",
+    "[Playground](/docs/playground)",
     "---Start---",
     "getting-started",
     "concepts",
