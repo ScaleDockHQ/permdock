@@ -233,6 +233,10 @@ catalogs:
     "@opentelemetry/api": ">=1"
     "@orpc/server": ">=2.0.0-0"
     "@supabase/middleware": ">=1"
+    # The floors of the plain Supabase CI leg in database.yml (decision 0095).
+    "@supabase/server": ">=1.0.0"
+    "@supabase/ssr": ">=0.6.1"
+    "@supabase/supabase-js": ">=2.50.0"
     # An alpha changes the plan and the load order, so these two stop below 1.0.0 (decision 0077).
     "@supabase/pg-delta": ">=1.0.0-alpha.62 <1.0.0"
     "@supabase/pg-topo": ">=1.0.0-alpha.9 <1.0.0"
