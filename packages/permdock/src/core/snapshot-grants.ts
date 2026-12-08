@@ -327,7 +327,9 @@ export function collectSnapshotGrants(
   }
   if (mode === "held") {
     for (const grant of supportForbidGrants(policy, narrowed.actor)) {
-      out.push({ grant });
+      if (only === undefined || grant.permission.key === only.key) {
+        out.push({ grant });
+      }
     }
   }
   const fresh = policy.fresh ?? [];
