@@ -85,22 +85,21 @@ Run `pnpm exec portless list` and reuse a route. The Portless proxy is shared: n
 
 ## When you change X, also update Y
 
-| Change                                       | Also update                                                                                                                                                                                                                    |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Env key                                      | The app's `env.ts`, `.env.example`, the task `env` in `turbo.json`, Vercel                                                                                                                                                     |
-| Route                                        | The app's `sitemap.ts`, `deployment.mdc`, a `redirects()` entry for a moved URL                                                                                                                                                |
-| UI primitive                                 | `packages/ui` through the shadcn CLI; `DESIGN.md` for a new token or pattern                                                                                                                                                   |
-| Dependency                                   | Catalog pin and "Pre-release pins" (`docs/agents/pnpm-catalog.md`)                                                                                                                                                             |
-| `typescript` bump                            | `oxlint-tsgolint` in the same commit                                                                                                                                                                                           |
-| Next.js bump                                 | Run `next dev` per Next.js app; commit the refreshed `AGENTS.md` block                                                                                                                                                         |
-| Package version                              | `server.json`                                                                                                                                                                                                                  |
-| File move                                    | Knip entries, the `docs:drift` paths                                                                                                                                                                                           |
-| Rename                                       | The docs Naming page, the `docs:drift` check, the changeset's old-to-new table                                                                                                                                                 |
-| Perf-sensitive change                        | The bundle, type and CLI-startup baselines, before and after in the commit                                                                                                                                                     |
-| User-visible change                          | A changeset; the owning docs page                                                                                                                                                                                              |
-| Exception to the repo standard               | A record in `docs/decisions`, indexed in its README                                                                                                                                                                            |
-| Supabase package or a restated Supabase type | The pins in `packages/permdock/tests/supabase/official-types.test.ts` and `tests/cli/doctor-perf-cookie.test.ts`, the preset typecheck in `tests/preset`, decision 0097, the Status column of `adapters/supabase-upstream.mdx` |
-| `permdock`, docs or examples                 | The rows in `change-checklist.mdc`                                                                                                                                                                                             |
+| Change                         | Also update                                                                     |
+| ------------------------------ | ------------------------------------------------------------------------------- |
+| Env key                        | The app's `env.ts`, `.env.example`, the task `env` in `turbo.json`, Vercel      |
+| Route                          | The app's `sitemap.ts`, `deployment.mdc`, a `redirects()` entry for a moved URL |
+| UI primitive                   | `packages/ui` through the shadcn CLI; `DESIGN.md` for a new token or pattern    |
+| Dependency                     | Catalog pin and "Pre-release pins" (`docs/agents/pnpm-catalog.md`)              |
+| `typescript` bump              | `oxlint-tsgolint` in the same commit                                            |
+| Next.js bump                   | Run `next dev` per Next.js app; commit the refreshed `AGENTS.md` block          |
+| Package version                | `server.json`                                                                   |
+| File move                      | Knip entries, the `docs:drift` paths                                            |
+| Rename                         | The docs Naming page, the `docs:drift` check, the changeset's old-to-new table  |
+| Perf-sensitive change          | The bundle, type and CLI-startup baselines, before and after in the commit      |
+| User-visible change            | A changeset; the owning docs page                                               |
+| Exception to the repo standard | A record in `docs/decisions`, indexed in its README                             |
+| `permdock`, docs or examples   | The rows in `change-checklist.mdc`                                              |
 
 ## Hard rules
 

@@ -71,8 +71,7 @@ const config: KnipConfig = {
     },
     "packages/permdock": {
       // libpg-query: imported for PL/pgSQL bodies once the SQL readers parse them (decision 0077).
-      // @supabase/ssr: tests/preset type-checks the generated preset files, which import it.
-      ignoreDependencies: ["libpg-query", "@supabase/ssr"],
+      ignoreDependencies: ["libpg-query"],
       entry: [
         "tests/cli/fixtures/*/permdock.config.ts",
         "tests/cli/fixtures/*/src/*.ts",
