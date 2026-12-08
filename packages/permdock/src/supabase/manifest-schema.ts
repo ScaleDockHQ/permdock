@@ -178,6 +178,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
               name: { type: "string", pattern: "^[a-z][a-z0-9_]*$" },
               type: { type: "string" },
               within: { type: "string", pattern: "^[a-z][a-z0-9_]*$" },
+              manages: { type: "string", pattern: "^[a-z][a-z0-9_]*$" },
             },
           },
         },
@@ -256,6 +257,22 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
           required: ["tables"],
           additionalProperties: false,
           properties: { tables: { type: "array", items: { type: "string" } } },
+        },
+        supportSessions: {
+          oneOf: [
+            { const: "better-supabase" },
+            {
+              type: "object",
+              required: ["table"],
+              additionalProperties: false,
+              properties: {
+                table: { type: "string" },
+                id: { $ref: "#/$defs/identifier" },
+                endedAt: { $ref: "#/$defs/identifier" },
+                expiresAt: { $ref: "#/$defs/identifier" },
+              },
+            },
+          ],
         },
         tokenScopes: { type: "boolean" },
         tableReads: {
@@ -378,6 +395,16 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
           properties: { tenant: { type: "string" }, role: { type: "string" } },
         },
         teamScope: { type: "string" },
+        support: {
+          type: "object",
+          required: ["tenant", "kind", "allows"],
+          additionalProperties: false,
+          properties: {
+            tenant: { type: "string" },
+            kind: { type: "string" },
+            allows: { type: "string" },
+          },
+        },
         scopes: {
           type: "object",
           additionalProperties: {
@@ -492,7 +519,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
     helperName: {
       type: "string",
       pattern:
-        "^(permdock_has(_for)?|permitted_[a-z][a-z0-9_]*_(ids|permission_keys)(_for)?|permitted_[a-z][a-z0-9_]*_users|member_[a-z][a-z0-9_]*_ids(_for|_of)?|permdock_can_assign(_any|_custom_role)?(_for)?|permdock_api_key_allows|permdock_token_scope_allows|permdock_interactive_allows|permdock_actor_may_write|permdock_is_approver|permdock_manages|permdock_user_id|permdock_subject|permdock_approver_for_ids|permdock_approver_request_ids|permdock_managed_user_ids|permdock_request_approver_ids|permdock_bootstrap_permissions|permdock_role_in|reachable_[a-z][a-z0-9_]*_ids_by_permission)$",
+        "^(permdock_has(_for)?|permitted_[a-z][a-z0-9_]*_(ids|permission_keys)(_for)?|permitted_[a-z][a-z0-9_]*_users|member_[a-z][a-z0-9_]*_ids(_for|_of)?|managed_[a-z][a-z0-9_]*_(ids(_for)?|rows)|permdock_support_(live|tenant|kind|allows)|permdock_can_assign(_any|_custom_role)?(_for)?|permdock_api_key_allows|permdock_token_scope_allows|permdock_interactive_allows|permdock_actor_may_write|permdock_is_approver|permdock_manages|permdock_user_id|permdock_subject|permdock_approver_for_ids|permdock_approver_request_ids|permdock_managed_user_ids|permdock_request_approver_ids|permdock_bootstrap_permissions|permdock_role_in|reachable_[a-z][a-z0-9_]*_ids_by_permission)$",
     },
     column: {
       type: "object",

@@ -9,7 +9,7 @@ import { resourceRoleCondition } from "../grantee-conditions.ts";
 import { resolveRelated } from "../relation-walk.ts";
 import { expandRoleNames } from "../role-loading.ts";
 import { isRowPair } from "../row-pair.ts";
-import { tenantOf } from "../scopes.ts";
+import { customRoleOwnerOf } from "../scopes.ts";
 import { inTeam, isMembershipExpired } from "../tenancy.ts";
 import { PermDockValidationError } from "../validation-error.ts";
 import { validateBoundary } from "../validation.ts";
@@ -91,7 +91,7 @@ export function heldRoles(
       membership.roles,
       declared,
       env.customRoles,
-      tenantOf(membership, scopes),
+      customRoleOwnerOf(membership, scopes),
       env.customLookup,
     );
     for (const name of expanded.roles) {

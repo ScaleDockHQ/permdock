@@ -29,6 +29,7 @@ const OBJECT = ["object"] as const satisfies KeyShape;
 const BOOLEAN_OR_OBJECT = ["boolean", "object"] as const satisfies KeyShape;
 const BOOLEAN_OR_ARRAY = ["boolean", "array"] as const satisfies KeyShape;
 const BOOLEAN_OR_STRING = ["boolean", "string"] as const satisfies KeyShape;
+const STRING_OR_OBJECT = ["string", "object"] as const satisfies KeyShape;
 
 const MODULE = ["string", "object"] as const satisfies KeyShape;
 
@@ -116,6 +117,8 @@ const RLS = {
   tokenScopes: BOOLEAN_OR_OBJECT,
   realtime: OBJECT,
   storage: OBJECT,
+  manages: OBJECT,
+  supportSessions: STRING_OR_OBJECT,
 } as const satisfies Record<keyof RlsConfig, KeyShape>;
 
 const SUPABASE = { hook: OBJECT, schemas: STRING } as const satisfies Record<

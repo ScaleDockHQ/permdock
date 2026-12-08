@@ -494,6 +494,8 @@ export type {
   Scope,
   ScopeDeclaration,
   ScopeNames,
+  ScopeSupport,
+  ScopeSupportInput,
 } from "./core/scopes.ts";
 export {
   normalizeMembership,

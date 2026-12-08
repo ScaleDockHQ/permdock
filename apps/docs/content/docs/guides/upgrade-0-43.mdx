@@ -1,0 +1,65 @@
+---
+title: Upgrade to 0.43
+description: Adding a managing-party scope (partners) and tenant-bound support sessions in permdock 0.43, for better-supabase 0.100 and plain Supabase apps.
+---
+
+Nothing changes for applications that do not declare a managing scope (`manages`) or `rls.supportSessions`. Existing policies, generated SQL, hooks and manifests stay byte-identical.
+
+## better-supabase apps (0.100.0)
+
+1. Upgrade better-supabase to 0.100.0 and install the `partners` block along with the updated `impersonation` (v4) and `audit` (v17) blocks:
+
+   ```bash
+   pnpm add better-supabase@0.100.0 permdock@0.43.0
+   better-supabase upgrade
+   better-supabase add partners
+   better-supabase add --adopt impersonation audit
+   ```
+
+2. Declare the managing scope in `definePolicy` (`manages` pointing at your root scope, plus `support: { kind, forbid }` matching `blocks.impersonation.options.kinds.<kind>.deny.permissions`):
+
+   ```ts
+   scopes: {
+     organization: { key: "organization_id" },
+     partner: {
+       key: "partner_id",
+       manages: "organization",
+       support: {
+         kind: "reseller_support",
+         forbid: [permissions.billing.manage],
+       },
+     },
+   }
+   ```
+
+3. Configure `rls.manages`, `rls.supportSessions: "better-supabase"`, and the partner membership source in `permdock.config.ts`:
+
+   ```ts
+   rls: {
+     manages: {
+       partner: {
+         table: "organizations",
+         column: "partner_id",
+         columns: ["id", "name", "slug", "partner_id", "created_at"],
+       },
+     },
+     supportSessions: "better-supabase",
+   }
+   ```
+
+4. Regenerate and apply the helpers, the hook, the grants and the manifest, then run both doctors:
+
+   ```bash
+   permdock generate
+   permdock supabase inspect --out
+   permdock doctor
+   better-supabase doctor
+   ```
+
+   `authorizationProvider` now populates `versions.bump` (`permdock_bump_authz_version_for`) and includes `partner` in `scopes` while keeping `tenantScope` set to the root scope. Doctor `PD155` checks that no tenant-table policy calls partner helpers, and `PD156` checks that `support.forbid` agrees with `blocks.impersonation.options.kinds.<kind>.deny.permissions`.
+
+## Plain Supabase apps
+
+1. Add the partner tables (`partners`, `partner_members`), add `partner_id` to your root tenant table (`organizations`), and add a support-sessions table (`support_sessions` with `id`, `ended_at` and `expires_at` columns).
+2. Declare the `partner` scope with `manages` and `support`, add its `junctionMembershipSource` to `supabase.hook.memberships`, and configure `rls.manages` and `rls.supportSessions: { table: "support_sessions" }` in `permdock.config.ts`.
+3. Regenerate the RLS helpers, the access-token hook and `--grants-out`, apply the migration, and run `permdock doctor`.

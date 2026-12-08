@@ -50,6 +50,7 @@ import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
 import { eventsOf, pd085 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
+import { pd155, pd156 } from "./managed-tenants.ts";
 import { pd121InProject } from "./membership-facts.ts";
 import { pd044, pd065 } from "./next.ts";
 import { pd091, pd091Applies } from "./openapi.ts";
@@ -626,6 +627,8 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD131", groups: ["rls", "supabase", "performance"], run: pd131 },
   { code: "PD128", groups: ["rls", "supabase"], run: pd128 },
   { code: "PD137", groups: ["rls", "supabase"], run: pd137 },
+  { code: "PD155", groups: ["rls", "supabase", "sql"], run: pd155 },
+  { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
   { code: "PD125", groups: ["supabase", "sql"], run: pd125 },
   { code: "PD124", database: true, groups: ["supabase", "rls"], run: pd124 },
   {

@@ -44,6 +44,7 @@ import {
   permissionFiltersOf,
   tenantPureHelpersOf,
 } from "../rls/shared-functions.ts";
+import { SUPPORT_HELPERS } from "../rls/support-tenant.ts";
 import { TOKEN_SCOPE_ALLOWS, tokenScopesOn } from "../rls/token-scopes.ts";
 import { checkSuspension } from "../sql/active.ts";
 import { firstScopeType, scopeTypeOf, tenantTypeOf } from "../sql/columns.ts";
@@ -52,6 +53,9 @@ import { HOOK_MARKER } from "../sql/markers.ts";
 import {
   BOOTSTRAP_PERMISSIONS,
   isTeamScope,
+  managedIdsForHelper,
+  managedIdsHelper,
+  managedRowsHelper,
   memberForHelper,
   memberIdsHelper,
   memberOfHelper,
@@ -208,7 +212,58 @@ function trustedHelpers(
             `setof ${tenantType}`,
             client,
           ),
+          ...(Object.keys(config.rls?.manages ?? {}).length === 0
+            ? []
+            : [
+                helperEntry(
+                  managedIdsHelper(root),
+                  "p_grant text",
+                  `setof ${tenantType}`,
+                  client,
+                ),
+                ...(database
+                  ? [
+                      helperEntry(
+                        managedIdsForHelper(root),
+                        "p_user uuid, p_grant text",
+                        `setof ${tenantType}`,
+                        [],
+                      ),
+                    ]
+                  : []),
+                ...(Object.values(config.rls?.manages ?? {}).some(
+                  (entry) => (entry.columns?.length ?? 0) > 0,
+                )
+                  ? [
+                      helperEntry(
+                        managedRowsHelper(root),
+                        "p_grant text",
+                        "setof jsonb",
+                        client,
+                      ),
+                    ]
+                  : []),
+              ]),
         ]),
+    ...(config.rls?.supportSessions !== undefined ||
+    Object.keys(config.rls?.manages ?? {}).length > 0 ||
+    parts.scopes.some(
+      (scope) => scope.manages !== undefined || scope.support !== undefined,
+    )
+      ? [
+          ...(typeof config.rls?.supportSessions === "object"
+            ? [helperEntry(SUPPORT_HELPERS.live, "", "boolean", client)]
+            : []),
+          helperEntry(SUPPORT_HELPERS.tenant, "", "text", client),
+          helperEntry(SUPPORT_HELPERS.kind, "", "text", client),
+          helperEntry(
+            SUPPORT_HELPERS.allows,
+            "p_grant text",
+            "boolean",
+            client,
+          ),
+        ]
+      : []),
     ...(config.rls?.apiKeys === undefined
       ? []
       : [helperEntry(API_KEY_ALLOWS, "p_grant text", "boolean", client)]),
@@ -380,6 +435,7 @@ function rlsSettings(
   | "suspension"
   | "assignments"
   | "apiKeys"
+  | "supportSessions"
   | "tokenScopes"
 > {
   const rls = config.rls;
@@ -427,6 +483,25 @@ function rlsSettings(
     ...(rls?.apiKeys === undefined
       ? {}
       : { apiKeys: apiKeyFields(rls.apiKeys) }),
+    ...(rls?.supportSessions === undefined
+      ? {}
+      : {
+          supportSessions:
+            rls.supportSessions === "better-supabase"
+              ? "better-supabase"
+              : {
+                  table: qualifySqlTable(rls.supportSessions.table),
+                  ...(rls.supportSessions.id === undefined
+                    ? {}
+                    : { id: rls.supportSessions.id }),
+                  ...(rls.supportSessions.endedAt === undefined
+                    ? {}
+                    : { endedAt: rls.supportSessions.endedAt }),
+                  ...(rls.supportSessions.expiresAt === undefined
+                    ? {}
+                    : { expiresAt: rls.supportSessions.expiresAt }),
+                },
+        }),
     ...(tokenScopesOn(rls?.tokenScopes) ? { tokenScopes: true } : {}),
   };
 }
@@ -562,6 +637,7 @@ export function draftManifestOf(
     name: scope.name,
     type: types.get(scope.name) ?? "uuid",
     ...(scope.within === undefined ? {} : { within: scope.within }),
+    ...(scope.manages === undefined ? {} : { manages: scope.manages }),
   }));
   const pure = { schema: parts.helpers.schema, scopes };
   return {

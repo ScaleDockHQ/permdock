@@ -21,10 +21,18 @@ import { evaluate } from "./evaluate/index.ts";
 import { emptyListeners } from "./events.ts";
 import { freezeDeep } from "./freeze.ts";
 import { heldRoleNames, roleLeaf } from "./held-roles.ts";
+import { sameId } from "./ids.ts";
 import { listPermissions } from "./permission-registry.ts";
 import { coveredLevels, levelCondition, levelNames } from "./policy.ts";
 import { rankRoles, roleMeta, usesAssigns } from "./role-rank.ts";
-import { resolveScope, rootScope, scopeList, tenantOf } from "./scopes.ts";
+import {
+  findScope,
+  isManagingScope,
+  resolveScope,
+  rootScope,
+  scopeList,
+  tenantOf,
+} from "./scopes.ts";
 import { collectSnapshotGrants } from "./snapshot-grants.ts";
 import {
   isMembershipExpired,
@@ -121,14 +129,18 @@ export function assignableIn(
   allowed: readonly string[] | undefined,
   now: number = nowSeconds(),
   global = false,
+  targetScope?: string,
 ): Assignable {
   const principal = subject.principal;
   if (principal === null) {
     return { roles: [], permissions: [], levels: {}, manage: false, inert: [] };
   }
   const scopes = scopeList(policy.scopes);
+  const managing =
+    targetScope !== undefined &&
+    isManagingScope(findScope(scopes, targetScope));
   const scoped: Subject =
-    tenant === undefined
+    tenant === undefined || managing
       ? subject
       : freezeDeep(
           compact<Subject>({
@@ -151,12 +163,29 @@ export function assignableIn(
         item.grant.effect === "allow" &&
         (item.membership === undefined ||
           (!global &&
-            tenantOf(item.membership, scopes) === tenant &&
-            !isMembershipExpired(item.membership, now))),
+            !isMembershipExpired(item.membership, now) &&
+            (managing
+              ? item.membership.scope === targetScope &&
+                sameId(item.membership.id, tenant)
+              : tenantOf(item.membership, scopes) === tenant))),
     )
     .map((item) => item.grant);
   const heldKeys = new Set(heldGrants.map((grant) => grant.permission.key));
-  const heldNames = heldRoleNames(policy, subject, tenant, undefined, now);
+  const heldNames = managing
+    ? rankRoles(policy, [
+        ...(principal.roles ?? []),
+        ...heldRoleNames(
+          policy,
+          subject,
+          undefined,
+          {
+            scope: targetScope,
+            ...(tenant === undefined ? {} : { id: tenant }),
+          },
+          now,
+        ),
+      ])
+    : heldRoleNames(policy, subject, tenant, undefined, now);
   const quiet: EvalEnv = {
     emit: false,
     simulated: true,
@@ -209,7 +238,7 @@ export function assignableIn(
         const keys = [...roleAllowKeys(policy, leaf.key)];
         return keys.length > 0 && keys.every((key) => heldKeys.has(key));
       });
-  const root = global ? "global" : rootScope(scopes);
+  const root = global ? "global" : managing ? targetScope : rootScope(scopes);
   const ceiling = new Set(
     (root === undefined ? [] : ceilingGrants(policy, root, allowed)).map(
       (grant) => grant.permission.key,

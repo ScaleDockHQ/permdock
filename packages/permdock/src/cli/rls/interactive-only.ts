@@ -4,6 +4,7 @@ import type { RlsSqlContext } from "../sql/context.ts";
 import { listPermissions } from "../../index.ts";
 import { qualified, quoteLiteral } from "../sql/quote.ts";
 import { subjectClaimJsonSql, subjectClaimSql } from "../sql/subject.ts";
+import { supportGlobalOpenSql, supportMemoSuffix } from "./support-tenant.ts";
 
 export const INTERACTIVE_ALLOWS = "permdock_interactive_allows";
 
@@ -45,6 +46,7 @@ export function delegatedGlobalSql(ctx: RlsSqlContext): string | undefined {
   const keyClaims = [...new Set(["api_key", capped ?? "api_key"])].filter(
     (claim) => claim !== capped,
   );
+  const supportOpen = supportGlobalOpenSql(ctx);
   const terms = [
     ...keyClaims.map((claim) => absent(subjectClaimJsonSql(ctx, claim))),
     ...(ctx.tokenScopes === undefined
@@ -53,6 +55,7 @@ export function delegatedGlobalSql(ctx: RlsSqlContext): string | undefined {
           absent(subjectClaimJsonSql(ctx, "act")),
         ]
       : []),
+    ...(supportOpen === undefined ? [] : [supportOpen]),
   ];
   return terms.length === 0 ? undefined : `(${terms.join(" and ")})`;
 }
@@ -101,7 +104,13 @@ export function memoGlobalUserSql(ctx: RlsSqlContext, user: string): string {
 }
 
 export function memoUserSql(ctx: RlsSqlContext, user: string): string {
-  return ctx.interactiveOnly === undefined
-    ? user
-    : `(${user}::text || case when ${interactiveSessionSql(ctx)} then '' else '|delegated' end)`;
+  const support = supportMemoSuffix(ctx);
+  const base =
+    ctx.interactiveOnly === undefined
+      ? user
+      : `${user}::text || case when ${interactiveSessionSql(ctx)} then '' else '|delegated' end`;
+  if (ctx.interactiveOnly === undefined && support === "") {
+    return user;
+  }
+  return `(${ctx.interactiveOnly === undefined ? `${user}::text` : base}${support})`;
 }

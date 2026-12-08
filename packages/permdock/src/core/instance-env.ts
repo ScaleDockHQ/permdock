@@ -24,7 +24,11 @@ import {
   roleSourceFor,
 } from "./role-loading.ts";
 import { scopeList } from "./scopes.ts";
-import { heldRoleNamesIn, tenantsOf } from "./tenancy.ts";
+import {
+  customRoleOwnersOf,
+  heldRoleNamesForOwner,
+  tenantsOf,
+} from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -85,6 +89,7 @@ export function deriveEnv(
 ): InstanceEnv | Promise<InstanceEnv> {
   const scopes = scopeList(policy.scopes);
   const tenants = tenantsOf(subject.principal, scopes);
+  const roleOwners = customRoleOwnersOf(subject.principal, scopes);
   const auth: AuthEvent[] = [];
   const named =
     options.customRoles === undefined
@@ -97,18 +102,18 @@ export function deriveEnv(
       ? base.customRoles
       : customRolesFor(
           named,
-          tenants,
+          roleOwners,
           auth,
           subject.principal === null
             ? undefined
             : (subject.principal.roles ?? []),
-          (tenant) => heldRoleNamesIn(subject.principal, scopes, tenant),
+          (owner) => heldRoleNamesForOwner(subject.principal, scopes, owner),
           base.memo,
         );
   const names =
     options.customRoles === undefined
       ? base.assignable
-      : assignableNamesFor(named, tenants, auth);
+      : assignableNamesFor(named, roleOwners, auth);
   const approvals =
     options.approvalPolicies === undefined
       ? base.approvalPolicies

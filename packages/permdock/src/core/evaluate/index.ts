@@ -14,6 +14,7 @@ import { getResource } from "../permission-registry.ts";
 import { declaredRoleNames } from "../policy.ts";
 import { rowValues } from "../row-pair.ts";
 import { scopeList, subjectForPermission } from "../scopes.ts";
+import { narrowSupportSubject } from "../support-tenant.ts";
 import { epochSeconds, INVALID_NOW } from "../time.ts";
 import { allowedDecision } from "./allowed.ts";
 import { heldRoles, lacksActor, validatedRows, walkRoleFor } from "./call.ts";
@@ -42,10 +43,14 @@ export function evaluate(
   options: DecideOptions,
   env: EvalEnv,
 ): Decision {
+  const scopes = scopeList(policy.scopes);
   const call: EvaluationCall = {
     policy,
     given,
-    subject: subjectForPermission(given, permission.key),
+    subject: narrowSupportSubject(
+      subjectForPermission(given, permission.key),
+      scopes,
+    ),
     permission,
     options,
     env,
@@ -82,7 +87,6 @@ export function evaluate(
   }
 
   // The subject.
-  const scopes = scopeList(policy.scopes);
   const declared = declaredRoleNames(policy);
   const roles = heldRoles(call, scopes, declared);
   if (lacksActor(call, scopes)) {

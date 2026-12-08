@@ -161,6 +161,53 @@ export type RlsTable =
   | RlsTableOwner
   | { readonly tableOf: string };
 
+/**
+ * Table and column mapping a managing scope to the root scope it manages (for
+ * example `organizations.partner_id` for `partner` managing `organization`).
+ */
+export type RlsManagesEntry = {
+  /**
+   * Table holding the managed root scope's rows (for example
+   * `'organizations'`).
+   */
+  readonly table: string;
+  /**
+   * Column on `table` pointing at the managing scope's instance (for example
+   * `'partner_id'`).
+   */
+  readonly column: string;
+  /** Primary key column on `table`; default `'id'`. */
+  readonly id?: string;
+  /**
+   * Fixed metadata columns `managed_<root>_rows(p_grant)` returns. Omitted,
+   * only `managed_<root>_ids(p_grant)` is emitted.
+   */
+  readonly columns?: readonly string[];
+};
+
+/**
+ * Table checked for support-session liveness when `rls.supportSessions` is a
+ * table source.
+ */
+export type RlsSupportSessionsTable = {
+  /** Support sessions table (for example `'support_sessions'`). */
+  readonly table: string;
+  /** Primary key column matching `act.session_id`; default `'id'`. */
+  readonly id?: string;
+  /** Timestamp column set when the session ends; default `'ended_at'`. */
+  readonly endedAt?: string;
+  /** Expiry timestamp column; default `'expires_at'`. */
+  readonly expiresAt?: string;
+};
+
+/**
+ * Where support-session liveness and kind rules are read in SQL:
+ * `'better-supabase'` delegates to `better_supabase.support_tenant_id()`,
+ * `support_session_kind()` and `support_kind_allows_permission()`; a table
+ * source checks that table; unset narrows from the token claim only.
+ */
+export type RlsSupportSessions = "better-supabase" | RlsSupportSessionsTable;
+
 export type RlsConfig = {
   /**
    * Per resource, the table its policies target; the table is named after the
@@ -524,6 +571,16 @@ export type RlsConfig = {
   >;
   /** `rls migrate`: how existing helper calls map onto the generated helpers. */
   readonly migrate?: RlsMigrateConfig;
+  /**
+   * Mapping from each managing scope (declared with `manages`) to the table and
+   * column holding the managing scope's id on the managed root scope.
+   */
+  readonly manages?: Readonly<Record<string, RlsManagesEntry>>;
+  /**
+   * Liveness source for tenant-bound support sessions: `'better-supabase'` or a
+   * `{ table }` source. Unset, helpers narrow from the `act` claim only.
+   */
+  readonly supportSessions?: RlsSupportSessions;
   /**
    * Emit a wrapper under each `migrate.helpers` name that answers from the
    * generated helpers, for legacy SQL `rls migrate` leaves alone. `true` puts

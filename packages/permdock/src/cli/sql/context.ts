@@ -26,6 +26,25 @@ export type MemoSpan = {
   readonly versionTable?: string;
 };
 
+export type ResolvedRlsManages = {
+  readonly scope: string;
+  readonly manages: string;
+  readonly table: string;
+  readonly column: string;
+  readonly id: string;
+  readonly columns?: readonly string[];
+};
+
+export type ResolvedSupportSessions =
+  | { readonly mode: "better-supabase" }
+  | {
+      readonly mode: "table";
+      readonly table: string;
+      readonly id: string;
+      readonly endedAt: string;
+      readonly expiresAt: string;
+    };
+
 export type RlsSqlContext = {
   readonly dialect: RlsDialect;
   /**
@@ -226,6 +245,12 @@ export type RlsSqlContext = {
      * and platform roles.
      */
     readonly broadcast?: { readonly topic: string };
+    /**
+     * Qualified `permdock_bump_authz_version_for` function when the hook keeps
+     * `authz_ver`, so editing a managing-scope custom role bumps that scope's
+     * members.
+     */
+    readonly versionBump?: string;
   };
   /**
    * Set when link capabilities compile: resource-scoped grants also get `anon`
@@ -236,6 +261,18 @@ export type RlsSqlContext = {
   /** `rls.tokenScopes`: the scope-to-keys map a delegated token is narrowed by. */
   readonly tokenScopes?: TokenScopesPlan;
   readonly interactiveOnly?: readonly string[];
+  /**
+   * Managing scopes mapped to the root table and managing column
+   * (`rls.manages`).
+   */
+  readonly manages?: readonly ResolvedRlsManages[];
+  /** Support-session liveness source (`rls.supportSessions`). */
+  readonly supportSessions?: ResolvedSupportSessions;
+  /**
+   * Session kind to forbidden permission keys, from
+   * `scopes.<name>.support.forbid`.
+   */
+  readonly supportForbids?: Readonly<Record<string, readonly string[]>>;
   /**
    * Role ownership rules (`for`, `assigns`, `min`, `max`, `transferOnly`), when
    * any role declares one.

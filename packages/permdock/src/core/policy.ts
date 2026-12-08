@@ -33,7 +33,11 @@ import {
   flattenPermissions,
   withGrantSchema,
 } from "./grant-builders.ts";
-import { getRegistry, isRegistryTree } from "./permission-registry.ts";
+import {
+  getRegistry,
+  isRegistryTree,
+  listPermissions,
+} from "./permission-registry.ts";
 import {
   assertInheritGrants,
   assertParentGraph,
@@ -243,6 +247,16 @@ export function definePolicy<
   const resources = getRegistry(tree);
   assertParentGraph(resources);
   const scopes = defineScopes(options.scopes);
+  const declaredKeys = new Set(listPermissions(tree).map((leaf) => leaf.key));
+  for (const scope of scopes) {
+    for (const key of scope.support?.forbid ?? []) {
+      if (!declaredKeys.has(key)) {
+        throw new Error(
+          `PermDock: scopes.${scope.name}.support.forbid names '${key}', which the policy does not declare`,
+        );
+      }
+    }
+  }
   const grantSchema = options.x?.grant;
   const { roles, rolesByName } = mergeBindings(
     (options.roles ?? []).map((binding) => {

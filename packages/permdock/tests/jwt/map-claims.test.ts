@@ -331,6 +331,43 @@ describe("mapClaimsToSubject actor and delegation", () => {
     }
   });
 
+  it("reads support session_kind, tenant_id and grant_ref and rejects non-strings", () => {
+    const mapped = mapClaimsToSubject(
+      {
+        ...base,
+        act: {
+          sub: "sam",
+          kind: "support",
+          session_kind: "reseller_support",
+          tenant_id: "T1",
+          grant_ref: "partners/P1",
+        },
+      },
+      {},
+    );
+    expect(mapped.invalidChain).toBe(false);
+    expect(mapped.subject.actor).toStrictEqual({
+      id: "sam",
+      kind: "support",
+      sessionKind: "reseller_support",
+      tenant: "T1",
+      grantRef: "partners/P1",
+    });
+
+    for (const bad of [
+      { session_kind: 12 },
+      { tenant_id: null },
+      { grant_ref: {} },
+    ]) {
+      const invalid = mapClaimsToSubject(
+        { ...base, act: { sub: "sam", kind: "support", ...bad } },
+        {},
+      );
+      expect(invalid.invalidChain).toBe(true);
+      expect(invalid.subject.principal).toBeNull();
+    }
+  });
+
   it("uses an actor function and keeps the act claim as the chain", () => {
     const withActor = mapClaimsToSubject(
       { ...base, act: { sub: "x" }, scope: "read" },

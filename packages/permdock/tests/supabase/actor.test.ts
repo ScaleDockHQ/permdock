@@ -302,6 +302,80 @@ describe("actorOf and delegationOf", () => {
     expect(delegationOf(undefined)).toBeUndefined();
   });
 
+  it("reads session_kind, tenant_id and grant_ref on a support act level and drops empty strings", () => {
+    const act = {
+      kind: "support",
+      sub: "sam",
+      session_id: "s-1",
+      read_only: false,
+      session_kind: "reseller_support",
+      tenant_id: "T1",
+      grant_ref: "partners/P1",
+    };
+    expect(actorOf({ sub, act })).toStrictEqual({
+      ok: true,
+      actor: {
+        id: "sam",
+        kind: "support",
+        sessionId: "s-1",
+        readOnly: false,
+        sessionKind: "reseller_support",
+        tenantId: "T1",
+        grantRef: "partners/P1",
+        chain: act,
+      },
+    });
+    const subject = subjectFromSupabase({ sub, act });
+    expect(subject.actor).toStrictEqual({
+      id: "sam",
+      kind: "support",
+      sessionId: "s-1",
+      readOnly: false,
+      sessionKind: "reseller_support",
+      tenant: "T1",
+      grantRef: "partners/P1",
+    });
+
+    const empty = {
+      kind: "support",
+      sub: "sam",
+      session_id: "s-1",
+      session_kind: "",
+      tenant_id: "",
+      grant_ref: "",
+    };
+    const readEmpty = actorOf({ sub, act: empty });
+    expect(readEmpty).toStrictEqual({
+      ok: true,
+      actor: {
+        id: "sam",
+        kind: "support",
+        sessionId: "s-1",
+        readOnly: true,
+        chain: empty,
+      },
+    });
+  });
+
+  it("refuses non-string session_kind, tenant_id or grant_ref on a support act level", () => {
+    for (const extra of [
+      { session_kind: 1 },
+      { session_kind: null },
+      { tenant_id: 42 },
+      { tenant_id: ["T1"] },
+      { grant_ref: true },
+      { grant_ref: null },
+    ]) {
+      const act = { kind: "support", sub: "sam", session_id: "s-1", ...extra };
+      expect(actorOf({ sub, act })).toStrictEqual({
+        ok: false,
+        reason: "invalid-chain",
+      });
+      const subject = subjectFromSupabase({ sub, act });
+      expect(subject.principal).toBeNull();
+    }
+  });
+
   it("never gives anon or service_role an actor through subjectFromSupabase", () => {
     for (const role of ["anon", "service_role"]) {
       const subject = subjectFromSupabase({

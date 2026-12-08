@@ -62,6 +62,15 @@ export type Parts = {
   readonly extra: readonly ExtraClaim[];
   readonly before: readonly string[];
   /**
+   * Managing-scope mappings from `rls.manages`, for `authz_ver` triggers on
+   * managed tables.
+   */
+  readonly manages?: readonly {
+    readonly scope: string;
+    readonly table: string;
+    readonly column: string;
+  }[];
+  /**
    * The `rls.schema` helpers, and the scopes the RLS generator emits
    * `member_<scope>_ids_for` for.
    */

@@ -392,11 +392,56 @@ function actorFromAct(
   if (typeof act.sub !== "string") {
     return { status: "invalid" };
   }
+  // SAFETY: act was verified as a non-array object by isActObject above; property values are checked below.
+  const record = act as Record<string, unknown>;
+  const kind = configured?.kind ?? "oauth-client";
+  if (
+    kind === "support" ||
+    (Object.hasOwn(record, "kind") && record["kind"] === "support")
+  ) {
+    const sessionKind = Object.hasOwn(record, "session_kind")
+      ? record["session_kind"]
+      : undefined;
+    const tenantId = Object.hasOwn(record, "tenant_id")
+      ? record["tenant_id"]
+      : undefined;
+    const grantRef = Object.hasOwn(record, "grant_ref")
+      ? record["grant_ref"]
+      : undefined;
+    if (
+      (sessionKind !== undefined && typeof sessionKind !== "string") ||
+      (tenantId !== undefined && typeof tenantId !== "string") ||
+      (grantRef !== undefined && typeof grantRef !== "string")
+    ) {
+      return { status: "invalid" };
+    }
+    return {
+      status: "ok",
+      actor: compact<Actor>({
+        id: act.sub,
+        kind: configured?.kind ?? "support",
+        client: clientNameOf(configured?.clients, act.sub),
+        sessionKind:
+          typeof sessionKind === "string" && sessionKind !== ""
+            ? sessionKind
+            : undefined,
+        tenant:
+          typeof tenantId === "string" && tenantId !== ""
+            ? tenantId
+            : undefined,
+        grantRef:
+          typeof grantRef === "string" && grantRef !== ""
+            ? grantRef
+            : undefined,
+      }),
+      chain: act,
+    };
+  }
   return {
     status: "ok",
     actor: compact<Actor>({
       id: act.sub,
-      kind: configured?.kind ?? "oauth-client",
+      kind,
       client: clientNameOf(configured?.clients, act.sub),
     }),
     chain: act,

@@ -18,6 +18,8 @@ import { internalsOf } from "./internals.ts";
 import { declaredRoleNames } from "./policy.ts";
 import { bindingOf, rankRoles, usesAssigns } from "./role-rank.ts";
 import {
+  findScope,
+  isManagingScope,
   resolveScope,
   scopeChain,
   scopeList,
@@ -479,8 +481,8 @@ export function decideRoleChange(
     scopeList(policy.scopes),
     change,
     internals.env.customRoles,
-    (tenant) => {
-      const found = internals.assignable(tenant);
+    (tenant, scope) => {
+      const found = internals.assignable(tenant, scope);
       return {
         assignable: new Set(found.roles.map((leaf) => leaf.key)),
         manage: found.manage,
@@ -498,7 +500,7 @@ function decideRoleChangeWith(
   scopes: readonly Scope[],
   change: RoleChange,
   customRoles: readonly CustomRole[],
-  authority: (tenant: string | undefined) => AssignAuthority,
+  authority: (tenant: string | undefined, scope?: string) => AssignAuthority,
   now: number,
   options: RoleChangeOptions = {},
 ): RoleChangeDecision {
@@ -568,6 +570,7 @@ function decideRoleChangeWith(
   let tenant: string | undefined;
   let within = change.within;
   let custom: CustomRole | undefined;
+  const managing = !global && isManagingScope(findScope(scopes, scope));
   if (!global) {
     const root = scopes[0]?.name;
     const supplied =
@@ -576,7 +579,7 @@ function decideRoleChangeWith(
         : Object.entries(change.within).find(
             ([key]) => resolveScope(scopes, key) === root,
           )?.[1];
-    if (scope === root) {
+    if (scope === root || managing) {
       tenant = id;
     } else {
       const anchor = heldAnchor(principal, scopes, scope, id, now);
@@ -631,7 +634,7 @@ function decideRoleChangeWith(
         self: true,
       });
     }
-    const allowed = authority(tenant);
+    const allowed = authority(tenant, managing ? scope : undefined);
     const revocable =
       kind === "revoke" && custom !== undefined && allowed.inert?.has(name);
     if (!allowed.assignable.has(name) && revocable !== true) {

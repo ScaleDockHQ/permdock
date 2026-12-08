@@ -8,6 +8,7 @@ import { sameId } from "./ids.ts";
 import { isFieldRelation } from "./resource-relations.ts";
 import {
   activeFor,
+  customRoleOwnerOf,
   findScope,
   resolveScope,
   rootScope,
@@ -52,10 +53,35 @@ export function tenantsOf(
   return [...tenants];
 }
 
-export function heldRoleNamesIn(
+/**
+ * The instances that own custom roles the subject holds a live membership in:
+ * first-scope tenants and managing-scope instances.
+ */
+export function customRoleOwnersOf(
   principal: Principal | null,
   scopes: readonly Scope[],
-  tenant: string,
+  now?: number,
+): readonly string[] {
+  if (principal === null) {
+    return [];
+  }
+  const owners = new Set<string>();
+  for (const membership of principal.memberships ?? []) {
+    if (isMembershipExpired(membership, now)) {
+      continue;
+    }
+    const owner = customRoleOwnerOf(membership, scopes);
+    if (owner !== undefined) {
+      owners.add(owner);
+    }
+  }
+  return [...owners];
+}
+
+export function heldRoleNamesForOwner(
+  principal: Principal | null,
+  scopes: readonly Scope[],
+  owner: string,
   now?: number,
 ): readonly string[] {
   const names = new Set<string>();
@@ -63,7 +89,7 @@ export function heldRoleNamesIn(
     if (
       !isMembershipExpired(membership, now) &&
       membership.keep === undefined &&
-      tenantOf(membership, scopes) === tenant
+      customRoleOwnerOf(membership, scopes) === owner
     ) {
       for (const name of membership.roles) {
         names.add(name);
@@ -107,8 +133,12 @@ export function inTeam(
   if (team === undefined) {
     return true;
   }
-  const second = scopes[1]?.name;
-  return second !== undefined && scopeIdOf(membership, second) === team;
+  const second = scopes[1];
+  return (
+    second !== undefined &&
+    second.manages === undefined &&
+    scopeIdOf(membership, second.name) === team
+  );
 }
 
 /**
