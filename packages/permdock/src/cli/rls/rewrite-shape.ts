@@ -1,11 +1,16 @@
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { join, relative, resolve } from "node:path";
 
 import type { PlannedFile } from "../core/files.ts";
 import type { CommandResult } from "../core/result.ts";
 
 import { applyFiles, refuseDirty } from "../core/files.ts";
-import { indexLeads, pathSources } from "../doctor/policy-rules.ts";
+import { nextMigrationVersion } from "../core/output-files.ts";
+import {
+  indexLeads,
+  indexLockNote,
+  pathSources,
+} from "../doctor/policy-rules.ts";
 import { sqlFiles } from "../files.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
 import {
@@ -14,6 +19,7 @@ import {
   parseSqlFile,
   readPolicy,
 } from "../sql/ast.ts";
+import { quoteIdent } from "../sql/quote.ts";
 import { statementRanges } from "../sql/statements.ts";
 import { tenantPredicates } from "../sql/tenant-predicates.ts";
 
@@ -215,7 +221,7 @@ export async function rewriteShapeSql(
         skipped.push({
           ...base,
           reason: "no-index",
-          detail: `no index leads with ${item.column}; create index on ${table} (${item.column}) first, then run this again`,
+          detail: `no index leads with ${item.column}; create index on ${table} (${item.column}) first, then run this again. ${indexLockNote(table, item.column)}`,
         });
         continue;
       }
@@ -256,7 +262,272 @@ export type RewriteShapeInput = {
   /** Rewrite files with uncommitted changes too. */
   readonly force?: boolean;
   readonly json: boolean;
+  /**
+   * A new migration to write: one `alter policy` per rewritten policy, from the
+   * state the files under `sql` leave, which stay as written.
+   */
+  readonly out?: string;
+  /** For the suggested migration name; the current time by default. */
+  readonly now?: Date;
 };
+
+/**
+ * Folders of applied migration history: a database that ran a file there never
+ * runs an edit of it, so a rewrite must be a new migration.
+ */
+const HISTORY_DIRS = MIGRATION_DIRS.filter((dir) => dir !== "supabase/schemas");
+
+function inHistory(file: string): boolean {
+  return HISTORY_DIRS.some((dir) => file === dir || file.startsWith(`${dir}/`));
+}
+
+/** `supabase/migrations/<next version>_permdock_policy_shape.sql`. */
+function suggestedMigration(cwd: string, now: Date): string {
+  const dir = "supabase/migrations";
+  const abs = join(cwd, dir);
+  const names = existsSync(abs) ? readdirSync(abs) : [];
+  return `${dir}/${nextMigrationVersion(names, now)}_permdock_policy_shape.sql`;
+}
+
+type Clause = { readonly text: string };
+
+/** One policy as the statements of the migrations leave it. */
+type PolicyState = {
+  readonly name: string;
+  readonly table: string;
+  readonly file: string;
+  readonly line: number;
+  readonly using?: Clause;
+  readonly check?: Clause;
+};
+
+/**
+ * The text inside `using (...)` and `with check (...)` of one `create policy`
+ * or `alter policy` statement, found at parenthesis depth 0 outside strings and
+ * comments.
+ */
+function clauseTexts(source: string): {
+  readonly using?: string;
+  readonly check?: string;
+} {
+  const out: { using?: string; check?: string } = {};
+  let index = 0;
+  while (index < source.length) {
+    const char = source[index] ?? "";
+    if (char === "'" || char === '"') {
+      index = quotedEnd(source, index);
+      continue;
+    }
+    if (char === "(") {
+      const close = closeParen(source, index);
+      index = close === -1 ? source.length : close;
+      continue;
+    }
+    if (source.startsWith("--", index) || source.startsWith("/*", index)) {
+      index = skipTrivia(source, index);
+      continue;
+    }
+    const clause = /^(?:using|with\s+check)\b\s*/iu.exec(source.slice(index));
+    if (clause === null || /\w/u.test(source[index - 1] ?? " ")) {
+      index += 1;
+      continue;
+    }
+    const open = skipTrivia(source, index + clause[0].length);
+    const close = source[open] === "(" ? closeParen(source, open) : -1;
+    if (close === -1) {
+      index += clause[0].length;
+      continue;
+    }
+    const inner = source.slice(open + 1, close - 1);
+    if (/^using/iu.test(clause[0])) {
+      out.using = inner;
+    } else {
+      out.check = inner;
+    }
+    index = close;
+  }
+  return out;
+}
+
+/** The index just past the quote that closes the one at `open`. */
+function quotedEnd(text: string, open: number): number {
+  const quote = text[open] ?? "";
+  let close = text.indexOf(quote, open + 1);
+  while (close !== -1 && text[close + 1] === quote) {
+    close = text.indexOf(quote, close + 2);
+  }
+  return close === -1 ? text.length : close + 1;
+}
+
+const NAME_PART = String.raw`(?:"(?:[^"]|"")+"|[\w$]+)`;
+const TABLE_NAME = String.raw`(${NAME_PART}(?:\s*\.\s*${NAME_PART})?)`;
+const DROP_POLICY = new RegExp(
+  String.raw`^drop\s+policy\s+(?:if\s+exists\s+)?(${NAME_PART})\s+on\s+${TABLE_NAME}`,
+  "iu",
+);
+const RENAME_POLICY = new RegExp(
+  String.raw`^alter\s+policy\s+(${NAME_PART})\s+on\s+${TABLE_NAME}\s+rename\s+to\s+(${NAME_PART})`,
+  "iu",
+);
+const DROP_TABLE = new RegExp(
+  String.raw`^drop\s+table\s+(?:if\s+exists\s+)?${TABLE_NAME}`,
+  "iu",
+);
+
+function bare(name: string): string {
+  return name.startsWith('"')
+    ? name.slice(1, -1).replaceAll('""', '"')
+    : name.toLowerCase();
+}
+
+function tableName(name: string): string {
+  const parts = name.split(/\s*\.\s*(?=(?:"|[\w$]))/u).map(bare);
+  return parts.length === 1 ? `public.${parts[0] ?? ""}` : parts.join(".");
+}
+
+/**
+ * Every policy the statements of `sources` leave, in order: `create policy`
+ * defines one, `alter policy` replaces the clauses it names or renames it, and
+ * `drop policy` or `drop table` removes it.
+ */
+async function finalPolicies(
+  sources: readonly { readonly file: string; readonly text: string }[],
+): Promise<readonly PolicyState[]> {
+  const states = new Map<string, PolicyState>();
+  for (const source of sources) {
+    for (const range of statementRanges(source.text)) {
+      const statement = range.text.trimStart();
+      const drop = DROP_POLICY.exec(statement);
+      if (drop !== null) {
+        states.delete(`${tableName(drop[2] ?? "")}:${bare(drop[1] ?? "")}`);
+        continue;
+      }
+      const rename = RENAME_POLICY.exec(statement);
+      if (rename !== null) {
+        const table = tableName(rename[2] ?? "");
+        const from = `${table}:${bare(rename[1] ?? "")}`;
+        const state = states.get(from);
+        states.delete(from);
+        if (state !== undefined) {
+          const name = bare(rename[3] ?? "");
+          states.set(`${table}:${name}`, { ...state, name });
+        }
+        continue;
+      }
+      const dropTable = DROP_TABLE.exec(statement);
+      if (dropTable !== null) {
+        forgetTable(states, tableName(dropTable[1] ?? ""));
+        continue;
+      }
+      if (!/^(?:create|alter)\s+policy\b/iu.test(statement)) {
+        continue;
+      }
+      const text = source.text.slice(range.start, range.end);
+      let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
+      try {
+        nodes = await parseSqlFile(text);
+      } catch (error) {
+        if (error instanceof SqlSyntaxError) {
+          continue;
+        }
+        throw error;
+      }
+      const node = nodes[0];
+      const policy =
+        node?.kind === "CreatePolicyStmt"
+          ? readPolicy(node)
+          : node?.kind === "AlterPolicyStmt"
+            ? readPolicy({ ...node, kind: "CreatePolicyStmt" })
+            : undefined;
+      if (node === undefined || policy === undefined) {
+        continue;
+      }
+      const table = `${policy.schema}.${policy.table}`;
+      const key = `${table}:${policy.name}`;
+      const clauses = clauseTexts(text);
+      const earlier =
+        node.kind === "AlterPolicyStmt" ? states.get(key) : undefined;
+      if (node.kind === "AlterPolicyStmt" && earlier === undefined) {
+        continue;
+      }
+      const using =
+        clauses.using === undefined ? earlier?.using : { text: clauses.using };
+      const check =
+        clauses.check === undefined ? earlier?.check : { text: clauses.check };
+      states.set(key, {
+        name: policy.name,
+        table,
+        file: source.file,
+        line: range.line,
+        ...(using === undefined ? {} : { using }),
+        ...(check === undefined ? {} : { check }),
+      });
+    }
+  }
+  return [...states.values()];
+}
+
+/** Forgets the policies of a dropped table; deleting while iterating is safe. */
+function forgetTable(states: Map<string, PolicyState>, table: string): void {
+  for (const key of states.keys()) {
+    if (key.startsWith(`${table}:`)) {
+      states.delete(key);
+    }
+  }
+}
+
+function quotedTable(table: string): string {
+  return table
+    .split(".")
+    .map((part) => quoteIdent(part))
+    .join(".");
+}
+
+/**
+ * One `alter policy` per policy whose final clauses hold a rewritable
+ * predicate, with the report rows; clauses without a rewrite are repeated as
+ * they stand so the statement states the whole policy.
+ */
+async function alterStatements(
+  states: readonly PolicyState[],
+  schema: string,
+  leads: IndexLeads,
+): Promise<ShapeReport & { readonly statements: readonly string[] }> {
+  const rewrites: ShapeRewrite[] = [];
+  const skipped: ShapeSkip[] = [];
+  const statements: string[] = [];
+  for (const state of states) {
+    if (state.using === undefined && state.check === undefined) {
+      continue;
+    }
+    const head = `alter policy ${quoteIdent(state.name)} on ${quotedTable(state.table)}`;
+    const body = [
+      state.using === undefined ? "" : `\n  using (${state.using.text})`,
+      state.check === undefined ? "" : `\n  with check (${state.check.text})`,
+    ].join("");
+    const result = await rewriteShapeSql(
+      state.file,
+      `${head}${body};`,
+      schema,
+      leads,
+    );
+    const place = { file: state.file, line: state.line };
+    skipped.push(...result.skipped.map((item) => ({ ...item, ...place })));
+    if (result.rewrites.length === 0) {
+      continue;
+    }
+    rewrites.push(...result.rewrites.map((item) => ({ ...item, ...place })));
+    statements.push(`-- ${state.file}:${String(state.line)}\n${result.text}`);
+  }
+  return { rewrites, skipped, statements };
+}
+
+const MIGRATION_HEADER = `-- permdock rls migrate --rewrite-shape: tenant predicates in the array form.
+-- Each policy keeps its name, roles and command; only the clauses change.
+-- col = any(array(select helper())) runs the helper once and lets the index
+-- on col serve the array, where col in (select helper()) is a hashed SubPlan
+-- filter that reads every row. The indexes must exist before this runs.
+`;
 
 function oneLine(text: string): string {
   return text.replaceAll(/\s+/gu, " ").trim();
@@ -302,6 +573,19 @@ export async function runRewriteShape(
     };
   }
   const sources = pathSources(input.cwd, [input.sql]);
+  const history = sources.filter(
+    (source) => !source.generated && inHistory(source.file),
+  );
+  if (input.out === undefined && history.length > 0) {
+    const out = suggestedMigration(input.cwd, input.now ?? new Date());
+    return {
+      code: 2,
+      output: `rls migrate --rewrite-shape: ${history[0]?.file ?? input.sql} is applied migration history, and a database that already ran it never runs an edit of it. Write a new migration that alters each policy instead: permdock rls migrate --rewrite-shape --sql ${input.sql} --out ${out}`,
+    };
+  }
+  if (input.out !== undefined) {
+    return rewriteToMigration({ ...input, out: input.out }, root, sources);
+  }
   const indexSql = [
     ...sources.map((source) => source.text),
     ...sqlFiles(input.cwd, [...MIGRATION_DIRS])
@@ -345,4 +629,68 @@ export async function runRewriteShape(
       ? JSON.stringify(report, undefined, 2)
       : describe(report, input.write),
   };
+}
+
+/**
+ * `--out`: the policies the files under `--sql` leave, rewritten as one new
+ * migration of `alter policy` statements. The files stay as written.
+ */
+async function rewriteToMigration(
+  input: RewriteShapeInput & { readonly out: string },
+  root: string,
+  sources: readonly {
+    readonly file: string;
+    readonly text: string;
+    readonly generated: boolean;
+  }[],
+): Promise<CommandResult> {
+  const out = resolve(input.cwd, input.out);
+  const indexSql = [
+    ...sources.map((source) => source.text),
+    ...sqlFiles(input.cwd, [...MIGRATION_DIRS])
+      .filter((path) => !path.startsWith(root) && path !== out)
+      .map((path) => readFileSync(path, "utf8")),
+  ];
+  const states = await finalPolicies(
+    sources.filter(
+      (source) => !source.generated && resolve(input.cwd, source.file) !== out,
+    ),
+  );
+  const result = await alterStatements(
+    states,
+    input.schema,
+    indexLeads(indexSql),
+  );
+  const report: ShapeReport = {
+    rewrites: result.rewrites,
+    skipped: result.skipped,
+  };
+  const name = relative(input.cwd, out);
+  if (result.statements.length > 0 && input.write) {
+    if (existsSync(out) && input.force !== true) {
+      return {
+        code: 2,
+        output: `rls migrate --rewrite-shape --out: ${name} exists; name a new migration, or pass --force to replace it`,
+      };
+    }
+    applyFiles(input.cwd, [
+      {
+        path: out,
+        text: `${MIGRATION_HEADER}\n${result.statements.join("\n\n")}\n`,
+      },
+    ]);
+  }
+  const policies = result.statements.length;
+  const summary =
+    policies === 0
+      ? `rls migrate --rewrite-shape: no policy to rewrite, so ${name} was not written; skipped ${String(report.skipped.length)}`
+      : `rls migrate --rewrite-shape: ${input.write ? "wrote" : "would write"} ${String(policies)} alter policy statement(s) for ${String(report.rewrites.length)} predicate(s) to ${name}, skipped ${String(report.skipped.length)}${input.write ? "" : "; drop --dry-run to write it"}`;
+  if (input.json) {
+    return {
+      code: 0,
+      output: JSON.stringify({ ...report, out: name, policies }, undefined, 2),
+    };
+  }
+  const lines = describe(report, input.write).split("\n").slice(0, -1);
+  return { code: 0, output: [...lines, summary].join("\n") };
 }

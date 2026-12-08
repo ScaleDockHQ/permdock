@@ -524,6 +524,12 @@ export const migrate: Leaf = defineLeaf({
       description:
         "Rewrite col in (select helper()) to col = any(array(select helper())) where an index leads with col",
     },
+    out: {
+      type: "string",
+      description:
+        "With --rewrite-shape, a new migration of alter policy statements; the files under --sql stay as written",
+      valueHint: "file",
+    },
   },
   async run(ctx, { flags }) {
     const sql = given(flags.sql);
@@ -537,6 +543,7 @@ export const migrate: Leaf = defineLeaf({
     if (flags["rewrite-shape"]) {
       // Lazy: the rewrite and the WASM parser load only for this flag.
       const { runRewriteShape } = await import("../rls/rewrite-shape.ts");
+      const out = fileOut("rls migrate", flags.out);
       return runRewriteShape({
         cwd: ctx.cwd,
         sql,
@@ -544,6 +551,7 @@ export const migrate: Leaf = defineLeaf({
         write: !flags["dry-run"],
         force: flags.force,
         json: ctx.json,
+        ...(out === undefined ? {} : { out }),
       });
     }
     const retireOut = given(flags["retire-out"]);
