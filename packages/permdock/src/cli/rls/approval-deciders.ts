@@ -41,7 +41,7 @@ const MAX_NAME = 41;
  * twice one of 8 (decision 0102); 32 keeps a mistyped depth from walking a
  * whole table.
  */
-export const MAX_DECIDER_DEPTH = 32;
+const MAX_DECIDER_DEPTH = 32;
 
 function named(value: unknown): value is string {
   return typeof value === "string" && value !== "";
