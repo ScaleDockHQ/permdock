@@ -18,8 +18,8 @@ import { memoryLimitStore } from "../../src/core/limits.ts";
 import { resource } from "../../src/core/permission-leaf.ts";
 import { definePermissions } from "../../src/core/permissions.ts";
 import { memoryRevocationFeed } from "../../src/core/revocations.ts";
-import { testConnectedClientSource } from "../../src/testing/conformance/connected-clients.ts";
 import { testAgentSource } from "../../src/testing/conformance/agents.ts";
+import { testConnectedClientSource } from "../../src/testing/conformance/connected-clients.ts";
 import {
   testCredentialVerifier,
   testRevocationFeed,
