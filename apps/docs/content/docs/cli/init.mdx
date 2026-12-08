@@ -38,22 +38,25 @@ The output ends with the preset's code and its [/create](https://permdock.com/cr
 
 Every preset writes `permissions.ts`, `policy.ts`, `permdock.ts`, `data.ts`, `session.ts` and `permdock.config.ts`. The config names the permissions, the policy and, with `operations`, the operations file, so `permdock doctor` and `permdock check` run without flags. The other choices add or change these files:
 
-| Choice                                | What it writes                                                                                               |
-| ------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `--auth custom`                       | `currentUser()` in `session.ts`, returning `null` until you read your session, so every check denies         |
-| `--auth supabase`, `clerk`, `jwt`     | `currentSubject()` in `session.ts` through `subjectFromSupabase`, `subjectFromClerk` or `jwtSubjectResolver` |
-| `--auth better-auth`                  | `auth.ts` with the `organization` plugin, and `currentSubject()` through `subjectFromBetterAuth`             |
-| `--backend supabase`                  | `postgrestSources()` as the app's `memberships` source in `permdock.ts`                                      |
-| `--backend drizzle`                   | `schema.ts` with one table per resource, `db.ts`, and loaders and `toWhere()` lists in `data.ts`             |
-| `--backend prisma`                    | `prisma/schema.prisma`, `prisma.config.ts`, `db.ts`, and loaders and `toWhere()` lists in `data.ts`          |
-| `--framework next`, `hono`, `express` | `server.ts` (`permdock/server.ts` on Next.js) calling the session function with the request                  |
-| `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`, each passing the operations to its `createPermDock`            |
-| `--service cloud-snapshots`           | `snapshotsFor(token)` in `permdock.ts`, reading signed snapshots from PermDock Cloud                         |
-| `--feature rls`                       | `rls` in `permdock.config.ts` for `permdock generate --only rls`                                             |
-| `--feature api-keys`                  | `keys.ts` with `readKeyPermissions()` for a key form and `decideReadKey()`, which takes the key's expiry     |
-| `--feature invitations`               | `invitations.ts` with `decideInvite()` and `decideAccept()`, and `tenancy` turned on                         |
+| Choice                                | What it writes                                                                                                                                                                                                                    |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--auth custom`                       | `currentUser()` in `session.ts`, returning `null` until you read your session, so every check denies                                                                                                                              |
+| `--auth supabase`, `clerk`, `jwt`     | `currentSubject()` in `session.ts` through `subjectFromSupabase`, `subjectFromClerk` or `jwtSubjectResolver`                                                                                                                      |
+| `--auth supabase` without Next.js     | `currentSubject(request)` verifying the bearer token with `verifyAuth` from `@supabase/server/core`                                                                                                                               |
+| `--auth better-auth`                  | `auth.ts` with the `organization` plugin, and `currentSubject()` through `subjectFromBetterAuth`                                                                                                                                  |
+| `--backend supabase`                  | `postgrestSources(createAdminClient())` as the memberships source, one table file per resource and `org_members` under `supabase/schemas/public/tables/`, snake_case columns, and the `supabase()` plugin in `permdock.config.ts` |
+| `--backend drizzle`                   | `schema.ts` with one table per resource, `db.ts`, and loaders and `toWhere()` lists in `data.ts`                                                                                                                                  |
+| `--backend prisma`                    | `prisma/schema.prisma`, `prisma.config.ts`, `db.ts`, and loaders and `toWhere()` lists in `data.ts`                                                                                                                               |
+| `--framework next`, `hono`, `express` | `server.ts` (`permdock/server.ts` on Next.js) calling the session function with the request                                                                                                                                       |
+| `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`, each passing the operations to its `createPermDock`                                                                                                                                 |
+| `--service cloud-snapshots`           | `snapshotsFor(token)` in `permdock.ts`, reading signed snapshots from PermDock Cloud                                                                                                                                              |
+| `--feature rls`                       | `rls` in `permdock.config.ts` for `permdock generate --only rls`                                                                                                                                                                  |
+| `--feature api-keys`                  | `keys.ts` with `readKeyPermissions()` for a key form and `decideReadKey()`, which takes the key's expiry                                                                                                                          |
+| `--feature invitations`               | `invitations.ts` with `decideInvite()` and `decideAccept()`, and `tenancy` turned on                                                                                                                                              |
 
-With `--auth supabase` or `--backend supabase`, the Supabase clients in `session.ts` and `permdock.ts` send `via=permdock/<version>` in `X-Client-Info` through supabase-js's `global.clientInfo`, with the version of the CLI that wrote them. `init` leaves it out when the project already installs a supabase-js older than 2.120, whose types reject the option.
+With `--auth supabase` on Next.js or `--backend supabase`, the Supabase clients in `session.ts` and `permdock.ts` send `via=permdock/<version>` in `X-Client-Info` through supabase-js's `global.clientInfo`, with the version of the CLI that wrote them. `init` leaves it out when the project already installs a supabase-js older than 2.120, whose types reject the option. `verifyAuth` builds no client, so a session outside Next.js sends nothing.
+
+The next steps install the packages the files import, then `jiti` and `typescript` as dev dependencies so the `permdock` CLI can load the TypeScript files, and run `permdock collect` and `permdock doctor`. With `--backend supabase` they also run `permdock generate`, which writes the helpers, the token hook and the `public.permdock_*` wrappers `postgrestSources` calls, so a fresh project runs `doctor` without errors.
 
 ## Side effects
 

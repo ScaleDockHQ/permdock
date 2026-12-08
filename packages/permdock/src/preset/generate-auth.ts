@@ -1,11 +1,6 @@
 import type { Context, GeneratedFile } from "./generate-shared.ts";
 
-import {
-  env,
-  ownedFile,
-  supabaseGlobal,
-  supabaseServerOptions,
-} from "./generate-shared.ts";
+import { env, ownedFile, supabaseGlobal } from "./generate-shared.ts";
 
 /**
  * How the framework and agent files reach the signed-in caller through
@@ -141,44 +136,19 @@ function supabaseSession(ctx: Context): string {
   if (!sessionCall(ctx).takesRequest) {
     return supabaseCookieSession(ctx);
   }
-  const h = headersOf(ctx);
-  return moduleText(
-    [
-      `import type { SupabaseClient } from "@supabase/supabase-js";`,
-      `import { createClient } from "@supabase/supabase-js";`,
-      ...h.imports,
-      `import { subjectFromSupabase } from "permdock/supabase";`,
-    ],
-    `let verifier: SupabaseClient | undefined;
-
-/**
- * One client for every request: it only verifies tokens, caches the project's
- * signing keys, and keeps no session and no refresh timer.
- */
-function tokenVerifier(): SupabaseClient {
-  verifier ??= createClient(
-    ${env("SUPABASE_URL")} ?? "",
-    ${env("SUPABASE_PUBLISHABLE_KEY")} ?? "",
-    ${supabaseServerOptions(ctx)},
-  );
-  return verifier;
-}
+  return `import { verifyAuth } from "@supabase/server/core";
+import { subjectFromSupabase } from "permdock/supabase";
 
 /**
  * The subject the Supabase access token in the Authorization header proves;
- * anonymous without a valid one.
+ * anonymous without a valid one. verifyAuth reads SUPABASE_URL and checks the
+ * token against the project's signing keys, which it fetches once and caches.
  */
-export async function currentSubject(${h.param}) {
-  const requestHeaders = ${h.read};
-  ${BEARER}
-  if (token === undefined) {
-    return subjectFromSupabase(null);
-  }
-  const { data, error } = await tokenVerifier().auth.getClaims(token);
-  return subjectFromSupabase(error ? null : (data?.claims ?? null));
+export async function currentSubject(request: Request) {
+  const { data, error } = await verifyAuth(request, { auth: "user" });
+  return subjectFromSupabase(error === null ? data.jwtClaims : null);
 }
-`,
-  );
+`;
 }
 
 function betterAuthSession(ctx: Context): string {
@@ -301,7 +271,7 @@ export function authDependencies(ctx: Context): string[] {
       return [];
     case "supabase":
       return sessionCall(ctx).takesRequest
-        ? ["@supabase/supabase-js"]
+        ? ["@supabase/server", "@supabase/supabase-js"]
         : ["@supabase/ssr", "@supabase/supabase-js"];
     case "better-auth":
       return ["better-auth"];

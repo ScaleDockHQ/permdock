@@ -488,15 +488,4 @@ describe("permdock/supabase/middleware", () => {
       ).toThrow(/non-empty id and tenant/u);
     });
   });
-
-  it("accepts the @supabase/server JWTClaims shape structurally", () => {
-    interface JWTClaims {
-      sub: string;
-      iss?: string;
-      role?: string;
-      app_metadata?: Record<string, unknown>;
-      [key: string]: unknown;
-    }
-    expectTypeOf<JWTClaims>().toExtend<SupabaseJwtClaims>();
-  });
 });

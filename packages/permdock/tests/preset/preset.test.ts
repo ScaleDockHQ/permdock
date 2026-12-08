@@ -78,6 +78,29 @@ const CASES: readonly PresetInput[] = [
     backend: "drizzle",
   },
   { archetype: "consumer", features: ["invitations"] },
+  // Every framework on the Supabase auth and backend, with and without
+  // organisations, type-checked against the pinned @supabase/* packages.
+  {
+    archetype: "b2b",
+    framework: "hono",
+    auth: "supabase",
+    backend: "supabase",
+    features: ["rls"],
+  },
+  {
+    archetype: "marketplace",
+    framework: "none",
+    auth: "supabase",
+    backend: "supabase",
+    features: ["rls"],
+  },
+  {
+    archetype: "consumer",
+    framework: "next",
+    auth: "supabase",
+    backend: "supabase",
+    features: ["rls"],
+  },
 ];
 
 /** Type-only stand-ins for the provider packages that are not dev dependencies. */
@@ -256,34 +279,73 @@ describe("generated presets", () => {
     expect(hono.some((file) => file.path.endsWith("proxy.ts"))).toBe(false);
   });
 
-  it("build server supabase-js clients once, with no session and no refresh timer", () => {
-    const options =
-      "auth: { autoRefreshToken: false, persistSession: false, detectSessionInUrl: false }";
-    const files = generatePreset(
+  it("verify a bearer token with @supabase/server and read memberships through createAdminClient", () => {
+    for (const framework of ["hono", "express", "none"] as const) {
+      const generated = generatePreset(
+        resolvePreset({
+          archetype: "b2b",
+          framework,
+          auth: "supabase",
+          backend: "supabase",
+        }),
+      );
+      const text = (end: string): string =>
+        generated.files.find((file) => file.path.endsWith(end))?.contents ?? "";
+      const session = text("session.ts");
+      expect(session).toContain(
+        'import { verifyAuth } from "@supabase/server/core";',
+      );
+      expect(session).toContain('verifyAuth(request, { auth: "user" })');
+      // No hand-parsed Authorization header and no client kept to verify tokens.
+      expect(session).not.toContain("authorization");
+      expect(session).not.toContain("createClient");
+      const app = text("permdock.ts");
+      expect(app).toContain("createAdminClient(");
+      expect(app).toContain("{ api: {}, policy }");
+      expect(app).not.toContain("createClient(");
+      expect(generated.dependencies).toContain("@supabase/server");
+      expect(generated.devDependencies).toStrictEqual(["jiti", "typescript"]);
+    }
+  });
+
+  it("name Supabase columns in snake_case and write the tables the config names", () => {
+    const generated = generatePreset(
       resolvePreset({
         archetype: "b2b",
-        framework: "hono",
+        framework: "none",
         auth: "supabase",
         backend: "supabase",
+        features: ["rls", "ownership"],
       }),
-    ).files;
+    );
     const text = (end: string): string =>
-      files.find((file) => file.path.endsWith(end))?.contents ?? "";
-    const session = text("session.ts");
-    expect(session).toContain(options);
-    expect(session).toContain("verifier ??= createClient(");
-    // The client is built outside currentSubject, so a request never makes one.
-    const body = session.slice(session.indexOf("export async function"));
-    expect(body).not.toContain("createClient(");
-    expect(text("permdock.ts")).toContain(options);
-    for (const file of files) {
-      const calls = file.contents.split("createClient(").length - 1;
-      const configured = file.contents.split(options).length - 1;
-      expect({ path: file.path, calls }).toStrictEqual({
-        path: file.path,
-        calls: configured,
-      });
-    }
+      generated.files.find((file) => file.path.endsWith(end))?.contents ?? "";
+    expect(text("permissions.ts")).toContain("org_id: z.string()");
+    expect(text("permissions.ts")).toContain('field: "org_id"');
+    expect(text("permissions.ts")).not.toContain("orgId");
+    expect(text("policy.ts")).toContain(
+      'scopes: { tenant: { key: "org_id" } }',
+    );
+    expect(text("policy.ts")).toContain("where: { owner_id: principal.id }");
+    const config = text("permdock.config.ts");
+    expect(config).toContain('table: "org_members"');
+    expect(config).toContain("supabase: { hook: { api: {} } }");
+    expect(config).toContain("plugins: [supabase(");
+    const members = text("supabase/schemas/public/tables/org_members.sql");
+    expect(members).toContain("create table public.org_members (");
+    expect(members).toContain("org_id uuid not null");
+    expect(text("supabase/schemas/public/tables/project.sql")).toContain(
+      "owner_id uuid not null",
+    );
+    // Other backends keep camelCase fields and write no SQL.
+    const memory = generatePreset(
+      resolvePreset({ archetype: "b2b", framework: "none" }),
+    );
+    expect(
+      memory.files.find((file) => file.path.endsWith("permissions.ts"))
+        ?.contents,
+    ).toContain('field: "orgId"');
+    expect(memory.files.some((file) => file.path.endsWith(".sql"))).toBe(false);
   });
 
   it("pass clientInfo to every Supabase client the files read through, and none without it", () => {
@@ -301,8 +363,15 @@ describe("generated presets", () => {
       const files = generatePreset(preset, { clientInfo }).files;
       const text = (end: string): string =>
         files.find((file) => file.path.endsWith(end))?.contents ?? "";
-      expect(text("session.ts")).toContain(stamped);
-      expect(text("permdock.ts")).toContain(stamped);
+      if (input.framework === "next") {
+        expect(text("session.ts")).toContain(stamped);
+      } else {
+        // verifyAuth builds no client, so there is nothing to stamp.
+        expect(text("session.ts")).not.toContain("clientInfo");
+      }
+      expect(text("permdock.ts")).toContain(
+        'createAdminClient({ supabaseOptions: { global: { clientInfo: { via: "permdock/9.9.9" } } } })',
+      );
       expect(text("proxy.ts")).not.toContain("clientInfo");
       const plain = generatePreset(preset).files;
       expect(

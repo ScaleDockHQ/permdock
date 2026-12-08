@@ -41,6 +41,8 @@ export type InitReport = {
   readonly kept: readonly string[];
   readonly dryRun: boolean;
   readonly install: string;
+  /** The development dependencies the CLI needs to load the files. */
+  readonly installDev: string;
   readonly shadcn: string | null;
   readonly docs: readonly string[];
 };
@@ -142,15 +144,34 @@ export function runInit(options: InitOptions): CommandResult {
     { dryRun },
   );
   const install = addLine(options.agent, generated.dependencies);
+  const installDev = addLine(options.agent, generated.devDependencies, {
+    dev: true,
+  });
   const shadcn =
     generated.recipes.length === 0
       ? null
       : `npx shadcn@latest add ${generated.recipes.join(" ")}`;
   const next: NextStep[] = [
     { command: install, when: "to add the dependencies the files import" },
+    {
+      command: installDev,
+      when: "to let the permdock CLI load the TypeScript files",
+    },
     ...(shadcn === null
       ? []
       : [{ command: shadcn, when: "to add the @permdock UI recipes" }]),
+    {
+      command: "npx permdock collect",
+      when: "to write permissions.catalog.json, which doctor and generate read",
+    },
+    ...(preset.backend === "supabase"
+      ? [
+          {
+            command: "npx permdock generate",
+            when: "to write the RLS, the access token hook and its wrappers into supabase/",
+          },
+        ]
+      : []),
     {
       command: "npx permdock doctor",
       when: "after the install, to check the policy and the wiring",
@@ -162,6 +183,7 @@ export function runInit(options: InitOptions): CommandResult {
     kept,
     dryRun,
     install,
+    installDev,
     shadcn,
     docs: generated.docs,
   };
