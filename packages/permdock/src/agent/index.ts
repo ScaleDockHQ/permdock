@@ -9,6 +9,11 @@ export type {
 } from "./create.ts";
 export type { DeniedText, DeniedTextEvent } from "./denied-text.ts";
 export { agentMemoryKey } from "./memory-key.ts";
+export type {
+  OperationDescription,
+  OperationSummary,
+  SearchOperationsResult,
+} from "./operation-tools.ts";
 export type { StepUp } from "./step-up.ts";
 export type {
   AgentAdapterOptions,

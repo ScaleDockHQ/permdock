@@ -1,5 +1,6 @@
 import type { createAgentKernel } from "../agent/kernel.ts";
 import type { ToolBinding } from "../agent/types.ts";
+import type { Operation } from "../core/operations.ts";
 import type { PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy } from "../core/policy-types.ts";
@@ -53,6 +54,7 @@ export type McpChecks = {
     | "deniedText"
     | "tenant"
     | "unscopedTokens"
+    | "operations"
   >;
   /** Every scope that reaches one of the policy's permissions. */
   readonly policyScopes: ReadonlySet<string>;
@@ -118,6 +120,12 @@ function reachable(
     ? checks.options.requireAuthInfo !== true
     : forThisServer(checks, authInfo) && scoped(checks, authInfo, reach);
 }
+
+/**
+ * The name and meta of the operation a call runs, which approval policies match
+ * on.
+ */
+export type CalledOperation = Pick<Operation, "name" | "meta">;
 
 /**
  * The refusal a token earns before any decision: none, the wrong resource, or a
@@ -239,6 +247,7 @@ async function decideCall(
   completion?: { readonly approved: string | undefined },
   tool?: string,
   name: string = tool ?? permission.key,
+  operation?: CalledOperation,
 ): Promise<Checked> {
   const authInfo = context.http?.authInfo;
   const errors: unknown[] = [];
@@ -258,6 +267,7 @@ async function decideCall(
       completion,
       tool,
       onError,
+      operation,
     );
   } finally {
     await flush(checks, authInfo, errors, permission.key, name);
@@ -276,6 +286,7 @@ async function decided(
   completion: { readonly approved: string | undefined } | undefined,
   tool: string | undefined,
   onError: (error: unknown) => void,
+  operation: CalledOperation | undefined,
 ): Promise<Checked> {
   const authInfo = context.http?.authInfo;
   const refused = credentialRefusal(checks, permission, reach, authInfo);
@@ -285,6 +296,8 @@ async function decided(
   const binding = compact<ToolBinding>({
     permission,
     data: load === undefined ? undefined : (): unknown => load(),
+    name: operation?.name,
+    meta: operation?.meta,
   });
   const call: McpCall = compact({ authInfo });
   if (completion !== undefined) {
@@ -375,6 +388,7 @@ async function checkCall(
   completion?: { readonly approved: string | undefined },
   tool?: string,
   name: string = tool ?? permission.key,
+  operation?: CalledOperation,
 ): Promise<Checked> {
   const checked = await decideCall(
     checks,
@@ -388,6 +402,7 @@ async function checkCall(
     completion,
     tool,
     name,
+    operation,
   );
   const { deniedText } = checks.options;
   if (checked.ok || deniedText === undefined) {
@@ -504,6 +519,8 @@ export type GuardExtra = {
   readonly tool?: () => string;
   /** The tool, resource or prompt name an `onError` sink receives. */
   readonly name?: () => string;
+  /** The operation the tool runs; approval policies match on its meta. */
+  readonly operation?: CalledOperation;
 };
 
 /** `handler` behind the call check; a refusal goes to `onRefusal` instead. */
@@ -538,6 +555,7 @@ export function guard(
       undefined,
       tool,
       name,
+      extra.operation,
     );
     let result: unknown;
     if (checked.ok) {
@@ -555,6 +573,7 @@ export function guard(
           { approved: checked.approved },
           tool,
           name,
+          extra.operation,
         );
         if (!again.ok) {
           result = onRefusal(again.refusal);
@@ -636,6 +655,7 @@ export function guardSet(
               undefined,
               tool,
               name,
+              extra.operation,
             ),
           );
     if (refusal === undefined) {

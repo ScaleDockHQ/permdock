@@ -781,13 +781,13 @@ export function buildInstance(
     now: () => nowSeconds(),
     simulateWith: (run) => {
       const evaluated: (readonly [Permission, unknown, Decision])[] = [];
-      const result = run((permission, data) => {
+      const result = run((permission, data, how) => {
         const decision = evaluate(
           policy,
           subject,
           permission,
           data,
-          { call: "simulate", trusted: true },
+          { call: "simulate", trusted: true, ...how },
           envFor(false),
         );
         evaluated.push([permission, data, decision]);

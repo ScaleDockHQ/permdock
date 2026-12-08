@@ -56,6 +56,7 @@ guarded.registerTool(
 - `stepUp: { at }` is where the user signs in again. With it, an `insufficient-user-authentication` denial answers a client that declares URL elicitation with an `input_required` URL request to `at`, with `acr_values` and `max_age` appended from the failing [`assurance`](/docs/concepts/policies) grants.
 - Tool `annotations` the author leaves out are filled from the permission: `readOnlyHint` from `meta.readOnly` (or a `read` / `list` action), `destructiveHint` from `meta.destructive` and `idempotentHint` from `meta.idempotent`. Annotations are hints for the client; every call is still decided on the server.
 - `longRunning: true` on a tool with one permission and no `rows` re-runs the decision when the handler resolves, reloading `data` and building a fresh subject (so a changed membership or role source counts). The re-check never consumes quota. It passes when the outcome is `granted`, when it is `approval-required` with the same token that was approved at submission, or when the only denial is a spent `limit`; anything else, including a throw, returns the refusal instead of the result. The re-check withholds the result; it cannot undo work the handler already did, so a handler that writes should write last.
+- `operations` takes the map `defineOperations` returns. A tool config may then name `operation` in place of `permission`, and `registerOperationTools` adds the discovery tools ([operations](#operations)).
 - `protectServer` also filters `tools/list`, `resources/list`, `resources/templates/list` and `prompts/list` per caller, including handlers the SDK installed before `protectServer` ran. A filtered result of a 2026-07-28 request is marked `cacheScope: 'private'`, over any server-level `cacheHints`; a 2025-era result gets no cache fields, because that revision does not define them.
 
 ### Public tools, lists and rows
@@ -82,6 +83,55 @@ guarded.registerTool(
 ```
 
 `longRunning` takes one permission and no `rows`, and a `ui://` view links only to a tool with one permission; a view linked from a list or public tool needs its own `permission`.
+
+### Operations
+
+Pass `operations` to `createPermDock` and a tool config may name an entry with `operation` in place of `permission`:
+
+```ts
+const operations = defineOperations(permissions, {
+  send_invoice: {
+    permission: permissions.invoice.send,
+    data: (input: { id: string }) => loadInvoice(input.id),
+    meta: { risk: "high", effects: ["send", "external"] },
+  },
+});
+
+const { protectServer } = createPermDock(policy, { subject, operations });
+const guarded = protectServer(server);
+
+guarded.registerTool(
+  "send_invoice",
+  { operation: operations.send_invoice, inputSchema },
+  handler,
+);
+```
+
+- The tool is checked on the operation's permission, on the row its `data` loads. The config's own `data` or `rows` replaces that loader.
+- The decision carries the operation's name and meta. An [approval policy](/docs/adapters/approvals#approval-policies-as-data) that names `risk`, `effects` or `tags` therefore applies to the call. A tool registered with `permission` carries no meta, so such a policy never matches it.
+- `openWorldHint` is `true` when the operation's `effects` list `external` and `false` when they do not; without `effects` the hint is left out. The tool's own `annotations` win.
+- Registration throws a `TypeError` for an operation that is not an entry of `operations`, and for a config that also sets `permission` or `anyOf`. With `enforce: 'procedure'` a tool's `operation` is ignored: the procedure decides.
+
+`guarded.registerOperationTools(tools)` adds three tools for a server with more operations than a model should read in one `tools/list`:
+
+| Tool                 | Input                | Answers                                                                                                        |
+| -------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `search_operations`  | `{ query?, limit? }` | `{ operations, total }`: name, title, description, risk, effects and tags of the operations the caller may use |
+| `describe_operation` | `{ name }`           | One operation's meta without `x`, its permission key and the JSON Schema of its input                          |
+| `call_operation`     | `{ name, input? }`   | The result of the operation's handler                                                                          |
+
+```ts
+guarded.registerOperationTools({
+  send_invoice: { inputSchema: SendInvoice, handler: sendInvoice },
+  list_invoices: { handler: listInvoices },
+});
+```
+
+- Each key is a key of `operations`; `handler(input, context)` is the handler a tool for that operation would have. Without `inputSchema` the operation takes no input and the handler receives `undefined`, whatever the caller sent.
+- `search_operations` and `describe_operation` answer only the operations `tools/list` would show the caller, were each a tool: the same scope, resource and grant filter. `describe_operation` answers the same error for an operation the caller may not use as for one that does not exist. `query` matches every word against the name, title, description and tags; `limit` is 1 to 50 and defaults to 20.
+- `call_operation` validates `input` against the operation's `inputSchema` first; invalid input is an error result that names the failing paths and runs no loader. It then runs the handler behind the same guard as a tool registered with `operation`: scope challenge, the agent actor's `tools` list by operation name, `decide` on the loaded row, approvals and elicitation.
+- An approval is bound to the operation name and its input, so an approval for one `call_operation` call never resumes another.
+- `registerOperationTools` throws a `TypeError` without the `operations` option, for a key `operations` does not list, for an entry without a `handler`, and with `enforce: 'procedure'`, where no guard decides.
 
 ### Session tokens without scopes
 
@@ -456,6 +506,8 @@ This is a recipe, not a package: PermDock composes with the bridge through the e
 
 ## Why
 
+- **A tool names an operation so its meta reaches the decision.** An approval policy that matches `meta.risk` can only apply when the decision knows which operation ran. A tool registered with a bare `permission` gave the kernel no name and no meta, so a "high risk needs approval" policy held for an AI SDK call and not for the same action over MCP.
+- **Three discovery tools keep the tool list short.** A model reads every listed tool's schema on every turn. `search_operations`, `describe_operation` and `call_operation` cost three schemas however many operations the server has, and the names follow MCP's snake case. `call_operation` is not a way around a check: it runs the guard a direct tool runs, and the search lists nothing the caller could not call.
 - **The challenge names the operation's scopes, not the held set.** The 2026-07-28 authorization text says a runtime `insufficient_scope` challenge SHOULD carry the scopes the current operation needs, in one challenge, and makes accumulation a client responsibility. Echoing the held scopes back would look like the server granting them and would go stale as soon as the token changes.
 - **`input_required` only with somewhere to send the user.** MRTR lets a client retry at once when the result has no `inputRequests`, so an approval answered with a bare `requestState` would spin until the client's round limit. The adapter returns `input_required` only when it has a URL for a human (`approval.at`, `stepUp.at`) and the client declared URL elicitation; otherwise the structured refusal lets the model tell the user. The request state is the approval token, which already binds principal, actor, permission, resource and arguments, so a tampered value can only fail to match; a server that verifies request state passes its codec as `requestState`.
 - **Re-check at completion, opt-in.** A call that runs for minutes can outlive the grant that allowed it: a role is removed, a membership expires, the row changes owner. For those tools the adapter decides again before handing the result to the model and fails closed. It is opt-in because a second `data` load doubles the cost of every short call, and it is `longRunning` on the tool rather than tied to MCP tasks because SDK 2.x carries the task wire types but no task runtime; a tool that runs long today is an ordinary call that takes long. When the SDK ships task handlers, the same re-check runs before the task result is stored.

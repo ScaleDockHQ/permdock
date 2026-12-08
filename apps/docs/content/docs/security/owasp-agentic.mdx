@@ -69,7 +69,7 @@ A durable run parks on an `ApprovalWaiter` until the request is decided ([automa
 ### Least Agency
 
 - `capabilityMiddleware` (AI SDK) and `list_tools` filtering (MCP) narrow the tools a model sees to those the subject may call, before the model plans.
-- `simulate([[permission, data], ...])` batch-evaluates an agent's intended calls (an AuthZEN boxcar request) so a plan can be trimmed or rejected before the first side effect. It is a runtime-side pre-flight; no adapter exposes it to the model as a tool.
+- `simulate([[permission, data], ...])` batch-evaluates an agent's intended calls (an AuthZEN boxcar request) so a plan can be trimmed or rejected before the first side effect. It is a runtime-side pre-flight; no adapter exposes it to the model as a tool. [`decidePlan`](/docs/concepts/operations#deciding-a-plan) runs it over operation calls.
 - `denied` decisions carry `alternatives`: permitted permissions on the same resource, so the model picks a smaller action instead of retrying or escalating.
 
 ### Audit

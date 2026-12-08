@@ -12,10 +12,13 @@ import type {
 } from "../../src/core/revocations.ts";
 import type { Subject } from "../../src/core/subject.ts";
 
+import { memoryConnectedClientSource } from "../../src/core/connected-clients.ts";
 import { memoryPolicySource } from "../../src/core/hosted.ts";
 import { memoryLimitStore } from "../../src/core/limits.ts";
 import { resource } from "../../src/core/permission-leaf.ts";
 import { definePermissions } from "../../src/core/permissions.ts";
+import { memoryRevocationFeed } from "../../src/core/revocations.ts";
+import { testConnectedClientSource } from "../../src/testing/conformance/connected-clients.ts";
 import { testAgentSource } from "../../src/testing/conformance/agents.ts";
 import {
   testCredentialVerifier,
@@ -266,5 +269,48 @@ describe("testSnapshotStorage rejects a storage that loses writes", () => {
       setItem: () => undefined,
       removeItem: () => undefined,
     });
+  });
+});
+
+describe("testConnectedClientSource rejects a source outside the contract", () => {
+  const records = [
+    { principal: "u_1", id: "client_a", delegation: { scopes: ["a:read"] } },
+    { principal: "u_2", id: "client_a", delegation: { scopes: ["a:read"] } },
+  ];
+  const revocations = memoryRevocationFeed();
+  const options = { principal: "u_1", client: "client_a", revocations };
+  brokenFor(/revokes nothing for another principal/u, () => {
+    const source = memoryConnectedClientSource({
+      clients: records,
+      revocations,
+    });
+    testConnectedClientSource(
+      {
+        clientsFor: (query) => source.clientsFor(query),
+        revoke: (query) =>
+          query.principal === "u_1" ? source.revoke(query) : true,
+      },
+      options,
+    );
+  });
+  brokenFor(/publishes the revocation/u, () => {
+    testConnectedClientSource(
+      memoryConnectedClientSource({ clients: records }),
+      options,
+    );
+  });
+  brokenFor(/lists nothing for an unknown/u, () => {
+    const source = memoryConnectedClientSource({
+      clients: records,
+      revocations,
+    });
+    testConnectedClientSource(
+      {
+        clientsFor: (query) =>
+          source.clientsFor({ ...query, principal: "u_1" }),
+        revoke: (query) => source.revoke(query),
+      },
+      options,
+    );
   });
 });

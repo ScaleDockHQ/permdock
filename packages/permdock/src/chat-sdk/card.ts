@@ -16,6 +16,7 @@ import type {
 } from "../delivery/approval-prompt.ts";
 
 import { approvalUrlFor } from "../delivery/approval-prompt.ts";
+import { operationFacts } from "../delivery/operation-facts.ts";
 
 /** The `actionId` of the card's approve button; its `value` is the request id. */
 export const APPROVE_ACTION = "permdock:approve";
@@ -69,9 +70,7 @@ export function approvalCard(
           ? prompt.resource.type
           : `${prompt.resource.type} ${prompt.resource.id}`,
     }),
-    ...(prompt.operation?.risk === undefined
-      ? []
-      : [Field({ label: "Risk", value: prompt.operation.risk })]),
+    ...operationFacts(prompt.operation).map((fact) => Field(fact)),
     Field({ label: "Expires", value: prompt.expiresAt }),
   ];
   const review = LinkButton({ url, label: "Review" });

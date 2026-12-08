@@ -12,6 +12,7 @@ import type {
   ResourceMetadata,
   ResourceTemplate,
   ScopeChallengeHandler,
+  ServerContext,
   StandardSchemaWithJSON,
   ToolAnnotations,
   ToolCallback,
@@ -23,6 +24,7 @@ import type { ApprovalStore } from "../approvals/types.ts";
 import type { ClientNames } from "../core/clients.ts";
 import type { ApprovalHint } from "../core/errors.ts";
 import type { InstanceOptions } from "../core/instance-options.ts";
+import type { Operation } from "../core/operations.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { RequestContext } from "../core/request-context.ts";
 import type { Delegation, Principal } from "../core/subject.ts";
@@ -80,11 +82,32 @@ type ToolFields<
 
 /**
  * A tool's check: one permission or a list (all-of, or any-of with `anyOf`),
- * over the row `data` loads or every row `rows` loads. `permission: null` makes
- * the tool public: listed and called with no check.
+ * over the row `data` loads or every row `rows` loads. `operation` in place of
+ * `permission` checks an entry of the `operations` option. `permission: null`
+ * makes the tool public: listed and called with no check.
  */
 type ToolGuard<TArgs extends readonly unknown[]> =
   | {
+      /**
+       * An entry of the `operations` option: its permission is checked on the
+       * row its `data` loads, the decision carries its name and meta, which an
+       * approval policy matches on, and `openWorldHint` follows its `external`
+       * effect.
+       */
+      readonly operation: Operation;
+      readonly permission?: undefined;
+      readonly anyOf?: undefined;
+      /** Replaces the operation's `data`; `null` or a throw denies. */
+      readonly data?: (...args: TArgs) => unknown;
+      /** Loads every row the call touches, in place of the operation's `data`. */
+      readonly rows?: (
+        ...args: TArgs
+      ) => readonly unknown[] | Promise<readonly unknown[]>;
+      /** As on a `permission` tool; never with `rows`. */
+      readonly longRunning?: boolean;
+    }
+  | {
+      readonly operation?: undefined;
       readonly permission: Permission | readonly Permission[];
       /** One permission of the list is enough. */
       readonly anyOf?: boolean;
@@ -100,6 +123,7 @@ type ToolGuard<TArgs extends readonly unknown[]> =
       readonly longRunning?: boolean;
     }
   | {
+      readonly operation?: undefined;
       readonly permission: Permission | readonly Permission[];
       readonly anyOf?: boolean;
       readonly data?: undefined;
@@ -113,6 +137,7 @@ type ToolGuard<TArgs extends readonly unknown[]> =
       readonly longRunning?: undefined;
     }
   | {
+      readonly operation?: undefined;
       readonly permission: null;
       readonly anyOf?: undefined;
       readonly data?: undefined;
@@ -151,6 +176,30 @@ export type McpPromptConfig<
   readonly scopeChallenge?: ScopeChallengeHandler;
   readonly _meta?: Record<string, unknown>;
 };
+
+/**
+ * One operation `call_operation` runs: the input schema and the handler a tool
+ * registered for it would have.
+ */
+export type McpOperationTool<TInput = unknown> = {
+  /**
+   * Absent: the operation takes no input, and the handler receives `undefined`
+   * whatever the caller sent.
+   */
+  readonly inputSchema?: StandardSchemaWithJSON<unknown, TInput>;
+  readonly handler: (
+    input: TInput,
+    context: ServerContext,
+  ) => ReturnType<ToolCallback>;
+};
+
+/** The three tools `registerOperationTools` adds, by name. */
+export type McpOperationTools = Readonly<
+  Record<
+    "search_operations" | "describe_operation" | "call_operation",
+    RegisteredTool
+  >
+>;
 
 /** `McpServer` whose `register*` methods take a `permission` and decide first. */
 export type GuardedMcpServer = Omit<
@@ -192,6 +241,16 @@ export type GuardedMcpServer = Omit<
     config: McpPromptConfig<TArgs>,
     handler: PromptCallback<TArgs>,
   ) => RegisteredPrompt;
+  /**
+   * Adds `search_operations`, `describe_operation` and `call_operation` for the
+   * operations in `tools`, each a key of the `operations` option. The first two
+   * answer only the operations `tools/list` would show the caller;
+   * `call_operation` validates `input` against `inputSchema` and runs the
+   * handler behind the check a tool registered with `operation` gets.
+   */
+  registerOperationTools: <TInputs>(tools: {
+    readonly [K in keyof TInputs]: McpOperationTool<TInputs[K]>;
+  }) => McpOperationTools;
 };
 
 /** A tool config when the tool's own procedure decides: no loader, no re-check. */
@@ -207,7 +266,10 @@ export type McpProcedureToolConfig<
  * `GuardedMcpServer` whose tools are listed and annotated by permission but
  * decided by the procedure they call.
  */
-export type ProcedureMcpServer = Omit<GuardedMcpServer, "registerTool"> & {
+export type ProcedureMcpServer = Omit<
+  GuardedMcpServer,
+  "registerTool" | "registerOperationTools"
+> & {
   registerTool: <
     TInput extends StandardSchemaWithJSON | undefined = undefined,
     TOutput extends StandardSchemaWithJSON | undefined = undefined,
@@ -327,6 +389,11 @@ export type McpPermDockOptions<TUser = unknown> = InstanceOptions & {
     readonly mint: (token: string, context?: never) => Promise<string>;
   };
   readonly store?: ApprovalStore;
+  /**
+   * The operations a tool config may name with `operation` and the discovery
+   * tools list: the map `defineOperations` returns.
+   */
+  readonly operations?: Readonly<Record<string, Operation>>;
   /** `(permdock) => withOtel(permdock, options)` from `permdock/otel`. */
   readonly otel?: OtelWrap;
   /**

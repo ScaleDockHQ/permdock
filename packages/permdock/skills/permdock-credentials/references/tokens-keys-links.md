@@ -60,6 +60,7 @@ if (decision.outcome === "granted") {
 
 - Guard the endpoint that creates keys with its own permission (`apiKey.create`).
 - Every key lists at least one permission, with no upper bound. A `user` key is its owner's live rights narrowed to the key, and with `tenant` to the owner's memberships inside that tenant and no global role (never put a tenant id in `ids`, which holds resource ids); a `service` key is a `kind: 'service'` principal whose tenant, roles and permissions must be within the creator's `assignableRoles` / `assignablePermissions` (otherwise `exceeds-creator`). A key cannot mint keys.
+- Build the key form with `credentialPermissions(permdock, [{ preset: "read" }, { pattern: "invoice.*" }], { tenant, kind })`. It answers `{ permissions, refused }`: pass `permissions` to `decideCredential`, and show each `refused` entry with its `cause` (`interactive-only`, `global`, `not-held`). Picks are `{ preset: 'read' | 'write' }`, `{ role }`, `{ pattern }` and `{ permissions }`. It lists and never decides.
 - Tenant rules come from a `SettingsSource` (`memorySettingsSource({ o_1: { credentials: { maxTtl, kinds, approval, allowNoExpiry } } })`). A key without `expiresAt` needs `allowNoExpiry`. `approval: true` makes creation `approval-required`; after approval, call `decideCredential` again with `approved: token`.
 - Store only `hashApiKey(key)`. The key is `pdk_<id>_<secret><checksum>`; `parseApiKey` rejects a bad checksum before any lookup.
 - A feed is `kind: 'feed'` with `on: { resource, id }`, `roles` and `permissions`. `generateFeedKey` returns `pdfeed_<id>_<secret><checksum>`, all lowercase. `expiresAt` is optional. `subjectFromApiKey(key, { kinds: ['feed'] })` accepts feed keys only. A feed cannot approve or create a key. See [feeds](https://permdock.com/docs/concepts/credentials#feeds).
@@ -86,6 +87,25 @@ Never pass a `memberships` source to `createPermDock` for a service-key subject:
 When the backend then queries Postgres for the key, put the key's permission keys (and, for a service key, its tenant and roles) in an `api_key` claim and set `rls.apiKeys` in `permdock.config.ts`: the generated helpers cap every allow at the key's permissions and hold a key that names a tenant to that tenant, so RLS agrees with `can()`. The key itself never goes to the database.
 
 When the keys live in better-supabase's `api_keys` table, use `apiKeyVerifier({ keys, manifest, allPermissions })` from `permdock/better-supabase` instead, and create the keys with `createApiKeys({ transport, prefix: "pdk" })`: PermDock parses only its own prefix. A third-party token that better-supabase's `CredentialProvider` hands out goes through `credentialGuard(provider, { permdock, use, revoke? })` from the same entry, so PermDock decides each use.
+
+## Consent and connected clients
+
+```ts
+import { describeConsent, memoryConnectedClientSource } from "permdock";
+
+const consent = describeConsent(permdock, delegation, { operations });
+// consent.groups[].entries[]: { permission, title, description?, readOnly, destructive, ids?, operations }
+// consent.unknown: scopes and types that reach no permission
+
+const clients = memoryConnectedClientSource({ revocations }); // tests; back it with the authorization server's grants
+await clients.clientsFor({ principal: user.id });
+await clients.revoke({ principal: user.id, client: "cli_1" });
+```
+
+- Render a consent screen from `describeConsent`, never from the raw scope strings. Refuse or flag a request whose `unknown` is not empty.
+- `describeConsent` describes the request, not what the user holds: every call is still decided.
+- A `ConnectedClientSource` has `clientsFor({ principal, tenant? })` and `revoke({ principal, client, tenant? })`. `revoke` must end the grant in the authorization server and publish to the `RevocationFeed` passed as `revocations`, so open streams end. Always take `principal` from the session, never from the request body.
+- Run `testConnectedClientSource(source, { principal, client, revocations })` from `permdock/testing` on your own source ([credentials](https://permdock.com/docs/concepts/credentials#connected-clients)).
 
 ## Share links
 

@@ -2,7 +2,7 @@ import type { Assignable } from "./assignable.ts";
 import type { CustomGrant } from "./custom-roles.ts";
 import type { Decision } from "./decision.ts";
 import type { InstanceEnv } from "./instance-env.ts";
-import type { PermDock } from "./permdock.ts";
+import type { DecideOptions, PermDock } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type { RelationCache, RelationReader } from "./relations.ts";
@@ -34,7 +34,13 @@ export type InstanceInternals = {
    * does, and emits one simulate event for every check it made.
    */
   readonly simulateWith: <T>(
-    run: (decide: (permission: Permission, data: unknown) => Decision) => T,
+    run: (
+      decide: (
+        permission: Permission,
+        data: unknown,
+        how?: Pick<DecideOptions, "operation" | "trusted" | "boundary">,
+      ) => Decision,
+    ) => T,
   ) => T;
 };
 

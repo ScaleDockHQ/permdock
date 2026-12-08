@@ -26,6 +26,14 @@ export type {
   DescribeMessages,
   DescribeOptions,
 } from "./core/describe.ts";
+export { describeConsent } from "./core/describe-consent.ts";
+export type {
+  ConsentDescription,
+  ConsentEntry,
+  ConsentGroup,
+  ConsentOperation,
+  DescribeConsentOptions,
+} from "./core/describe-consent.ts";
 export type { AppData, AppDataSchema } from "./core/app-data.ts";
 export type {
   AppObligation,
@@ -65,6 +73,14 @@ export type { ProblemDetails, RevokedCode } from "./core/errors.ts";
 export { parsePermDockDigest } from "./core/digest.ts";
 export type { PermDockDigest } from "./core/digest.ts";
 export { memoryRevocationFeed } from "./core/revocations.ts";
+export { memoryConnectedClientSource } from "./core/connected-clients.ts";
+export type {
+  ConnectedClient,
+  ConnectedClientQuery,
+  ConnectedClientRecord,
+  ConnectedClientSource,
+  MemoryConnectedClientSource,
+} from "./core/connected-clients.ts";
 export type {
   RevocationEvent,
   RevocationFeed,
@@ -276,6 +292,12 @@ export type {
   ArazzoSimulateInput,
   ArazzoStepResult,
 } from "./core/arazzo.ts";
+export { decidePlan } from "./core/decide-plan.ts";
+export type {
+  OperationPlan,
+  OperationPlanCall,
+  OperationPlanStep,
+} from "./core/decide-plan.ts";
 export { emptySnapshot, fromSnapshot } from "./core/from-snapshot.ts";
 export { clientBundle } from "./core/client-bundle.ts";
 export { customRoleRecord } from "./core/custom-role-record.ts";
@@ -353,6 +375,7 @@ export type {
   OperationData,
   OperationDefinition,
   OperationEffect,
+  OperationExplanation,
   OperationInput,
   OperationMap,
   OperationMeta,
@@ -632,6 +655,13 @@ export type {
   CredentialRequest,
   DecideCredentialOptions,
 } from "./core/credential.ts";
+export { credentialPermissions } from "./core/credential-permissions.ts";
+export type {
+  CredentialPermissionPick,
+  CredentialPermissionRefusal,
+  CredentialPermissions,
+  CredentialPermissionsOptions,
+} from "./core/credential-permissions.ts";
 export type { OcsfAuthorizeSession, OcsfUserManagement } from "./core/ocsf.ts";
 export type { ActorKind, AdapterId, MembershipVia } from "./core/open-union.ts";
 export type {

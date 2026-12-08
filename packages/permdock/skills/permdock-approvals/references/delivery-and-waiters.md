@@ -23,9 +23,9 @@ export const operations = defineOperations(permissions, {
 ```
 
 - `risk` is one of `low`, `medium`, `high`, `critical`. `effects` lists distinct values of `read`, `write`, `delete`, `send`, `spend`, `external`. Any other value throws when the map is built.
-- PermDock never decides on `meta`. The approval comes from the grant's `approval`; `meta` is what a host reads to label, confirm or gate a call (a red badge, a confirmation dialog, a rule in your own UI).
+- `meta` never grants. The approval comes from the grant's `approval` or from an `approvalPolicies` entry, which may match `risk`, `effects` or `tags`; otherwise `meta` is what a host reads to label, confirm or gate a call (a red badge, a confirmation dialog, a rule in your own UI).
 - Do not use `risk: 'high'` instead of `approval` on the grant. A label without a grant asks nobody.
-- `approvalPrompt(request, { operation })` copies the operation's `name`, `title`, `risk` and `effects` into the prompt, so emails and cards show them.
+- `approvalPrompt(request, { operation })` copies the operation's `name`, `title`, `risk`, `effects`, `description`, `reversible`, `undoWindow`, `explanation` and `tags` into the prompt, so emails and cards show them. Write `description` and `explanation` for the approver: say what the call does, what it touches and how to undo it.
 
 ## Approval prompts
 

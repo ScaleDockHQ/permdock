@@ -19,6 +19,7 @@ const validity = {
   properties: { from: instant, until: instant },
 } as const;
 const strings = { type: "array", items: { type: "string" } } as const;
+const sentence = { type: "string", minLength: 1 } as const;
 const approval = approvalOptionSchema;
 
 /** `schemas/catalog-v2.json`; a test keeps the two equal. */
@@ -282,6 +283,21 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
                 },
               },
               title: { type: "string", minLength: 1 },
+              description: sentence,
+              reversible: { type: "boolean" },
+              undoWindow: seconds,
+              explanation: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  intent: sentence,
+                  impact: sentence,
+                  data: sentence,
+                  rollback: sentence,
+                },
+              },
+              tags: { type: "array", uniqueItems: true, items: sentence },
+              x: { type: "object" },
             },
           },
         },

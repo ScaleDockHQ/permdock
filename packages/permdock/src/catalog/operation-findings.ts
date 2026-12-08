@@ -25,10 +25,18 @@ function requiresApproval(
   return (found?.approvals?.length ?? 0) > 0;
 }
 
+function reversible(operation: CatalogOperation): boolean {
+  return (
+    operation.meta.reversible === true ||
+    (operation.meta.undoWindow !== undefined &&
+      operation.meta.reversible !== false)
+  );
+}
+
 /**
- * Operations, matched by name, whose `meta.risk` rose or whose permission
- * stopped requiring approval between two catalogs. A new or removed operation
- * is not a finding.
+ * Operations, matched by name, whose `meta.risk` rose, whose permission stopped
+ * requiring approval or which stopped being reversible between two catalogs. A
+ * new or removed operation is not a finding.
  */
 export function operationFindings(
   previous: OperationCatalog,
@@ -58,6 +66,13 @@ export function operationFindings(
     ) {
       findings.push({
         code: "operation-approval-removed",
+        operation: operation.name,
+        permission: operation.permission,
+      });
+    }
+    if (reversible(old) && !reversible(operation)) {
+      findings.push({
+        code: "operation-reversibility-removed",
         operation: operation.name,
         permission: operation.permission,
       });

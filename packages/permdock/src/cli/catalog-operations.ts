@@ -5,40 +5,23 @@ import type { LoadOptions } from "./project/load.ts";
 import type { CatalogOperation } from "./types.ts";
 
 import { isRecord } from "../core/compact.ts";
-import { isOperationRisk } from "../core/operation-risks.ts";
-import { isOperationEffect } from "../core/operations.ts";
+import { readOperationMeta } from "../core/operations.ts";
 import { isPermission } from "../core/permission-registry.ts";
 import { configError } from "./core/errors.ts";
 import { rel } from "./files.ts";
 import { loadModule, pickNamed } from "./project/load.ts";
 
 function metaOf(name: string, value: unknown): CatalogOperation["meta"] {
-  const fail = (field: string): never => {
-    throw configError(
-      `PermDock CLI: operations.${name}.meta${field} is invalid`,
-    );
-  };
   if (!isRecord(value)) {
-    return fail("");
+    throw configError(`PermDock CLI: operations.${name}.meta is invalid`);
   }
-  const { risk, effects, title } = value;
-  if (risk !== undefined && !isOperationRisk(risk)) {
-    return fail(".risk");
+  try {
+    return readOperationMeta(name, value);
+  } catch (error) {
+    throw configError(
+      `PermDock CLI: operations.${name}.meta is invalid: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
-  if (
-    effects !== undefined &&
-    (!Array.isArray(effects) || !effects.every(isOperationEffect))
-  ) {
-    return fail(".effects");
-  }
-  if (title !== undefined && typeof title !== "string") {
-    return fail(".title");
-  }
-  return {
-    ...(risk === undefined ? {} : { risk }),
-    ...(effects === undefined ? {} : { effects }),
-    ...(title === undefined ? {} : { title }),
-  };
 }
 
 /**

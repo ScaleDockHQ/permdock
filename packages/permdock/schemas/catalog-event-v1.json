@@ -68,7 +68,10 @@
             "required": ["code", "permission", "operation"],
             "properties": {
               "code": {
-                "const": "operation-approval-removed"
+                "enum": [
+                  "operation-approval-removed",
+                  "operation-reversibility-removed"
+                ]
               },
               "permission": {
                 "type": "string"

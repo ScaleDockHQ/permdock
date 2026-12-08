@@ -1,3 +1,4 @@
+import type { CatalogFinding } from "../../core/sink.ts";
 import type { CatalogDelegation, CatalogGrant } from "../types.ts";
 import type { CatalogDiff } from "./diff.ts";
 
@@ -21,6 +22,30 @@ export function describeDelegation(delegation: CatalogDelegation): string {
       ? delegation.to.kind
       : `${delegation.to.kind} ${narrowed}`;
   return `delegation ${canonicalJson(delegation.from)} → ${to} (${delegation.permissions.join(", ")})`;
+}
+
+function operationChange(finding: CatalogFinding): string {
+  switch (finding.code) {
+    case "operation-risk-raised": {
+      return `risk ${[finding.previous, finding.risk].join(" → ")}`;
+    }
+    case "operation-approval-removed": {
+      return "approval no longer required";
+    }
+    case "operation-reversibility-removed": {
+      return "no longer reversible";
+    }
+    case "permission-removed":
+    case "not-hostable":
+    case "grantee-removed":
+    case "approval-tightened": {
+      return finding.code;
+    }
+    default: {
+      const unknown: never = finding.code;
+      return unknown;
+    }
+  }
 }
 
 export function formatText(diff: CatalogDiff): string {
@@ -97,11 +122,7 @@ export function formatText(diff: CatalogDiff): string {
     [],
     diff.operations.map(
       (finding) =>
-        `${[finding.operation, `(${finding.permission})`].join(" ")}: ${
-          finding.code === "operation-risk-raised"
-            ? `risk ${[finding.previous, finding.risk].join(" → ")}`
-            : "approval no longer required"
-        }`,
+        `${[finding.operation, `(${finding.permission})`].join(" ")}: ${operationChange(finding)}`,
     ),
   );
   if (diff.impact !== undefined) {

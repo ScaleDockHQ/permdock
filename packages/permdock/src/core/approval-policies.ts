@@ -34,7 +34,7 @@ import { durationOf } from "./time.ts";
 export type ApprovalPolicy = {
   /**
    * The permission key; a former key from `renamed` resolves. Absent: every
-   * permission, which needs `risk` or `effects`.
+   * permission, which needs `risk`, `effects` or `tags`.
    */
   readonly permission?: string;
   /**
@@ -47,6 +47,11 @@ export type ApprovalPolicy = {
    * call that names no operation never matches.
    */
   readonly effects?: readonly OperationEffect[];
+  /**
+   * Matches an operation call whose `meta.tags` includes one of these; a call
+   * that names no operation never matches.
+   */
+  readonly tags?: readonly string[];
   /** Absent: every tenant. */
   readonly tenant?: string;
   /**
@@ -118,6 +123,7 @@ export type LoadedApprovalPolicy = {
   readonly permission?: string;
   readonly risk?: ReadonlySet<OperationRisk>;
   readonly effects?: ReadonlySet<OperationEffect>;
+  readonly tags?: ReadonlySet<string>;
   readonly tenant?: string;
   readonly actors?: ReadonlySet<string>;
   readonly untrusted?: true;
@@ -197,6 +203,10 @@ type Checked =
   | { readonly entry: LoadedApprovalPolicy }
   | { readonly problem: ApprovalPolicyProblem };
 
+function isTag(value: unknown): value is string {
+  return typeof value === "string" && value.trim() !== "";
+}
+
 function metaList<T>(
   value: unknown,
   is: (item: unknown) => item is T,
@@ -215,10 +225,11 @@ function checkMetaOnly(
   raw: Readonly<Record<string, unknown>>,
   risk: ReadonlySet<OperationRisk> | undefined,
   effects: ReadonlySet<OperationEffect> | undefined,
+  tags: ReadonlySet<string> | undefined,
 ): Checked {
   const { tenant, actors, where, check, approval } = raw;
   if (
-    (risk === undefined && effects === undefined) ||
+    (risk === undefined && effects === undefined && tags === undefined) ||
     where !== undefined ||
     (tenant !== undefined && typeof tenant !== "string") ||
     (actors !== undefined && !isStringList(actors)) ||
@@ -244,6 +255,7 @@ function checkMetaOnly(
     entry: compact<LoadedApprovalPolicy>({
       risk,
       effects,
+      tags,
       tenant,
       actors: actors === undefined ? undefined : new Set(actors),
       untrusted: raw["untrusted"] === true ? true : undefined,
@@ -259,14 +271,15 @@ function checkOne(policy: Policy, raw: unknown): Checked {
   }
   const risk = metaList(raw["risk"], isOperationRisk);
   const effects = metaList(raw["effects"], isOperationEffect);
-  if (risk === "invalid" || effects === "invalid") {
+  const tags = metaList(raw["tags"], isTag);
+  if (risk === "invalid" || effects === "invalid" || tags === "invalid") {
     return { problem: "invalid" };
   }
   if (raw["untrusted"] !== undefined && raw["untrusted"] !== true) {
     return { problem: "invalid" };
   }
   if (raw["permission"] === undefined) {
-    return checkMetaOnly(raw, risk, effects);
+    return checkMetaOnly(raw, risk, effects, tags);
   }
   if (typeof raw["permission"] !== "string") {
     return { problem: "invalid" };
@@ -317,6 +330,7 @@ function checkOne(policy: Policy, raw: unknown): Checked {
       permission: permission.key,
       risk,
       effects,
+      tags,
       tenant,
       actors: actors === undefined ? undefined : new Set(actors),
       untrusted: raw["untrusted"] === true ? true : undefined,
@@ -420,10 +434,21 @@ function metaMatches(
   entry: LoadedApprovalPolicy,
   operation: OperationMeta | undefined,
 ): boolean {
-  if (entry.risk === undefined && entry.effects === undefined) {
+  const { tags } = entry;
+  if (
+    entry.risk === undefined &&
+    entry.effects === undefined &&
+    tags === undefined
+  ) {
     return true;
   }
   if (operation === undefined) {
+    return false;
+  }
+  if (
+    tags !== undefined &&
+    !(operation.tags ?? []).some((tag) => tags.has(tag))
+  ) {
     return false;
   }
   if (

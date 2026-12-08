@@ -274,11 +274,17 @@ describe(parseCloudEvent, () => {
           permission: "invoice.refund",
           operation: "refundInvoice",
         },
+        {
+          code: "operation-reversibility-removed",
+          permission: "invoice.refund",
+          operation: "refundInvoice",
+        },
       ],
     };
     expect(parseCatalogEventData(operations)).toStrictEqual(operations);
     for (const finding of [
       { code: "operation-approval-removed", permission: "invoice.refund" },
+      { code: "operation-reversibility-removed", permission: "invoice.refund" },
       {
         code: "operation-risk-raised",
         permission: "invoice.refund",
