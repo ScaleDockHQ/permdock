@@ -26,6 +26,12 @@ const USERS = { ADMIN, MEMBER, DELEGATE, PLATFORM, NOBODY };
 const STAFF = 60;
 const REQUESTS = 147;
 const RUNS = 7;
+/**
+ * Rounds of the set-against-reference timing. Each round times both forms back
+ * to back, in alternating order, so a slow stretch on a shared runner lands on
+ * both; the minimum of each form over the rounds is compared.
+ */
+const PAIRED_ROUNDS = 15;
 
 const ORG_A = id(0xb1);
 const ORG_B = id(0xb2);
@@ -245,6 +251,36 @@ describe("permdock_approver_request_ids", () => {
     return { ms, ids };
   }
 
+  /** The fastest of `PAIRED_ROUNDS` interleaved runs of `set` and `reference`. */
+  async function paired(
+    user: string,
+    set: string,
+    reference: string,
+  ): Promise<{ set: number; reference: number }> {
+    if (lite === undefined) {
+      throw new Error("PermDock: PGlite did not start");
+    }
+    const db = lite;
+    await db.query("select set_config('request.jwt.claims', $1, false)", [
+      JSON.stringify({ sub: user, role: "authenticated" }),
+    ]);
+    const time = async (sql: string): Promise<number> => {
+      const start = performance.now();
+      await db.query(sql);
+      return performance.now() - start;
+    };
+    let fastestSet = Number.POSITIVE_INFINITY;
+    let fastestReference = Number.POSITIVE_INFINITY;
+    for (let round = 0; round < PAIRED_ROUNDS; round += 1) {
+      const setFirst = round % 2 === 0;
+      const first = await time(setFirst ? set : reference);
+      const second = await time(setFirst ? reference : set);
+      fastestSet = Math.min(fastestSet, setFirst ? first : second);
+      fastestReference = Math.min(fastestReference, setFirst ? second : first);
+    }
+    return { set: fastestSet, reference: fastestReference };
+  }
+
   for (const [label, kinds, current] of SHAPES) {
     it(`answers as permdock_is_approver per request for every user (${label})`, async () => {
       const decided: Record<string, number> = {};
@@ -310,16 +346,23 @@ describe("permdock_approver_request_ids", () => {
   it(`is faster for ${String(REQUESTS)} requests and costs about the same for one`, async () => {
     const [, kinds, current] = SHAPES[0];
     for (const user of Object.values(USERS)) {
-      const many = {
-        set: await best(user, asSet(kinds, current)(REQUESTS)),
-        reference: await best(user, perRequest(kinds, current)(REQUESTS)),
-      };
-      const one = {
-        set: await best(user, asSet(kinds, current)(1)),
-        reference: await best(user, perRequest(kinds, current)(1)),
-      };
-      expect(many.set.ms).toBeLessThan(many.reference.ms / 2);
-      expect(one.set.ms).toBeLessThan(one.reference.ms * 1.5 + 0.5);
+      const many = await paired(
+        user,
+        asSet(kinds, current)(REQUESTS),
+        perRequest(kinds, current)(REQUESTS),
+      );
+      const one = await paired(
+        user,
+        asSet(kinds, current)(1),
+        perRequest(kinds, current)(1),
+      );
+      // Interleaved, the set form measured 3.15 to 7.61 times faster over 200
+      // samples on a loaded 18-core machine; two blocks of 7 runs dipped to
+      // 1.03 there, and to 1.98 on CI.
+      expect(many.set).toBeLessThan(many.reference / 2);
+      // One request: set at most 1.5 times the reference plus 0.5 ms; the
+      // largest excess over 1.5 times measured interleaved was 0.22 ms.
+      expect(one.set).toBeLessThan(one.reference * 1.5 + 0.5);
     }
   });
 
