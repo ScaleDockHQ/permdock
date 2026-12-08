@@ -917,7 +917,7 @@ export default {
 };
 ```
 
-The `role_permissions` rows are data, which no schema diff carries. Under `pg-delta` and `migra` the `helpers` part therefore needs the `seeds` part, and the `seeds` part needs `rls({ seeds: { out: '<file>' | '<dir>/' | '-' } })`, a versioned migration. Every policy change that changes a grant key needs a new seeds migration, and doctor PD054 warns when the last seeds in the migrations differ from what the policy compiles to. `permdock generate --only rls --check` compares every part, the grants and the seeds file, and names each part that drifted (`generate --only rls drift: policies: missing supabase/schemas/public/policies/permdock.sql`). Without `rls.split`, `rls.out` is one file as before.
+The `role_permissions` rows are data, which no schema diff carries. Under `pg-delta` and `migra` the `helpers` part therefore needs the `seeds` part, and the `seeds` part needs `rls({ seeds: { out: '<file>' | '<dir>/' | '-' } })`, a versioned migration. Every policy change that changes a grant key needs a new seeds migration, and doctor PD054 warns when the last seeds in the migrations differ from what the policy compiles to. `permdock generate --only rls --check` compares every part, the grants and the seeds file, and names each part that drifted (`generate --only rls drift: policies: missing supabase/schemas/public/policies/permdock.sql`). Without `rls.split`, `rls.out` is one file as before. A file with table policies, the single file or the `policies` and `follows` parts, opens with a summary under its two header lines: the number of policies, the tables they are on, and the grant keys their predicates check, wrapped at 100 columns. A reviewer reads what the file grants there before the SQL. `follows` policies take their keys from the parent, so that part names no keys.
 
 `seeds.out` may name the migrations directory instead of a file (a path that ends in `/` or an existing directory). `generate` then compares the rows with the newest migration there that starts with `-- permdock:seeds v1` and writes a new `<version>_permdock_seeds.sql` only when they differ, numbered one second after the newest versioned migration in the directory (the clock is read only when the directory has none), so the same directory always gives the same name and a repeated `--check` names the same file, so an unchanged policy writes nothing and an applied migration is never rewritten in place. When `seeds.out` and `seeds.backfill` name the same directory and both write in one run, the backfill is numbered one second after the new seeds migration, so the two never share a version. With `--check` it fails when that newest migration is missing or out of date. Run it after `declarative sync` or `db diff`, so the new migration sorts after the one that creates `role_permissions`; doctor PD054 warns when the newest seeds migration no longer matches the policy.
 
@@ -1276,6 +1276,16 @@ The origin uses better-supabase BS641's three words:
 | `app`      | Any other                                                                                                                                               |
 
 Without a database URL, `report` reads the migration folders (`doctor.migrations`), `supabase/schemas` and `rls.out` in that order, through libpg_query: a later `create policy` replaces one of the same name on the same table, and `drop policy` removes it. A file libpg_query rejects stops the command with exit `2` and its file, line and column. With `--db-url-stdin` or `--local`, it reads `pg_policies` instead and adds each indexed column, on a table with row level security, whose btree `=` operator is not leakproof (`proleakproof` false), such as an enum `status`: Postgres applies the policies before such a filter, so the filter cannot use the index. `--json` prints the report as `data`. [Doctor PD131](/docs/cli/doctor#pd131-many-policies-for-one-command) warns on the same count.
+
+### Grant keys
+
+With a configured `policy`, `report` ends with every grant key the policies check and the roles of the policy that hold it, as `<role> on <scope>`, with `(deny)` for a deny. A key no role holds always denies, and the line says so. A key with `#1` or `@own` is one condition group or level of a permission. `data.keyHolders` is `[{ key, roles }]`, sorted by key.
+
+```text
+grant keys:
+  order.read: editor on organization, member on organization
+  order.update#1: editor on organization
+```
 
 ### Table reads
 
