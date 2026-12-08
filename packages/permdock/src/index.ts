@@ -26,6 +26,14 @@ export type {
   DescribeMessages,
   DescribeOptions,
 } from "./core/describe.ts";
+export { describeConsent } from "./core/describe-consent.ts";
+export type {
+  ConsentDescription,
+  ConsentEntry,
+  ConsentGroup,
+  ConsentOperation,
+  DescribeConsentOptions,
+} from "./core/describe-consent.ts";
 export type { AppData, AppDataSchema } from "./core/app-data.ts";
 export type {
   AppObligation,
