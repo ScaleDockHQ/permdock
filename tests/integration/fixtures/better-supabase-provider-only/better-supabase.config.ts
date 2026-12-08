@@ -48,8 +48,8 @@ export default defineConfig({
     doctor: {
       // BS303: the fixture has no app code, so it keeps no generated client.
       // BS377: the test builds the database from the schema files, so no schema migration exists.
-      // BS601 and BS700 report the workspace install and the host, not the project.
-      ignore: ["BS303", "BS377", "BS601", "BS700"],
+      // BS601, BS700 and BS716 report the workspace install and the host, not the project.
+      ignore: ["BS303", "BS377", "BS601", "BS700", "BS716"],
     },
   },
 });
