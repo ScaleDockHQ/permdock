@@ -541,6 +541,52 @@ export function decideReadKey(permdock: PermDock, id: string) {
   ];
 }
 
+function invitationsFile(ctx: Context): GeneratedFile[] {
+  if (!ctx.has("invitations")) {
+    return [];
+  }
+  return [
+    {
+      path: `${ctx.src}/invitations.ts`,
+      contents: `import {
+  type Invitation,
+  type PermDock,
+  decideInvitation,
+  decideJoin,
+} from "permdock";
+
+/**
+ * Decides whether the signed-in user may invite \`email\` to their organisation
+ * as a ${ctx.domain.demoRole}. Store the granted invitation in your own table and send the
+ * email yourself.
+ */
+export function decideInvite(permdock: PermDock, email: string) {
+  return decideInvitation(permdock, {
+    scope: "tenant",
+    id: permdock.subject.principal?.tenant ?? "",
+    invitee: { email },
+    roles: ["${ctx.domain.demoRole}"],
+  });
+}
+
+/**
+ * Decides whether the signed-in user may take up \`invitation\`, which you
+ * loaded from your own table. \`email\` and \`emailVerified\` come from your
+ * identity provider, never from the request. Write the granted membership.
+ */
+export function decideAccept(
+  permdock: PermDock,
+  invitation: Invitation,
+  identity: { readonly email: string; readonly emailVerified: boolean },
+) {
+  return decideJoin(permdock, { invitation, ...identity });
+}
+`,
+      kind: "owned",
+    },
+  ];
+}
+
 function rlsOption(ctx: Context): string | null {
   if (!ctx.has("rls")) {
     return null;
@@ -593,6 +639,9 @@ function recipesFor(ctx: Context): string[] {
   if (ctx.has("plans")) {
     web.push("upgrade-prompt");
   }
+  if (ctx.has("invitations")) {
+    web.push("invite-member-form");
+  }
   const native = [
     "gated-button",
     ...(ctx.has("plans") ? ["upgrade-prompt"] : []),
@@ -639,6 +688,7 @@ function docsFor(ctx: Context): string[] {
     "decision-log": "/docs/concepts/audit-and-observability",
     "api-keys": "/docs/concepts/credentials",
     rls: "/docs/adapters/rls",
+    invitations: "/docs/concepts/ownership",
   };
   for (const feature of ctx.preset.features) {
     const page = byFeature[feature];
@@ -700,6 +750,7 @@ export function generatePreset(
       ...frameworkFiles(ctx),
       ...agentFiles(ctx),
       ...keysFile(ctx),
+      ...invitationsFile(ctx),
       configFile(ctx),
     ]),
     dependencies: Object.freeze(dependenciesFor(ctx)),

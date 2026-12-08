@@ -122,6 +122,36 @@
       "docs": "The content is not rendered when hidden; check the same permission on the server before loading it (https://permdock.com/docs/concepts/ui#redacting-fields)."
     },
     {
+      "name": "invite-member-form",
+      "type": "registry:component",
+      "title": "Invite member form",
+      "description": "An address and one of the roles the signed-in user may hand out; the refusal of the server action is shown under the fields.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["button", "input", "label", "select"],
+      "files": [
+        {
+          "path": "registry/permdock/invite-member-form.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "Decide in a server action with decideInvitation and store the granted invitation; the invitee joins through decideJoin (https://permdock.com/docs/concepts/ownership#invitations-and-joins)."
+    },
+    {
+      "name": "access-summary",
+      "type": "registry:component",
+      "title": "Access summary",
+      "description": "The roles and permissions one member holds in the active tenant, with their name, a suspended badge and the last use.",
+      "dependencies": ["permdock"],
+      "registryDependencies": ["badge"],
+      "files": [
+        {
+          "path": "registry/permdock/access-summary.tsx",
+          "type": "registry:component"
+        }
+      ],
+      "docs": "Load the summary on the server with accessSummary, behind your own permission check (https://permdock.com/docs/concepts/tenancy#access-summary-for-one-member)."
+    },
+    {
       "name": "gated-button-native",
       "type": "registry:component",
       "title": "Gated button (React Native)",
