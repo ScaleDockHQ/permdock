@@ -1001,7 +1001,7 @@ The `policy` of a `permdock cloud push` body is a PushedPolicy v1, validated by 
 ```
 
 - `fingerprint` is the code policy's `fingerprint`; `scopes` appears only when the policy declares scopes.
-- Each grant carries the snapshot grant fields (`permission`, `effect`, `role`, `to`, `where`, `check`, `approval`, `scope`, `fields`) plus `limit`, `validity`, `name`, `purpose`, `requires`, `viaOnly`, `breakGlass`, `obligations` and `meta` when the grant has them.
+- Each grant carries the snapshot grant fields (`permission`, `effect`, `role`, `to`, `where`, `check`, `approval`, `scope`, `fields`) plus `limit`, `validity`, `name`, `purpose`, `requires`, `viaOnly`, `breakGlass`, `obligations` and `meta` when the grant has them. A `limit` is `{ count, per, by?, mode?, alertAt? }`; `by` is `'principal'`, `'actor'` or `'credential'`, and a limit without it counts per principal.
 - `portable: false` marks a grant a snapshot cannot evaluate. `closure: true` marks one whose condition is code: the function never travels, and `policyFromCatalog(catalog, pushed)` turns it into an allow that never matches and a deny that always applies.
 
 ## Project policy
