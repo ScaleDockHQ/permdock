@@ -20,6 +20,13 @@ pnpm add permdock
 
 npm and yarn work the same way; the repository itself uses pnpm workspaces.
 
+pnpm 11 and later stop a fresh install with `ERR_PNPM_IGNORED_BUILDS` for `@launchql/protobufjs`, which the CLI's SQL parser depends on. Its install script only prints a notice, so deny it, as the repository does:
+
+```yaml title="pnpm-workspace.yaml"
+allowBuilds:
+  "@launchql/protobufjs": false
+```
+
 ## Requirements
 
 - Node.js 26 or later for servers and the CLI. The package declares `engines.node: ">=26"`. Browser and React Native bundles are produced from the same ESM entry points and do not depend on Node.
