@@ -30,7 +30,7 @@ import { withApp } from "../core/app.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { getPermDock as getCorePermDock } from "../core/permdock.ts";
-import { principalDisplay } from "../core/principal-source.ts";
+import { principalDisplay } from "../core/principal-display.ts";
 import { nowMillis } from "../core/time.ts";
 import { approvalPrompt } from "../delivery/approval-prompt.ts";
 import { isChatAuthor, subjectFromChat } from "./subject.ts";

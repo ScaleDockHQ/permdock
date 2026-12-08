@@ -7,7 +7,8 @@ import type { Role } from "./vocabulary.ts";
 import { compact } from "./compact.ts";
 import { internalsOf } from "./internals.ts";
 import { lastUsedAt } from "./last-used.ts";
-import { loadPrincipal, principalDisplay } from "./principal-source.ts";
+import { principalDisplay } from "./principal-display.ts";
+import { loadPrincipal } from "./principal-source.ts";
 import { scopeList, tenantOf } from "./scopes.ts";
 import { isMembershipExpired, isSuspendedIn } from "./tenancy.ts";
 

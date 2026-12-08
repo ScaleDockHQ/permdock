@@ -9,7 +9,7 @@ import type { McpPermDockOptions } from "./types.ts";
 import { approverLeaves } from "../core/approvers.ts";
 import { compact, isRecord } from "../core/compact.ts";
 import { describe } from "../core/describe.ts";
-import { principalDisplay } from "../core/principal-source.ts";
+import { principalDisplay } from "../core/principal-display.ts";
 import { resourceRef } from "../core/resource-ref.ts";
 import {
   approvalToolRefusal,

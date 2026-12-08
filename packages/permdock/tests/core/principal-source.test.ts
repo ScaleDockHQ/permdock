@@ -5,12 +5,12 @@ import type {
   PrincipalSource,
 } from "../../src/core/principal-source.ts";
 
+import { principalDisplay } from "../../src/core/principal-display.ts";
 import {
   loadPrincipal,
   loadPrincipalByIdentity,
   memoryPrincipalSource,
   normalizeIdentity,
-  principalDisplay,
 } from "../../src/core/principal-source.ts";
 import { testPrincipalSource } from "../../src/testing/conformance/principals.ts";
 

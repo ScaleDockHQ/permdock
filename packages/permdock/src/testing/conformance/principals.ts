@@ -7,10 +7,10 @@ import type {
   PrincipalSource,
 } from "../../index.ts";
 
+import { principalDisplay } from "../../core/principal-display.ts";
 import {
   loadPrincipal,
   loadPrincipalByIdentity,
-  principalDisplay,
 } from "../../core/principal-source.ts";
 
 function isFrozenDeep(value: unknown): boolean {

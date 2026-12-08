@@ -16,7 +16,7 @@ import type {
 
 import { flattenGrantee } from "../../core/grantee.ts";
 import { lastUsedAt } from "../../core/last-used.ts";
-import { principalDisplay } from "../../core/principal-source.ts";
+import { principalDisplay } from "../../core/principal-display.ts";
 import { dateAt } from "../../core/time.ts";
 import { AccessReviewError } from "./errors.ts";
 
