@@ -486,9 +486,6 @@
     "@supabase/middleware": "catalog:peers",
     "@supabase/pg-delta": "catalog:peers",
     "@supabase/pg-topo": "catalog:peers",
-    "@supabase/server": "catalog:peers",
-    "@supabase/ssr": "catalog:peers",
-    "@supabase/supabase-js": "catalog:peers",
     "@sveltejs/kit": "catalog:peers",
     "@tanstack/react-start": "catalog:peers",
     "@trpc/server": "catalog:peers",
@@ -557,15 +554,6 @@
       "optional": true
     },
     "@supabase/pg-topo": {
-      "optional": true
-    },
-    "@supabase/server": {
-      "optional": true
-    },
-    "@supabase/ssr": {
-      "optional": true
-    },
-    "@supabase/supabase-js": {
       "optional": true
     },
     "@sveltejs/kit": {
