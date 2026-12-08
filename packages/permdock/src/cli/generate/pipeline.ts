@@ -226,7 +226,8 @@ async function generateRun(input: GenerateInput): Promise<GenerateRun> {
       };
     }
   }
-  const { emitted, notes } = await emitPluginFiles({
+  const write = input.check !== true && input.dryRun !== true;
+  const emitInput = {
     cwd: input.cwd,
     policy: input.policy,
     plugins,
@@ -237,33 +238,20 @@ async function generateRun(input: GenerateInput): Promise<GenerateRun> {
     ...(input.concurrency === undefined
       ? {}
       : { concurrency: input.concurrency }),
+  };
+  // A write runs the tasks that read the run's own output after the others
+  // are written, so a fresh project needs one run, not two.
+  const first = await emitPluginFiles({
+    ...emitInput,
+    ...(write ? { phase: "before" as const } : {}),
   });
-  const bodies = emitted.map((item) => ({
-    path: item.path,
-    text: item.contents,
-  }));
-  const planned = planFiles(input.cwd, bodies);
-  const before = new Map<string, number>(
-    bodies.map((body) => [
-      body.path,
-      bytesOnDisk(resolve(input.cwd, body.path)),
-    ]),
-  );
-  const write = input.check !== true && input.dryRun !== true;
-  const applied = write ? applyFiles(input.cwd, bodies) : planned;
-  const files: GeneratedFile[] = applied.map((file, index) => {
-    const bytes = Buffer.byteLength(emitted[index]?.contents ?? "");
-    return {
-      path: file.path,
-      plugin: emitted[index]?.plugin ?? "",
-      outcome:
-        input.dryRun === true && file.outcome !== "unchanged"
-          ? "planned"
-          : file.outcome,
-      bytes,
-      delta: bytes - (before.get(file.path) ?? 0),
-    };
-  });
+  const firstFiles = writeEmitted(input, first.emitted, write);
+  const second = write
+    ? await emitPluginFiles({ ...emitInput, phase: "after" })
+    : { emitted: [], notes: [] };
+  const emitted = [...first.emitted, ...second.emitted];
+  const notes = [...first.notes, ...second.notes];
+  const files = [...firstFiles, ...writeEmitted(input, second.emitted, write)];
   if (useCache && write) {
     writeCache(
       directory,
@@ -287,6 +275,39 @@ async function generateRun(input: GenerateInput): Promise<GenerateRun> {
   };
 }
 
+/** Plans `emitted`, and writes it unless the run only checks or plans. */
+function writeEmitted(
+  input: GenerateInput,
+  emitted: readonly EmittedPluginFile[],
+  write: boolean,
+): GeneratedFile[] {
+  const bodies = emitted.map((item) => ({
+    path: item.path,
+    text: item.contents,
+  }));
+  const planned = planFiles(input.cwd, bodies);
+  const before = new Map<string, number>(
+    bodies.map((body) => [
+      body.path,
+      bytesOnDisk(resolve(input.cwd, body.path)),
+    ]),
+  );
+  const applied = write ? applyFiles(input.cwd, bodies) : planned;
+  return applied.map((file, index) => {
+    const bytes = Buffer.byteLength(emitted[index]?.contents ?? "");
+    return {
+      path: file.path,
+      plugin: emitted[index]?.plugin ?? "",
+      outcome:
+        input.dryRun === true && file.outcome !== "unchanged"
+          ? "planned"
+          : file.outcome,
+      bytes,
+      delta: bytes - (before.get(file.path) ?? 0),
+    };
+  });
+}
+
 export type EmittedPluginFile = {
   readonly plugin: string;
   readonly path: string;
@@ -303,6 +324,11 @@ export async function emitPluginFiles(input: {
   readonly model?: PolicyModel;
   readonly db?: string;
   readonly concurrency?: number;
+  /**
+   * `before`: the tasks without `after`, with the seeds, doctor findings and
+   * exported copies; `after`: only the tasks with `after`. Default: all of it.
+   */
+  readonly phase?: "before" | "after";
 }): Promise<{
   readonly emitted: EmittedPluginFile[];
   readonly notes: string[];
@@ -315,7 +341,12 @@ export async function emitPluginFiles(input: {
   }[] = [];
   for (const plugin of plugins) {
     for (const task of await plugin.plan(model, input.ctx)) {
-      tasks.push({ plugin, task });
+      if (
+        input.phase === undefined ||
+        (input.phase === "after") === (task.after === true)
+      ) {
+        tasks.push({ plugin, task });
+      }
     }
   }
   const groups = await mapLimited(
@@ -342,6 +373,9 @@ export async function emitPluginFiles(input: {
   );
   const notes = groups.flatMap((group) => group.notes);
   const emitted = groups.flatMap((group) => group.files);
+  if (input.phase === "after") {
+    return { emitted: distinctFiles(emitted), notes };
+  }
   for (const plugin of plugins) {
     for (const file of (await plugin.seeds?.(model, input.ctx)) ?? []) {
       emitted.push({ plugin: plugin.name, ...file });

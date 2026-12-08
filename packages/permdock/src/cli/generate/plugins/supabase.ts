@@ -65,7 +65,7 @@ export function supabase(options: SupabasePluginOptions = {}): PermDockPlugin {
         : [{ id: "hook", out: hookOut ?? "supabase/permdock-hook.sql" }]),
       ...(manifestOut === undefined
         ? []
-        : [{ id: "manifest", out: manifestOut }]),
+        : [{ id: "manifest", out: manifestOut, after: true }]),
     ],
     config: (config) => withHookOut(withRlsOutputs(config, options), hookOut),
     emit: async (task, _model, source) => {

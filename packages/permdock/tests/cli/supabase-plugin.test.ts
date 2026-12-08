@@ -1,4 +1,5 @@
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -13,6 +14,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PermDockPlugin } from "../../src/cli/generate/plugin.ts";
 import type { PermDockConfig } from "../../src/cli/types.ts";
 
+import { run } from "../../src/cli/core/run.ts";
 import { projectContext } from "../../src/cli/generate/context.ts";
 import { policyModel } from "../../src/cli/generate/model.ts";
 import { runGenerate } from "../../src/cli/generate/pipeline.ts";
@@ -177,6 +179,21 @@ describe("supabase plugin", () => {
     expect(paths.filter((path) => path.includes(".permdock-"))).toStrictEqual(
       [],
     );
+    // The manifest reads the policies the same run wrote: one run is current.
+    const checked = await runGenerate({
+      cwd: dir,
+      policy: await requirePolicy(dir, POLICY, "missing policy"),
+      config: split,
+      plugins: [supabase({ seeds: { out: "-" } })],
+      ctx: await projectContext(dir),
+      noCache: true,
+      check: true,
+      dryRun: false,
+    });
+    expect(
+      checked.files.filter((file) => file.outcome !== "unchanged"),
+    ).toStrictEqual([]);
+    expect(checked.code).toBe(0);
   });
 
   it.each([
@@ -225,6 +242,23 @@ describe("supabase plugin", () => {
       }
     },
   );
+
+  it("is current after one run on a fresh plain Supabase project", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-plain-"));
+    dirs.push(cwd);
+    cpSync(join(import.meta.dirname, "fixtures/plain-supabase"), cwd, {
+      recursive: true,
+    });
+    const wrote = await run(["generate"], { cwd });
+    expect(wrote.code).toBe(0);
+    expect(`${wrote.stdout}${wrote.stderr}`).toContain(
+      "add to supabase/config.jsonc:",
+    );
+    const checked = await run(["generate", "--check", "--no-cache"], { cwd });
+    expect({ code: checked.code, out: checked.stdout }).toMatchObject({
+      code: 0,
+    });
+  });
 
   it("skips the hook and the manifest on request", async () => {
     const { dir } = await generate([
