@@ -56,6 +56,12 @@ type FoundPolicy = SqlPolicy & {
   readonly predicates: readonly TenantPredicate[];
   /** Every relation the clauses read, as `schema.table`. */
   readonly reads: readonly string[];
+  /**
+   * A later statement of the same stream drops the policy, drops its table or
+   * replaces the clause that held the predicates, so the database no longer
+   * runs what this statement wrote.
+   */
+  readonly superseded?: boolean;
 };
 
 const NAME = String.raw`((?:"[^"]+"|\w+)(?:\s*\.\s*(?:"[^"]+"|\w+))?)`;
@@ -77,6 +83,10 @@ const COLUMN_KEY =
   /(?:^|,|\()\s*("[^"]+"|\w+)\s+[^,()]*?(?:\([^()]*\)[^,()]*?)?\b(?:primary\s+key|unique)\b/giu;
 const DROP_POLICY = new RegExp(
   String.raw`^drop\s+policy\s+(?:if\s+exists\s+)?${IDENT}\s+on\s+${NAME}`,
+  "iu",
+);
+const ALTER_POLICY = new RegExp(
+  String.raw`^alter\s+policy\s+${IDENT}\s+on\s+${NAME}\s`,
   "iu",
 );
 const RENAME_POLICY = new RegExp(
@@ -506,6 +516,32 @@ function forgetTable(names: Map<string, unknown>, table: string): void {
   }
 }
 
+/** The `using` and `with check` an `alter policy` statement sets. */
+async function alteredClauses(
+  text: string,
+): Promise<Pick<SqlPolicy, "using" | "check"> | undefined> {
+  let nodes: readonly SqlNode[];
+  try {
+    nodes = await parseSqlFile(text);
+  } catch (error) {
+    if (error instanceof SqlSyntaxError) {
+      return undefined;
+    }
+    throw error;
+  }
+  const node = nodes[0];
+  if (node?.kind !== "AlterPolicyStmt") {
+    return undefined;
+  }
+  const policy = readPolicy({ ...node, kind: "CreatePolicyStmt" });
+  return policy === undefined
+    ? undefined
+    : {
+        ...(policy.using === undefined ? {} : { using: policy.using }),
+        ...(policy.check === undefined ? {} : { check: policy.check }),
+      };
+}
+
 async function scan(
   sources: readonly PolicySource[],
   schema: string,
@@ -536,12 +572,39 @@ async function scan(
   const leads = new Map<string, Set<string>>();
   const duplicates: DoctorFinding[] = [];
   const named = new Map<string, Map<string, string>>();
+  // Per stream and `schema.table:name`, the index in `policies` of the
+  // statement that last defined the policy.
+  const live = new Map<string, Map<string, number>>();
+  const supersede = (defined: Map<string, number>, nameKey: string): void => {
+    const index = defined.get(nameKey) ?? -1;
+    const found = policies[index];
+    if (found !== undefined) {
+      policies[index] = { ...found, superseded: true };
+    }
+    defined.delete(nameKey);
+  };
+  const supersedeTable = (
+    defined: Map<string, number>,
+    table: string,
+  ): void => {
+    // Deleting while iterating a Map is safe.
+    for (const key of defined.keys()) {
+      if (key.startsWith(`${table}:`)) {
+        supersede(defined, key);
+      }
+    }
+  };
   for (const source of sources) {
     const stream = streamOf(source);
     let names = named.get(stream);
     if (names === undefined) {
       names = new Map();
       named.set(stream, names);
+    }
+    let defined = live.get(stream);
+    if (defined === undefined) {
+      defined = new Map();
+      live.set(stream, defined);
     }
     for (const statement of sqlStatements(source.text)) {
       const text = statement.text.trimStart();
@@ -551,9 +614,9 @@ async function scan(
       }
       const drop = DROP_POLICY.exec(text);
       if (drop !== null) {
-        names.delete(
-          `${tableKey(unquote(group(drop, 2)))}:${unquoteIdent(group(drop, 1))}`,
-        );
+        const dropped = `${tableKey(unquote(group(drop, 2)))}:${unquoteIdent(group(drop, 1))}`;
+        names.delete(dropped);
+        supersede(defined, dropped);
         continue;
       }
       const rename = RENAME_POLICY.exec(text);
@@ -565,11 +628,46 @@ async function scan(
         if (at !== undefined) {
           names.set(`${table}:${unquoteIdent(group(rename, 3))}`, at);
         }
+        const index = defined.get(from);
+        defined.delete(from);
+        if (index !== undefined) {
+          defined.set(`${table}:${unquoteIdent(group(rename, 3))}`, index);
+        }
         continue;
       }
       const dropTable = DROP_TABLE.exec(text);
       if (dropTable !== null) {
-        forgetTable(names, tableKey(unquote(group(dropTable, 1))));
+        const table = tableKey(unquote(group(dropTable, 1)));
+        forgetTable(names, table);
+        supersedeTable(defined, table);
+        continue;
+      }
+      const alter = ALTER_POLICY.exec(text);
+      if (alter !== null) {
+        const nameKey = `${tableKey(unquote(group(alter, 2)))}:${unquoteIdent(group(alter, 1))}`;
+        const index = defined.get(nameKey);
+        const earlier = index === undefined ? undefined : policies[index];
+        const altered =
+          earlier === undefined ? undefined : await alteredClauses(text);
+        if (
+          index !== undefined &&
+          earlier !== undefined &&
+          altered !== undefined
+        ) {
+          // The policy keeps the place and line of its `create policy`; the
+          // clause the alter replaces is gone from the database.
+          const using = altered.using ?? earlier.using;
+          const check = altered.check ?? earlier.check;
+          policies[index] = {
+            ...earlier,
+            ...(using === undefined ? {} : { using }),
+            ...(check === undefined ? {} : { check }),
+            predicates: [
+              ...tenantPredicates(using, schema),
+              ...tenantPredicates(check, schema),
+            ].map((item) => ({ ...item, location: -1 })),
+          };
+        }
         continue;
       }
       if (!/^create\s+policy\b/iu.test(text)) {
@@ -608,6 +706,8 @@ async function scan(
         });
       }
       names.set(nameKey, where);
+      supersede(defined, nameKey);
+      defined.set(nameKey, policies.length);
       const predicates = [
         ...tenantPredicates(policy.using, schema),
         ...tenantPredicates(policy.check, schema),
@@ -630,7 +730,7 @@ async function scan(
 }
 
 function shapeFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
-  if (policy.generated) {
+  if (policy.generated || policy.superseded === true) {
     return [];
   }
   const slow = policy.predicates.filter((item) => item.form === "subquery");
@@ -641,7 +741,7 @@ function shapeFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
       code: "PD146",
       severity: "warning",
       target: `${policy.file}:${policy.key}:${policy.name}:${item.column}`,
-      message: `${policy.file}:${String(item.location < 0 ? policy.line : item.location)} policy ${policy.name} on ${policy.key} tests ${item.column} in (select ${item.helper}(...)), which Postgres plans as a hashed SubPlan filter, so a read without its own ${item.column} filter scans the table`,
+      message: `${policy.file}:${String(item.location < 0 ? policy.line : item.location)} policy ${policy.name} on ${policy.key} tests ${item.column} ${item.written ?? "in"} (select ${item.helper}(...)), which Postgres plans as a hashed SubPlan filter, so a read without its own ${item.column} filter scans the table`,
       fix: indexed
         ? `write ${item.column} = any(array(select ${item.helper}(...))): the helper runs once and the index on ${item.column} serves the array; permdock rls migrate --rewrite-shape rewrites every such policy`
         : `create index on ${policy.key} (${item.column}), then write ${item.column} = any(array(select ${item.helper}(...))); permdock rls migrate --rewrite-shape rewrites the policy once the index exists`,
@@ -650,7 +750,7 @@ function shapeFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
 }
 
 function indexFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
-  if (policy.generated) {
+  if (policy.generated || policy.superseded === true) {
     return [];
   }
   const columns = [...new Set(policy.predicates.map((item) => item.column))];
@@ -664,8 +764,19 @@ function indexFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
       severity: "warning" as const,
       target: `${policy.key}.${column}`,
       message: `${policy.file}:${String(policy.line)} policy ${policy.name} on ${policy.key} tests ${column} against a PermDock helper, and no index leads with ${column}, so Postgres filters every row`,
-      fix: `create index on ${policy.key} (${column}); with rls.helpersOnly, permdock generate --only rls writes it into the indexes part`,
+      fix: `create index on ${policy.key} (${column}); with rls.helpersOnly, permdock generate --only rls writes it into the indexes part. ${indexLockNote(policy.key, column)}`,
     }));
+}
+
+/**
+ * How to add an index to a large table without blocking its writes: `create
+ * index` holds a lock that blocks writes while it builds, and Supabase
+ * Branching runs each migration file in one transaction, where `concurrently`
+ * fails. Supabase CLI 3.5.0 `migration up` applies it.
+ */
+export function indexLockNote(table: string, column: string): string {
+  const name = `${table.slice(table.indexOf(".") + 1)}_${column}_idx`;
+  return `On a large table, build it first with create index concurrently if not exists ${name} on ${table} (${column}) against the database, then commit create index if not exists ${name} on ${table} (${column}) in a migration: create index blocks writes while it builds, and Supabase Branching runs each migration file in one transaction, where concurrently fails`;
 }
 
 /** The clauses Postgres accepts for each command, and the one a grant needs. */
