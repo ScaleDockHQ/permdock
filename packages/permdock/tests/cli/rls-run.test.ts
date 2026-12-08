@@ -464,7 +464,11 @@ export const policy = definePolicy(permissions, {
           io: { ...io, env: { PATH: "/usr/bin" } },
           exec: (command, args) => {
             seen.push([command, ...args]);
-            return { status: 0, stdout: '{"results":[]}', stderr: "" };
+            return {
+              status: 0,
+              stdout: '{"issues":[],"checks":[]}',
+              stderr: "",
+            };
           },
         }),
       );
@@ -474,7 +478,7 @@ export const policy = definePolicy(permissions, {
       ).toStrictEqual(["security", "performance"]);
       expect(result).toMatchObject({
         code: 0,
-        output: "supabase db advisors: no security or performance findings",
+        output: "Supabase advisors: no security or performance findings",
       });
     });
 
