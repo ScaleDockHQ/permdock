@@ -26,20 +26,39 @@ export const operations = defineOperations(permissions, {
 
 It returns a frozen `OperationMap`; each entry is a frozen `Operation` `{ name, permission, data?, results?, meta }`.
 
-| Field        | Meaning                                                                       |
-| ------------ | ----------------------------------------------------------------------------- |
-| `permission` | The leaf a caller must hold to run the operation                              |
-| `data`       | Loads the row the check runs on from the input                                |
-| `results`    | The leaf each result row is filtered by                                       |
-| `meta`       | `{ risk?, effects?, title? }`, `{}` when absent; PermDock never decides on it |
+| Field        | Meaning                                                               |
+| ------------ | --------------------------------------------------------------------- |
+| `permission` | The leaf a caller must hold to run the operation                      |
+| `data`       | Loads the row the check runs on from the input                        |
+| `results`    | The leaf each result row is filtered by                               |
+| `meta`       | Labels a host and an approver read, `{}` when absent; it never grants |
 
 - `risk` is one of `low`, `medium`, `high`, `critical`. `effects` lists distinct values of `read`, `write`, `delete`, `send`, `spend`, `external`.
+- `meta` also takes `title`, `description`, `reversible`, `undoWindow` (seconds, never with `reversible: false`), `explanation` (`{ intent?, impact?, data?, rollback? }`), `tags` and `x`. Any other key throws.
+- `effects` is a closed list. Put an app-specific class in `tags` (`["finance", "pii"]`); an approval policy may match `risk`, `effects` or `tags`. Never add a value to `effects`.
 - A name is 1 to 128 of `A-Z a-z 0-9 _ . -` (the MCP tool-name characters), so it works as a tool name unchanged. Names that differ only in case throw.
 - `defineOperations` also throws for a `permission` or `results` outside `permissions` and for a `data` that is not a function.
 - The row `data` returns is validated against the resource schema like any request-derived data. Parse the input before loading.
 - With `operations: "./src/operations.ts"` in `permdock.config.ts`, `permdock collect` writes the map to the catalog, and doctor PD067 reports a key the permissions module does not declare.
 
 Every agent adapter takes this map as `operations` ([operations](https://permdock.com/docs/concepts/operations)).
+
+### Deciding a plan
+
+```ts
+import { decidePlan } from "permdock";
+
+const plan = await decidePlan(permdock, operations, [
+  { operation: "list_invoices" },
+  { operation: "send_invoice", input: { id: "inv_1" } },
+]);
+// plan.outcome: the worst of the steps; plan.steps[i].decision: one Decision per call
+```
+
+- Use it to show or refuse an agent's plan before the loop runs. It simulates: no `limit` is consumed, no approval is requested, and every step is decided against the current rows, not the rows an earlier step would leave.
+- A name the map does not hold is `denied` with `undocumented`; a `data` loader that throws or finds no row is `denied` with `validation`.
+- Each step that needs approval gets its own token when it runs. One approval that covers several calls is not supported.
+- Still decide every call when it runs. A granted plan is not a grant.
 
 ## Agent contract: `permdock/agent`
 
