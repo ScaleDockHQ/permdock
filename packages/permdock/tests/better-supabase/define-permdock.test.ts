@@ -70,6 +70,16 @@ describe(definePermDock, () => {
     expect(() => second.client()).toThrow(/client option/u);
   });
 
+  it("builds its caches from the cache option and seeds them from a fresh read", async () => {
+    const app = definePermDock(policy, { cache: { maxStaleMs: 5000 } });
+    const { versions } = app.next();
+    expect(versions.maxStaleMs).toBe(5000);
+    await app.seed({ principal: "u1", version: 4, fresh: true });
+    expect(
+      versions.current({ id: "u1" }, () => undefined, { live: false }),
+    ).toBe(4);
+  });
+
   it("builds an instance from claims, a subject and a permission map", async () => {
     const app = definePermDock(policy, {
       claims: { id: "user.id", roles: "user.roles" },

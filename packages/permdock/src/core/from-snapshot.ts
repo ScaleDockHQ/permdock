@@ -346,6 +346,9 @@ function scopedInstance(
     grantedPermissions() {
       return [];
     },
+    grantedPermissionSets() {
+      return { sets: [], tenants: {} };
+    },
     prefetchRelations() {
       // A snapshot carries no graph: graph grants go to the decision endpoint.
       return Promise.resolve();

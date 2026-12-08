@@ -1,4 +1,4 @@
--- permdock:hook v1 schema=permdock tenant=tenant_id budget=1024 claims=user_role,roles,memberships,memberships_truncated,suspended_in,tenant_id,authz_ver
+-- permdock:hook v1 schema=permdock tenant=tenant_id budget=384 claims=user_role,roles,memberships,memberships_truncated,suspended_in,tenant_id,authz_ver
 -- custom_access_token_hook(jsonb): memberships go active organization first and stop at the budget
 -- supabase/config.toml:
 --   [auth]
@@ -173,7 +173,7 @@ declare
   kept jsonb := '[]'::jsonb;
   truncated boolean := false;
   in_active boolean := false;
-  budget integer := 1024;
+  budget integer := 384;
   used integer := 0;
   suspended jsonb;
   ver bigint;

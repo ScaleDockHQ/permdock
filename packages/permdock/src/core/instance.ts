@@ -2,7 +2,11 @@ import type { Assignable } from "./assignable.ts";
 import type { Decision, ExplainedDecision, TraceSkip } from "./decision.ts";
 import type { AuthEvent } from "./event-types.ts";
 import type { EvalEnv } from "./events.ts";
-import type { GrantedPermissionsOptions } from "./granted-permissions.ts";
+import type {
+  GrantedPermissionSets,
+  GrantedPermissionSetsOptions,
+  GrantedPermissionsOptions,
+} from "./granted-permissions.ts";
 import type { InstanceEnv } from "./instance-env.ts";
 import type { MembershipFilter } from "./membership-filter.ts";
 import type {
@@ -36,7 +40,10 @@ import { emitSafe, emptyListeners, finish } from "./events.ts";
 import { withExpandedView } from "./expanded-view.ts";
 import { pickVisible } from "./fields.ts";
 import { freezeDeep } from "./freeze.ts";
-import { grantedPermissionsOfExpanded } from "./granted-permissions.ts";
+import {
+  grantedPermissionsOfExpanded,
+  permissionSetsOf,
+} from "./granted-permissions.ts";
 import { heldRoleNames, roleLeaf } from "./held-roles.ts";
 import { deriveEnv } from "./instance-env.ts";
 import {
@@ -664,6 +671,14 @@ export function buildInstance(
         customRoles: envBase.customRoles,
         customGrants,
       });
+    },
+    grantedPermissionSets(
+      options: GrantedPermissionSetsOptions = {},
+    ): GrantedPermissionSets {
+      const { tenants, ...filter } = options;
+      return permissionSetsOf(tenants ?? instance.tenants(), (tenant) =>
+        instance.grantedPermissions({ ...filter, tenant }),
+      );
     },
     tenants(): readonly string[] {
       return tenantsOf(subject.principal, scopeList(policy.scopes));

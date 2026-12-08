@@ -2,11 +2,13 @@ import type { AppDefinition, AppOptions, ClientSources } from "../core/app.ts";
 import type { InstanceOptions } from "../core/instance-options.ts";
 import type { PermDock, PermDockOptions } from "../core/permdock.ts";
 import type { Grant, Policy, PolicyVocabulary } from "../core/policy-types.ts";
+import type { SubjectRecord } from "../core/subject-cache.ts";
 import type { Principal, Subject } from "../core/subject.ts";
 import type { VersionCache } from "../core/version-cache.ts";
 import type { JwtSubjectOptions } from "../jwt/types.ts";
 
 import { memoryApprovalStore } from "../approvals/store.ts";
+import { appCaches } from "../core/app-caches.ts";
 import { APP } from "../core/app.ts";
 import { compact, isRecord } from "../core/compact.ts";
 import { instanceOptions } from "../core/instance-options.ts";
@@ -48,7 +50,7 @@ function assertProduction(policy: Policy, options: AppDefinition): void {
  */
 function devDefaults(
   policy: Policy,
-  options: Omit<AppOptions, "sources"> & Pick<AppDefinition, "sources">,
+  options: Omit<AppDefinition, "profile">,
 ): AppDefinition {
   return {
     ...options,
@@ -66,6 +68,30 @@ function devDefaults(
  * request.
  */
 export type PermDockQuery = Pick<PermDockOptions, "tenant" | "intent">;
+
+/**
+ * A read the app already made, such as a bootstrap query, for `seed` to fill
+ * the caches from.
+ */
+export type AppSeed = {
+  /**
+   * Whether the read came from the database in this request. A read answered
+   * from a durable cache may predate a role change, so it seeds nothing.
+   */
+  readonly fresh: boolean;
+  /** The `subject_for` record of the read (`readSubjectRecord`). */
+  readonly subject?: SubjectRecord | null;
+  /**
+   * The authorization version of the read. The record's own `authzVersion` wins
+   * when the record is the principal's.
+   */
+  readonly version?: number | null;
+  /**
+   * The user the read was for. Default `subject.id`. A record of another user
+   * is not seeded.
+   */
+  readonly principal?: string;
+};
 
 /** The members `definePermDock` adds to the policy it binds. */
 export type PermDockApp<
@@ -106,6 +132,13 @@ export type PermDockApp<
   /** Drops the principal's instances, authorization version and subject record. */
   readonly evict: (principal: string) => Promise<void>;
   /**
+   * Stores the authorization version and the subject record of a read the app
+   * made itself in the app's `versions` and `subjects` caches, so the next
+   * instance reads neither. Only a `fresh` read seeds. A cache the app does not
+   * have is skipped.
+   */
+  readonly seed: (read: AppSeed) => Promise<void>;
+  /**
    * The definition bound to `client`: the same policy, caches and services,
    * with `memberships`, `customRoles` and `subjects` from
    * `options.sources(client)`, which runs once per client (cached in a
@@ -129,11 +162,11 @@ export type PermDockDefinition<
 
 /**
  * Binds the app's sources, caches, features and services to `policy` and adds
- * `getPermDock`, `fromClaims`, `fromApiKey`, `sources` and `evict`. The result
- * is a policy: pass it wherever a policy goes (`createPermDock`, every adapter,
- * the CLI) and each picks up the app definition, with its own options taking
- * precedence. The profile defaults to `prod`. Server-only: nothing here belongs
- * in a client bundle.
+ * `getPermDock`, `fromClaims`, `fromApiKey`, `sources`, `evict` and `seed`. The
+ * result is a policy: pass it wherever a policy goes (`createPermDock`, every
+ * adapter, the CLI) and each picks up the app definition, with its own options
+ * taking precedence. The profile defaults to `prod`. Server-only: nothing here
+ * belongs in a client bundle.
  */
 export function definePermDock<
   TUser,
@@ -145,9 +178,12 @@ export function definePermDock<
   options: AppOptions<TClient> = {},
 ): PermDockDefinition<TUser, TPrincipal, V, TClient> {
   const profile = options.profile ?? "prod";
+  const { cache, ...rest } = options;
   // SAFETY: the sources factory is only called with the TClient that forClient takes.
-  const given = options as Omit<AppOptions, "sources"> &
-    Pick<AppDefinition, "sources">;
+  const given = {
+    ...rest,
+    ...(cache === undefined ? {} : appCaches(cache, rest)),
+  } as Omit<AppDefinition, "profile">;
   const definition: AppDefinition =
     profile === "dev" ? devDefaults(policy, given) : { ...given, profile };
   if (profile === "prod") {
@@ -242,6 +278,32 @@ export function definePermDock<
         bound.versions?.evict(principal);
         bound.instances?.evict(principal);
         await bound.subjects?.evict(principal);
+      },
+      async seed(read) {
+        if (read.fresh !== true) {
+          return;
+        }
+        const subject =
+          isRecord(read.subject) && typeof read.subject.id === "string"
+            ? read.subject
+            : undefined;
+        const principal = read.principal ?? subject?.id;
+        if (typeof principal !== "string" || principal === "") {
+          return;
+        }
+        const own = subject?.id === principal ? subject : undefined;
+        const version = own?.authzVersion ?? read.version;
+        try {
+          if (typeof version === "number" && Number.isFinite(version)) {
+            bound.versions?.seed(principal, version);
+          }
+          if (own !== undefined) {
+            await bound.subjects?.seed(own);
+          }
+        } catch {
+          // A seed only saves a read: a cache that throws leaves the next
+          // instance to read for itself.
+        }
       },
       forClient(client) {
         const { memberships, customRoles, subjects } = sourcesOfClient(client);

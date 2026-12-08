@@ -117,6 +117,17 @@ export type CustomRoleSource = {
     tenant: string,
     context?: CustomRoleContext,
   ) => CustomRole[] | Promise<CustomRole[]>;
+  /**
+   * The custom roles of several tenants in one read. With it, `getPermDock`
+   * makes this one call for a subject of two or more tenants instead of one
+   * `rolesFor` call per tenant; `held` is the role names the subject's live
+   * memberships hold in any of them. It answers what `rolesFor` answers for
+   * each tenant; a role of a tenant not asked for is ignored.
+   */
+  rolesForMany?: (
+    tenants: readonly string[],
+    context?: CustomRoleContext,
+  ) => CustomRole[] | Promise<CustomRole[]>;
   assignable?: (tenant: string) => string[] | Promise<string[]>;
   /**
    * Platform custom roles (`scope: 'global'`), read once per signed-in subject,

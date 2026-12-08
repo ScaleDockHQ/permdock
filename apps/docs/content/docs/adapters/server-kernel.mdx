@@ -78,6 +78,18 @@ export default async function handler(request: Request): Promise<Response> {
 | `wrap`                           | A `PermDockWrap` applied to each instance after `otel`. Build it with `wrapPermDock` so `tenant()`, `team()` and `derive()` stay wrapped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `operations`                     | `permdock/server` only: the result of `operationPermissions` from `permdock/openapi` (anything with `oauthScopesForRequest(method, path)`). `protect` reads the OAuth scopes the matching operation declares as the route's `oauthScopes`, unless the call passes its own.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
+### Intent from the method
+
+`intentFor(method)` from `permdock/server` is the rule the kernel applies when `intent` is absent or answers `undefined`: `read` for `GET`, `HEAD` and `OPTIONS` in any letter case, `write` for every other method. A route that builds its instance outside the kernel passes the result as the `intent` of its own call, so both paths read the cached version on the same requests:
+
+```ts
+import { intentFor } from "permdock/server";
+
+const permdock = await app.getPermDock(subject, {
+  intent: intentFor(request.method),
+});
+```
+
 ### Tenant from the URL path
 
 `tenantFromPath({ path, param, resolve })` builds the `tenant` option for a tenant named by a slug in the request path:

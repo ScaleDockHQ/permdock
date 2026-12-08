@@ -42,6 +42,7 @@ export type {
   JwtJwks,
   JwtPrincipal,
   JwtSubjectOptions,
+  TokenMemoOptions,
 } from "./types.ts";
 export {
   subjectFromVercelOidc,

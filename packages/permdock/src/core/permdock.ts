@@ -7,7 +7,11 @@ import type {
 import type { PermissionCheck } from "./checks.ts";
 import type { Decision, ExplainedDecision } from "./decision.ts";
 import type { AuthEvent, DecisionEvent } from "./event-types.ts";
-import type { GrantedPermissionsOptions } from "./granted-permissions.ts";
+import type {
+  GrantedPermissionSets,
+  GrantedPermissionSetsOptions,
+  GrantedPermissionsOptions,
+} from "./granted-permissions.ts";
 import type { HostedPolicies } from "./hosted.ts";
 import type { InstanceCache } from "./instance-cache.ts";
 import type { InstanceEnv } from "./instance-env.ts";
@@ -491,6 +495,15 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
   readonly grantedPermissions: (
     options?: GrantedPermissionsOptions,
   ) => readonly Permission[];
+  /**
+   * `grantedPermissions()` for several tenants (every tenant of the subject by
+   * default) in one answer, with each distinct list stored once: a listing for
+   * a client that switches tenants, never a decision. A snapshot-built instance
+   * lists nothing.
+   */
+  readonly grantedPermissionSets: (
+    options?: GrantedPermissionSetsOptions,
+  ) => GrantedPermissionSets;
   /**
    * The distinct `meta.audience` values of the roles held in the active tenant,
    * in rank order.

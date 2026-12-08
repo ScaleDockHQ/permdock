@@ -4,6 +4,7 @@ import type { PermDock } from "../../src/core/permdock.ts";
 import type { Permission } from "../../src/core/permission-types.ts";
 import type { Principal } from "../../src/core/subject.ts";
 
+import { fromSnapshot } from "../../src/core/from-snapshot.ts";
 import { isGlobalPermission } from "../../src/core/granted-permissions.ts";
 import { memoryCustomRoleSource } from "../../src/core/memory-sources.ts";
 import { getPermDockSync } from "../../src/core/permdock.ts";
@@ -162,5 +163,105 @@ describe("grantedPermissions", () => {
     expect(
       keys(staffContact, { tenant: "T", scope: "customer", id: "C" }),
     ).toStrictEqual([]);
+  });
+});
+
+describe("grantedPermissionSets", () => {
+  const setKeys = (
+    permdock: PermDock,
+    tenant: string,
+    options?: Parameters<PermDock["grantedPermissionSets"]>[0],
+  ): string[] | undefined => {
+    const { sets, tenants } = permdock.grantedPermissionSets(options);
+    const index = tenants[tenant];
+    return index === undefined
+      ? undefined
+      : sets[index]?.map((permission) => permission.key);
+  };
+
+  it("stores one set for tenants that hold the same permissions", () => {
+    const owner = permdockFor(personas.owner);
+    const { sets, tenants } = owner.grantedPermissionSets();
+    expect(tenants).toStrictEqual({ T: 0, B: 0 });
+    expect(sets).toHaveLength(1);
+    expect(sets[0]?.map((permission) => permission.key)).toStrictEqual(
+      keys(owner, { tenant: "T" }),
+    );
+  });
+
+  it("lists for every tenant what grantedPermissions lists there, ordered by key", () => {
+    for (const persona of Object.values(personas)) {
+      const permdock = permdockFor(persona);
+      const { sets, tenants } = permdock.grantedPermissionSets();
+      expect(Object.keys(tenants)).toStrictEqual([...permdock.tenants()]);
+      expect(new Set(Object.values(tenants)).size).toBe(sets.length);
+      for (const tenant of permdock.tenants()) {
+        expect(
+          setKeys(permdock, tenant),
+          `${persona.id} ${tenant}`,
+        ).toStrictEqual(keys(permdock, { tenant }));
+      }
+    }
+  });
+
+  it("stores two sets for tenants that differ", () => {
+    const staffContact = permdockFor(personas.staffContact);
+    const { sets, tenants } = staffContact.grantedPermissionSets({
+      tenants: ["T", "B"],
+    });
+    expect(tenants).toStrictEqual({ T: 0, B: 1 });
+    expect(sets).toHaveLength(2);
+  });
+
+  it("lists the tenants asked for, with an empty set for one the subject does not hold", () => {
+    const owner = permdockFor(personas.owner);
+    const { sets, tenants } = owner.grantedPermissionSets({
+      tenants: ["Z", "B", "B"],
+    });
+    expect(tenants).toStrictEqual({ Z: 0, B: 1 });
+    expect(sets[0]).toStrictEqual([]);
+    expect(sets[1]?.map((permission) => permission.key)).toStrictEqual(
+      keys(owner, { tenant: "B" }),
+    );
+  });
+
+  it("narrows to the memberships of one scope", () => {
+    const staffContact = permdockFor(personas.staffContact);
+    expect(setKeys(staffContact, "B", { scope: "customer" })).toStrictEqual(
+      keys(staffContact, { tenant: "B", scope: "customer" }),
+    );
+    expect(setKeys(staffContact, "B", { scope: "organization" })).toStrictEqual(
+      keys(staffContact, { tenant: "B", scope: "organization" }),
+    );
+  });
+
+  it("holds permission leaves, frozen, and a tenant id as an own property", () => {
+    const owner = permdockFor(personas.owner);
+    const answer = owner.grantedPermissionSets({
+      tenants: ["T", "__proto__", "constructor"],
+    });
+    expect(Object.isFrozen(answer)).toBe(true);
+    expect(Object.isFrozen(answer.sets)).toBe(true);
+    expect(Object.isFrozen(answer.sets[0])).toBe(true);
+    expect(Object.isFrozen(answer.tenants)).toBe(true);
+    expect(answer.sets[0]).toContain(permissions.quote.read);
+    expect(Object.keys(answer.tenants)).toStrictEqual([
+      "T",
+      "__proto__",
+      "constructor",
+    ]);
+    expect(Object.hasOwn(answer.tenants, "__proto__")).toBe(true);
+  });
+
+  it("is empty for a subject with no tenant and for a snapshot-built instance", () => {
+    expect(
+      permdockFor(personas.platformSupport).grantedPermissionSets(),
+    ).toStrictEqual({ sets: [], tenants: {} });
+    const owner = permdockFor(personas.owner);
+    const fromWire = fromSnapshot(owner.snapshot());
+    expect(fromWire.grantedPermissionSets()).toStrictEqual({
+      sets: [],
+      tenants: {},
+    });
   });
 });

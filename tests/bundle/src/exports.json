@@ -384,6 +384,7 @@
     "generateApiKey",
     "generateFeedKey",
     "hashApiKey",
+    "intentFor",
     "invalidSignatureProblem",
     "invalidSignatureResponse",
     "memoryCredentialStore",

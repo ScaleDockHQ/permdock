@@ -120,6 +120,11 @@ export function memoryCustomRoleSource(
     rolesFor(tenant: string): CustomRole[] {
       return [...(byTenant.get(tenant) ?? [])];
     },
+    rolesForMany(tenants: readonly string[]): CustomRole[] {
+      return [...new Set(tenants)].flatMap(
+        (tenant) => byTenant.get(tenant) ?? [],
+      );
+    },
     globalRoles(): CustomRole[] {
       return [...global];
     },

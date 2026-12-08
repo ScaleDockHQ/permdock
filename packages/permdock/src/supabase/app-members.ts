@@ -1,7 +1,10 @@
+import type { AppCacheOptions } from "../core/app-caches.ts";
 import type { InstanceCache } from "../core/instance-cache.ts";
 import type { SubjectCache } from "../core/subject-cache.ts";
 import type { VersionCache } from "../core/version-cache.ts";
 
+import { appCaches } from "../core/app-caches.ts";
+import { compact } from "../core/compact.ts";
 import { instanceCache } from "../core/instance-cache.ts";
 import { memorySubjectCache } from "../core/subject-cache.ts";
 import { memoryVersionCache } from "../core/version-cache.ts";
@@ -14,14 +17,25 @@ export type OwnedCaches = {
 
 /**
  * The version, instance and subject caches one definition owns. They are
- * created per call, so two definitions never share a cache.
+ * created per call, so two definitions never share a cache. With `cache`, the
+ * three are built on its window, which defaults to `maxStaleMs`.
  */
 export function ownedCaches(options: {
   readonly maxStaleMs?: number;
+  readonly cache?: AppCacheOptions;
   readonly versions?: VersionCache;
   readonly instances?: InstanceCache;
   readonly subjects?: SubjectCache;
 }): OwnedCaches {
+  if (options.cache !== undefined) {
+    return appCaches(
+      compact({
+        ...options.cache,
+        maxStaleMs: options.cache.maxStaleMs ?? options.maxStaleMs,
+      }),
+      options,
+    );
+  }
   const stale =
     options.maxStaleMs === undefined ? {} : { maxStaleMs: options.maxStaleMs };
   return {

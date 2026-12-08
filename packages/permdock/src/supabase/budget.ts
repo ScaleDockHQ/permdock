@@ -1,8 +1,11 @@
 /**
- * The default size budget, in bytes of JSON, for the hook's `memberships`
- * claim: about 12 UUID-keyed single-role memberships.
+ * The default size budget, in bytes of JSON, for the hook's claims: 4
+ * UUID-keyed single-role memberships as an array and 9 in the compact form the
+ * hook writes. It is the largest multiple of 64 at which `permdock claims size`
+ * reports one cookie chunk for an OAuth sign-in: a claim that fills it makes a
+ * `tokens-only` session cookie of 3,163 characters, and one chunk holds 3,180.
  */
-export const supabaseMembershipsBudget = 1024;
+export const supabaseMembershipsBudget = 384;
 
 /**
  * The default claim that carries the active first-scope id: the hook writes it,
