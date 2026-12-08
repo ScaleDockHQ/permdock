@@ -227,7 +227,7 @@ function lineAt(statement: SqlNode, base: number, byte: number): number {
 }
 
 /** Who may run which table command, as far as the scanned SQL says. */
-type Privileges = {
+export type Privileges = {
   /** Per `schema.table`, per role, the commands granted. */
   readonly tables: Map<string, Map<string, Set<string>>>;
   /** Tables a `create table` in the scanned files creates. */
@@ -405,7 +405,7 @@ function privilegeFindings(
     });
 }
 
-type Scan = {
+export type Scan = {
   readonly policies: readonly FoundPolicy[];
   readonly privileges: Privileges;
   /**
@@ -990,7 +990,13 @@ export async function policyRuleFindings(
   options: PolicyRuleOptions = {},
 ): Promise<readonly DoctorFinding[]> {
   const supabase = options.supabaseDefaults === true;
-  const scanned = await scan(sources, schema, supabase);
+  return scanFindings(await scan(sources, schema, supabase), supabase);
+}
+
+function scanFindings(
+  scanned: Scan,
+  supabase: boolean,
+): readonly DoctorFinding[] {
   const byCode = new Map<string, DoctorFinding[]>(
     POLICY_RULE_CODES.map((code) => [code, []]),
   );
@@ -1020,7 +1026,7 @@ export async function policyRuleFindings(
 }
 
 /** Whether the project runs on Supabase, whose default privileges apply. */
-function supabaseProject(
+export function supabaseProject(
   cwd: string,
   config: PermDockConfig,
   files: DoctorFiles,
@@ -1032,20 +1038,22 @@ function supabaseProject(
   return files.exists(resolve(cwd, "supabase"));
 }
 
-const cache = new WeakMap<
-  DoctorFiles,
-  Map<string, Promise<readonly DoctorFinding[]>>
->();
+export type ProjectScan = {
+  readonly scanned: Scan;
+  readonly findings: readonly DoctorFinding[];
+};
+
+const cache = new WeakMap<DoctorFiles, Map<string, Promise<ProjectScan>>>();
 
 /**
- * `policyRuleFindings` over the project's SQL, read once per doctor run and
- * shared by the nine checks.
+ * The scan of the project's SQL and its `policyRuleFindings`, read once per
+ * doctor run and shared by the policy checks.
  */
-function projectPolicyFindings(
+export function projectScan(
   cwd: string,
   config: PermDockConfig,
   files: DoctorFiles,
-): Promise<readonly DoctorFinding[]> {
+): Promise<ProjectScan> {
   let byCwd = cache.get(files);
   if (byCwd === undefined) {
     byCwd = new Map();
@@ -1055,14 +1063,26 @@ function projectPolicyFindings(
   const key = `${cwd}\0${schema}`;
   let found = byCwd.get(key);
   if (found === undefined) {
-    found = policyRuleFindings(
+    const supabase = supabaseProject(cwd, config, files);
+    found = scan(
       projectPolicySources(cwd, config, files),
       schema,
-      { supabaseDefaults: supabaseProject(cwd, config, files) },
-    );
+      supabase,
+    ).then((scanned) => ({
+      scanned,
+      findings: scanFindings(scanned, supabase),
+    }));
     byCwd.set(key, found);
   }
   return found;
+}
+
+async function projectPolicyFindings(
+  cwd: string,
+  config: PermDockConfig,
+  files: DoctorFiles,
+): Promise<readonly DoctorFinding[]> {
+  return (await projectScan(cwd, config, files)).findings;
 }
 
 /** One check of `POLICY_RULE_CODES` for the doctor table. */
