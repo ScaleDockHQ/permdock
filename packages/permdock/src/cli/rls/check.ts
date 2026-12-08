@@ -6,7 +6,7 @@ import type { DoctorFinding } from "../shared/doctor-types.ts";
 import type { PermDockConfig } from "../types.ts";
 
 import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
-import { DOCS_BASE } from "../core/manifest.ts";
+import { DOCS_BASE } from "../core/docs-base.ts";
 import { findingOf } from "../core/output.ts";
 import { pathSources, policyRuleFindings } from "../doctor/policy-rules.ts";
 import { pd047, pd051, pd052 } from "../doctor/sql.ts";

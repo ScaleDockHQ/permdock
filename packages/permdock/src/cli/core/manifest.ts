@@ -52,9 +52,6 @@ export type Section = {
   readonly entries: readonly Entry[];
 };
 
-// Re-exported for the modules that still import it from here.
-export { DOCS_BASE } from "./docs-base.ts";
-
 function leaf(
   name: string,
   summary: string,
