@@ -71,8 +71,7 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * `permdock_approver_request_ids`, over the same kinds and `requestApprovers`
    * as `isApprover`, so the approvals block decides every pending request in
    * one call. Needs `permdock_approver_request_ids` in the manifest
-   * (`rls.approvals`, PermDock 0.36 or later) and a better-supabase release
-   * that has the `isApproverMany` slot; an older one refuses the key.
+   * (`rls.approvals`, PermDock 0.36 or later).
    */
   readonly isApproverMany?: boolean;
   /**
@@ -120,16 +119,13 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * (`permdock_<root>_has(p_grant, p_tenant)` and
    * `permitted_<root>_permission_keys(p_id, p_keys)`) in better-supabase's
    * `permissionFilters`, with the position of their tenant argument, so a
-   * shared function may pass its own tenant parameter to them. Needs
-   * better-supabase 0.98.0 or later; an older release checks the key argument
-   * only and would share a result across tenants.
+   * shared function may pass its own tenant parameter to them. Off by default.
    */
   readonly tenantFilters?: boolean;
   /**
    * Fill better-supabase's `roleIn` with `permdock_role_in`, which the manifest
    * lists with `rls.customRoles` in `database` mode, so the `membership_roles`
-   * trigger refuses another tenant's custom role. Needs better-supabase 0.77.0
-   * or later.
+   * trigger refuses another tenant's custom role. Off by default.
    */
   readonly roleIn?: boolean;
   /**
@@ -380,10 +376,8 @@ type PermissionFilter = {
  * better-supabase's `permissionFilters`: the one-argument helpers in
  * `rls.permissionFilters`, by `schema.name`. With `tenantFilters`, also the
  * two-argument helpers of `rls.tenantPureHelpers`, each with the position of
- * its tenant argument, which better-supabase 0.98.0 checks against the shared
- * function's own tenant parameter. Without it they stay out: an older release
- * checks the key argument only, so a caller could pass another tenant and share
- * the result.
+ * its tenant argument, which better-supabase checks against the shared
+ * function's own tenant parameter.
  */
 function permissionFiltersOf(
   rls: Pick<SupabaseManifest["rls"], "permissionFilters" | "tenantPureHelpers">,
