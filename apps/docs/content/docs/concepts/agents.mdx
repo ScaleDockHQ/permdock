@@ -67,6 +67,7 @@ const agent = createPermDock(policy, {
 - The record never grants. The principal's own grants, the policy delegations and the run's delegation still apply; the template only narrows.
 - The agent id comes from `actor(ctx)`, which reads the application's verified run context. It is never a tool argument and never model output.
 - The actor's `kind` does not matter: with `agents` set, every actor is looked up, including the one a full `Subject` carries. A run without an actor is not looked up and is decided as before.
+- The record is never cached. With the [`cache` option](/docs/concepts/apps#caches) of `definePermDock` the adapter still reads the source on every call, before it looks for a cached instance, so a suspension does not wait for the staleness window and needs no `evict`.
 - `memoryAgentSource({ agents })` is the in-process source for tests and single-replica apps. A database-backed source implements `agent(id, { tenant })` and returns the record or `null` ([extension interfaces](/docs/concepts/extension-interfaces#agentsource)).
 
 ## Memory partition

@@ -5,6 +5,7 @@ import type { AgentRecord, AgentSource } from "../../src/agent/index.ts";
 import type { Delegation, Subject } from "../../src/index.ts";
 
 import { createPermDock, memoryAgentSource } from "../../src/agent/index.ts";
+import { definePermDock } from "../../src/app/index.ts";
 import {
   actor,
   allow,
@@ -145,6 +146,38 @@ describe("agent adapters: the agents option", () => {
       "denied",
     );
     expect([...(await agent.allowedOperations(run))]).toStrictEqual([]);
+  });
+
+  it("reads the source on every call under the cache option, so a suspension is not cached", async () => {
+    let status: AgentRecord["status"] = "active";
+    let reads = 0;
+    const agent = createPermDock(
+      definePermDock(policy, { cache: { maxStaleMs: 60_000 } }),
+      {
+        subject: (context: Context) => context.user,
+        actor: (context: Context) =>
+          context.agent === undefined
+            ? undefined
+            : { id: context.agent, kind: "agent" },
+        delegation: (context: Context) => context.delegation,
+        operations,
+        agents: {
+          agent: (id) => {
+            reads += 1;
+            return record({ id, status });
+          },
+        },
+      },
+    );
+    expect(await reasonOf(agent, "send_doc", { ...run })).toBe("granted");
+    expect(await reasonOf(agent, "send_doc", { ...run })).toBe("granted");
+    status = "suspended";
+    expect(await reasonOf(agent, "send_doc", { ...run })).toBe(
+      "denied:no-delegation",
+    );
+    status = "active";
+    expect(await reasonOf(agent, "send_doc", { ...run })).toBe("granted");
+    expect(reads).toBe(4);
   });
 
   it("denies an agent another principal owns", async () => {
