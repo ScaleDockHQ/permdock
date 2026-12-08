@@ -56,7 +56,8 @@ export type DenialReason =
   | "undocumented"
   | "unsupported"
   | "exceeds-creator"
-  | "credential-policy";
+  | "credential-policy"
+  | "membership-policy";
 
 /**
  * The `detail` each denial reason carries, where PermDock sets a structured

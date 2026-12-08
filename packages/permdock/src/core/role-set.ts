@@ -78,7 +78,11 @@ export type RoleSetDecision =
       readonly denials: readonly Denial[];
     };
 
-function nameOf(role: unknown): string | undefined {
+/**
+ * A role's name from a Role leaf or a declared name; `undefined` for anything
+ * else.
+ */
+export function nameOf(role: unknown): string | undefined {
   if (typeof role === "string") {
     return role === "" ? undefined : role;
   }

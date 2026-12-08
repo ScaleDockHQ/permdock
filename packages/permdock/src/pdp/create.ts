@@ -146,6 +146,7 @@ function isLocalShortCircuit(decision: Decision): boolean {
       case "unsupported":
       case "exceeds-creator":
       case "credential-policy":
+      case "membership-policy":
         return true;
       default: {
         const exhaustive: never = denial.reason;

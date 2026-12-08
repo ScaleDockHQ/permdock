@@ -5,6 +5,7 @@ import type { Scope } from "./scopes.ts";
 import type { CustomRole, Membership, Principal } from "./subject.ts";
 import type { Role } from "./vocabulary.ts";
 
+import { assignableCandidates } from "./assignable.ts";
 import { compact, isReadonlyArray } from "./compact.ts";
 import {
   customRoleId,
@@ -430,6 +431,49 @@ function heldAnchor(
   );
 }
 
+/**
+ * The tenant a change in one scope instance belongs to, and the ancestors to
+ * read the actor's roles with. The root scope's instance is its own tenant. A
+ * nested instance takes it from a live membership `principal` holds on it or
+ * under it, and from `within` only when `trusted`; `tenant` is `undefined` when
+ * neither names one, or when they disagree.
+ */
+export function instanceTenant(
+  principal: Principal,
+  scopes: readonly Scope[],
+  place: {
+    readonly scope: string;
+    readonly id: string;
+    readonly within?: Readonly<Record<string, string>> | undefined;
+  },
+  now: number,
+  trusted: boolean,
+): {
+  readonly tenant: string | undefined;
+  readonly within: Readonly<Record<string, string>> | undefined;
+} {
+  const { scope, id, within } = place;
+  const root = scopes[0]?.name;
+  if (scope === root) {
+    return { tenant: id, within };
+  }
+  const supplied =
+    within === undefined
+      ? undefined
+      : Object.entries(within).find(
+          ([key]) => resolveScope(scopes, key) === root,
+        )?.[1];
+  const anchor = heldAnchor(principal, scopes, scope, id, now);
+  const held = anchor === undefined ? undefined : tenantOf(anchor, scopes);
+  if (held !== undefined) {
+    return {
+      tenant: supplied === undefined || supplied === held ? held : undefined,
+      within: anchor?.within,
+    };
+  }
+  return { tenant: trusted ? supplied : undefined, within };
+}
+
 export type AssignAuthority = {
   /**
    * Role names the ceiling (`assignableRoles`) lets the actor hand out in the
@@ -492,6 +536,49 @@ export function decideRoleChange(
   );
 }
 
+/**
+ * The role rules for a role the subject of `permdock` takes up itself, where an
+ * invitation or the tenant's settings settled who assigns: the role is declared
+ * assignable or a custom role of the tenant, it is held at the instance's
+ * scope, and `for`, `exclusiveWith`, `max` and `transferOnly` hold. The caller
+ * names the tenant in `change.within` from its own store, and passes the
+ * tenant's custom roles in `loaded`: an instance loads them only for the
+ * tenants its subject is already in.
+ */
+export function decideOwnRole(
+  permdock: InstanceHandle,
+  change: RoleChange,
+  loaded: readonly CustomRole[] = [],
+): RoleChangeDecision {
+  const internals = internalsOf(permdock);
+  if (internals === undefined) {
+    return freezeDeep({
+      outcome: "denied",
+      change,
+      denials: [{ role: null, reason: "unsupported" }],
+    });
+  }
+  const { policy, subject } = internals;
+  const customRoles = [...internals.env.customRoles, ...loaded];
+  const open: AssignAuthority = {
+    assignable: new Set([
+      ...assignableCandidates(policy).map((leaf) => leaf.key),
+      ...tenantCustomRoles(policy, customRoles).map((role) => role.name),
+    ]),
+    manage: true,
+  };
+  return decideRoleChangeWith(
+    policy,
+    subject.principal,
+    scopeList(policy.scopes),
+    change,
+    customRoles,
+    () => open,
+    internals.now(),
+    { trusted: true, own: true },
+  );
+}
+
 function decideRoleChangeWith(
   policy: Policy,
   principal: Principal | null,
@@ -500,7 +587,8 @@ function decideRoleChangeWith(
   customRoles: readonly CustomRole[],
   authority: (tenant: string | undefined) => AssignAuthority,
   now: number,
-  options: RoleChangeOptions = {},
+  // `own`: the target takes the role up itself, so the self rule does not apply.
+  options: RoleChangeOptions & { readonly own?: boolean } = {},
 ): RoleChangeDecision {
   const name =
     typeof change?.role === "string" ? change.role : change?.role?.key;
@@ -569,25 +657,15 @@ function decideRoleChangeWith(
   let within = change.within;
   let custom: CustomRole | undefined;
   if (!global) {
-    const root = scopes[0]?.name;
-    const supplied =
-      change.within === undefined
-        ? undefined
-        : Object.entries(change.within).find(
-            ([key]) => resolveScope(scopes, key) === root,
-          )?.[1];
-    if (scope === root) {
-      tenant = id;
-    } else {
-      const anchor = heldAnchor(principal, scopes, scope, id, now);
-      const held = anchor === undefined ? undefined : tenantOf(anchor, scopes);
-      if (held !== undefined) {
-        tenant = supplied === undefined || supplied === held ? held : undefined;
-        within = anchor?.within;
-      } else if (options.trusted === true) {
-        tenant = supplied;
-      }
-    }
+    const placed = instanceTenant(
+      principal,
+      scopes,
+      { scope, id, within: change.within },
+      now,
+      options.trusted === true,
+    );
+    tenant = placed.tenant;
+    within = placed.within;
     if (tenant === undefined) {
       deny("no-membership", { scope, id });
       return done(null);
@@ -608,7 +686,7 @@ function decideRoleChangeWith(
     deny("externally-managed");
     return done(null);
   }
-  const self = target.id === principal.id;
+  const self = target.id === principal.id && options.own !== true;
   let by: string | null = null;
   let actorRoles: readonly string[] | undefined;
 

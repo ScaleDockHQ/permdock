@@ -532,6 +532,19 @@ export type {
   RoleChangeOptions,
   RoleChangeTarget,
 } from "./core/ownership.ts";
+export { decideInvitation, decideJoin } from "./core/invitation.ts";
+export type {
+  Invitation,
+  InvitationDecision,
+  InvitationOptions,
+  InvitationRequest,
+  Invitee,
+  JoinDecision,
+  JoinOptions,
+  JoinRequest,
+  MembershipPolicy,
+  MembershipPolicyViolation,
+} from "./core/invitation.ts";
 export { decideRoleReplacement, decideRoleSet } from "./core/role-set.ts";
 export type {
   RoleReplacement,

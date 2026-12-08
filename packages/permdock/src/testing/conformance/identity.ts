@@ -347,6 +347,31 @@ export function testSettingsSource(
             ),
         ).toBe(true);
       }
+      const memberships = settings.memberships;
+      if (memberships !== undefined) {
+        expect(
+          memberships.verifiedDomains === undefined ||
+            (Array.isArray(memberships.verifiedDomains) &&
+              memberships.verifiedDomains.every(
+                (domain) =>
+                  typeof domain === "string" &&
+                  domain !== "" &&
+                  !domain.includes("@", 1) &&
+                  !/\s/u.test(domain),
+              )),
+        ).toBe(true);
+        expect(
+          memberships.defaultRole === undefined ||
+            (typeof memberships.defaultRole === "string" &&
+              memberships.defaultRole !== ""),
+        ).toBe(true);
+        for (const flag of [
+          memberships.joinByDomain,
+          memberships.restrictInvitations,
+        ]) {
+          expect(flag === undefined || typeof flag === "boolean").toBe(true);
+        }
+      }
       expect(JSON.parse(JSON.stringify(settings))).toStrictEqual(settings);
     }
     expect(

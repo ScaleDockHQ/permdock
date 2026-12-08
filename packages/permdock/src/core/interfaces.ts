@@ -2,6 +2,7 @@ import type { Condition } from "../conditions/ast.ts";
 import type { Credential, CredentialPolicy } from "./credential.ts";
 import type { Decision } from "./decision.ts";
 import type { SinkEvent } from "./event-types.ts";
+import type { MembershipPolicy } from "./invitation.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Snapshot } from "./snapshot-types.ts";
 import type {
@@ -509,12 +510,18 @@ export type CredentialVerifier = {
   touch?: (id: string, at: Instant) => void | Promise<void>;
 };
 
-/** What one tenant configures for itself. Every field only tightens. */
+/**
+ * What one tenant configures for itself. `credentials` and `supportSessions`
+ * only tighten; `memberships` is the one that admits a person, through
+ * `joinByDomain`.
+ */
 export type TenantSettings = {
   /** Rules for API keys created in, or used against, this tenant. */
   readonly credentials?: CredentialPolicy;
   /** Rules for support sessions started in this tenant. */
   readonly supportSessions?: SupportSessionPolicy;
+  /** Who joins this tenant, through an invitation or a verified domain. */
+  readonly memberships?: MembershipPolicy;
 };
 
 /**

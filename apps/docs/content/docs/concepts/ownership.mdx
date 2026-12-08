@@ -185,6 +185,63 @@ Both fail closed. A missing or malformed `target.roles`, a role that is neither 
 
 A custom role is checked against its ceiling first: save it with [`validateCustomRole`](/docs/concepts/custom-roles#dropped-entries) and `decideCustomRole`, then assign it with `decideRoleSet` or `decideRoleReplacement`, which refuse a custom role that allows nothing (`not-assignable-by`).
 
+## Invitations and joins
+
+An invitation is a role assignment to someone who is not a member yet, and a join is that person taking the roles up. `decideInvitation` and `decideJoin` answer both with the rules above. PermDock stores no invitation and writes no membership: the application keeps the `invitation` of a `granted` answer in its own table, sends the email, and writes the `membership` a `granted` join returns.
+
+```ts
+import { decideInvitation, decideJoin } from "permdock";
+
+const invited = await decideInvitation(permdock, {
+  scope: "organization",
+  id: "o_acme",
+  invitee: { email: "bob@acme.test", via: "staff" }, // or { id } for an existing principal
+  roles: [roles.member], // absent or empty: the tenant's defaultRole
+  holders: { member: 4 }, // by role name, from the store
+});
+// { outcome: 'granted', invitation: { scope, id, tenant, roles, invitee, invitedBy } }
+// or { outcome: 'denied', denials }
+
+// Later, as the invitee: the instance is built for the person who accepts.
+const joined = await decideJoin(permdockOfInvitee, {
+  invitation, // loaded from your table
+  email: claims.email, // from the identity provider, never a request body
+  emailVerified: claims.email_verified === true,
+});
+// { outcome: 'granted', membership: { scope, id, roles, via, grantedBy } }
+```
+
+`decideInvitation` checks each role as an `assign` through `decideRoleSet`, so `assigns`, the ceiling, `for`, `exclusiveWith`, `max` and `transferOnly` apply as for a member, and the inviter is always the instance's subject. A nested instance takes its tenant as [`decideRoleChange`](#checking-a-role-change) does: from a membership the inviter holds, or from `within` with `{ trusted: true }`. An invitee needs an `email` or an `id`. An invitation that adds no role to the ones `invitee.roles` lists is `validation`.
+
+`decideJoin` has two forms:
+
+- **By invitation.** `{ invitation }` is accepted only by the principal `invitation.invitee.id` names. An invitation with an address alone needs `emailVerified: true` and the same address, compared trimmed and without case. The membership carries `grantedBy: invitation.invitedBy`.
+- **By verified domain.** `{ tenant }` needs the tenant's `joinByDomain` setting, `emailVerified: true`, an address under one of the tenant's `verifiedDomains`, and a `defaultRole`. The join is to the tenant itself, the root scope.
+
+Either way the joiner assigns nothing, so the join runs the rules that need no assigner: the role exists, is held at the instance's scope, is one a tenant can hand out (a declared assignable role or a custom role of the tenant), and `for`, `exclusiveWith`, `max` and `transferOnly` hold against `holders` as they are at the join. A principal the tenant lists in `suspendedIn` or `disabledIn` is denied with `suspended`. The inviter's rights are not read again at the join; when they must still hold, build an instance for the inviter and run `decideInvitation` again before accepting.
+
+The tenant's rules come from [`SettingsSource`](/docs/concepts/extension-interfaces#credentialverifier-and-settingssource), as `settingsFor(tenant).memberships`:
+
+| Field                 | Effect                                                                                                                 |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `verifiedDomains`     | The email domains the tenant has proven it controls. A domain matches whole: `acme.test` does not cover `eu.acme.test` |
+| `defaultRole`         | The role an invitation without `roles`, or a join by domain, gets                                                      |
+| `joinByDomain`        | `true` admits a verified address under `verifiedDomains` without an invitation. Without it every such join is denied   |
+| `restrictInvitations` | `true` allows an invitation only to an address under `verifiedDomains`, at the invitation and again at the join        |
+
+A settings rule that refuses answers `membership-policy`, with the rule in `detail.rule`:
+
+| `detail.rule`      | Cause                                                               |
+| ------------------ | ------------------------------------------------------------------- |
+| `default-role`     | No role was named and the tenant has no `defaultRole`               |
+| `domain`           | The address is outside `verifiedDomains`                            |
+| `email-unverified` | The join carried no address, or `emailVerified` was not `true`      |
+| `invitee`          | The joiner is not the principal or the address the invitation names |
+| `join-disabled`    | A join by domain where the tenant has not set `joinByDomain`        |
+| `unavailable`      | The settings source threw                                           |
+
+`defaultRole` is checked as any other role: an inviter who may not assign it is denied `not-assignable-by`. For a join by domain nobody assigns, so gate the write of `memberships.defaultRole` in your settings page with `decideRoleChange`, and give a role that must stay rare a `max` or `transferOnly`. Proving that a tenant controls a domain (a DNS record, an identity provider claim) is the application's; PermDock reads the list. Expiry and revocation of a stored invitation are the application's too: do not pass an invitation that is no longer open. Both functions deny with `anonymous` for no principal, `validation` for a malformed request and `unsupported` on the snapshot-backed client.
+
 ## Who may hand out what
 
 Without `assigns`, [`assignableRoles()`](/docs/concepts/custom-roles) keeps its ceiling rule: the declared assignable roles the subject holds, plus those whose every allow the subject holds. Once any role declares `assigns`, the graph is authoritative: the subject hands out exactly the roles its held roles list, whether or not it holds their permissions (an admin who lists `contact` links portal contacts without holding `quote.accept`), and a role nobody lists is assignable only by a `meta.manageRoles` holder. `CustomRoleSource.assignable(tenant)` narrows either list.
