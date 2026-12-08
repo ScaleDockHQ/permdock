@@ -10,20 +10,26 @@ npx shadcn@latest add https://permdock.com/r/gated-button.json
 npx shadcn@latest add https://permdock.com/r/approval-request-dialog.json
 ```
 
-| Recipe                    | Built on                                | Renders                                                                                                             |
-| ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `gated-button`            | `button`                                | Runs the action, is disabled with the reason as its title, hidden with `mode="hide"`, or offers to request approval |
-| `approval-request-dialog` | `button`, `dialog`, `textarea`          | A note and a request for an `approval-required` action                                                              |
-| `tenant-switcher`         | `select`                                | The organisations the user is a member of; switching refreshes the snapshot                                         |
-| `role-picker`             | `select`                                | Only the roles the user may hand out in the active tenant                                                           |
-| `custom-role-editor`      | `checkbox`, `label`                     | Only the permissions the editor holds, for a custom role                                                            |
-| `upgrade-prompt`          | `alert`, `button`                       | The plans that would grant the action                                                                               |
-| `redacted-field`          | none                                    | One field of a row, or a blurred placeholder with the reason when `useRedaction` hides it                           |
-| `redacted-block`          | `button`, `skeleton`                    | Content when granted; otherwise a blurred stand-in with the reason and an upgrade button, never the content itself  |
-| `invite-member-form`      | `button`, `input`, `label`, `select`    | An address and one of the roles the user may hand out, with the refusal of the `decideInvitation` server action     |
-| `access-summary`          | `badge`                                 | The roles and permissions `accessSummary` answered for one member, with their name, suspension and last use         |
-| `gated-button-native`     | React Native Reusables `button`, `text` | The gated button on React Native, with the reason as the accessibility hint                                         |
-| `upgrade-prompt-native`   | React Native Reusables `button`, `text` | The upgrade prompt on React Native                                                                                  |
+| Recipe                    | Built on                                | Renders                                                                                                                                                                   |
+| ------------------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `gated-button`            | `button`                                | Runs the action, is disabled with the reason as its title, hidden with `mode="hide"`, or offers to request approval                                                       |
+| `approval-request-dialog` | `button`, `dialog`, `textarea`          | A note and a request for an `approval-required` action                                                                                                                    |
+| `tenant-switcher`         | `select`                                | The organisations the user is a member of; switching refreshes the snapshot                                                                                               |
+| `role-picker`             | `select`                                | Only the roles the user may hand out in the active tenant                                                                                                                 |
+| `custom-role-editor`      | `checkbox`, `label`                     | Only the permissions the editor holds, for a custom role                                                                                                                  |
+| `upgrade-prompt`          | `alert`, `button`                       | The plans that would grant the action                                                                                                                                     |
+| `redacted-field`          | none                                    | One field of a row, or a blurred placeholder with the reason when `useRedaction` hides it                                                                                 |
+| `redacted-block`          | `button`, `skeleton`                    | Content when granted; otherwise a blurred stand-in with the reason and an upgrade button, never the content itself                                                        |
+| `invite-member-form`      | `button`, `input`, `label`, `select`    | An address and one of the roles the user may hand out, with the refusal of the `decideInvitation` server action                                                           |
+| `access-summary`          | `alert`, `badge`, `skeleton`            | The roles and permissions `accessSummary` answered for one member, with their name, suspension and last use; a skeleton while it loads, the error with your retry control |
+| `api-key-form`            | `button`, `input`, `label`, `select`    | A name and an access level for a new key, with what `credentialPermissions` allows on it and what it refuses, and the refusal of the `decideCredential` server action     |
+| `consent-screen`          | `alert`, `badge`, `button`              | What `describeConsent` answered for a client's request, grouped by resource, with Allow and Deny; Allow is disabled for a request that names unknown access               |
+| `connected-apps`          | `alert`, `button`, `skeleton`           | The clients `ConnectedClientSource.clientsFor` answered, each with a button for the `revoke` server action; a skeleton, an empty state and the error with a retry         |
+| `plan-preview`            | `alert`, `badge`, `skeleton`            | The steps `decidePlan` answered, each with its outcome and the reason for a step that is not allowed                                                                      |
+| `gated-button-native`     | React Native Reusables `button`, `text` | The gated button on React Native, with the reason as the accessibility hint                                                                                               |
+| `upgrade-prompt-native`   | React Native Reusables `button`, `text` | The upgrade prompt on React Native                                                                                                                                        |
+
+`access-summary`, `connected-apps` and `plan-preview` show data the server loaded. Each takes the data or `undefined` while it loads, an `error` string, and your own controls for the retry and for the empty state. `access-summary` and `plan-preview` have no hooks, so they render in a Server Component.
 
 Each recipe declares `permdock` as a dependency and its shadcn primitives as `registryDependencies`, so `shadcn add` installs them too. A [preset](/docs/concepts/presets) installs its recipes and its generated files in one command: `npx shadcn@latest add https://permdock.com/r/preset-<code>.json`.
 

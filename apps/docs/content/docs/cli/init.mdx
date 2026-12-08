@@ -47,10 +47,10 @@ Every preset writes `permissions.ts`, `policy.ts`, `permdock.ts`, `data.ts`, `se
 | `--backend drizzle`                   | `schema.ts` with one table per resource, `db.ts`, and loaders and `toWhere()` lists in `data.ts`             |
 | `--backend prisma`                    | `prisma/schema.prisma`, `prisma.config.ts`, `db.ts`, and loaders and `toWhere()` lists in `data.ts`          |
 | `--framework next`, `hono`, `express` | `server.ts` (`permdock/server.ts` on Next.js) calling the session function with the request                  |
-| `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`                                                                 |
+| `--integration ai-sdk`, `mcp`         | `operations.ts`, plus `agent.ts` or `mcp.ts`, each passing the operations to its `createPermDock`            |
 | `--service cloud-snapshots`           | `snapshotsFor(token)` in `permdock.ts`, reading signed snapshots from PermDock Cloud                         |
 | `--feature rls`                       | `rls` in `permdock.config.ts` for `permdock generate --only rls`                                             |
-| `--feature api-keys`                  | `keys.ts` with `decideReadKey()`                                                                             |
+| `--feature api-keys`                  | `keys.ts` with `readKeyPermissions()` for a key form and `decideReadKey()`, which takes the key's expiry     |
 | `--feature invitations`               | `invitations.ts` with `decideInvite()` and `decideAccept()`, and `tenancy` turned on                         |
 
 With `--auth supabase` or `--backend supabase`, the Supabase clients in `session.ts` and `permdock.ts` send `via=permdock/<version>` in `X-Client-Info` through supabase-js's `global.clientInfo`, with the version of the CLI that wrote them. `init` leaves it out when the project already installs a supabase-js older than 2.120, whose types reject the option.

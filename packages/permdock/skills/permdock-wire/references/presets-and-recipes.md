@@ -43,20 +43,24 @@ npx shadcn@latest add https://permdock.com/r/gated-button.json
 npx shadcn@latest add https://permdock.com/r/preset-<code>.json
 ```
 
-| Recipe                                         | Use                                                                     |
-| ---------------------------------------------- | ----------------------------------------------------------------------- |
-| `gated-button`                                 | A button that is hidden, disabled with the reason, or asks for approval |
-| `approval-request-dialog`                      | A note and a request for an `approval-required` action                  |
-| `tenant-switcher`                              | The tenants the user is a member of                                     |
-| `role-picker`                                  | Only the roles the user may hand out                                    |
-| `custom-role-editor`                           | Only the permissions the editor holds                                   |
-| `upgrade-prompt`                               | The plans that would grant the action                                   |
-| `redacted-field`                               | One field, or a blurred placeholder where `useRedaction` hides it       |
-| `redacted-block`                               | Content when granted, else a blurred stand-in with the reason           |
-| `invite-member-form`                           | An address and a role the user may hand out, for `decideInvitation`     |
-| `access-summary`                               | What `accessSummary` answered for one member                            |
-| `gated-button-native`, `upgrade-prompt-native` | The same on React Native Reusables                                      |
+| Recipe                                         | Use                                                                                        |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `gated-button`                                 | A button that is hidden, disabled with the reason, or asks for approval                    |
+| `approval-request-dialog`                      | A note and a request for an `approval-required` action                                     |
+| `tenant-switcher`                              | The tenants the user is a member of                                                        |
+| `role-picker`                                  | Only the roles the user may hand out                                                       |
+| `custom-role-editor`                           | Only the permissions the editor holds                                                      |
+| `upgrade-prompt`                               | The plans that would grant the action                                                      |
+| `redacted-field`                               | One field, or a blurred placeholder where `useRedaction` hides it                          |
+| `redacted-block`                               | Content when granted, else a blurred stand-in with the reason                              |
+| `invite-member-form`                           | An address and a role the user may hand out, for `decideInvitation`                        |
+| `access-summary`                               | What `accessSummary` answered for one member                                               |
+| `api-key-form`                                 | A name and an access level for a key, from `credentialPermissions`, for `decideCredential` |
+| `consent-screen`                               | What `describeConsent` answered for a client's request, with Allow and Deny                |
+| `connected-apps`                               | The clients of `ConnectedClientSource.clientsFor`, each with a `revoke` button             |
+| `plan-preview`                                 | The steps `decidePlan` answered, each with its outcome and reason                          |
+| `gated-button-native`, `upgrade-prompt-native` | The same on React Native Reusables                                                         |
 
-Each recipe needs `PermDockProvider` from `permdock/react` or `permdock/react-native`. A recipe hides or disables a control; the server checks the action again, so the guard from the Guard step stays.
+Each recipe that calls a hook needs `PermDockProvider` from `permdock/react` or `permdock/react-native`; `access-summary`, `consent-screen`, `connected-apps` and `plan-preview` render what the server answered and need none. A recipe hides or disables a control; the server checks the action again, so the guard from the Guard step stays.
 
 ✓ The recipe renders `useGate`'s `hidden`, `disabled`, `needsApproval` and `reason`, and the server action it calls asserts the same permission.
