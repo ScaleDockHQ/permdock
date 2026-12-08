@@ -32,10 +32,7 @@ const HOOK_LINE = /^-- permdock:hook v(?<version>[1-9]\d*)(?: (?<rest>.*))?$/u;
 const GRANTS_LINE =
   /^-- permdock:grants v(?<version>[1-9]\d*)(?: (?<rest>.*))?$/u;
 
-/**
- * The first line of a hook migration `permdock generate`
- * wrote.
- */
+/** The first line of a hook migration `permdock generate` wrote. */
 export type SupabaseHookMarker = {
   /** The marker's major: `1` for `-- permdock:hook v1`. */
   readonly version: number;
