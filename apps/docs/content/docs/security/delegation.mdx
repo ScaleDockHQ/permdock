@@ -173,7 +173,7 @@ In eve, `session.parent` marks a subagent's session; [Eve](/docs/adapters/eve#co
 
 Every permission reference carries a `scope` and an `authorizationDetails` type. This lets PermDock participate in RFC 9396 Rich Authorization Requests in both directions:
 
-- **Emission for consent screens.** Given a set of permissions an agent wants, PermDock produces `authorization_details` entries whose `type` is the resource name, `actions` the actions and `identifier` the resource id for an instance action. The objects carry no condition payload: the grant's conditions stay in the policy and are evaluated on every call.
+- **Emission for consent screens.** Given a set of permissions an agent wants, PermDock produces `authorization_details` entries whose `type` is the resource name, `actions` the actions and `identifier` the resource id for an instance action. The objects carry no condition payload: the grant's conditions stay in the policy and are evaluated on every call. [`describeConsent`](/docs/concepts/credentials#consent-screens) turns the requested delegation into the readable entries the screen shows.
 - **Verification on incoming tokens.** `delegation.authorizationDetails` entries are matched to a permission by `type` equal to its resource, when present `actions` containing its action, and when present `identifier` equal to the resource id (an entry with an `identifier` never covers a collection check). Unknown types contribute nothing (fail closed).
 
 ```json
