@@ -2,7 +2,9 @@
 "permdock": minor
 ---
 
-BREAKING: `memoryLimitStore` keys now include the limit's `by` value, so in-memory limit counters reset once on upgrade. A custom `LimitStore` must partition by the new `by`, `actorId` and `credentialId` fields of `LimitConsumeInput`; `testLimitStore` checks it.
+BREAKING: `memoryLimitStore` keys now include the limit's `by` value, so in-memory limit counters reset once on upgrade.
+
+BREAKING: a custom `LimitStore` must partition by the new `by`, `actorId` and `credentialId` fields of `LimitConsumeInput`. A store that ignores `by` fails two new `testLimitStore` checks.
 
 Agents get an identity, a narrower delegation and their own budgets:
 
