@@ -156,6 +156,77 @@ describe("access reviews", () => {
     expect(down.every((item) => !("display" in item))).toBe(true);
   });
 
+  it("stores when each holder last used the access, on both population paths", async () => {
+    const opener = getPermDockSync(policy, inTenant("ann", ["owner"]));
+    const input = {
+      permissions: [permissions.billing.view],
+      reviewers: user("ann"),
+      dueAt: "2026-12-31T00:00:00.000Z",
+    };
+    const used: MembershipSource = {
+      ...memberships,
+      lastUsed: ({ tenant }) =>
+        new Map(tenant === "o1" ? [["ben", 1_700_000_000]] : []),
+    };
+    const store = memoryAccessReviewStore();
+    await startAccessReview(
+      opener,
+      { ...input, id: "listed" },
+      {
+        reviews: store,
+        memberships: used,
+        policy,
+        permdockFor: (id) =>
+          getPermDockSync(
+            policy,
+            inTenant(id, id === "ann" ? ["owner"] : ["member"]),
+          ),
+      },
+    );
+    const expected = [
+      ["ann", undefined],
+      ["ben", "2023-11-14T22:13:20.000Z"],
+    ];
+    expect(
+      (await store.items({ review: "listed" })).items.map((item) => [
+        item.principal,
+        item.lastUsedAt,
+      ]),
+    ).toStrictEqual(expected);
+    const holders = [
+      { principal: "ann", permission: "billing.view", via: ["owner"] },
+      { principal: "ben", permission: "billing.view", via: ["member"] },
+    ];
+    await startAccessReview(
+      opener,
+      { ...input, id: "held" },
+      { reviews: store, holders, memberships: used },
+    );
+    expect(
+      (await store.items({ review: "held" })).items.map((item) => [
+        item.principal,
+        item.lastUsedAt,
+      ]),
+    ).toStrictEqual(expected);
+    await startAccessReview(
+      opener,
+      { ...input, id: "down" },
+      {
+        reviews: store,
+        holders,
+        memberships: {
+          membershipsFor: () => [],
+          lastUsed: () => {
+            throw new Error("usage table down");
+          },
+        },
+      },
+    );
+    const down = (await store.items({ review: "down" })).items;
+    expect(down).toHaveLength(2);
+    expect(down.every((item) => !("lastUsedAt" in item))).toBe(true);
+  });
+
   it("uses a supplied holder list and refuses a reviewer deciding their own row", async () => {
     const opener = getPermDockSync(policy, inTenant("ann", ["owner"]));
     const store = memoryAccessReviewStore();

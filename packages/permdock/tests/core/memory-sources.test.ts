@@ -39,6 +39,19 @@ describe("memoryMembershipSource conformance", () => {
   });
 });
 
+describe("memoryMembershipSource conformance with lastUsed", () => {
+  testMembershipSource(
+    memoryMembershipSource(memberships, {
+      lastUsed: { o1: { alice: 1_700_000_000, carol: 5 }, o2: { bob: 7 } },
+    }),
+    {
+      principals: [{ id: "alice" }, { id: "bob" }, { id: "nobody" }],
+      tenant: "o1",
+      lastUsed: { alice: 1_700_000_000 },
+    },
+  );
+});
+
 describe("memorySnapshotSource conformance", () => {
   testSnapshotSource(memorySnapshotSource(snapshot));
 });

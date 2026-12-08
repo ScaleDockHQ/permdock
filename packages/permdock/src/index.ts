@@ -137,6 +137,8 @@ export type {
   MemoryEdge,
   MemoryRelationSourceData,
 } from "./core/memory-relations.ts";
+export { accessSummary } from "./core/access-summary.ts";
+export type { AccessSummary } from "./core/access-summary.ts";
 export { whoCan } from "./core/who-can.ts";
 export type { Holder, HoldingVia, WhoCan } from "./core/who-can.ts";
 export {

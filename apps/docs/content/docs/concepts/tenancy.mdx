@@ -332,6 +332,30 @@ An adapter's `tenant` option asks for the active tenant per request, under the s
 
 `tenant()` and `team()` return new frozen instances (invariant 7); they never mutate the original and they re-run nothing, because memberships were loaded once. Switching a tenant the subject does not belong to yields an instance where every tenant-scoped check is `denied` with `no-membership`. On the client the same methods exist on the snapshot-backed instance, whose `tenant(id)` builds the tenant's instance once and returns that same instance for the same id, so a page needs no cache of its own; they back `useTenant`, `useMemberships`, `useRoles`, `useAssignableRoles` and `useAssignablePermissions` ([UI](/docs/concepts/ui)).
 
+### Access summary for one member
+
+`accessSummary(permdock, principalId)` answers what another principal holds in the caller's active tenant, for a member page or an offboarding check:
+
+```ts
+import { accessSummary } from "permdock";
+
+await permdock.assert(permissions.member.view);
+const summary = await accessSummary(permdock, "u_2");
+// {
+//   principal: "u_2", tenant: "o_acme",
+//   display: { name: "Ben Ito" },          PrincipalSource.display, when the source has it
+//   memberships: [...],                    live memberships in the tenant, and those on a resource
+//   roles: [...],                          Role[], as heldRoles() answers for that principal
+//   permissions: [...],                    Permission[], as grantedPermissions() answers
+//   suspended: false,
+//   lastUsedAt: "2026-11-30T09:12:00.000Z" MembershipSource.lastUsed, when the source has it
+// }
+```
+
+It loads the principal from the instance's `principals` source with no actor and no delegation, the way [`decideFor`](/docs/concepts/decisions) does. It lists and never grants: the caller's instance is unchanged, and the page that shows the summary is gated by a permission of the application, as above. `permissions` holds type-level grants; a grant that depends on a row is answered by `decideFor` with that row.
+
+The answer is `null` when the caller is anonymous or has no active tenant, the instance has no `principals`, the principal is unknown or holds no live membership in the tenant, a source throws, or the instance was built from a snapshot. A principal the tenant lists in `suspendedIn` or `disabledIn` answers `suspended: true` with no memberships, roles or permissions. It never throws.
+
 ## Portable compilation
 
 Scope matching is data, so it compiles like any other condition (invariant 6). One node is added to the condition AST:

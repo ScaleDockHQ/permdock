@@ -52,9 +52,11 @@ export function testMembershipSource(
     readonly policy?: Policy;
     /**
      * Passed to every `membershipsFor`; a source keyed by tenant answers
-     * nothing without one.
+     * nothing without one. `lastUsed` is asked for this tenant.
      */
     readonly tenant?: string;
+    /** The Unix seconds `lastUsed` must answer in `tenant`, by principal id. */
+    readonly lastUsed?: Readonly<Record<string, number>>;
   },
 ): void {
   const query = options.tenant === undefined ? {} : { tenant: options.tenant };
@@ -115,6 +117,23 @@ export function testMembershipSource(
           ).toBe(true);
         }
       }
+    });
+  }
+  const tenant = options.tenant;
+  if (source.lastUsed !== undefined && tenant !== undefined) {
+    it("answers lastUsed in Unix seconds, for the principals asked only", async () => {
+      const asked = options.principals.map((principal) => principal.id);
+      const read = await source.lastUsed?.({ tenant, principals: asked });
+      expect(read).toBeInstanceOf(Map);
+      for (const [id, at] of read ?? []) {
+        expect(asked).toContain(id);
+        expect(Number.isFinite(at) && at >= 0).toBe(true);
+      }
+      if (options.lastUsed !== undefined) {
+        expect(Object.fromEntries(read ?? [])).toStrictEqual(options.lastUsed);
+      }
+      const none = await source.lastUsed?.({ tenant, principals: [] });
+      expect(none?.size).toBe(0);
     });
   }
   if (source.version !== undefined) {

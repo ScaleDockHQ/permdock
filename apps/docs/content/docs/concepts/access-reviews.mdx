@@ -42,6 +42,10 @@ By default the review lists every member `MembershipSource.list` returns for the
 
 Pass `principals` and each item stores the holder's `PrincipalSource.display` entry as `display`, read once when the review opens, so a reviewer sees `Ada Lovelace (u_1)`. A source without `display`, or one that throws, leaves the item with the principal id alone.
 
+When `memberships` has a `lastUsed(query)` method, each item also stores `lastUsedAt`: when the holder last used their access in the tenant, as an RFC 3339 string read once when the review opens. This applies to both population paths, so pass `memberships` beside `holders` to get it there. A holder with no reading, or a source that throws, leaves the item without `lastUsedAt`. The reading is per principal and tenant, not per permission ([`MembershipSource`](/docs/concepts/extension-interfaces#membershipsource-and-customrolesource)).
+
+For one member's whole access outside a review, use [`accessSummary`](/docs/concepts/tenancy#access-summary-for-one-member).
+
 ## Decisions
 
 `decideAccessReviewItem` checks the reviewer against `reviewers` with the same forms an approval uses: `user()`, `holder()` and `anyOf()`. A link or a feed is never a reviewer. A reviewer cannot decide an item whose principal is themselves (`reviewer-is-holder`).

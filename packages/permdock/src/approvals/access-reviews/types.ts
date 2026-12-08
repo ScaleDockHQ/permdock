@@ -38,6 +38,11 @@ export type AccessReviewItem = {
    * opened. Absent when the source has none.
    */
   readonly display?: PrincipalDisplay;
+  /**
+   * `MembershipSource.lastUsed` for the principal in the review's tenant, as
+   * read when the review opened. Absent when the source has no reading.
+   */
+  readonly lastUsedAt?: string;
   readonly permission: string;
   readonly via: readonly string[];
   readonly status: AccessReviewItemStatus;

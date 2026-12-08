@@ -192,6 +192,15 @@ export type MembershipSource = {
     readonly id: string;
   }) => MemberEntry[] | Promise<MemberEntry[]>;
   /**
+   * When each of `principals` last used its access in `tenant`, in Unix
+   * seconds, for access reviews and `accessSummary`. A principal with no
+   * reading is absent. No decision reads it.
+   */
+  lastUsed?: (query: {
+    readonly tenant: string;
+    readonly principals: readonly string[];
+  }) => ReadonlyMap<string, number> | Promise<ReadonlyMap<string, number>>;
+  /**
    * The custom-role version of one tenant, raised by every edit of a custom
    * role in it (and of a shared or platform role). A token that holds a custom
    * role is current while its `customRolesVersion` has reached this and its

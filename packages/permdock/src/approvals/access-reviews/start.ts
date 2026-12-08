@@ -15,6 +15,7 @@ import type {
 } from "./types.ts";
 
 import { flattenGrantee } from "../../core/grantee.ts";
+import { lastUsedAt } from "../../core/last-used.ts";
 import { principalDisplay } from "../../core/principal-source.ts";
 import { dateAt } from "../../core/time.ts";
 import { AccessReviewError } from "./errors.ts";
@@ -40,6 +41,11 @@ export type AccessReviewOptions = {
    */
   readonly holders?: readonly AccessReviewHolder[];
   readonly complete?: boolean;
+  /**
+   * Lists the members when `holders` is omitted. On both paths its
+   * `lastUsed(query)` fills each item's `lastUsedAt`; a source without the
+   * method, or one that throws, leaves the items without it.
+   */
   readonly memberships?: MembershipSource;
   /** Scope name passed to `memberships.list`. Defaults to `tenant`. */
   readonly scope?: string;
@@ -156,6 +162,7 @@ function itemsFrom(
   holders: readonly AccessReviewHolder[],
   keys: ReadonlySet<string>,
   display: ReadonlyMap<string, PrincipalDisplay>,
+  used: ReadonlyMap<string, string>,
 ): readonly AccessReviewItem[] {
   const seen = new Set<string>();
   const items: AccessReviewItem[] = [];
@@ -169,12 +176,14 @@ function itemsFrom(
     }
     seen.add(id);
     const shown = display.get(holder.principal);
+    const usedAt = used.get(holder.principal);
     items.push({
       v: 1,
       id,
       review: reviewId,
       principal: holder.principal,
       ...(shown === undefined ? {} : { display: shown }),
+      ...(usedAt === undefined ? {} : { lastUsedAt: usedAt }),
       permission: holder.permission,
       via: holder.via,
       status: "pending",
@@ -227,13 +236,14 @@ export async function startAccessReview(
     status: "open",
     complete: listed.complete,
   };
-  const display = await principalDisplay(
-    options.principals,
-    listed.holders.map((holder) => holder.principal),
-  );
+  const held = listed.holders.map((holder) => holder.principal);
+  const [display, used] = await Promise.all([
+    principalDisplay(options.principals, held),
+    lastUsedAt(options.memberships, tenant, held),
+  ]);
   await options.reviews.create(
     review,
-    itemsFrom(input.id, listed.holders, keys, display),
+    itemsFrom(input.id, listed.holders, keys, display, used),
   );
   return review;
 }

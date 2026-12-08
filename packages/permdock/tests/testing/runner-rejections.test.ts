@@ -115,6 +115,31 @@ describe("testMembershipSource rejects a list() that answers nothing", () => {
   });
 });
 
+describe("testMembershipSource rejects a lastUsed() that answers a principal nobody asked", () => {
+  brokenFor(/answers lastUsed/u, () => {
+    testMembershipSource(
+      {
+        membershipsFor: () => [],
+        lastUsed: () => new Map([["mallory", 1_700_000_000]]),
+      },
+      { principals: [{ id: "alice" }], tenant: "o1" },
+    );
+  });
+});
+
+describe("testMembershipSource rejects a lastUsed() in milliseconds as a string", () => {
+  brokenFor(/answers lastUsed/u, () => {
+    testMembershipSource(
+      {
+        membershipsFor: () => [],
+        // SAFETY: deliberately a string reading to prove the runner refuses it.
+        lastUsed: (() => new Map([["alice", "2026-01-01"]])) as never,
+      },
+      { principals: [{ id: "alice" }], tenant: "o1" },
+    );
+  });
+});
+
 describe("testRelationSource rejects a malformed links key", () => {
   brokenFor(/follows each link/u, () => {
     testRelationSource(relations, {

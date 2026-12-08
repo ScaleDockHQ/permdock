@@ -24,6 +24,7 @@
     "SINK_EVENT_SCHEMAS",
     "accessEvent",
     "accessOutcome",
+    "accessSummary",
     "accessToOcsf",
     "activate",
     "actor",
