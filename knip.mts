@@ -20,10 +20,6 @@ const config: KnipConfig = {
       // The database workflow and scripts/authz-latency.ts run the Supabase CLI next-better-supabase installs.
       ignoreBinaries: ["next", "shadcn", "agent-browser", "supabase"],
     },
-    "apps/docs": {
-      // `@permdock/ui` code blocks import shiki, which Next.js externalises; it must resolve from the app.
-      ignoreDependencies: ["shiki"],
-    },
     "apps/marketing": {
       // The @permdock recipes are registry sources shadcn build reads.
       entry: ["registry/**/*.tsx"],

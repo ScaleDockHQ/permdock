@@ -2,6 +2,7 @@ import type { MetadataRoute } from "next";
 
 import { env } from "@/env";
 import { changelogRoute } from "@/lib/changelog";
+import { PLAYGROUND_PAGE } from "@/lib/playground/route";
 import { source } from "@/lib/source";
 
 export default function sitemap(): MetadataRoute.Sitemap {
@@ -14,5 +15,9 @@ export default function sitemap(): MetadataRoute.Sitemap {
     }
     return entry;
   });
-  return [...docs, { url: `${env.NEXT_PUBLIC_SITE_URL}${changelogRoute}` }];
+  return [
+    ...docs,
+    { url: `${env.NEXT_PUBLIC_SITE_URL}${changelogRoute}` },
+    { url: `${env.NEXT_PUBLIC_SITE_URL}${PLAYGROUND_PAGE}` },
+  ];
 }

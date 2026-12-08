@@ -3,7 +3,7 @@ title: CLI
 description: The permdock CLI that ships in the permdock package, its commands, exit codes and how to run it in CI.
 ---
 
-The `permdock` binary ships inside the `permdock` package, next to the runtime entries, and `permdock/cli` exports `defineConfig` and `run`. No runtime entry (`permdock`, `permdock/next`, `permdock/jwt`, ...) imports CLI code, so none of it reaches an application bundle. The CLI's optional peers are `oxc-parser` (to scan TypeScript source) and `jiti` (to load TypeScript modules); its bundled packages are `smol-toml` (`supabase/config.toml`), `package-manager-detector` (install hints), `@clack/prompts` (prompts on a terminal), `diff` (the diff `--check` prints) and `fastest-levenshtein` (did-you-mean for an unknown flag or value); `pgsql-parser` (`rls import`, `rls migrate`, `rls check`; version 18 or later, older majors are refused), `pg` (`rls import --db-url-stdin`, `rls verify --db-url-stdin`) and `unplugin` (`permdock/unplugin`) are optional peers the command loads only when it runs. When the peer is missing, the error is the install line for the package manager that ran the command, or the one whose lockfile the project has (`pnpm add -D pg`, `npm i -D pg`, `yarn add -D pg`, `bun add -D pg`). See [adapters](/docs/adapters).
+The `permdock` binary ships inside the `permdock` package, next to the runtime entries, and `permdock/cli` exports `defineConfig`, `run` and `generateRlsSql`. No runtime entry (`permdock`, `permdock/next`, `permdock/jwt`, ...) imports CLI code, so none of it reaches an application bundle. The CLI's optional peers are `oxc-parser` (to scan TypeScript source) and `jiti` (to load TypeScript modules); its bundled packages are `smol-toml` (`supabase/config.toml`), `package-manager-detector` (install hints), `@clack/prompts` (prompts on a terminal), `diff` (the diff `--check` prints) and `fastest-levenshtein` (did-you-mean for an unknown flag or value); `pgsql-parser` (`rls import`, `rls migrate`, `rls check`; version 18 or later, older majors are refused), `pg` (`rls import --db-url-stdin`, `rls verify --db-url-stdin`) and `unplugin` (`permdock/unplugin`) are optional peers the command loads only when it runs. When the peer is missing, the error is the install line for the package manager that ran the command, or the one whose lockfile the project has (`pnpm add -D pg`, `npm i -D pg`, `yarn add -D pg`, `bun add -D pg`). See [adapters](/docs/adapters).
 
 The CLI never evaluates a policy against a real subject. Only the Cloud commands need a credential: `permdock cloud push` reads `PERMDOCK_CLOUD_KEY` (or `--key-stdin`), `cloud pull` reads `PERMDOCK_CLOUD_TOKEN` (or `--token-stdin`), and both fall back to the login `permdock login` stores. A database URL comes from `--db-url-stdin` or, when the command needs a database, `DATABASE_URL` then `SUPABASE_DB_URL`, the order better-supabase reads them; no flag takes a secret as its value, and a secret is never echoed in output, `--debug` logs or the `next` commands. It reads permission definitions, source files, OpenAPI documents and database catalogs, and writes generated files, reports and diffs.
 
@@ -161,6 +161,28 @@ A command that writes files takes `--dry-run` to print the plan, or `--check` to
 ```
 
 `printf %s "$DATABASE_URL" | permdock rls verify --db-url-stdin` runs in the integration job that has a Postgres service; see [rls](/docs/cli/rls). On Supabase, `permdock rls verify --advisors` runs the Supabase CLI's security advisors on the same database and exits `1` on a `WARN` or `ERROR` lint. Every `--db-url-stdin` connection gives up after 10 seconds and every statement after 60 seconds, and then exits `1`.
+
+## Generate RLS SQL in memory
+
+`generateRlsSql(policy, options)` returns the SQL `permdock generate --only rls --target sql` writes, without reading or writing a file, opening a database or using the network. A server can call it on a policy it built from data, which is how the [playground](/docs/playground) shows the helpers, seeds and grant keys for a definition typed in the browser.
+
+```ts
+import { generateRlsSql } from "permdock/cli";
+
+const result = generateRlsSql(policy, {
+  rls: { tables: { invoice: "public.invoices" } },
+});
+if (result.ok) {
+  console.log(result.policies, result.helpers, result.seeds);
+  console.log(result.grantKeys); // { role, permission, grantKey, scope, effect }[]
+} else {
+  console.error(result.refusal); // the message the CLI exits 2 with
+}
+```
+
+`options.rls` takes the `rls` section of `permdock.config.ts`, and `dialect` defaults to `rls.dialect`, then `supabase`. With `helpersOnly: true` the result has the helpers and seeds and no table policies, as `--helpers-only` writes them. `text` is the whole script, and `warnings` holds what the CLI prints to stderr.
+
+`permdock/cli` is a Node entry and its graph reaches the whole command runner, so a bundler that follows dynamic imports, such as Turbopack, cannot bundle it. Load it at run time instead, for example `import(/* turbopackIgnore: true */ "permdock/cli")`, and copy the package into the deployment with your framework's file tracing.
 
 ## How the CLI reads definitions
 
