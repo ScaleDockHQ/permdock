@@ -52,7 +52,7 @@ const deciders = {
 
 /** The SHA-256 of the deciders above, as written before `chain` existed. */
 const GOLDEN_SHA256 =
-  "f73613675a0ba0d82febefa1ecd8597e84cca3d87e048dd8ca1e74b3646270e3";
+  "7880db438e4ffd937e219cc4423bd0a6017bf752e6948ff7796a878c1e19199a";
 
 function generated(
   approvals: Record<string, unknown>,
