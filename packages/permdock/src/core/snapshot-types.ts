@@ -35,6 +35,13 @@ export type ExpandedSnapshot = {
       readonly plans?: readonly string[];
       readonly tenant?: string;
       readonly memberships?: readonly Membership[];
+      /**
+       * As `Principal.suspendedIn`; a check for a tenant listed here answers
+       * `suspended`.
+       */
+      readonly suspendedIn?: readonly string[];
+      /** As `Principal.disabledIn`. */
+      readonly disabledIn?: readonly string[];
     } | null;
     /**
      * OAuth `scope` and RFC 9396 `authorization_details`, as the token carried
@@ -80,6 +87,12 @@ export type ExpandedSnapshot = {
    * in `grants`. Absent when every one reads `id`.
    */
   readonly ids?: Readonly<Record<string, string>>;
+  /**
+   * The resources that declare `self: true`, for the grants in `grants`,
+   * sorted: an instance check with no row reads the principal's own row. Absent
+   * when there is none.
+   */
+  readonly self?: readonly string[];
   /**
    * The permission keys the policy's delegations let the actor use for the
    * principal, sorted; present only when one applies. Outside it a check is

@@ -27,6 +27,22 @@ describe(testSettingsSource, () => {
     );
   });
 
+  describe("a tenant with membership rules", () => {
+    testSettingsSource(
+      memorySettingsSource({
+        o_1: {
+          memberships: {
+            verifiedDomains: ["acme.test"],
+            defaultRole: "member",
+            joinByDomain: true,
+            restrictInvitations: false,
+          },
+        },
+      }),
+      { tenant: "o_1", unknown: "o_9" },
+    );
+  });
+
   describe("a tenant with settings but no credential rules", () => {
     testSettingsSource(memorySettingsSource({ o_1: {} }), { tenant: "o_1" });
   });

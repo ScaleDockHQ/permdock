@@ -409,7 +409,7 @@ const directory = postgresDirectoryStore((text, values) =>
 );
 ```
 
-Read memberships through `directoryMembershipSource(directory)`, never through a `tableMembershipSource` over the SCIM tables: the source applies the `externalId` / `userName` match, drops inactive users and enforces `assignable`. The tables are revoked from `anon` and `authenticated`; the store's connection must own them or be granted on them, never `service_role` in generated SQL.
+Read memberships through `directoryMembershipSource(directory)`, never through a `tableMembershipSource` over the SCIM tables: the source applies the `externalId` / `userName` match, drops inactive users and enforces `assignable`. For an identity provider that pushes a group as a member of another group, pass `nestedGroups: true` (8 levels above the user's own groups) or `nestedGroups: { depth }` (at most 32); each group counts once and a group past the bound grants nothing. The tables are revoked from `anon` and `authenticated`; the store's connection must own them or be granted on them, never `service_role` in generated SQL.
 
 ## Cloud — `permdock/cloud`
 

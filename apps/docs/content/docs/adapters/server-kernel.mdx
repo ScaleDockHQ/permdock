@@ -113,7 +113,7 @@ export const { getPermDock, protect } = createPermDock(policy, {
 | Starts with the segments of `path`, and `resolve` answers `null`, a value that is not an id, or throws | A tenant no membership holds                  |
 | Does not start with them                                                                               | None: the subject's own active tenant applies |
 
-The asked-for tenant becomes active only when the subject holds a live membership there; otherwise the instance has no tenant and tenant-scoped checks deny with `no-membership` ([tenancy](/docs/concepts/tenancy)). A slug that resolves to nothing never falls back to the token's tenant. `path` must start with `/` and name `:<param>` once; anything else throws when the option is built. A framework adapter whose router parses the path passes its own value instead: `tenant: async (c) => (await db.orgs.bySlug(c.req.param("org")))?.id`.
+The asked-for tenant becomes active only when the subject holds a live membership there; otherwise the instance has no tenant and tenant-scoped checks deny with `no-membership`, or with `suspended` for a tenant in the principal's `suspendedIn` or `disabledIn` ([tenancy](/docs/concepts/tenancy)). A slug that resolves to nothing never falls back to the token's tenant. `path` must start with `/` and name `:<param>` once; anything else throws when the option is built. A framework adapter whose router parses the path passes its own value instead: `tenant: async (c) => (await db.orgs.bySlug(c.req.param("org")))?.id`.
 
 ### Typed generics
 

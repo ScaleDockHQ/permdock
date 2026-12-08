@@ -94,8 +94,10 @@ export {
   memorySnapshotSource,
   memorySettingsSource,
 } from "./core/memory-sources.ts";
+export { principalDisplay } from "./core/principal-display.ts";
 export { memoryPrincipalSource } from "./core/principal-source.ts";
 export type {
+  PrincipalDisplay,
   PrincipalIdentity,
   PrincipalIdentityLink,
   PrincipalSource,
@@ -153,6 +155,8 @@ export type {
   MemoryEdge,
   MemoryRelationSourceData,
 } from "./core/memory-relations.ts";
+export { accessSummary } from "./core/access-summary.ts";
+export type { AccessSummary } from "./core/access-summary.ts";
 export { whoCan } from "./core/who-can.ts";
 export type { Holder, HoldingVia, WhoCan } from "./core/who-can.ts";
 export {
@@ -555,6 +559,19 @@ export type {
   RoleChangeOptions,
   RoleChangeTarget,
 } from "./core/ownership.ts";
+export { decideInvitation, decideJoin } from "./core/invitation.ts";
+export type {
+  Invitation,
+  InvitationDecision,
+  InvitationOptions,
+  InvitationRequest,
+  Invitee,
+  JoinDecision,
+  JoinOptions,
+  JoinRequest,
+  MembershipPolicy,
+  MembershipPolicyViolation,
+} from "./core/invitation.ts";
 export { decideRoleReplacement, decideRoleSet } from "./core/role-set.ts";
 export type {
   RoleReplacement,

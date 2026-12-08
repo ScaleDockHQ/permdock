@@ -26,11 +26,13 @@ export type {
 } from "./tenant-from-path.ts";
 export type { TenantSlugResolver } from "../server/tenant-from-path.ts";
 export type {
+  ActionRefusalCode,
   ActionResult,
   GetPermDockQuery,
   GetSnapshotQuery,
   NavigationStage,
   NextInterrupts,
+  NextOutcomeHandlers,
   NextPermDock,
   NextPermDockOptions,
   PermDockHandler,

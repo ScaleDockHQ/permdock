@@ -10,15 +10,15 @@ npx permdock init --archetype b2b --framework hono --auth clerk --backend drizzl
 npx permdock preset decode <code>
 ```
 
-| Flag            | Values                                                                                                                  |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `--archetype`   | `b2b`, `agent`, `marketplace`, `api`, `internal`, `consumer`                                                            |
-| `--framework`   | `next`, `hono`, `express`, `none`                                                                                       |
-| `--auth`        | `custom`, `supabase`, `better-auth`, `clerk`, `jwt`                                                                     |
-| `--backend`     | `memory`, `supabase`, `drizzle`, `prisma`                                                                               |
-| `--feature`     | `tenancy`, `custom-roles`, `approvals`, `operations`, `decision-log`, `limits`, `plans`, `ownership`, `api-keys`, `rls` |
-| `--integration` | `ai-sdk`, `mcp`, `shadcn`, `react-native`                                                                               |
-| `--service`     | `cloud-decision-log`, `cloud-approvals`, `cloud-snapshots`, `cloud-hosted-grants`                                       |
+| Flag            | Values                                                                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `--archetype`   | `b2b`, `agent`, `marketplace`, `api`, `internal`, `consumer`                                                                           |
+| `--framework`   | `next`, `hono`, `express`, `none`                                                                                                      |
+| `--auth`        | `custom`, `supabase`, `better-auth`, `clerk`, `jwt`                                                                                    |
+| `--backend`     | `memory`, `supabase`, `drizzle`, `prisma`                                                                                              |
+| `--feature`     | `tenancy`, `custom-roles`, `approvals`, `operations`, `decision-log`, `limits`, `plans`, `ownership`, `api-keys`, `rls`, `invitations` |
+| `--integration` | `ai-sdk`, `mcp`, `shadcn`, `react-native`                                                                                              |
+| `--service`     | `cloud-decision-log`, `cloud-approvals`, `cloud-snapshots`, `cloud-hosted-grants`                                                      |
 
 `permdock preset decode <code>` ends with the `init` flags that select the same preset.
 
@@ -53,6 +53,8 @@ npx shadcn@latest add https://permdock.com/r/preset-<code>.json
 | `upgrade-prompt`                               | The plans that would grant the action                                   |
 | `redacted-field`                               | One field, or a blurred placeholder where `useRedaction` hides it       |
 | `redacted-block`                               | Content when granted, else a blurred stand-in with the reason           |
+| `invite-member-form`                           | An address and a role the user may hand out, for `decideInvitation`     |
+| `access-summary`                               | What `accessSummary` answered for one member                            |
 | `gated-button-native`, `upgrade-prompt-native` | The same on React Native Reusables                                      |
 
 Each recipe needs `PermDockProvider` from `permdock/react` or `permdock/react-native`. A recipe hides or disables a control; the server checks the action again, so the guard from the Guard step stays.

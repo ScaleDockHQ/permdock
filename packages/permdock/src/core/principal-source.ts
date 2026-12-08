@@ -21,6 +21,12 @@ export type PrincipalIdentity = {
 };
 
 /**
+ * What a prompt or a review shows for a principal next to its id. It is text
+ * the application supplies: no decision reads it.
+ */
+export type PrincipalDisplay = { readonly name: string };
+
+/**
  * Live principals by id, a subject input like `MembershipSource`. `null`, a
  * throw or a rejection is no principal, and so is a missing
  * `principalByIdentity`: every reader fails closed.
@@ -43,6 +49,16 @@ export type PrincipalSource<TPrincipal extends Principal = Principal> = {
   principalByIdentity?: (
     identity: PrincipalIdentity,
   ) => TPrincipal | null | Promise<TPrincipal | null>;
+  /**
+   * The display entry of each listed principal id; an id with none is left out.
+   * The approval prompt, the MCP approval message and access reviews show it
+   * beside the id. A throw or a missing method shows the id alone.
+   */
+  display?: (
+    ids: readonly string[],
+  ) =>
+    | ReadonlyMap<string, PrincipalDisplay>
+    | Promise<ReadonlyMap<string, PrincipalDisplay>>;
 };
 
 /**
@@ -162,13 +178,16 @@ export async function loadPrincipalByIdentity<TPrincipal extends Principal>(
 /**
  * In-process principals for tests and single-replica apps. `identities` links
  * an email or chat identity to a principal id; each answer is a fresh frozen
- * copy. `tenant` is not a filter, as for a database source.
+ * copy. `display` holds a display entry per principal id. `tenant` is not a
+ * filter, as for a database source.
  */
 export function memoryPrincipalSource<TPrincipal extends Principal>(input: {
   readonly principals: readonly TPrincipal[];
   readonly identities?: readonly PrincipalIdentityLink[];
+  readonly display?: Readonly<Record<string, PrincipalDisplay>>;
 }): PrincipalSource<TPrincipal> & {
   principalByIdentity: (identity: PrincipalIdentity) => TPrincipal | null;
+  display: (ids: readonly string[]) => ReadonlyMap<string, PrincipalDisplay>;
 } {
   const byId = new Map<string, TPrincipal>();
   for (const principal of input.principals) {
@@ -189,6 +208,16 @@ export function memoryPrincipalSource<TPrincipal extends Principal>(input: {
     }
     links.set(identityKey(identity), link.principal);
   }
+  const shown = new Map<string, PrincipalDisplay>();
+  for (const [id, entry] of Object.entries(input.display ?? {})) {
+    const name = ownRecord(entry)?.["name"];
+    if (!byId.has(id) || !nonEmpty(name)) {
+      throw new TypeError(
+        "PermDock: memoryPrincipalSource display needs a name per listed principal id",
+      );
+    }
+    shown.set(id, Object.freeze({ name }));
+  }
   const copyOf = (id: string | undefined): TPrincipal | null => {
     const found = id === undefined ? undefined : byId.get(id);
     return found === undefined ? null : freezeCopy(structuredClone(found));
@@ -202,6 +231,16 @@ export function memoryPrincipalSource<TPrincipal extends Principal>(input: {
       return normalized === undefined
         ? null
         : copyOf(links.get(identityKey(normalized)));
+    },
+    display(ids: readonly string[]): ReadonlyMap<string, PrincipalDisplay> {
+      const found = new Map<string, PrincipalDisplay>();
+      for (const id of ids) {
+        const entry = shown.get(id);
+        if (entry !== undefined) {
+          found.set(id, entry);
+        }
+      }
+      return found;
     },
   });
 }

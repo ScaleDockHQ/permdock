@@ -226,6 +226,8 @@ export function buildSnapshot(input: {
   readonly delegated?: ReadonlySet<string>;
   /** The id field of a resource, when its `id` option names one. */
   readonly idOf?: (resource: string) => string | undefined;
+  /** Whether a resource declares `self: true`. */
+  readonly selfOf?: (resource: string) => boolean;
 }): ExpandedSnapshot {
   const now = input.now ?? nowSeconds();
   const principal = input.subject.principal;
@@ -295,6 +297,7 @@ export function buildSnapshot(input: {
   );
   const ids: Record<string, string> = {};
   const idFields = new Map<string, string | undefined>();
+  const own = new Set<string>();
   for (const item of input.grants) {
     const name = item.grant.permission.resource;
     if (!idFields.has(name)) {
@@ -308,6 +311,13 @@ export function buildSnapshot(input: {
       included(item.grant.permission)
     ) {
       ids[name] = field;
+    }
+    if (
+      !own.has(name) &&
+      input.selfOf?.(name) === true &&
+      included(item.grant.permission)
+    ) {
+      own.add(name);
     }
   }
   const assignableFor = input.assignable;
@@ -347,6 +357,8 @@ export function buildSnapshot(input: {
                   plans: principal.plans,
                   tenant: principal.tenant,
                   memberships: principal.memberships,
+                  suspendedIn: principal.suspendedIn,
+                  disabledIn: principal.disabledIn,
                 }),
           delegation: toWireDelegation(
             snapshotDelegation(input.subject, input.delegated !== undefined),
@@ -369,6 +381,7 @@ export function buildSnapshot(input: {
         sessionId: input.subject.session,
         scopes: input.scopes,
         ids: Object.keys(ids).length === 0 ? undefined : ids,
+        self: own.size === 0 ? undefined : [...own].toSorted(),
         assignable: assignable.length > 0 ? assignable : undefined,
         delegated:
           input.delegated === undefined

@@ -186,16 +186,16 @@ export type Principal = {
   readonly membershipsTruncated?: boolean;
   /**
    * The tenants where the user holds a membership and the tenant is suspended
-   * (`suspended_in` claim, `permdock_subject()`). A tenant listed here is a
-   * suspension, not a missing membership; RLS still denies. The list is cut at
-   * 16 ids and says nothing about a tenant it leaves out.
+   * (`suspended_in` claim, `permdock_subject()`). A check for a tenant listed
+   * here is denied `suspended`, not `no-membership`; RLS still denies. The list
+   * is cut at 16 ids and says nothing about a tenant it leaves out.
    */
   readonly suspendedIn?: readonly string[];
   /**
    * The tenants where every membership row of the user is disabled and the
    * tenant itself is not suspended (`disabled_in` claim, `permdock_subject()`).
-   * A tenant listed here is a disabled membership, not a missing one; RLS still
-   * denies. Cut at 16 ids, like `suspendedIn`.
+   * A check for a tenant listed here is denied `suspended`, as for
+   * `suspendedIn`; RLS still denies. Cut at 16 ids, like `suspendedIn`.
    */
   readonly disabledIn?: readonly string[];
   /** The authorization version the token was minted at (`authz_ver`). */
@@ -209,7 +209,8 @@ export type Principal = {
   readonly tenant?: string;
   /**
    * Set by core when a requested tenant is not one the subject holds: the
-   * denial is then `no-membership`, not `no-tenant`. Never read from a token.
+   * denial is then `no-membership`, or `suspended` for a tenant in
+   * `suspendedIn` or `disabledIn`, not `no-tenant`. Never read from a token.
    */
   readonly unheldTenant?: string;
   readonly assurance?: Assurance;

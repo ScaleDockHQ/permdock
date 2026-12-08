@@ -4,7 +4,12 @@ import type { DecideOptions } from "../permdock.ts";
 import type { Permission } from "../permission-types.ts";
 import type { Policy } from "../policy-types.ts";
 import type { Subject } from "../subject.ts";
-import type { EvaluationCall, EvaluationState, HeldSlot } from "./state.ts";
+import type {
+  EvaluationCall,
+  EvaluationState,
+  HeldSlot,
+  Rows,
+} from "./state.ts";
 
 import { APPROVAL_POLICY_UNAVAILABLE } from "../approval-state.ts";
 import { contactAllows } from "../contact.ts";
@@ -12,8 +17,9 @@ import { purposesOf } from "../elevated.ts";
 import { isDelegatedPermission } from "../grant-conditions.ts";
 import { getResource } from "../permission-registry.ts";
 import { declaredRoleNames } from "../policy.ts";
-import { rowValues } from "../row-pair.ts";
-import { scopeList, subjectForPermission } from "../scopes.ts";
+import { rowValues, selfRow } from "../row-pair.ts";
+import { rootScope, scopeList, subjectForPermission } from "../scopes.ts";
+import { partitionsOf, scopeField } from "../tenancy.ts";
 import { epochSeconds, INVALID_NOW } from "../time.ts";
 import { allowedDecision } from "./allowed.ts";
 import { heldRoles, lacksActor, validatedRows, walkRoleFor } from "./call.ts";
@@ -36,6 +42,32 @@ function wholeSubject(given: Subject, held: HeldSlot | undefined): boolean {
     (membership) => membership.keep === undefined,
   );
   return held.whole;
+}
+
+/**
+ * The rows of a check with no row on a `self` resource: the principal's own row
+ * for both, which core builds and so does not validate. `undefined` for every
+ * other check.
+ */
+function selfRows(call: EvaluationCall, data: unknown): Rows | undefined {
+  const { resource, permission, policy } = call;
+  if (
+    data !== undefined ||
+    permission.kind !== "instance" ||
+    resource?.self !== true
+  ) {
+    return undefined;
+  }
+  const scopes = scopeList(policy.scopes);
+  const root = rootScope(scopes);
+  const row = selfRow(
+    call.subject.principal,
+    resource.id,
+    root !== undefined && partitionsOf(resource, scopes).includes(root)
+      ? scopeField(resource, root, scopes)
+      : undefined,
+  );
+  return row === undefined ? undefined : { current: row, next: row };
 }
 
 /**
@@ -78,7 +110,9 @@ export function evaluate(
       { role: null, reason: "validation", detail: INVALID_NOW },
     );
   }
-  const rows = validatedRows(call, data, rowValues(permission, data));
+  const rows: ReturnType<typeof validatedRows> =
+    selfRows(call, data) ??
+    validatedRows(call, data, rowValues(permission, data));
   if (rows.invalid !== undefined) {
     return deniedNow(
       { ...call, current: rows.current },

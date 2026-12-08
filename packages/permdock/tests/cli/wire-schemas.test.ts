@@ -229,6 +229,30 @@ describe("snapshot-v3.json", () => {
     expect(snapshotFromClaims(claims)).toMatchObject(claims.snapshot);
   });
 
+  it("accepts the suspended and disabled tenants of a principal as lists of ids", () => {
+    const fixture = json(
+      new URL("../../fixtures/snapshot.json", import.meta.url),
+    );
+    const withLists = (suspendedIn: unknown): unknown => ({
+      ...fixture,
+      subject: {
+        principal: {
+          id: "u1",
+          roles: ["member"],
+          suspendedIn,
+          disabledIn: ["o2"],
+        },
+        context: {},
+      },
+    });
+    expect(check(withLists(["o1"]))).toStrictEqual([]);
+    expect(parseSnapshot(withLists(["o1"])).subject.principal).toMatchObject({
+      suspendedIn: ["o1"],
+      disabledIn: ["o2"],
+    });
+    expect(check(withLists("o1"))).not.toStrictEqual([]);
+  });
+
   it("rejects numeric times and a scopes list", () => {
     const fixture = json(
       new URL("../../fixtures/snapshot.json", import.meta.url),

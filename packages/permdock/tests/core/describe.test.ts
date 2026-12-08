@@ -60,6 +60,7 @@ describe(describe, () => {
 
   it.each([
     [["tenant-mismatch", "no-grant"], "tenant", "Wrong tenant"],
+    [["suspended"], "tenant", "Wrong tenant"],
     [["not-delegated"], "delegation", "Not delegated"],
     [["opaque-condition"], "server-only", "Server only"],
     [["server-only"], "server-only", "Server only"],

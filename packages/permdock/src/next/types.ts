@@ -2,7 +2,12 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 import type { ReactElement, ReactNode } from "react";
 
 import type { ApprovalStore } from "../approvals/types.ts";
-import type { ActionResult, ProtectedAction } from "../core/action-result.ts";
+import type { AccessOutcome } from "../core/access-outcome.ts";
+import type {
+  ActionRefusalCode,
+  ActionResult,
+  ProtectedAction,
+} from "../core/action-result.ts";
 import type { PermissionCheck, PermissionState } from "../core/checks.ts";
 import type { Decision, DenialReason } from "../core/decision.ts";
 import type { DescribeMessages } from "../core/describe.ts";
@@ -30,6 +35,11 @@ export type NextPermDockOptions<TUser = NextSubjectInput> = InstanceOptions & {
     | string
     | (() => string | undefined | Promise<string | undefined>);
   readonly onDenied?: (decision: Decision) => never | void;
+  /**
+   * What `requirePermission` does per `AccessOutcome`, after `onDenied` and
+   * before the default interrupt: `{ anonymous: () => redirect("/login") }`.
+   */
+  readonly outcomes?: NextOutcomeHandlers;
   /**
    * What `requirePermission` throws for a denial. `'auth'` (default) calls
    * `unauthorized()` for an anonymous subject and `forbidden()` otherwise; both
@@ -133,6 +143,17 @@ export type GetSnapshotQuery = GetPermDockQuery & {
 /** The Next.js interrupt `requirePermission` answers a denial with. */
 export type NextInterrupts = "auth" | "not-found";
 
+/**
+ * One handler per refusing `AccessOutcome`. A handler redirects or throws to
+ * answer the refusal; one that returns leaves the default interrupt in place. A
+ * boundary validation failure runs none.
+ */
+export type NextOutcomeHandlers = {
+  readonly [O in Exclude<AccessOutcome, "granted">]?: (
+    decision: Exclude<Decision, { readonly outcome: "granted" }>,
+  ) => never | void;
+};
+
 export type PermissionRequirementOptions = GetPermDockQuery & {
   /** For this call, in place of the factory's `interrupts`. */
   readonly interrupts?: NextInterrupts;
@@ -141,6 +162,11 @@ export type PermissionRequirementOptions = GetPermDockQuery & {
    * Defaults to the factory's `onDenied`.
    */
   readonly onDenied?: (decision: Decision) => never | void;
+  /**
+   * For this call, over the factory's `outcomes`, one outcome at a time: an
+   * outcome this map leaves out keeps the factory's handler.
+   */
+  readonly outcomes?: NextOutcomeHandlers;
 };
 
 export type ServerPermissionState = {
@@ -307,7 +333,7 @@ export type ProtectedActionHandler<
   context: ProtectedActionContext<TRow, V, TArgs>,
 ) => TResult | Promise<TResult>;
 
-export type { ActionResult, ProtectedAction };
+export type { ActionRefusalCode, ActionResult, ProtectedAction };
 
 /** `(...args, input, { approval }?)`; `args` is empty without the option. */
 export type ProtectedActionWithArgs<TArgs extends readonly unknown[], T> = (
@@ -392,10 +418,11 @@ export type NextPermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
   readonly getSnapshot: (query?: GetSnapshotQuery) => Promise<Snapshot>;
   /**
    * Resolves to the granted `Decision`. A denial first runs `onDenied` (the
-   * call's, else the factory's), then calls `unauthorized()` for an anonymous
-   * subject and `forbidden()` otherwise (`experimental.authInterrupts`), or
-   * `notFound()` for both with `interrupts: 'not-found'`; approval-required and
-   * boundary validation throw as from `assert`.
+   * call's, else the factory's), then the `outcomes` handler for its
+   * `AccessOutcome`, then calls `unauthorized()` for an anonymous subject and
+   * `forbidden()` otherwise (`experimental.authInterrupts`), or `notFound()`
+   * for both with `interrupts: 'not-found'`; approval-required and boundary
+   * validation throw as from `assert`.
    */
   readonly requirePermission: {
     <D>(

@@ -126,6 +126,7 @@ function isLocalShortCircuit(decision: Decision): boolean {
       case "relation-unavailable":
       case "tenant-mismatch":
       case "no-membership":
+      case "suspended":
       case "no-tenant":
       case "scope":
       case "expired-membership":
@@ -145,6 +146,7 @@ function isLocalShortCircuit(decision: Decision): boolean {
       case "unsupported":
       case "exceeds-creator":
       case "credential-policy":
+      case "membership-policy":
         return true;
       default: {
         const exhaustive: never = denial.reason;

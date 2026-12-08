@@ -82,7 +82,7 @@ Pass `approvalDelegations` (`memoryApprovalDelegationSource` or your table) and 
 
 ## Access reviews
 
-`startAccessReview` lists holders of a set of permissions. `decideAccessReviewItem` records keep or revoke. The application changes the role or membership, then marks the item applied. `accessReviewsHandler` serves the routes. See [access reviews](https://permdock.com/docs/concepts/access-reviews).
+`startAccessReview` lists holders of a set of permissions. `decideAccessReviewItem` records keep or revoke. The application changes the role or membership, then marks the item applied. `accessReviewsHandler` serves the routes. Pass `principals` for a `display` name on each item, and a `memberships` source with `lastUsed({ tenant, principals })` (Unix seconds by principal id) for `lastUsedAt`. `await accessSummary(permdock, principalId)` from `permdock` answers one member's memberships, roles and permissions in the caller's active tenant, or `null`; it lists and never grants, so gate the page with a permission of the app. See [access reviews](https://permdock.com/docs/concepts/access-reviews).
 
 ## Surfaces
 

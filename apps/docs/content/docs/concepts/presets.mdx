@@ -5,15 +5,15 @@ description: A preset is an archetype plus the features, auth, backend, framewor
 
 A preset describes a starting point: a SaaS archetype and the features and stack it runs on. [/create](https://permdock.com/create) builds one in the browser, `permdock init` writes it into a project, and the code that names it can be shared, opened and changed again.
 
-| Part         | Preset key     | `permdock init` flag | Choices                                                                                                                 |
-| ------------ | -------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Archetype    | `archetype`    | `--archetype`        | `b2b`, `agent`, `marketplace`, `api`, `internal`, `consumer`                                                            |
-| Features     | `features`     | `--feature`          | `tenancy`, `custom-roles`, `approvals`, `operations`, `decision-log`, `limits`, `plans`, `ownership`, `api-keys`, `rls` |
-| Auth         | `auth`         | `--auth`             | `custom`, `supabase`, `better-auth`, `clerk`, `jwt`                                                                     |
-| Backend      | `backend`      | `--backend`          | `memory`, `supabase`, `drizzle`, `prisma`                                                                               |
-| Framework    | `framework`    | `--framework`        | `next`, `hono`, `express`, `none`                                                                                       |
-| Integrations | `integrations` | `--integration`      | Agent runtimes `ai-sdk`, `mcp`; UI recipes `shadcn`, `react-native`                                                     |
-| Services     | `services`     | `--service`          | `cloud-decision-log`, `cloud-approvals`, `cloud-snapshots`, `cloud-hosted-grants`                                       |
+| Part         | Preset key     | `permdock init` flag | Choices                                                                                                                                |
+| ------------ | -------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Archetype    | `archetype`    | `--archetype`        | `b2b`, `agent`, `marketplace`, `api`, `internal`, `consumer`                                                                           |
+| Features     | `features`     | `--feature`          | `tenancy`, `custom-roles`, `approvals`, `operations`, `decision-log`, `limits`, `plans`, `ownership`, `api-keys`, `rls`, `invitations` |
+| Auth         | `auth`         | `--auth`             | `custom`, `supabase`, `better-auth`, `clerk`, `jwt`                                                                                    |
+| Backend      | `backend`      | `--backend`          | `memory`, `supabase`, `drizzle`, `prisma`                                                                                              |
+| Framework    | `framework`    | `--framework`        | `next`, `hono`, `express`, `none`                                                                                                      |
+| Integrations | `integrations` | `--integration`      | Agent runtimes `ai-sdk`, `mcp`; UI recipes `shadcn`, `react-native`                                                                    |
+| Services     | `services`     | `--service`          | `cloud-decision-log`, `cloud-approvals`, `cloud-snapshots`, `cloud-hosted-grants`                                                      |
 
 The /create steps, the preset keys and the `permdock init` flags read one catalogue, so they offer the same ids. `PRESET_DEFAULTS` holds the defaults both start from: `b2b`, `custom` auth, the `memory` backend and `next`, with no integrations or services. `PRESET_FLAGS` maps each key to its flag, and `presetFlags(preset)` returns the flags that select a preset.
 
@@ -43,6 +43,7 @@ const { code, files, dependencies, recipes, docs } = generatePreset(preset);
 | `src/session.ts`                                  | The caller: `currentUser()` returning `null` until wired with `custom` auth, so every check fails closed; `currentSubject()` through the provider's `subjectFrom*` otherwise, plus `src/auth.ts` for Better Auth                        |
 | Framework file                                    | `src/permdock/server.ts` (Next.js) or `src/server.ts` (Hono, Express, core)                                                                                                                                                             |
 | `src/operations.ts`, `src/agent.ts`, `src/mcp.ts` | With agent runtimes                                                                                                                                                                                                                     |
+| `src/invitations.ts`                              | With `invitations`: `decideInvitation` and `decideJoin` calls                                                                                                                                                                           |
 | `src/keys.ts`                                     | With `api-keys`: a `decideCredential` call                                                                                                                                                                                              |
 | `permdock.config.ts`                              | Always: `permissions`, `policy`, `operations` with agent runtimes, and `rls` with that feature                                                                                                                                          |
 

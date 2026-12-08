@@ -53,6 +53,7 @@ const permissions = definePermissions(
       restricted: { field: "restricted", stops: ["parent"] },
       version: "updatedAt",
       disclosure: "hide",
+      self: true,
     }),
   },
   { renamed: { "billing.invoice.view": "billing.invoice.read" } },
@@ -140,6 +141,7 @@ describe("policyFromCatalog structure", () => {
       parent: { field: "parentId", resource: "patient" },
       version: "updatedAt",
       disclosure: "hide",
+      self: true,
     });
     expect(
       rebuilt.grants.find(

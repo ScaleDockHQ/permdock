@@ -77,6 +77,7 @@ const CASES: readonly PresetInput[] = [
     auth: "better-auth",
     backend: "drizzle",
   },
+  { archetype: "consumer", features: ["invitations"] },
 ];
 
 /** Type-only stand-ins for the provider packages that are not dev dependencies. */
@@ -358,6 +359,95 @@ describe("generated presets", () => {
       expect(appModule.app).toBeDefined();
     }
     vi.unstubAllEnvs();
+  }, 120_000);
+});
+
+describe("the invitations feature", () => {
+  const preset = resolvePreset({
+    archetype: "consumer",
+    features: ["invitations"],
+  });
+
+  it("turns on organisations, writes invitations.ts and asks for the invite form", () => {
+    expect(preset.features).toContain("tenancy");
+    const generated = generatePreset(
+      resolvePreset({ ...preset, integrations: ["shadcn", "react-native"] }),
+    );
+    expect(generated.files.map((file) => file.path)).toContain(
+      "src/invitations.ts",
+    );
+    expect(generated.recipes).toContain("@permdock/invite-member-form");
+    expect(generated.docs).toContain("/docs/concepts/ownership");
+    const without = generatePreset(resolvePreset({ archetype: "consumer" }));
+    expect(without.files.map((file) => file.path)).not.toContain(
+      "src/invitations.ts",
+    );
+  });
+
+  it("keeps the code of every preset without it", () => {
+    expect(encodePreset(resolvePreset({ archetype: "b2b" }))).toBe(
+      "p1AAAAABMAAAAA",
+    );
+  });
+
+  it("lets a role that assigns invite, and the invitee join with a verified address", async () => {
+    writeCases();
+    const dir = path.join(OUT, name(preset), "src");
+    const {
+      policy,
+    }: { readonly policy: Parameters<typeof getPermDockSync>[0] } =
+      await import(path.join(dir, "policy.ts"));
+    const invitations: {
+      readonly decideInvite: (
+        permdock: unknown,
+        email: string,
+      ) => Promise<{ readonly outcome: string; readonly invitation?: unknown }>;
+      readonly decideAccept: (
+        permdock: unknown,
+        invitation: unknown,
+        identity: { readonly email: string; readonly emailVerified: boolean },
+      ) => Promise<{ readonly outcome: string; readonly membership?: unknown }>;
+    } = await import(path.join(dir, "invitations.ts"));
+    const user = (id: string, roles: readonly string[], orgId: string) =>
+      getPermDockSync(policy, { id, roles, orgId, plans: ["free"] });
+
+    const refused = await invitations.decideInvite(
+      user("u1", ["user"], "o1"),
+      "new@example.com",
+    );
+    expect(refused.outcome).toBe("denied");
+
+    const invited = await invitations.decideInvite(
+      user("a1", ["admin"], "o1"),
+      "New@Example.com",
+    );
+    expect(invited).toMatchObject({
+      outcome: "granted",
+      invitation: {
+        scope: "tenant",
+        id: "o1",
+        tenant: "o1",
+        roles: ["user"],
+        invitee: { email: "new@example.com" },
+        invitedBy: "a1",
+      },
+    });
+
+    const joiner = user("u9", [], "o2");
+    const unverified = await invitations.decideAccept(
+      joiner,
+      invited.invitation,
+      { email: "new@example.com", emailVerified: false },
+    );
+    expect(unverified.outcome).toBe("denied");
+    const joined = await invitations.decideAccept(joiner, invited.invitation, {
+      email: "new@example.com",
+      emailVerified: true,
+    });
+    expect(joined).toMatchObject({
+      outcome: "granted",
+      membership: { scope: "tenant", id: "o1", roles: ["user"] },
+    });
   }, 120_000);
 });
 

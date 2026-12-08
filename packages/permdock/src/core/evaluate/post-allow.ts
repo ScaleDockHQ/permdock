@@ -10,6 +10,7 @@ import {
   requiresStandIn,
 } from "../delegation.ts";
 import { resourceIdOf } from "../resource-ref.ts";
+import { suspensionFirst } from "../tenancy.ts";
 import { deniedWithAlternatives } from "./complete.ts";
 
 export function noAllowDecision(state: EvaluationState): Decision {
@@ -21,9 +22,10 @@ export function noAllowDecision(state: EvaluationState): Decision {
       : roles.global.unknown.length > 0 && roles.global.roles.length === 0
         ? "unknown-role"
         : "no-grant");
+  const listed = suspensionFirst(subject.principal, denials);
   return deniedWithAlternatives(
     state,
-    denials.length > 0 ? denials : [{ role: null, reason }],
+    listed.length > 0 ? listed : [{ role: null, reason }],
   );
 }
 

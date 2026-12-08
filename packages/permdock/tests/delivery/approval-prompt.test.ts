@@ -80,6 +80,26 @@ describe(approvalPrompt, () => {
     expect(Object.isFrozen(prompt.operation?.explanation)).toBe(true);
   });
 
+  it("names the requester with a display entry, and by id alone without one", () => {
+    const named = approvalPrompt(request, {
+      display: new Map([["u_2", { name: "Ben Okri" }]]),
+    });
+    expect(named.requester.principal).toStrictEqual({
+      id: "u_2",
+      name: "Ben Okri",
+    });
+    const other = approvalPrompt(request, {
+      display: new Map([["u_9", { name: "Someone else" }]]),
+    });
+    expect(other.requester.principal).toStrictEqual({ id: "u_2" });
+    expect(
+      approvalPrompt(
+        { ...request, subject: { principal: null } },
+        { display: new Map([["u_2", { name: "Ben Okri" }]]) },
+      ).requester.principal,
+    ).toBeNull();
+  });
+
   it("throws for a request that is no longer pending", () => {
     expect(() => approvalPrompt({ ...request, status: "approved" })).toThrow(
       TypeError,

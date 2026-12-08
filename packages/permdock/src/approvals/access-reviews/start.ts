@@ -3,6 +3,10 @@ import type { MembershipSource } from "../../core/interfaces.ts";
 import type { PermDock } from "../../core/permdock.ts";
 import type { Permission } from "../../core/permission-types.ts";
 import type { Grant, Policy } from "../../core/policy-types.ts";
+import type {
+  PrincipalDisplay,
+  PrincipalSource,
+} from "../../core/principal-source.ts";
 import type { Instant } from "../../core/time.ts";
 import type {
   AccessReview,
@@ -11,6 +15,8 @@ import type {
 } from "./types.ts";
 
 import { flattenGrantee } from "../../core/grantee.ts";
+import { lastUsedAt } from "../../core/last-used.ts";
+import { principalDisplay } from "../../core/principal-display.ts";
 import { dateAt } from "../../core/time.ts";
 import { AccessReviewError } from "./errors.ts";
 
@@ -35,6 +41,11 @@ export type AccessReviewOptions = {
    */
   readonly holders?: readonly AccessReviewHolder[];
   readonly complete?: boolean;
+  /**
+   * Lists the members when `holders` is omitted. On both paths its
+   * `lastUsed(query)` fills each item's `lastUsedAt`; a source without the
+   * method, or one that throws, leaves the items without it.
+   */
   readonly memberships?: MembershipSource;
   /** Scope name passed to `memberships.list`. Defaults to `tenant`. */
   readonly scope?: string;
@@ -49,6 +60,12 @@ export type AccessReviewOptions = {
    * is incomplete, because those holders cannot be listed from a tenant.
    */
   readonly policy?: Policy;
+  /**
+   * Read through `display(ids)` for each holder's `display` entry. A source
+   * without the method, or one that throws, leaves the items with the id
+   * alone.
+   */
+  readonly principals?: Pick<PrincipalSource, "display">;
   readonly now?: Instant;
 };
 
@@ -144,6 +161,8 @@ function itemsFrom(
   reviewId: string,
   holders: readonly AccessReviewHolder[],
   keys: ReadonlySet<string>,
+  display: ReadonlyMap<string, PrincipalDisplay>,
+  used: ReadonlyMap<string, string>,
 ): readonly AccessReviewItem[] {
   const seen = new Set<string>();
   const items: AccessReviewItem[] = [];
@@ -156,11 +175,15 @@ function itemsFrom(
       continue;
     }
     seen.add(id);
+    const shown = display.get(holder.principal);
+    const usedAt = used.get(holder.principal);
     items.push({
       v: 1,
       id,
       review: reviewId,
       principal: holder.principal,
+      ...(shown === undefined ? {} : { display: shown }),
+      ...(usedAt === undefined ? {} : { lastUsedAt: usedAt }),
       permission: holder.permission,
       via: holder.via,
       status: "pending",
@@ -213,9 +236,14 @@ export async function startAccessReview(
     status: "open",
     complete: listed.complete,
   };
+  const held = listed.holders.map((holder) => holder.principal);
+  const [display, used] = await Promise.all([
+    principalDisplay(options.principals, held),
+    lastUsedAt(options.memberships, tenant, held),
+  ]);
   await options.reviews.create(
     review,
-    itemsFrom(input.id, listed.holders, keys),
+    itemsFrom(input.id, listed.holders, keys, display, used),
   );
   return review;
 }

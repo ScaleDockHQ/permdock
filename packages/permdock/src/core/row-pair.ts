@@ -1,5 +1,8 @@
 import type { RowPair } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
+import type { Principal } from "./subject.ts";
+
+import { isForbiddenKey } from "./paths.ts";
 
 export function isRowPair(value: unknown): value is RowPair<unknown> {
   return (
@@ -26,6 +29,34 @@ export function rowValues(
     return { current: data.current, next: data.next };
   }
   return { current: data, next: data };
+}
+
+/**
+ * The row a rowless instance check on a `self` resource reads: the principal's
+ * id under `idField` and, when the first scope partitions the resource, the
+ * active tenant under `tenantField`. `undefined` keeps the check rowless: no
+ * principal, or a partitioned resource with no active tenant.
+ */
+export function selfRow(
+  principal: Principal | null | undefined,
+  idField: string,
+  tenantField: string | undefined,
+): Readonly<Record<string, string>> | undefined {
+  if (
+    principal === null ||
+    principal === undefined ||
+    isForbiddenKey(idField)
+  ) {
+    return undefined;
+  }
+  if (tenantField === undefined) {
+    return Object.freeze({ [idField]: principal.id });
+  }
+  const tenant = principal.tenant;
+  if (tenant === undefined || isForbiddenKey(tenantField)) {
+    return undefined;
+  }
+  return Object.freeze({ [tenantField]: tenant, [idField]: principal.id });
 }
 
 /**
