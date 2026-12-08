@@ -370,6 +370,29 @@ create policy ok on public.t for select using (owner_id = (select auth.uid()));
     });
   });
 
+  describe("PD106 outside a comparison", () => {
+    it("leaves a key cast to text in a select list, a jsonb key or an into alone", () => {
+      const cwd = project({
+        "supabase/schemas/a.sql": `
+create function public.f() returns void language plpgsql as $$
+declare v text;
+begin
+  select jsonb_object_agg(f.organization_id::text, f.flags) into v from public.f f;
+  select m.id::text into v from public.m m;
+  perform set_config('app.id', l."id"::text, true);
+  perform 1 from public.t where 'x' in (select t.id::text from public.t);
+  perform 1 from public.t where l."id"::text = any (v);
+end $$;
+create policy p on public.t for select using ('x' = t.owner_id::text);
+`,
+      });
+      expect(targets(pd106(cwd, NONE, nodeFiles))).toStrictEqual([
+        "supabase/schemas/a.sql:9",
+        "supabase/schemas/a.sql:11",
+      ]);
+    });
+  });
+
   describe("PD106 on PermDock's own helpers", () => {
     it("leaves the helpers a declarative sync copied into a migration alone", () => {
       const golden = readFileSync(

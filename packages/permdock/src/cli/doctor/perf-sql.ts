@@ -435,7 +435,16 @@ export function pd105(
   });
 }
 
-const TEXT_CAST = /(?:^|[^\w"])[\w."]*id"?\s*::\s*text\b/giu;
+const KEY_TEXT = String.raw`[\w."]*id"?\s*::\s*text\b`;
+/**
+ * A key column cast to text on either side of a comparison: `=`, `<>`, `in
+ * (...)`, `= any (...)`. A cast in a select list, a `jsonb` key or an `into`
+ * reads the value and leaves the index alone.
+ */
+const TEXT_CAST = new RegExp(
+  String.raw`(?:^|[^\w"])(?:${KEY_TEXT}\s*(?:=|<>|!=|\bin\s*\(|\bis\s+(?:not\s+)?distinct\s+from\b)|(?:=|<>|!=|\bin\s*\(\s*(?!select\b)|\bis\s+(?:not\s+)?distinct\s+from)\s*${KEY_TEXT})`,
+  "giu",
+);
 
 /**
  * A `create function` in the PermDock helper schema: PermDock's own helper,
