@@ -291,6 +291,41 @@ export function testDirectoryStore(
     expect(await store.groupsFor(home, created.id)).toStrictEqual([]);
   });
 
+  it("answers the groups that hold a group as a member, which nestedGroups reads", async () => {
+    const stamp = { created: "", lastModified: "" };
+    const member = await store.putUser(home, {
+      id: "",
+      userName: "nell",
+      externalId: "00u_nested",
+      active: true,
+      meta: stamp,
+    });
+    const team = await store.putGroup(home, {
+      id: "g_nested_team",
+      displayName: "Nested team",
+      members: [{ value: member.id }],
+      roles: ["editor"],
+      meta: stamp,
+    });
+    const department = await store.putGroup(home, {
+      id: "g_nested_department",
+      displayName: "Nested department",
+      members: [{ value: team.id }],
+      roles: ["viewer"],
+      meta: stamp,
+    });
+    expect(await store.groupsFor(home, team.id)).toStrictEqual([
+      expect.objectContaining({ id: department.id }),
+    ]);
+    expect(await store.groupsFor(other, team.id)).toStrictEqual([]);
+    const source = directoryMembershipSource(store, { nestedGroups: true });
+    expect(
+      (await source.membershipsFor({ id: "00u_nested" }, { tenant: home })).map(
+        (membership) => membership.via,
+      ),
+    ).toStrictEqual([`group:${team.id}`, `group:${department.id}`]);
+  });
+
   it("ends sessions when scimHandler deactivates a user in this store", async () => {
     const feed = memoryRevocationFeed();
     const seen: RevocationEvent[] = [];
