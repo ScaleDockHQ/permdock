@@ -7,7 +7,7 @@ description: The permdock/better-supabase entry fills better-supabase's authoriz
 
 The entry needs `better-supabase` 0.100.0 or later as a peer (`>=0.100.0`), the first release whose config accepts every field `authorizationProvider` fills ([decision 0094](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0094-better-supabase-0-100-0-floor.md)). An older release rejects the config with "Invalid key" on `functions.idsReaching` or `versions.bump`. The range has no upper bound: CI validates the provider against the config schema of 0.100.0 and of the catalog pin on every pull request, and a daily job tests the newest release. Coming from 0.58 to 0.84, run `better-supabase gen` and `better-supabase upgrade`, then a schema diff. Before you deploy 0.61 or later, give each API key the scopes it needs: a key holds only the permissions its scopes map to, and a key with no scopes holds none ([0.61.0 changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)). An app older than 0.58 follows better-supabase's [0.57 to 0.58 guide](https://bettersupabase.com/docs/migration/0.57-to-0.58) first: run `better-supabase codemod naming` and the other codemods it lists.
 
-The repository pins better-supabase 0.101.0. From 0.101.0 the policies better-supabase generates over `tenant_ids_with` read `column = any(array(select ...))`, the form PermDock's own policies use, so the tenant column's index narrows the scan. Run `better-supabase upgrade` and a schema diff to recreate them, and rewrite any hand-written policy that doctor BS246 reports in the `in (select ...)` form. The array form needs an index that leads with the tenant column; BS247 names a table without one.
+The repository pins better-supabase 0.102.0. From 0.101.0 the policies better-supabase generates over `tenant_ids_with` read `column = any(array(select ...))`, the form PermDock's own policies use, so the tenant column's index narrows the scan. Run `better-supabase upgrade` and a schema diff to recreate them, and rewrite any hand-written policy that doctor BS246 reports in the `in (select ...)` form. The array form needs an index that leads with the tenant column; BS247 names a table without one.
 
 Everything on the [Supabase page](/docs/adapters/supabase) still applies: the hook, the helpers and the claims are the same with or without better-supabase.
 
@@ -1524,7 +1524,7 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 
 ## Example app
 
-`apps/examples/next-better-supabase`: better-supabase on Next.js 16.4 with Cache Components. It runs on the catalog pin, better-supabase 0.101.0.
+`apps/examples/next-better-supabase`: better-supabase on Next.js 16.4 with Cache Components. It runs on the catalog pin, better-supabase 0.102.0.
 
 - `better-supabase.config.ts` passes `authorizationProvider` the example's `permdock.manifest.json` and `permissions.catalog.json` with `tables`, `widened` and `sharedFunctions`, sets `blocks.permissions.model: "provider"`, and sets `canAssign` to `false` because its membership tables are service-only.
 - `src/lib/supabase/server.ts` passes `authorizer({ policy, memberships, version, intent })`, `authorizationHooks({ policy, widened })` and the shared `versions` cache to `createNext`. `memberships` comes from the generated source factory, `version` is `authzVersion({ query })`, and `intent` makes a `read`, `list` or `view` permission `read` and every other check `write`. `src/proxy.ts` calls `bsb.proxy` and `mayAccess`.

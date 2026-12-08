@@ -104,9 +104,6 @@ export default defineConfig({
       // BS601: `@chat-adapter/catalog` 4.42 and `@workflow/world` 5.0 are transitive and
       // inside the release-age window of the ranges 0.53 asks for.
       // BS705: supabase:check runs permdock doctor before this, at its own threshold.
-      // BS428: pg_get_expr prints ::text on a text argument, and the doctor's call
-      // pattern stops before the cast, so quote_overviews and role_permissions
-      // look like they check no key. Both policies pass permitted_organization_ids_by_permission.
       // BS320: the sample does not install the sessions block's restrictive
       // session_active() policy. Table access is the PermDock policies.
       // BS408: the hook fills `features` from public.feature_claims.
@@ -116,8 +113,6 @@ export default defineConfig({
       // member_team_ids_of would make that function return no rows.
       // BS507: the sample has no outbox worker that builds an action registry.
       // BS647: the quote overview cache is in-process; the sample runs one instance.
-      // BS716: reports the host, not the project. On a CI runner it counts the empty
-      // folders that `supabase stack destroy` leaves in ~/.supabase/stacks as a warning.
       ignore: [
         "BS107",
         "BS243",
@@ -125,12 +120,10 @@ export default defineConfig({
         "BS408",
         "BS411",
         "BS417",
-        "BS428",
         "BS507",
         "BS601",
         "BS647",
         "BS705",
-        "BS716",
       ],
     },
   },

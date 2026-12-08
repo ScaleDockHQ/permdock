@@ -98,11 +98,12 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0090](./0090-better-supabase-0-99-0-pin-and-release-age.md)      | Superseded by 0092: better-supabase 0.99.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0089       |
 | [0091](./0091-supabase-cli-3-5-0-pin.md)                          | CI runs the Supabase CLI 3.5.0 pin; the floor stays 3.2.0, superseding 0081                                                          |
 | [0092](./0092-better-supabase-0-100-0-pin-and-release-age.md)     | Superseded by 0093: better-supabase 0.100.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0090      |
-| [0093](./0093-better-supabase-0-101-0-pin-and-release-age.md)     | better-supabase 0.101.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0092                          |
+| [0093](./0093-better-supabase-0-101-0-pin-and-release-age.md)     | Superseded by 0100: better-supabase 0.101.0 is the catalog pin and skips the release age; the floor stays 0.87.0, amending 0092      |
 | [0094](./0094-better-supabase-0-100-0-floor.md)                   | better-supabase 0.100.0 is the peer floor, checked against its own config schema, superseding the floor of 0080 and 0093             |
 | [0095](./0095-plain-supabase-path-floors-and-active-tenant.md)    | The plain Supabase path has tested floors, a real-stack CI job and a default active tenant                                           |
 | [0096](./0096-array-form-for-generated-set-tests.md)              | Generated policies test a column against a set with `= any(array(...))`                                                              |
 | [0097](./0097-official-supabase-package-policy.md)                | Each official Supabase package is a runtime peer, a lazy CLI peer, generated code only, or a dev-time type pin                       |
 | [0098](./0098-supabase-config-reader.md)                          | The CLI reads the Supabase config with its own synchronous reader, not `@supabase/config`                                            |
 | [0099](./0099-no-shared-sql-facts-with-better-supabase.md)        | PermDock keeps its own SQL facts and does not read better-supabase's                                                                 |
+| [0100](./0100-better-supabase-0-102-0-pin-and-release-age.md)     | better-supabase 0.102.0 is the catalog pin and skips the release age; the floor stays 0.100.0, amending 0093                         |
 | [0101](./0101-docs-playground-evaluation.md)                      | The docs playground evaluates in the browser and generates helper SQL in a bounded route                                             |

@@ -4,6 +4,8 @@ Requests for the better-supabase repository that a PermDock change waits on. Eac
 
 ## BS428 and BS429 read the policies the database stores
 
+Status: closed in better-supabase 0.102.0 (better-supabase #1286). The reply: BS428 already accepted `::text`, `::pg_catalog.text` and `::character varying` on main, and the remaining gap was permission literals in parentheses and with chained casts. Checked on 0.102.0 against the next-better-supabase stack: 0.100.0 reports BS428 on `quote_overviews`, whose policy passes `'quotes.list'::text`, and 0.102.0 reports no BS428 finding, so the example no longer ignores the rule (decision 0100).
+
 Needs: nothing from PermDock. Found by `node scripts/centrakit-dry-run.ts --stack` on the CentraKit copy with better-supabase 0.85.0: BS428 reports `its select policies check []` for all 28 `tenant` tables, though `pg_policies.qual` holds `permdock.permitted_organization_ids_by_permission('asset.read'::text)`.
 
 ```text
