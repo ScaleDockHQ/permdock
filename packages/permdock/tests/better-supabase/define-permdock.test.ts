@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, expectTypeOf, it } from "vitest";
 
+import type { MembershipSource } from "../../src/core/interfaces.ts";
 import type { PermDock } from "../../src/core/permdock.ts";
 import type { Principal } from "../../src/core/subject.ts";
 import type { VocabularyOf } from "../../src/core/type-helpers.ts";
@@ -13,6 +14,7 @@ import {
   resource,
   role,
 } from "../../src/index.ts";
+import { definePermDock as defineSupabase } from "../../src/supabase/index.ts";
 
 const permissions = definePermissions({
   post: resource({ actions: ["read"] }),
@@ -38,6 +40,105 @@ const tenantPolicy = definePolicy(tenantPermissions, {
   ],
   subject: (user: Principal) => user,
 });
+
+const orgPermissions = definePermissions({
+  project: resource({
+    actions: ["update"],
+    relations: {
+      organization: { field: "organization_id", memberOf: "organization" },
+    },
+  }),
+});
+const orgPolicy = definePolicy(orgPermissions, {
+  scopes: { organization: { key: "organization_id" } },
+  roles: [
+    role("member", [allow(orgPermissions.project.update)], {
+      on: "organization",
+    }),
+  ],
+  subject: (user: Principal) => user,
+});
+
+const orgA = "0d8c5a2e-3f4b-4c6d-8e9f-a1b2c3d4e5f6";
+const orgB = "7e6d5c4b-3a29-4817-9605-f4e3d2c1b0a9";
+
+/**
+ * Claims in the shape the generated custom access token hook writes: Supabase
+ * Auth's own claims, then `tenant_id`, the compact `memberships` claim (`s`
+ * scopes, `r` roles, `e` rows of scope index, 22 character id, via index or -1,
+ * role indexes) and `authz_ver`.
+ */
+const hookClaims = {
+  aud: "authenticated",
+  exp: 1_900_000_000,
+  iat: 1_899_996_400,
+  iss: "http://127.0.0.1:54321/auth/v1",
+  sub: "5f0c1d2e-3a4b-4c5d-8e6f-7a8b9c0d1e2f",
+  email: "alice@example.com",
+  phone: "",
+  app_metadata: { provider: "email", providers: ["email"] },
+  user_metadata: {},
+  role: "authenticated",
+  aal: "aal1",
+  amr: [{ method: "password", timestamp: 1_899_996_400 }],
+  session_id: "4e3d2c1b-0a99-4877-8665-5f4e3d2c1b0a",
+  is_anonymous: false,
+  tenant_id: orgA,
+  memberships: {
+    s: ["organization"],
+    r: ["member"],
+    e: [[0, "DYxaLj9LTG2On6Gyw9Tl9g", -1, 0]],
+  },
+  authz_ver: 1,
+} as const;
+
+/**
+ * The same user after the hook ran out of claim budget: the claim keeps only
+ * the active tenant's row and sets the marker, and the source holds the rest.
+ */
+const truncatedClaims = { ...hookClaims, memberships_truncated: true } as const;
+
+/** Every membership of the user, read only when the claim is truncated. */
+function membershipSource(reads: string[]): MembershipSource {
+  return {
+    name: "test",
+    claimsFirst: true,
+    membershipsFor: (_principal, options) => {
+      reads.push(options.reason ?? "");
+      return [orgA, orgB].map((id) => ({
+        scope: "organization",
+        id,
+        roles: ["member"],
+      }));
+    },
+  };
+}
+
+type FromClaims = (
+  claims: Readonly<Record<string, unknown>> | null,
+  query?: { readonly tenant?: string },
+) => Promise<PermDock<VocabularyOf<typeof orgPolicy>>>;
+
+/** `fromClaims` of each entry's `definePermDock`, over one membership source. */
+const fromClaimsOf: readonly (readonly [
+  string,
+  (memberships: MembershipSource) => FromClaims,
+])[] = [
+  [
+    "permdock/better-supabase",
+    (memberships) => {
+      const app = definePermDock(orgPolicy, { memberships });
+      return (claims, query) => app.fromClaims(claims, query);
+    },
+  ],
+  [
+    "permdock/supabase",
+    (memberships) => {
+      const app = defineSupabase(orgPolicy, { memberships });
+      return (claims, query) => app.fromClaims(claims, query);
+    },
+  ],
+];
 
 /** Admin in `org0`, viewer in every other organisation. */
 function commerceUser(count: number): Principal {
@@ -81,11 +182,11 @@ describe(definePermDock, () => {
   });
 
   it("builds an instance from claims, a subject and a permission map", async () => {
-    const app = definePermDock(policy, {
-      claims: { id: "user.id", roles: "user.roles" },
-    });
+    const app = definePermDock(policy);
     const granted = await app.fromClaims({
-      user: { id: "u1", roles: ["member"] },
+      sub: "u1",
+      role: "authenticated",
+      user_role: "member",
     });
     expect(granted.can(permissions.post.read, { id: "p1" })).toBe(true);
     const server = await app.server({
@@ -104,6 +205,24 @@ describe(definePermDock, () => {
     expect(next.authorization).toBe(next.authorizer);
     expect(next.versions).toBe(app.next().versions);
   });
+
+  it.each(fromClaimsOf)(
+    "decodes the hook's claims as permdock/supabase does, from %s",
+    async (_, define) => {
+      const reads: string[] = [];
+      const fromClaims = define(membershipSource(reads));
+      const update = orgPermissions.project.update;
+      const member = await fromClaims(hookClaims);
+      expect(member.can(update, { organization_id: orgA })).toBe(true);
+      expect(member.can(update, { organization_id: orgB })).toBe(false);
+      expect(reads).toStrictEqual([]);
+      const truncated = await fromClaims(truncatedClaims, { tenant: orgB });
+      expect(truncated.can(update, { organization_id: orgB })).toBe(true);
+      expect(reads).toStrictEqual(["truncated"]);
+      const anonymous = await fromClaims(null);
+      expect(anonymous.can(update, { organization_id: orgA })).toBe(false);
+    },
+  );
 
   it("builds one tenant's snapshot that grows under 100 bytes per membership", async () => {
     const app = definePermDock(tenantPolicy);
