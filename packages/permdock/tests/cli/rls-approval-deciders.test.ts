@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
@@ -48,6 +49,10 @@ const deciders = {
     resource: "time-entry",
   },
 };
+
+/** The SHA-256 of the deciders above, as written before `chain` existed. */
+const GOLDEN_SHA256 =
+  "f73613675a0ba0d82febefa1ecd8597e84cca3d87e048dd8ca1e74b3646270e3";
 
 function generated(
   approvals: Record<string, unknown>,
@@ -216,5 +221,102 @@ describe("rls.approvals.deciders", () => {
         deciders: { leave: { ...deciders.time_off, match: { kind: [] } } },
       }),
     ).toThrow(/has a `match`/u);
+  });
+
+  const staff = {
+    table: "public.staff",
+    reportsTo: "reports_to",
+    user: "user_id",
+    tenant: "organization_id",
+  };
+  const fromStaff = {
+    table: "public.absences",
+    requester: { column: "staff_id", table: "public.staff", user: "user_id" },
+    tenant: "organization_id",
+    resource: "leave",
+  };
+
+  it("walks a chain of rows from the requester's own row when it sets chain", async () => {
+    const sql = generated({
+      managers: lines,
+      deciders: { absence: { ...fromStaff, chain: staff } },
+    });
+    const many = sql.indexOf(
+      'create or replace function "permdock".permdock_absence_decides_many(p_ids uuid[])',
+    );
+    const single = sql.indexOf(
+      'create or replace function "permdock".permdock_absence_decides(p_id uuid)',
+    );
+    expect(many).toBeGreaterThan(-1);
+    expect(single).toBeGreaterThan(many);
+    expect(sql).toContain(
+      'select coalesce(p_id = any ("permdock".permdock_absence_decides_many(array[p_id])), false)',
+    );
+    expect(sql).toContain(
+      'join "public"."staff" b on b."id" = s."reports_to" and b."organization_id" = s."organization_id"',
+    );
+    expect(sql).toContain("where u.depth < 8");
+    expect(sql).toContain('and b."user_id" is distinct from r.requester');
+    expect(sql).not.toContain("permdock_request_approver_ids(o.");
+    expect(await parsed(sql)).toBeGreaterThan(4);
+  });
+
+  it("walks as deep as depth says and skips inactive managers", () => {
+    const sql = generated({
+      managers: lines,
+      deciders: {
+        absence: {
+          ...fromStaff,
+          depth: 20,
+          chain: { ...staff, active: { status: "status", inactive: ["left"] } },
+        },
+      },
+    });
+    expect(sql).toContain("where u.depth < 20");
+    expect(sql).toContain(`(b."status" is null or b."status" not in ('left'))`);
+  });
+
+  it("leaves covers out of the chain walk without delegations", () => {
+    const sql = generated(
+      {
+        managers: lines,
+        deciders: { absence: { ...fromStaff, chain: staff } },
+      },
+      false,
+    );
+    expect(sql).not.toContain("approval_delegations");
+  });
+
+  it("keeps the output of entries without chain byte for byte", () => {
+    const sql = generated({ managers: lines, deciders });
+    expect(createHash("sha256").update(sql).digest("hex")).toBe(GOLDEN_SHA256);
+  });
+
+  it("refuses a chain or depth it cannot walk", () => {
+    const one = (entry: Record<string, unknown>) => () =>
+      generated({ managers: lines, deciders: { absence: entry } });
+    expect(one({ ...fromStaff, requester: "user_id", chain: staff })).toThrow(
+      /requester` must be \{ column, table: 'public.staff', user \}/u,
+    );
+    expect(
+      one({ ...fromStaff, chain: { ...staff, table: "public.people" } }),
+    ).toThrow(/pointing at that table's id/u);
+    expect(
+      one({ ...fromStaff, chain: { ...staff, tenant: undefined } }),
+    ).toThrow(/needs `chain.tenant`/u);
+    expect(one({ ...fromStaff, chain: { table: "public.staff" } })).toThrow(
+      /has a `chain` that is not/u,
+    );
+    expect(one({ ...fromStaff, depth: 20 })).toThrow(
+      /sets `depth` without `chain`/u,
+    );
+    for (const depth of [0, 33, 2.5, "20"]) {
+      expect(one({ ...fromStaff, chain: staff, depth })).toThrow(
+        /`depth` that is not a whole number from 1 to 32/u,
+      );
+    }
+    expect(
+      one({ ...fromStaff, chain: { ...staff, active: { status: "s" } } }),
+    ).toThrow(/deciders.absence.chain.active needs \{ status \}/u);
   });
 });

@@ -111,6 +111,39 @@ export type RlsApprovalDecider = {
   readonly resource?: string;
   /** Only rows whose column equals the value, or one of the values. */
   readonly match?: Readonly<Record<string, string | readonly string[]>>;
+  /**
+   * Walk the requester's own row up a self-referencing manager column instead
+   * of the user edges of `rls.approvals.managers`, so a requester or a manager
+   * in the middle of the chain without a user account does not end the walk.
+   * Each row up the chain resolves to its user at the end; a row without one
+   * decides nothing but passes the walk on. `requester` must be the object form
+   * pointing at `table`.
+   */
+  readonly chain?: RlsApprovalDeciderChain;
+  /**
+   * How many steps up `chain` the walk goes. Default 8, the depth of the
+   * user-edge walk; at most 32. Needs `chain`.
+   */
+  readonly depth?: number;
+};
+
+/** `rls.approvals.deciders.<name>.chain`: the table the walk follows. */
+export type RlsApprovalDeciderChain = {
+  /** `table` or `schema.table`; the table `requester` points at. */
+  readonly table: string;
+  /** The row's own id column. Default `id`. */
+  readonly id?: string;
+  /** The column holding the id of the manager's row in the same table. */
+  readonly reportsTo: string;
+  /** The column holding the row's user id; null for a row without an account. */
+  readonly user: string;
+  /**
+   * The tenant column. Required when the decider has `tenant`: each step stays
+   * in its row's tenant.
+   */
+  readonly tenant?: string;
+  /** Which manager rows count; an inactive manager ends the walk. */
+  readonly active?: RlsApprovalManagerActive;
 };
 
 /**

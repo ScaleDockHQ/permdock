@@ -17,6 +17,7 @@ export type {
 export type {
   RlsApiKeys,
   RlsApprovalDecider,
+  RlsApprovalDeciderChain,
   RlsApprovalDeciderRequester,
   RlsApprovalManagerEdgeRows,
   RlsApprovalManagerEdges,
