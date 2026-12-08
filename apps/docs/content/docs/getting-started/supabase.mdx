@@ -24,9 +24,19 @@ pnpm add -D supabase
 pnpm exec supabase init
 ```
 
-`@supabase/server` 1.0.0 declares `@supabase/supabase-js ^2.0.0` but imports `@supabase/supabase-js/cors`, which supabase-js ships from 2.95.0. The three Supabase packages are optional peers of `permdock` with these floors, so pnpm warns about an older release.
+`@supabase/server` 1.0.0 declares `@supabase/supabase-js ^2.0.0` but imports `@supabase/supabase-js/cors`, which supabase-js ships from 2.95.0.
 
 `supabase init` on CLI 3 writes `supabase/config.jsonc`. Other pages show the Supabase settings as `config.toml` sections; the keys are the same in JSON.
+
+## Start from init
+
+`permdock init` writes a working starting point for this path:
+
+```bash
+pnpm exec permdock init --auth supabase --backend supabase --feature rls --framework none
+```
+
+It writes `src/permissions.ts`, `src/policy.ts`, `src/permdock.ts` (`postgrestSources` over `createAdminClient()` from `@supabase/server/core`), `src/session.ts` (`verifyAuth`), `permdock.config.ts` with `supabase.hook.api: {}`, and table files under `supabase/schemas/public/tables/`, and prints the install lines, including `jiti` for the CLI. Its tables are named `org_members` and `org_id`; the rest of this page builds the same layout by hand with `organization_members` and `organization_id`, as the example does, so each file is explained once.
 
 ## Tables
 
@@ -152,7 +162,7 @@ export default defineConfig({
           roles: "role",
         }),
       ],
-      api: { schema: "public" },
+      api: {},
     },
   },
   plugins: [supabase({ seeds: { out: "supabase/migrations/" } })],
@@ -160,7 +170,7 @@ export default defineConfig({
 ```
 
 - `split` writes the helpers, indexes, policies and hook as schema files under `supabase/schemas/` and the `role_permissions` rows as a data migration.
-- `supabase.hook.api` adds `public.permdock_subject_for` and the other read wrappers, which the server code calls through PostgREST. PostgREST serves `public` and `graphql_public` by default; without `api`, the reads go to the `permdock` schema and fail with `PGRST106` ([PD159](/docs/cli/doctor#pd159-postgrest-sources-that-cannot-reach-their-schema)).
+- `supabase.hook.api: {}` writes `public.permdock_subject_for`, `public.permdock_members_of` and `public.permdock_authz_version_for`, wrappers over the `permdock` schema in `public`, which PostgREST serves. The server code reaches the `permdock` schema through them, so you do not add `permdock` to the exposed schemas in the API settings. Without `api`, the reads go to the `permdock` schema and fail with `PGRST106` ([PD159](/docs/cli/doctor#pd159-postgrest-sources-that-cannot-reach-their-schema)).
 - In a monorepo where another package depends on better-supabase, add `betterSupabase: { enabled: false }`, or the hook takes better-supabase's broadcast topic.
 
 ## Generate and apply
@@ -207,10 +217,7 @@ const admin = () =>
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-export const app = definePermDock(policy, {
-  client: admin,
-  api: { schema: "public" },
-});
+export const app = definePermDock(policy, { client: admin, api: {} });
 ```
 
 `app.fromClient(supabase)` takes a supabase-js or `@supabase/ssr` client and verifies its session with `auth.getClaims`. `app.fromClaims(claims)` takes claims another library verified, such as `ctx.jwtClaims` in a `@supabase/server` handler:

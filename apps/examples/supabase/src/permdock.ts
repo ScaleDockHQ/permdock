@@ -30,10 +30,7 @@ export function adminClient(env: SupabaseEnv) {
  * and `public.permdock_authz_version_for`, which PostgREST exposes.
  */
 export function permdockFor(env: SupabaseEnv) {
-  return definePermDock(policy, {
-    client: () => adminClient(env),
-    api: { schema: "public" },
-  });
+  return definePermDock(policy, { client: () => adminClient(env), api: {} });
 }
 
 export type AppPermDock = ReturnType<typeof permdockFor>;

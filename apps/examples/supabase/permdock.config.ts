@@ -30,7 +30,7 @@ export default defineConfig({
         }),
       ],
       // Wrappers in `public`, which PostgREST exposes, for postgrestSources.
-      api: { schema: "public" },
+      api: {},
     },
   },
   plugins: [supabase({ seeds: { out: "supabase/migrations/" } })],
