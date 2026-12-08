@@ -65,6 +65,7 @@ import { pd125 } from "./pg-topo.ts";
 import { pd131 } from "./policy-count.ts";
 import { policyRule } from "./policy-rules.ts";
 import { pd017, pd019, pd021, pd024, pd026, pd033, pd035 } from "./policy.ts";
+import { pd159 } from "./postgrest-schema.ts";
 import { pd083 } from "./postgrest.ts";
 import { pd058, pd084, pd102 } from "./powersync.ts";
 import { pd005, pd006, pd009, pd012, pd022, pd028, pd040 } from "./project.ts";
@@ -248,6 +249,11 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     code: "PD083",
     groups: ["supabase"],
     run: (project) => pd083(project.cwd, project.config, project.sources()),
+  },
+  {
+    code: "PD159",
+    groups: ["supabase"],
+    run: (project) => pd159(project.cwd, project.config, project.sources()),
   },
   {
     code: "PD005",
