@@ -102,3 +102,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0094](./0094-better-supabase-0-100-0-floor.md)                   | better-supabase 0.100.0 is the peer floor, checked against its own config schema, superseding the floor of 0080 and 0093             |
 | [0097](./0097-official-supabase-package-policy.md)                | Each official Supabase package is a runtime peer, a lazy CLI peer, generated code only, or a dev-time type pin                       |
 | [0098](./0098-supabase-config-reader.md)                          | The CLI reads the Supabase config with its own synchronous reader, not `@supabase/config`                                            |
+| [0099](./0099-no-shared-sql-facts-with-better-supabase.md)        | PermDock keeps its own SQL facts and does not read better-supabase's                                                                 |
