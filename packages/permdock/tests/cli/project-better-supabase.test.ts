@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -283,6 +283,50 @@ describe("readConfig with a better-supabase config", () => {
       rmSync(failing, { recursive: true, force: true });
       rmSync(loading, { recursive: true, force: true });
       rmSync(named, { recursive: true, force: true });
+    }
+  });
+});
+
+describe("readConfig beside a better-supabase workspace package", () => {
+  it("keeps PermDock's own hook defaults with betterSupabase.enabled false", async () => {
+    const root = mkdtempSync(join(tmpdir(), "permdock-bs-sibling-"));
+    try {
+      writeFileSync(
+        join(root, "package.json"),
+        JSON.stringify({ private: true }),
+      );
+      writeFileSync(
+        join(root, "pnpm-workspace.yaml"),
+        "packages:\n  - apps/*\n",
+      );
+      const plain = (name: string, options: string): string => {
+        const dir = join(root, "apps", name);
+        mkdirSync(dir, { recursive: true });
+        writeFileSync(
+          join(dir, "package.json"),
+          dependsOn("@supabase/supabase-js"),
+        );
+        writeFileSync(
+          join(dir, "permdock.config.mjs"),
+          `export default { ${options} supabase: { hook: {} } };\n`,
+        );
+        return dir;
+      };
+      mkdirSync(join(root, "apps/with-bsb"), { recursive: true });
+      writeFileSync(
+        join(root, "apps/with-bsb/package.json"),
+        dependsOn("better-supabase"),
+      );
+      const detected = await readConfig(plain("detected", ""));
+      expect(detected.config.supabase?.hook?.broadcast).toMatchObject({
+        topic: BETTER_SUPABASE_AUTHZ_TOPIC,
+      });
+      const own = await readConfig(
+        plain("own", "betterSupabase: { enabled: false },"),
+      );
+      expect(own.config.supabase?.hook?.broadcast).toBeUndefined();
+    } finally {
+      rmSync(root, { recursive: true, force: true });
     }
   });
 });
