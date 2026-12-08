@@ -1,4 +1,4 @@
-import { deparse, parse } from "pgsql-parser";
+import { parse } from "pgsql-parser";
 
 import type { RlsFunctionMapping, RlsMemberships } from "../types.ts";
 import type { RolePermission } from "./helpers.ts";
@@ -6,6 +6,7 @@ import type { ImportedGrant } from "./import-ast.ts";
 
 import { isRecord } from "../../core/compact.ts";
 import { escapeSqlIdent } from "../../core/sql.ts";
+import { deparseExpression } from "../sql/deparse.ts";
 import { FIELD_VIEWS } from "./fields.ts";
 import { helperGrants } from "./import-ast.ts";
 
@@ -224,9 +225,8 @@ async function grantsOf(
   if (expr === undefined) {
     return [];
   }
-  // SAFETY: expr is a node from pgsql-parser's own parse tree, which deparse accepts.
   return helperGrants(
-    await deparse(expr as Parameters<typeof deparse>[0]),
+    await deparseExpression(expr, "field view mask"),
     memberships,
     functions,
     seeds,

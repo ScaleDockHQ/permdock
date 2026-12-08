@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { deparse } from "pgsql-parser";
 
 import type { CommandResult } from "../core/result.ts";
 import type { SqlConnect } from "../pg.ts";
@@ -19,6 +18,7 @@ import {
 import { pgConnector } from "../pg.ts";
 import { SqlSyntaxError, parseSqlFile, readPolicy } from "../sql/ast.ts";
 import { parseMembershipsFlag } from "../sql/context.ts";
+import { deparseExpression } from "../sql/deparse.ts";
 import { conditionFromAst, helperGrants } from "./import-ast.ts";
 import { mapRoleValues } from "./import-membership.ts";
 import { fingerprintSql } from "./import-nodes.ts";
@@ -50,13 +50,13 @@ type CatalogEntry = {
   readonly grants?: readonly ImportedGrant[];
 };
 
-async function deparseExpr(expr: unknown): Promise<string | undefined> {
-  if (expr === undefined) {
-    return undefined;
-  }
-  // SAFETY: readPolicy takes expr from pgsql-parser's own parse tree, which deparse accepts.
-  const text = await deparse(expr as Parameters<typeof deparse>[0]);
-  return text;
+function deparseExpr(
+  expr: unknown,
+  where: string,
+): Promise<string | undefined> {
+  return expr === undefined
+    ? Promise.resolve(undefined)
+    : deparseExpression(expr, where);
 }
 
 /** The `create policy` statements of a SQL dump, one per command they name. */
@@ -67,8 +67,9 @@ async function splitPolicies(sql: string): Promise<ImportedPolicy[]> {
     if (policy === undefined) {
       continue;
     }
-    const using = await deparseExpr(policy.using);
-    const check = await deparseExpr(policy.check);
+    const where = `policy ${policy.name} on ${policy.schema}.${policy.table}`;
+    const using = await deparseExpr(policy.using, `${where} using`);
+    const check = await deparseExpr(policy.check, `${where} with check`);
     const commands =
       policy.command === "all"
         ? ["SELECT", "INSERT", "UPDATE", "DELETE"]
