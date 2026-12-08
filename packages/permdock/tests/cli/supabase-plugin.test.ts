@@ -153,6 +153,31 @@ describe("supabase plugin", () => {
     },
   );
 
+  it("writes the split hook part once on a fresh run", async () => {
+    // The sql task's split `hook` part and the plugin's hook task plan the same
+    // file; a fresh run used to stage it twice and fail the second rename.
+    const split: PermDockConfig = {
+      ...config,
+      rls: {
+        ...config.rls,
+        split: ["helpers", "seeds", "indexes", "policies", "hook"],
+      },
+    };
+    const { code, dir } = await generate(
+      [supabase({ seeds: { out: "-" } })],
+      split,
+    );
+    expect(code).toBe(0);
+    const paths = Object.keys(filesOf(dir));
+    const hooks = paths.filter((path) =>
+      path.endsWith("custom_access_token_hook.sql"),
+    );
+    expect(hooks).toHaveLength(1);
+    expect(paths.filter((path) => path.includes(".permdock-"))).toStrictEqual(
+      [],
+    );
+  });
+
   it("skips the hook and the manifest on request", async () => {
     const { dir } = await generate([
       supabase({ hook: false, manifest: false }),

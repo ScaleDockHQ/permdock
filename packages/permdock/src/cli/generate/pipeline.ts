@@ -1,5 +1,5 @@
 import { statSync } from "node:fs";
-import { resolve } from "node:path";
+import { normalize, resolve } from "node:path";
 
 import type { Policy } from "../../core/policy-types.ts";
 import type { PermDockConfig } from "../types.ts";
@@ -14,6 +14,7 @@ import type {
 } from "./plugin.ts";
 
 import { canonicalJson } from "../../core/canonical-json.ts";
+import { CliError } from "../core/errors.ts";
 import { applyFiles, planFiles } from "../core/files.ts";
 import { withSqlMemo } from "../sql/memo.ts";
 import {
@@ -352,5 +353,32 @@ export async function emitPluginFiles(input: {
   const copies = await exportedCopyFiles(input.cwd, input.config, emitted);
   emitted.push(...copies.files);
   notes.push(...copies.notes);
-  return { emitted, notes };
+  return { emitted: distinctFiles(emitted), notes };
+}
+
+/**
+ * One entry per path. Two tasks may plan the same file, such as the `hook` part
+ * of `rls.split` and the `supabase()` hook task; the same bytes keep the first,
+ * and different bytes fail before anything is written.
+ */
+function distinctFiles(
+  emitted: readonly EmittedPluginFile[],
+): EmittedPluginFile[] {
+  const byPath = new Map<string, EmittedPluginFile>();
+  for (const file of emitted) {
+    const key = normalize(file.path);
+    const earlier = byPath.get(key);
+    if (earlier === undefined) {
+      byPath.set(key, file);
+      continue;
+    }
+    if (earlier.contents !== file.contents) {
+      throw new CliError(
+        "usage",
+        `${earlier.plugin} and ${file.plugin} both write ${file.path} with different contents; give one of them another out`,
+        { code: "config_invalid" },
+      );
+    }
+  }
+  return [...byPath.values()];
 }

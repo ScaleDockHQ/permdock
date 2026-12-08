@@ -241,6 +241,26 @@ export function readJsonFile(path: string): unknown {
   return JSON.parse(readFileSync(path, "utf8"));
 }
 
+let tempCount = 0;
+
+/**
+ * A temp name beside `path` that no other write in any process shares: the
+ * process id and a per-process counter. Two writes of one target in one run
+ * stage different files.
+ */
+export function tempPathFor(path: string): string {
+  tempCount += 1;
+  return `${path}.permdock-${String(process.pid)}-${String(tempCount)}.tmp`;
+}
+
+const TEMP_SUFFIX = /\.permdock-\d+-\d+\.tmp$/u;
+
+/** The target a `tempPathFor` name renames onto, or `undefined`. */
+export function tempTarget(file: string): string | undefined {
+  const match = TEMP_SUFFIX.exec(file);
+  return match === null ? undefined : file.slice(0, match.index);
+}
+
 /**
  * Writes `text` to `path`, creating its directory first. The bytes land in a
  * temp file beside the target and replace it with one rename, so a reader never
@@ -258,7 +278,7 @@ export function writeFileEnsuringDir(path: string, text: string): void {
       // The path disappeared between the exists check and the stat.
     }
   }
-  const temp = `${path}.permdock-${String(process.pid)}.tmp`;
+  const temp = tempPathFor(path);
   try {
     writeFileSync(temp, text);
     renameSync(temp, path);
