@@ -576,7 +576,7 @@
     "useTenant",
     "visibilityRefresh"
   ],
-  "./agent": ["createPermDock"],
+  "./agent": ["createPermDock", "memoryAgentSource"],
   "./ai-sdk": ["createPermDock"],
   "./claude-agent": ["createPermDock"],
   "./eve": ["actorFromEve", "createPermDock", "rolesOf", "subjectFromEve"],
@@ -916,6 +916,7 @@
     "testAccessReviewStore",
     "testAgentAdapter",
     "testAgentRuntime",
+    "testAgentSource",
     "testApprovalDelegationSource",
     "testApprovalPolicySource",
     "testApprovalStore",

@@ -135,6 +135,7 @@ export {
 } from "./conformance/providers.ts";
 export type { DecisionProviderRunnerOptions } from "./conformance/providers.ts";
 export { testRelationSource } from "./conformance/relations.ts";
+export { testAgentSource } from "./conformance/agents.ts";
 export { testPrincipalSource } from "./conformance/principals.ts";
 export {
   testApprovalWaiter,

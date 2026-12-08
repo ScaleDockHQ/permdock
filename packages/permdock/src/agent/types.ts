@@ -10,6 +10,7 @@ import type { Delegation, Subject } from "../core/subject.ts";
 import type { Boundary } from "../core/validation.ts";
 import type { PermDockWrap } from "../core/wrap.ts";
 import type { OtelWrap } from "../otel/types.ts";
+import type { AgentSource } from "./agent-source.ts";
 import type { DeniedText } from "./denied-text.ts";
 import type { StepUp } from "./step-up.ts";
 
@@ -54,6 +55,14 @@ export type AgentAdapterOptions<TContext, TUser = unknown> = InstanceOptions & {
   readonly delegation?: (
     context: TContext,
   ) => Delegation | undefined | Promise<Delegation | undefined>;
+  /**
+   * The application's agents. With it, the run's actor is looked up by id on
+   * every instance, whatever its kind: an agent that is unknown, not active or
+   * owned by another principal is denied every decision, the run's delegation
+   * is cut down to the record's template and its `models` list narrows the
+   * model gate.
+   */
+  readonly agents?: AgentSource;
   readonly tenant?:
     | string
     | ((context: TContext) => string | undefined | Promise<string | undefined>);
@@ -102,6 +111,8 @@ export type AgentKernelOptions<TContext, TUser = unknown> = InstanceOptions & {
   readonly delegation?: (
     context: TContext,
   ) => Delegation | undefined | Promise<Delegation | undefined>;
+  /** Looked up for the run's actor on every instance; see `AgentSource`. */
+  readonly agents?: AgentSource;
   readonly tenant?:
     | string
     | ((context: TContext) => string | undefined | Promise<string | undefined>);

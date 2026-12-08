@@ -57,7 +57,7 @@ query({
 - `subject` and `actor` are resolved once per `query` unless they are functions of the call context; `delegation` states what the user handed the agent (the scopes of scoped credentials, or the permissions the host chooses) and has no default: an `actor` with no `delegation` is denied every tool with reason `no-delegation`.
 - `canUseTool` and `permissionRequestHook` are ready to pass to the SDK and take its real shapes: `canUseTool(toolName, input, { signal, mcpServer, agentID, toolUseID })` and the `PermissionRequest` hook input (`hook_event_name`, `session_id`, `agent_id`, `tool_name`, `tool_input`, `mcp_server`). The hook returns `{}` for any other event.
 - `mcpSources` (default `['sdk']`) lists the MCP server sources whose tools are trusted. An `mcp__` tool is denied when the SDK reports no server provenance, when the server's `source` is not listed, or when the tool name does not start with `mcp__<server name>__`; trust keys on the source, never on the name alone.
-- `store` (an `ApprovalStore`), `sink`, `limits`, `memberships`, `customRoles` and `tenant` behave as on every adapter; `context`, `untrusted`, `otel`, `wrap` and `deniedText` as on [`permdock/ai-sdk`](/docs/adapters/ai-sdk#api).
+- `store` (an `ApprovalStore`), `sink`, `limits`, `memberships`, `customRoles` and `tenant` behave as on every adapter; `context`, `agents`, `untrusted`, `otel`, `wrap` and `deniedText` as on [`permdock/ai-sdk`](/docs/adapters/ai-sdk#api).
 - `unmapped: 'allow'` lets a tool `operations` does not name through after the MCP provenance check: `canUseTool` allows it and `permissionRequestHook` returns `{}`, so the SDK's own permission rules answer. The default `'deny'` denies it.
 
 ## Request lifecycle

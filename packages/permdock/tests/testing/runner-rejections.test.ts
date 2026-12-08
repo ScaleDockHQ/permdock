@@ -16,6 +16,7 @@ import { memoryPolicySource } from "../../src/core/hosted.ts";
 import { memoryLimitStore } from "../../src/core/limits.ts";
 import { resource } from "../../src/core/permission-leaf.ts";
 import { definePermissions } from "../../src/core/permissions.ts";
+import { testAgentSource } from "../../src/testing/conformance/agents.ts";
 import {
   testCredentialVerifier,
   testRevocationFeed,
@@ -104,6 +105,27 @@ describe("testLimitStore rejects a store that ignores by", () => {
       consume: (input) => store.consume(principalOnly(input)),
       remaining: (input) => store.remaining(principalOnly(input)),
     });
+  });
+});
+
+describe("testAgentSource rejects a source that answers another agent", () => {
+  brokenFor(/asked id, or null|empty or unknown agent id/u, () => {
+    testAgentSource(
+      { agent: () => ({ id: "bot", owner: "u1", status: "active" }) },
+      { agents: [{ id: "other-bot" }] },
+    );
+  });
+});
+
+describe("testAgentSource rejects a record its caller can change", () => {
+  brokenFor(/cannot change/u, () => {
+    testAgentSource(
+      {
+        agent: (id) =>
+          id === "bot" ? { id, owner: "u1", status: "active" } : null,
+      },
+      { agents: [{ id: "bot" }] },
+    );
   });
 });
 
