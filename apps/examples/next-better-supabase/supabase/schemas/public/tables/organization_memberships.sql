@@ -16,7 +16,7 @@ revoke all on public.organization_memberships from anon, authenticated;
 -- A member reads their own rows and their organizations' members, the block's bsb_memberships_read.
 create policy organization_memberships_read on public.organization_memberships
   for select to authenticated
-  using (user_id = (select auth.uid()) or organization_id in (select better_supabase.member_organization_ids()));
+  using (user_id = (select auth.uid()) or organization_id = any(array(select better_supabase.member_organization_ids())));
 
 create trigger bsb_audit after insert or update or delete on public.organization_memberships
   for each row execute function better_supabase.audit_row_change();
