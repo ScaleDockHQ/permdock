@@ -281,16 +281,19 @@ describe("supabase plugin", () => {
         config: split,
         plugins: plugins(),
         ctx: await projectContext(cwd),
-        noCache: true,
+
         check: false,
         dryRun: false,
       });
     const fresh = await once();
+    // A second run settles the cache on the files the first one wrote.
+    await once();
     expect(readdirSync(join(cwd, "supabase/migrations"))).toStrictEqual([]);
     expect(fresh.notes.join("\n")).toMatch(
       /no migration in supabase\/migrations creates permdock\.role_permissions/u,
     );
-    // What supabase db schema declarative sync writes from the helpers file.
+    // What supabase db schema declarative sync writes from the helpers file. The
+    // generate cache keys on the migrations, so the cached run sees it.
     writeFileSync(
       join(cwd, "supabase/migrations/20260101000000_permdock.sql"),
       "CREATE TABLE permdock.role_permissions (role text);\n",

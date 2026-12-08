@@ -3,6 +3,7 @@ import type { RlsPluginOptions } from "./rls-options.ts";
 
 import { withRlsOutputs } from "../plugin-outputs.ts";
 import { definePlugin, schemaInputs } from "../plugin.ts";
+import { withMigrations } from "./migration-inputs.ts";
 import { pluginVersion } from "./version.ts";
 
 export type { RlsPluginOptions } from "./rls-options.ts";
@@ -17,7 +18,9 @@ export function rls(options: RlsPluginOptions = {}): PermDockPlugin {
     name: "rls",
     version: pluginVersion(),
     conflicts: ["supabase"],
-    inputs: (ctx) => schemaInputs(ctx, options),
+    // The migrations decide the seeds migration: its delta, and whether the
+    // table it fills exists yet.
+    inputs: (ctx) => withMigrations(schemaInputs(ctx, options)),
     plan: () => [{ id: "sql", out }],
     config: (config) => withRlsOutputs(config, options),
     emit: async (task, _model, source) => {
