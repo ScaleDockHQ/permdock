@@ -33,8 +33,8 @@ const USERS = [ANNA, BEN, CLEO, DAN, GONE, EVE, FINN, COVER, NARROW];
 
 // In O1 Anna manages Ben, Ben manages Cleo, Dan reports to Gone, whose
 // employment has ended, and Eve and Finn manage each other. In O2 Cleo manages
-// Anna. The edge view drops managers whose employment has ended, as
-// CentraKit's approval_reporting_lines does.
+// Anna. The edge view drops managers whose employment has ended, as the
+// edge view of a consumer app would.
 const SETUP = `
 create role authenticated nologin;
 create role anon nologin;
@@ -56,7 +56,7 @@ create table public.employees (
   manager_id uuid references public.employees (id),
   ended_at timestamptz
 );
-create view public.approval_reporting_lines as
+create view public.reporting_edges as
   select e.user_id, m.user_id as manager_id, e.organization_id
   from public.employees e
   join public.employees m on m.id = e.manager_id and m.organization_id = e.organization_id

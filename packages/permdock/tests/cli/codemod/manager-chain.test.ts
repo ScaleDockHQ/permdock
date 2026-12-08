@@ -46,10 +46,10 @@ stable
 as $$
   with recursive up as (
     select l.manager_id as id from public.employees e
-    join public.approval_reporting_lines l on l.user_id = e.user_id and l.organization_id = e.organization_id
+    join public.reporting_edges l on l.user_id = e.user_id and l.organization_id = e.organization_id
     where e.id = p_employee
     union all
-    select l.manager_id from up join public.approval_reporting_lines l on l.user_id = up.id
+    select l.manager_id from up join public.reporting_edges l on l.user_id = up.id
   )
   select exists (select 1 from up where up.id = auth.uid())
 $$;
@@ -60,10 +60,10 @@ language sql
 stable
 as $$
   with recursive up as (
-    select l.manager_id as id from public.approval_reporting_lines l
+    select l.manager_id as id from public.reporting_edges l
     where l.user_id = p_requester and l.organization_id = p_organization
     union all
-    select l.manager_id from up join public.approval_reporting_lines l on l.user_id = up.id
+    select l.manager_id from up join public.reporting_edges l on l.user_id = up.id
   )
   select id from up
 $$;
@@ -74,10 +74,10 @@ language sql
 stable
 as $$
   with recursive down as (
-    select l.user_id as id from public.approval_reporting_lines l
+    select l.user_id as id from public.reporting_edges l
     where l.manager_id = auth.uid() and l.organization_id = p_organization
     union all
-    select l.user_id from down join public.approval_reporting_lines l on l.manager_id = down.id
+    select l.user_id from down join public.reporting_edges l on l.manager_id = down.id
   )
   select id from down
 $$;
@@ -90,7 +90,7 @@ const EDGES = (rows: string): string => `export default {
   rls: {
     approvals: {
       managers: {
-        table: "public.approval_reporting_lines",
+        table: "public.reporting_edges",
         user: "user_id",
         manager: "manager_id",
         tenant: "organization_id",${rows}
