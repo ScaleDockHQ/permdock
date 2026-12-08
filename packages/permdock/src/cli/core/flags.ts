@@ -7,11 +7,16 @@ import { localDbUrl } from "./local-stack.ts";
 
 /** The flag vocabulary shared with better-supabase: one spelling per meaning. */
 
+const DB_URL_STDIN = "Read the Postgres connection string from stdin";
+
+/**
+ * The database flags of a command that connects only when one is given: `dbUrl`
+ * without `required` reads no environment variable.
+ */
 export const dbUrlFlags = {
   "db-url-stdin": {
     type: "boolean",
-    description:
-      "Read the Postgres connection string from stdin (default $DATABASE_URL, then $SUPABASE_DB_URL)",
+    description: "Read the Postgres connection string from stdin",
   },
   local: {
     type: "boolean",
@@ -24,6 +29,25 @@ export const dbUrlFlags = {
     valueHint: "name",
   },
 } as const;
+
+/**
+ * `--db-url-stdin` for a command that calls `dbUrl` with `required`: without a
+ * flag it reads $DATABASE_URL, then $SUPABASE_DB_URL. `when` names the case in
+ * which it needs the database, if not always.
+ */
+export function envDbUrlStdin(when = ""): {
+  readonly "db-url-stdin": {
+    readonly type: "boolean";
+    readonly description: string;
+  };
+} {
+  return {
+    "db-url-stdin": {
+      type: "boolean",
+      description: `${DB_URL_STDIN} (otherwise $DATABASE_URL, then $SUPABASE_DB_URL${when})`,
+    },
+  };
+}
 
 export const outFlag = {
   out: { type: "string", description: "File to write", valueHint: "file" },
