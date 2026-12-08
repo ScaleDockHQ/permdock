@@ -104,3 +104,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0096](./0096-array-form-for-generated-set-tests.md)              | Generated policies test a column against a set with `= any(array(...))`                                                              |
 | [0097](./0097-official-supabase-package-policy.md)                | Each official Supabase package is a runtime peer, a lazy CLI peer, generated code only, or a dev-time type pin                       |
 | [0098](./0098-supabase-config-reader.md)                          | The CLI reads the Supabase config with its own synchronous reader, not `@supabase/config`                                            |
+| [0101](./0101-docs-playground-evaluation.md)                      | The docs playground evaluates in the browser and generates helper SQL in a bounded route                                             |
