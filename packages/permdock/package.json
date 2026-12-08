@@ -412,6 +412,7 @@
     "@solidjs/start": "catalog:",
     "@supabase/middleware": "catalog:",
     "@supabase/pg-parser": "catalog:",
+    "@supabase/server": "catalog:",
     "@supabase/ssr": "catalog:",
     "@supabase/supabase-js": "catalog:",
     "@sveltejs/kit": "catalog:",

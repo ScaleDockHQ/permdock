@@ -20,6 +20,7 @@ export function presetItem(
     title: `PermDock ${preset.archetype} preset`,
     description: `The ${preset.archetype} preset (${preset.features.join(", ")}) on ${preset.framework}, with ${preset.auth} auth and a ${preset.backend} backend: permissions, policy, app definition and wiring. Rules stay in the permdock package.`,
     dependencies: generated.dependencies,
+    devDependencies: generated.devDependencies,
     registryDependencies: generated.recipes.map(
       (recipe) => `${origin}/r/${recipe.replace("@permdock/", "")}.json`,
     ),
