@@ -1,3 +1,6 @@
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { basename, dirname, resolve } from "node:path";
+
 import type { EmittedFile, EmitSource, PluginTask } from "../plugin.ts";
 import type { RlsPluginOptions } from "./rls.ts";
 
@@ -13,6 +16,7 @@ import {
   fixturesSeedSql,
 } from "../../rls/emit/seed-sql.ts";
 import { runRlsGenerate } from "../../rls/generate.ts";
+import { SEEDS_MARKER } from "../../sql/markers.ts";
 import { noted, quietIo } from "../plugin.ts";
 import { applyRlsPlugin } from "./rls-options.ts";
 
@@ -83,13 +87,16 @@ export async function filesForRls(
       { code: outcome.code === 2 ? "config_invalid" : "check_failed" },
     );
   }
-  const files: EmittedFile[] = [
-    ...(outcome.files ?? [
-      { path: applied.out ?? task.out, contents: outcome.text },
-    ]),
-  ];
-  const seeds = source.config.seeds;
   const notes = outcome.output === "" ? [] : outcome.output.split("\n");
+  const files: EmittedFile[] = withoutEarlySeeds(
+    source.cwd,
+    outcome.files ?? [
+      { path: applied.out ?? task.out, contents: outcome.text },
+    ],
+    applied.config.schema ?? "permdock",
+    notes,
+  );
+  const seeds = source.config.seeds;
   if (!isSeeds(seeds)) {
     return noted(files, notes);
   }
@@ -121,4 +128,60 @@ export async function filesForRls(
     files.push({ path: FIXTURES_PATH, contents: fixturesSeedSql(seeds) });
   }
   return noted(files, notes);
+}
+
+/**
+ * The first seeds migration, left out while no migration in its directory
+ * creates `<schema>.role_permissions`. On a fresh project the schema migration
+ * comes from `supabase db schema declarative sync` (or `db diff`) after
+ * `generate`, so a seeds migration written now would sort before it and fail
+ * with "relation does not exist". The note says to sync and run generate
+ * again.
+ */
+function withoutEarlySeeds(
+  cwd: string,
+  files: readonly EmittedFile[],
+  schema: string,
+  notes: string[],
+): EmittedFile[] {
+  const kept: EmittedFile[] = [];
+  for (const file of files) {
+    const dir = resolve(cwd, dirname(file.path));
+    if (
+      !file.contents.startsWith(SEEDS_MARKER) ||
+      basename(dirname(file.path)) !== "migrations" ||
+      existsSync(resolve(cwd, file.path)) ||
+      createsRolePermissions(dir, schema) ||
+      files.some(
+        (other) =>
+          dirname(other.path) === dirname(file.path) &&
+          other.path < file.path &&
+          rolePermissionsTable(schema).test(other.contents),
+      )
+    ) {
+      kept.push(file);
+      continue;
+    }
+    notes.push(
+      `seeds: no migration in ${dirname(file.path)} creates ${schema}.role_permissions yet; run supabase db schema declarative sync (or supabase db diff), then permdock generate again to write the seeds migration after it`,
+    );
+  }
+  return kept;
+}
+
+function rolePermissionsTable(schema: string): RegExp {
+  return new RegExp(
+    String.raw`create\s+table\s+(?:if\s+not\s+exists\s+)?"?${schema}"?\."?role_permissions"?`,
+    "iu",
+  );
+}
+
+function createsRolePermissions(dir: string, schema: string): boolean {
+  if (!existsSync(dir)) {
+    return false;
+  }
+  const table = rolePermissionsTable(schema);
+  return readdirSync(dir)
+    .filter((name) => name.endsWith(".sql"))
+    .some((name) => table.test(readFileSync(resolve(dir, name), "utf8")));
 }

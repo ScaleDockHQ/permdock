@@ -260,6 +260,47 @@ describe("supabase plugin", () => {
     });
   });
 
+  it("writes the first seeds migration only after a migration creates role_permissions", async () => {
+    const split: PermDockConfig = {
+      ...config,
+      rls: {
+        ...config.rls,
+        split: ["helpers", "seeds", "indexes", "policies", "hook"],
+      },
+    };
+    const plugins = () => [
+      supabase({ seeds: { out: "supabase/migrations/" } }),
+    ];
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-supabase-plugin-"));
+    dirs.push(cwd);
+    mkdirSync(join(cwd, "supabase/migrations"), { recursive: true });
+    const once = async () =>
+      runGenerate({
+        cwd,
+        policy: await requirePolicy(cwd, POLICY, "missing policy"),
+        config: split,
+        plugins: plugins(),
+        ctx: await projectContext(cwd),
+        noCache: true,
+        check: false,
+        dryRun: false,
+      });
+    const fresh = await once();
+    expect(readdirSync(join(cwd, "supabase/migrations"))).toStrictEqual([]);
+    expect(fresh.notes.join("\n")).toMatch(
+      /no migration in supabase\/migrations creates permdock\.role_permissions/u,
+    );
+    // What supabase db schema declarative sync writes from the helpers file.
+    writeFileSync(
+      join(cwd, "supabase/migrations/20260101000000_permdock.sql"),
+      "CREATE TABLE permdock.role_permissions (role text);\n",
+    );
+    await once();
+    const names = readdirSync(join(cwd, "supabase/migrations")).toSorted();
+    expect(names).toHaveLength(2);
+    expect(names[1]).toMatch(/_permdock_seeds\.sql$/u);
+  });
+
   it("skips the hook and the manifest on request", async () => {
     const { dir } = await generate([
       supabase({ hook: false, manifest: false }),
