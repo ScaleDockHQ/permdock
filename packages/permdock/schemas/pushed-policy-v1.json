@@ -197,6 +197,9 @@
                 "type": "integer",
                 "minimum": 1
               },
+              "by": {
+                "enum": ["principal", "actor", "credential"]
+              },
               "mode": {
                 "enum": ["hard", "soft"]
               },

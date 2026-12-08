@@ -167,6 +167,14 @@ export type GrantLimit = {
   readonly count: number;
   /** The window in seconds (`3600` for an hour), aligned to the epoch. */
   readonly per: number;
+  /**
+   * What the count belongs to, inside the principal and tenant: `'principal'`
+   * (the default) counts every call of the principal together, `'actor'` each
+   * actor (`subject.actor.id`) on its own and `'credential'` each API key (the
+   * credential id) on its own. A call without the actor or credential the limit
+   * counts on is denied with `limit-unavailable`.
+   */
+  readonly by?: "principal" | "actor" | "credential";
   readonly mode?: "hard" | "soft";
   readonly alertAt?: number;
 };

@@ -160,7 +160,7 @@ Rich Authorization Requests carry structured objects instead of flat scopes. Per
 
 ### Delegation chains
 
-The Agent Delegation Chain and Credential Delegation drafts describe tokens that attenuate across agent hops. PermDock accepts the chain as opaque `delegation.chain` and leaves verification of monotonic attenuation to the token layer; core never inspects the chain.
+The Agent Delegation Chain and Credential Delegation drafts describe tokens that attenuate across agent hops. PermDock accepts the chain as opaque `delegation.chain` and leaves verification of monotonic attenuation to the token layer; core never inspects the chain. An in-process orchestrator narrows a delegation for a sub-agent with [`attenuate(parent, child)`](/docs/security/delegation#attenuate-a-delegation), which also extends `chain`.
 
 ### Example: an MCP server
 

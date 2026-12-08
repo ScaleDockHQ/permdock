@@ -55,6 +55,11 @@ export type ApprovalPolicy = {
    */
   readonly actors?: readonly string[];
   /**
+   * `true` matches only a call decided with `untrusted: true`: an agent run
+   * that has read content from outside the application. Absent: every call.
+   */
+  readonly untrusted?: true;
+  /**
    * A portable condition over the row; instance permissions only, since a
    * collection action has no row.
    */
@@ -115,6 +120,7 @@ export type LoadedApprovalPolicy = {
   readonly effects?: ReadonlySet<OperationEffect>;
   readonly tenant?: string;
   readonly actors?: ReadonlySet<string>;
+  readonly untrusted?: true;
   readonly where?: Condition;
   readonly check?: Condition;
   readonly approval: NonNullable<Grant["approval"]>;
@@ -240,6 +246,7 @@ function checkMetaOnly(
       effects,
       tenant,
       actors: actors === undefined ? undefined : new Set(actors),
+      untrusted: raw["untrusted"] === true ? true : undefined,
       check: check === undefined ? undefined : normalizeWhere(check),
       approval: normalized,
     }),
@@ -253,6 +260,9 @@ function checkOne(policy: Policy, raw: unknown): Checked {
   const risk = metaList(raw["risk"], isOperationRisk);
   const effects = metaList(raw["effects"], isOperationEffect);
   if (risk === "invalid" || effects === "invalid") {
+    return { problem: "invalid" };
+  }
+  if (raw["untrusted"] !== undefined && raw["untrusted"] !== true) {
     return { problem: "invalid" };
   }
   if (raw["permission"] === undefined) {
@@ -309,6 +319,7 @@ function checkOne(policy: Policy, raw: unknown): Checked {
       effects,
       tenant,
       actors: actors === undefined ? undefined : new Set(actors),
+      untrusted: raw["untrusted"] === true ? true : undefined,
       where: where === undefined ? undefined : normalizeWhere(where),
       check: check === undefined ? undefined : normalizeWhere(check),
       approval: normalized,
@@ -395,6 +406,14 @@ export function approvalPoliciesFor(
     return Promise.resolve(raw).then((value) => loadAll(policy, value), threw);
   }
   return loadAll(policy, raw);
+}
+
+/** An entry with `untrusted` matches only a call flagged untrusted. */
+function untrustedMatches(
+  entry: LoadedApprovalPolicy,
+  untrusted: boolean | undefined,
+): boolean {
+  return entry.untrusted === undefined || untrusted === true;
 }
 
 function metaMatches(
@@ -522,6 +541,8 @@ export function tightenApproval(
     readonly scopes: readonly Scope[];
     /** The meta of the operation the call decides, when it names one. */
     readonly operation?: OperationMeta | undefined;
+    /** `DecideOptions.untrusted` of the call. */
+    readonly untrusted?: boolean | undefined;
   },
 ): Grant["approval"] {
   const extra = entries.filter(
@@ -529,6 +550,7 @@ export function tightenApproval(
       (entry.permission === undefined ||
         entry.permission === input.permission) &&
       metaMatches(entry, input.operation) &&
+      untrustedMatches(entry, input.untrusted) &&
       matches(
         entry,
         input.tenant,

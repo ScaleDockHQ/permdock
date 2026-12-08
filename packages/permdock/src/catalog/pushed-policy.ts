@@ -140,6 +140,7 @@ export const PUSHED_POLICY_SCHEMA: JsonSchemaNode = freezeDeep({
             properties: {
               count: { type: "integer", minimum: 0 },
               per: { type: "integer", minimum: 1 },
+              by: { enum: ["principal", "actor", "credential"] },
               mode: { enum: ["hard", "soft"] },
               alertAt: { type: "number" },
             },

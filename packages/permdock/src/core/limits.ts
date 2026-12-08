@@ -1,5 +1,9 @@
 import type { LimitDetail, Obligation, Quota } from "./decision.ts";
-import type { LimitRemaining, LimitStore } from "./interfaces.ts";
+import type {
+  LimitConsumeInput,
+  LimitRemaining,
+  LimitStore,
+} from "./interfaces.ts";
 import type { GrantLimit } from "./policy-types.ts";
 
 import { durationOf, nowSeconds, rfc3339 } from "./time.ts";
@@ -18,21 +22,39 @@ function limitWindowId(per: number, now: number): string | undefined {
   return seconds === undefined ? undefined : String(Math.floor(now / seconds));
 }
 
-function limitCacheKey(
-  input: {
-    readonly subjectId: string;
-    readonly key: string;
-    readonly per: number;
-    readonly tenant?: string;
-  },
-  now: number,
-): string | undefined {
+type LimitPartition = Pick<
+  LimitConsumeInput,
+  "subjectId" | "key" | "per" | "tenant" | "by" | "actorId" | "credentialId"
+>;
+
+/**
+ * The id `by` counts on: `null` for the principal's own count, `undefined` when
+ * the actor or credential the limit names is absent, or `by` is unknown.
+ */
+function partitionOf(input: LimitPartition): string | null | undefined {
+  const by = input.by ?? "principal";
+  if (by === "principal") {
+    return null;
+  }
+  const id =
+    by === "actor"
+      ? input.actorId
+      : by === "credential"
+        ? input.credentialId
+        : undefined;
+  return typeof id === "string" && id !== "" ? id : undefined;
+}
+
+function limitCacheKey(input: LimitPartition, now: number): string | undefined {
   const window = limitWindowId(input.per, now);
-  return window === undefined
+  const partition = partitionOf(input);
+  return window === undefined || partition === undefined
     ? undefined
     : JSON.stringify([
         input.tenant ?? null,
         input.subjectId,
+        input.by ?? "principal",
+        partition,
         input.key,
         input.per,
         window,
@@ -165,6 +187,10 @@ export type QuotaInput = {
   readonly limit: GrantLimit;
   readonly permissionKey: string;
   readonly subjectId: string;
+  /** The acting party's id; a `by: 'actor'` limit counts on it. */
+  readonly actorId?: string | undefined;
+  /** The API key's credential id; a `by: 'credential'` limit counts on it. */
+  readonly credentialId?: string | undefined;
   readonly tenant: string | undefined;
   readonly now: number;
   readonly consume: boolean;
@@ -189,13 +215,21 @@ export function limits(store: LimitStore): Limits {
 
 function applyQuota(store: LimitStore, input: QuotaInput): QuotaVerdict {
   const limit = input.limit;
-  const payload = {
+  const by = limit.by ?? "principal";
+  const payload: LimitConsumeInput = {
     key: input.permissionKey,
     subjectId: input.subjectId,
     count: limit.count,
     per: limit.per,
     now: { epochMilliseconds: input.now * 1000 },
+    by,
     ...(input.tenant === undefined ? {} : { tenant: input.tenant }),
+    ...(by === "actor" && input.actorId !== undefined
+      ? { actorId: input.actorId }
+      : {}),
+    ...(by === "credential" && input.credentialId !== undefined
+      ? { credentialId: input.credentialId }
+      : {}),
   };
   const cacheKey = limitCacheKey(payload, input.now);
   if (cacheKey === undefined) {

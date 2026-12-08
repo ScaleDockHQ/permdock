@@ -131,7 +131,7 @@ Merging is a concatenation of grant arrays; the evaluation rules below make orde
 | `{ where, check }`                                                    | Both, for `update`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `(data, ctx) => boolean`                                              | Closure: runtime only, branded non-portable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `{ ..., approval: 'human' }` or `{ ..., approval: { by, distinct } }` | Grant is valid but the decision is `approval-required`. `'human'` lets any authenticated person other than the actor and the principal approve. `{ by }` names eligible approvers with the same grantee selectors as `to`. `distinct` defaults to `true`; `mode: "confirm"` lets the principal approve their own request (doctor PD024 lists each one). `staleOn: 'resource-change'` binds the approval to the row's `version` field, so it no longer applies once the row changes ([approval security](/docs/security/approvals#approvals-that-go-stale)) |
-| `{ ..., limit: { count, per, mode?, alertAt? } }`                     | Quota grant: non-portable, needs a `LimitStore`. `mode: 'hard'` (default) denies past `count`; `mode: 'soft'` grants with an `over-limit` obligation; `alertAt` adds a `near-limit` obligation                                                                                                                                                                                                                                                                                                                                                             |
+| `{ ..., limit: { count, per, by?, mode?, alertAt? } }`                | Quota grant: non-portable, needs a `LimitStore`. `by` counts per `'principal'` (default), `'actor'` or `'credential'`. `mode: 'hard'` (default) denies past `count`; `mode: 'soft'` grants with an `over-limit` obligation; `alertAt` adds a `near-limit` obligation                                                                                                                                                                                                                                                                                       |
 | `{ ..., fields: ['title', 'body'] }`                                  | Schema-aware field list: keys of the resource type; omitted means every field; empty never matches                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `{ ..., validFrom, validUntil }`                                      | When the grant applies, as RFC 3339 strings or `Instant`s; `validFrom` inclusive, `validUntil` exclusive. Either bound alone is allowed ([validity](#validity))                                                                                                                                                                                                                                                                                                                                                                                            |
 | `{ ..., requires: permissions.file.read }`                            | An allow on an instance action counts only on rows whose scope instance (or the whole app) is one where the subject also holds that permission through a role grant without a row condition, minus a deny of it there; a list requires each of them ([requires](#requires))                                                                                                                                                                                                                                                                                |
@@ -340,16 +340,28 @@ Stripe decides nothing here. The permission gates who may ask Stripe for a sessi
 
 ```ts
 allow(permissions.report.export, {
-  limit: { count: 100, per: "day", mode: "soft", alertAt: 0.8 },
+  limit: { count: 100, per: 86_400, mode: "soft", alertAt: 0.8 },
+});
+
+// An agent budget: each agent acting for the user gets 20 sends an hour.
+allow(permissions.email.send, { limit: { count: 20, per: 3600, by: "actor" } });
+
+// A burst limit per API key: 600 reads a minute for each key.
+allow(permissions.report.read, {
+  limit: { count: 600, per: 60, by: "credential" },
 });
 ```
+
+- `per` is the window in whole seconds (`3600` for an hour, `86_400` for a day), aligned to the epoch.
+- `by` says what the count belongs to inside the principal and the active tenant. `'principal'` (the default) counts every call of the principal together, whoever acts. `'actor'` counts each acting party (`subject.actor.id`) on its own, and `'credential'` each API key (the credential id) on its own. The three counters are separate, and a count never spans two principals or two tenants.
+- A call without the actor or the credential the limit counts on is denied with `limit-unavailable`: a `by: 'actor'` limit denies a person's own call, and a `by: 'credential'` limit denies a session call. Allows OR together: a second allow of the same permission grants those callers, and it also grants the agent or the key once its own count is spent, so give that allow a limit too.
 
 - `mode` is `'hard'` (the default, the behaviour above) or `'soft'`. A soft limit grants past `count` and adds the obligation `{ kind: 'over-limit' }`, so the app can bill the overage, warn, or queue the work. The store still counts only up to `count`.
 - `alertAt` is a fraction of `count`, above `0` and at most `1`. Once this call brings usage to that fraction, the decision carries `{ kind: 'near-limit' }`. An `over-limit` call carries only `over-limit`.
 - A granted decision under a limit carries `quota: { remaining, resetsAt }`: what is left once this call counts, and the RFC 3339 instant the window ends. `can`, `filter` and `simulate` report what the call would leave. `approval-required` and `denied` never carry `quota`.
 - A `limit` denial carries `detail: { count, per, resetsAt }` (`LimitDetail`): the grant's count, its window in seconds and the RFC 3339 instant it resets. HTTP adapters render it as `429` with `Retry-After` and the `RateLimit` / `RateLimit-Policy` fields ([RateLimit header fields](/docs/standards/ratelimit-headers)); `limit-unavailable` renders as `503`.
 - A soft limit is still fail-closed: no store, a throw or a thenable denies with `limit-unavailable`, exactly as in hard mode.
-- An unknown `mode`, or an `alertAt` outside that range, throws when the grant is defined.
+- An unknown `mode` or `by`, or an `alertAt` outside that range, throws when the grant is defined.
 
 ### Why
 

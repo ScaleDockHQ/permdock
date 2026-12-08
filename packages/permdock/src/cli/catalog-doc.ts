@@ -176,6 +176,7 @@ function catalogGrant(grant: Grant): CatalogGrant {
       : withDefined({
           count: grant.limit.count,
           per: grant.limit.per,
+          by: grant.limit.by,
           mode: grant.limit.mode,
         });
   return {

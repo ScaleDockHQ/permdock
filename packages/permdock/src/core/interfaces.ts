@@ -482,6 +482,17 @@ export type LimitConsumeInput = {
   readonly now?: Instant;
   /** The active tenant; a quota counts per subject and tenant. */
   readonly tenant?: string;
+  /**
+   * What the count belongs to inside `subjectId` and `tenant`; absent means
+   * `'principal'`. `'actor'` counts per `actorId` and `'credential'` per
+   * `credentialId`, each apart from the principal's own count. A store answers
+   * a negative `remaining` when the id `by` names is absent.
+   */
+  readonly by?: "principal" | "actor" | "credential";
+  /** The acting party's id (`subject.actor.id`); set when `by` is `'actor'`. */
+  readonly actorId?: string;
+  /** The API key's credential id; set when `by` is `'credential'`. */
+  readonly credentialId?: string;
 };
 
 export type LimitRemaining = { readonly remaining: number };
