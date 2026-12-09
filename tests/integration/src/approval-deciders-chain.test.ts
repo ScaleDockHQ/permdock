@@ -30,7 +30,32 @@ const FINN = user(7);
 const COVER = user(8);
 const NARROW = user(9);
 const TOP = user(10);
-const USERS = [ANNA, BEN, CLEO, DAN, GONE, EVE, FINN, COVER, NARROW, TOP];
+const PAST = user(11);
+const IVY = user(12);
+const LAST = user(13);
+const JO = user(14);
+const TYPED = user(15);
+const OTHER = user(16);
+const STAND_IN = user(17);
+const USERS = [
+  ANNA,
+  BEN,
+  CLEO,
+  DAN,
+  GONE,
+  EVE,
+  FINN,
+  COVER,
+  NARROW,
+  TOP,
+  PAST,
+  IVY,
+  LAST,
+  JO,
+  TYPED,
+  OTHER,
+  STAND_IN,
+];
 
 /** The long chain: row 100 is TOP's, rows 101 to 112 have no account. */
 const LONG = Array.from({ length: 13 }, (_, n) => 100 + n);
@@ -41,6 +66,9 @@ const LONG = Array.from({ length: 13 }, (_, n) => 100 + n);
 // (row 7) reports to Gone. Eve (row 8) and Finn (row 9) report to each other.
 // Row 112 sits 12 steps below Top's row 100, through rows without accounts.
 // In O2 row 21, without an account, reports to Cleo's row 23.
+// Past (row 30) is still active by status but ended yesterday; Ivy (row 31)
+// reports to Past. Last (row 32) ends today; Jo (row 33) reports to Last. Both
+// managers report to Anna. Dates are UTC, the default time zone of `endsOn`.
 const SETUP = `
 create role authenticated nologin;
 create role anon nologin;
@@ -60,7 +88,8 @@ create table public.staff (
   organization_id uuid not null,
   user_id uuid,
   reports_to uuid references public.staff (id),
-  status text not null default 'active'
+  status text not null default 'active',
+  ends_on date
 );
 create table public.absence_requests (id uuid primary key, organization_id uuid not null, staff_id uuid not null references public.staff (id));
 create table public.hour_sheets (id uuid primary key, organization_id uuid not null, staff_id uuid not null references public.staff (id));
@@ -77,6 +106,11 @@ insert into public.staff (id, organization_id, user_id, reports_to, status) valu
   ('${row(23)}', '${O2}', '${CLEO}', null, 'active'),
   ('${row(21)}', '${O2}', null, '${row(23)}', 'active'),
   ${LONG.map((n) => `('${row(n)}', '${O1}', ${n === 100 ? `'${TOP}'` : "null"}, ${n === 100 ? "null" : `'${row(n - 1)}'`}, 'active')`).join(",\n  ")};
+insert into public.staff (id, organization_id, user_id, reports_to, status, ends_on) values
+  ('${row(30)}', '${O1}', '${PAST}', '${row(1)}', 'active', (now() at time zone 'UTC')::date - 1),
+  ('${row(31)}', '${O1}', '${IVY}', '${row(30)}', 'active', null),
+  ('${row(32)}', '${O1}', '${LAST}', '${row(1)}', 'active', (now() at time zone 'UTC')::date),
+  ('${row(33)}', '${O1}', '${JO}', '${row(32)}', 'active', null);
 update public.staff set reports_to = '${row(9)}' where id = '${row(8)}';
 insert into public.absence_requests values
   ('${req(1)}', '${O1}', '${row(4)}'),
@@ -86,6 +120,8 @@ insert into public.absence_requests values
   ('${req(5)}', '${O1}', '${row(8)}'),
   ('${req(6)}', '${O1}', '${row(9)}'),
   ('${req(7)}', '${O1}', '${row(112)}'),
+  ('${req(8)}', '${O1}', '${row(31)}'),
+  ('${req(9)}', '${O1}', '${row(33)}'),
   ('${req(21)}', '${O2}', '${row(21)}');
 insert into public.hour_sheets values
   ('${req(41)}', '${O1}', '${row(4)}'),
@@ -96,10 +132,16 @@ insert into public.hour_sheets values
 const TABLES = {
   absence: "public.absence_requests",
   absence_edges: "public.absence_requests",
+  absence_typed: "public.absence_requests",
   hours: "public.hour_sheets",
 } as const;
 type Name = keyof typeof TABLES;
-const NAMES: readonly Name[] = ["absence", "absence_edges", "hours"];
+const NAMES: readonly Name[] = [
+  "absence",
+  "absence_edges",
+  "absence_typed",
+  "hours",
+];
 
 let db: Postgres | undefined;
 
@@ -173,8 +215,12 @@ describe("approval deciders over a chain of rows", () => {
     await started().admin.query(
       `insert into permdock.approval_delegations (id, delegator, delegate, tenant, resources, "from", "until") values
       ('ben-away', $1, $2, $4, null, now() - interval '1 day', now() + interval '1 day'),
-      ('ben-leave-only', $1, $3, $4, array['leave'], now() - interval '1 day', now() + interval '1 day')`,
-      [BEN, COVER, NARROW, O1],
+      ('ben-leave-only', $1, $3, $4, array['leave'], now() - interval '1 day', now() + interval '1 day'),
+      ('ben-typed', $1, $5, $4, array['absence_request'], now() - interval '1 day', now() + interval '1 day'),
+      ('ben-other', $1, $6, $4, array['hour_sheet'], now() - interval '1 day', now() + interval '1 day'),
+      ('gone-away', $7, $9, $4, null, now() - interval '1 day', now() + interval '1 day'),
+      ('past-away', $8, $9, $4, null, now() - interval '1 day', now() + interval '1 day')`,
+      [BEN, COVER, NARROW, O1, TYPED, OTHER, GONE, PAST, STAND_IN],
     );
   }, 120_000);
 
@@ -215,10 +261,30 @@ describe("approval deciders over a chain of rows", () => {
     ]);
   });
 
-  it("never lets the requester decide, and stops at a manager who left", async () => {
+  it("never lets the requester decide, and walks past a manager who left", async () => {
     expect(await decides(BEN, "absence", req(3))).toBe(false);
     expect(await decides(GONE, "absence", req(4))).toBe(false);
-    expect(await decides(ANNA, "absence", req(4))).toBe(false);
+    expect(await decides(ANNA, "absence", req(4))).toBe(true);
+    expect(await decides(STAND_IN, "absence", req(4))).toBe(false);
+    expect(await decidesMany(ANNA, "absence", [req(4)])).toStrictEqual([
+      req(4),
+    ]);
+  });
+
+  it("ends a manager on the day after the end date, and walks past them", async () => {
+    expect(await decides(PAST, "absence", req(8))).toBe(false);
+    expect(await decides(ANNA, "absence", req(8))).toBe(true);
+    expect(await decides(STAND_IN, "absence", req(8))).toBe(false);
+    expect(await decides(LAST, "absence", req(9))).toBe(true);
+    expect(await decides(ANNA, "absence", req(9))).toBe(true);
+  });
+
+  it("counts a cover limited to the resource name the decider states", async () => {
+    expect(await decides(TYPED, "absence_typed", req(2))).toBe(true);
+    expect(await decides(TYPED, "absence", req(2))).toBe(false);
+    expect(await decides(OTHER, "absence_typed", req(2))).toBe(false);
+    expect(await decides(NARROW, "absence_typed", req(2))).toBe(false);
+    expect(await decides(COVER, "absence_typed", req(2))).toBe(true);
   });
 
   it("ends a cycle and keeps a cover to its resource", async () => {

@@ -3,7 +3,7 @@ const staff = {
   reportsTo: "reports_to",
   user: "user_id",
   tenant: "organization_id",
-  active: { status: "status", inactive: ["left"] },
+  active: { status: "status", inactive: ["left"], endsOn: "ends_on" },
 };
 
 const requester = {
@@ -33,6 +33,13 @@ export default {
           requester,
           tenant: "organization_id",
           resource: "leave",
+          chain: staff,
+        },
+        absence_typed: {
+          table: "public.absence_requests",
+          requester,
+          tenant: "organization_id",
+          resource: "absence_request",
           chain: staff,
         },
         absence_edges: {
