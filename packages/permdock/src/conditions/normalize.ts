@@ -1,9 +1,15 @@
-import type { Condition, ConditionValue, SqlFunctionArg } from "./ast.ts";
+import type {
+  Condition,
+  ConditionClock,
+  ConditionValue,
+  SqlFunctionArg,
+} from "./ast.ts";
 
 import { sole } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { assertSafeKey, ownKeys } from "../core/paths.ts";
 import { isCondition, isConditionDate, isConditionRef } from "./ast.ts";
+import { canonicalDuration } from "./clock.ts";
 import { opaque } from "./opaque.ts";
 import { isSubjectRef } from "./refs.ts";
 import {
@@ -26,13 +32,29 @@ const FIELD_OPS: ReadonlySet<string> = new Set([
   "isNull",
 ]);
 
-export type FieldOperator = {
-  readonly eq?: unknown;
-  readonly ne?: unknown;
-  readonly gt?: unknown;
-  readonly gte?: unknown;
-  readonly lt?: unknown;
-  readonly lte?: unknown;
+// A clock meets a `date-time` or `date` column: a string or a `Date`. Any other
+// column type (a number, a boolean) takes every operand but a clock.
+type Operand<V> = unknown extends V
+  ? unknown
+  : NonNullable<V> extends string | Date
+    ? unknown
+    :
+        | string
+        | number
+        | boolean
+        | bigint
+        | Date
+        | null
+        | readonly unknown[]
+        | { readonly ref: string };
+
+export type FieldOperator<V = unknown> = {
+  readonly eq?: Operand<V>;
+  readonly ne?: Operand<V>;
+  readonly gt?: Operand<V>;
+  readonly gte?: Operand<V>;
+  readonly lt?: Operand<V>;
+  readonly lte?: Operand<V>;
   readonly contains?: unknown;
   readonly in?: unknown;
   readonly notIn?: unknown;
@@ -63,7 +85,31 @@ type RowWhere<T> = {
 
 type SubjectWhere = { readonly session: { readonly live: true } };
 
-type FieldWhere<V> = V | FieldOperator | { readonly ref: string };
+type FieldWhere<V> = V | FieldOperator<V> | { readonly ref: string };
+
+function hasClockKey(raw: unknown): raw is { readonly clock: unknown } {
+  return raw !== null && typeof raw === "object" && "clock" in raw;
+}
+
+// A wire clock names its duration in any ISO 8601 spelling; the policy keeps
+// the canonical one, so a changed duration is a changed policy.
+function toClock(raw: { readonly clock: unknown }): ConditionClock {
+  const duration: unknown = Reflect.get(raw, "duration");
+  const canonical =
+    typeof duration === "string" ? canonicalDuration(duration) : undefined;
+  if (raw.clock === "now" && duration === undefined) {
+    return freezeDeep({ clock: "now" as const });
+  }
+  if (
+    (raw.clock === "after" || raw.clock === "before") &&
+    canonical !== undefined
+  ) {
+    return freezeDeep({ clock: raw.clock, duration: canonical });
+  }
+  throw new TypeError(
+    "PermDock: a clock is { clock: 'now' } or { clock: 'after' | 'before', duration } with an ISO 8601 duration",
+  );
+}
 
 function toValue(raw: unknown): ConditionValue {
   if (isSubjectRef(raw) || isConditionRef(raw)) {
@@ -74,6 +120,9 @@ function toValue(raw: unknown): ConditionValue {
   }
   if (isConditionDate(raw)) {
     return freezeDeep({ date: raw.date });
+  }
+  if (hasClockKey(raw)) {
+    return toClock(raw);
   }
   if (Array.isArray(raw)) {
     return raw.map((item) => toValue(item));
@@ -87,6 +136,12 @@ function toValue(raw: unknown): ConditionValue {
     return raw;
   }
   throw new Error("PermDock: unsupported condition value");
+}
+
+function containsClock(value: unknown): boolean {
+  return Array.isArray(value)
+    ? value.some((item) => containsClock(item))
+    : hasClockKey(value);
 }
 
 function flatten(
@@ -155,6 +210,14 @@ function fieldCondition(field: string, raw: unknown): Condition {
           throw new TypeError("PermDock: isNull requires a boolean");
         }
         return collapse({ op: "isNull", field, value });
+      }
+      if (
+        (op === "in" || op === "notIn" || op === "contains") &&
+        containsClock(value)
+      ) {
+        throw new TypeError(
+          `PermDock: a clock is compared with eq, ne, gt, gte, lt or lte, not ${op}`,
+        );
       }
       if (op === "in" || op === "notIn") {
         if (isSubjectRef(value) || isConditionRef(value)) {

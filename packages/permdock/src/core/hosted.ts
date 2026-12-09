@@ -2,6 +2,7 @@ import type { Condition, ConditionValue } from "../conditions/ast.ts";
 import type { Grantee } from "./grantee.ts";
 import type { ApprovalRequirement, Grant, Policy } from "./policy-types.ts";
 
+import { isConditionClock } from "../conditions/ast.ts";
 import { normalizeWhere } from "../conditions/normalize.ts";
 import { compact, isRecord } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
@@ -181,6 +182,9 @@ function portableValue(value: unknown): value is ConditionValue {
   }
   if (!isRecord(value)) {
     return false;
+  }
+  if (isConditionClock(value)) {
+    return true;
   }
   const keys = Object.keys(value);
   if (keys.length !== 1) {

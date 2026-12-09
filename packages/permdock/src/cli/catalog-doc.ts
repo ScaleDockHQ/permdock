@@ -19,9 +19,11 @@ import type {
 } from "./types.ts";
 
 import { catalogSchema } from "../catalog/schema.ts";
+import { hasClockCondition } from "../conditions/ast.ts";
 import { canonicalJson } from "../core/canonical-json.ts";
 import { isRecord } from "../core/compact.ts";
 import { byCodePoint } from "../core/compare.ts";
+import { resourceJsonSchema } from "../core/resource-schema.ts";
 import { policyRowConditionKeys } from "../core/row-conditions.ts";
 import { wireValidity } from "../core/validity.ts";
 import {
@@ -198,6 +200,11 @@ function catalogGrant(grant: Grant): CatalogGrant {
         grant.requires?.length === 1 ? grant.requires[0] : grant.requires,
       limit,
       portable: grant.portable ? undefined : (false as const),
+      clock:
+        grant.portable &&
+        (hasClockCondition(grant.where) || hasClockCondition(grant.check))
+          ? (true as const)
+          : undefined,
       meta: nonEmpty(grant.meta),
     }),
   };
@@ -493,25 +500,7 @@ function metaRecord(meta: ActionMeta): Readonly<Record<string, unknown>> {
 }
 
 export function jsonSchemaOf(node: ResourceNode): unknown {
-  // SAFETY: every member is optional and checked with ?. and typeof before output() is called.
-  const schema = node.schema as
-    | {
-        readonly "~standard"?: {
-          readonly jsonSchema?: {
-            readonly output?: (options: { readonly target: string }) => unknown;
-          };
-        };
-      }
-    | undefined;
-  const output = schema?.["~standard"]?.jsonSchema?.output;
-  if (typeof output === "function") {
-    try {
-      return output({ target: "draft-2020-12" });
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  return resourceJsonSchema(node);
 }
 
 export function formatCatalogJson(doc: CatalogDocument): string {

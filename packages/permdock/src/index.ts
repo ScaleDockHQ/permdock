@@ -1,8 +1,9 @@
-export { claim, context, principal } from "./conditions/index.ts";
+export { claim, clock, context, principal } from "./conditions/index.ts";
 export { opaque } from "./conditions/opaque.ts";
 export { sqlFunction } from "./conditions/sql-function.ts";
 export type {
   Condition,
+  ConditionClock,
   ConditionRef,
   ConditionValue,
   MemberOfCondition,
@@ -14,8 +15,10 @@ export type {
   SqlFunctionCondition,
 } from "./conditions/ast.ts";
 export {
+  hasClockCondition,
   hasConditionOp,
   isCondition,
+  isConditionClock,
   isConditionDate,
   isConditionRef,
   isSqlFunctionField,

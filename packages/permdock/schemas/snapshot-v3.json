@@ -604,6 +604,9 @@
         "portable": {
           "const": false
         },
+        "clock": {
+          "const": true
+        },
         "fields": {
           "$ref": "#/$defs/strings"
         },

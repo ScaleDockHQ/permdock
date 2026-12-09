@@ -235,6 +235,23 @@ describe("permdock/drizzle memberships tables", () => {
     },
   };
 
+  it("binds a clock reference as a Date computed from now", () => {
+    const when = 1_700_000_000;
+    expect(
+      compile(
+        {
+          op: "gt",
+          field: "rank",
+          value: { clock: "after", duration: "PT24H" },
+        },
+        { now: at(when) },
+      ),
+    ).toStrictEqual({
+      sql: '"posts"."rank" > $1',
+      params: [new Date((when + 86_400) * 1000)],
+    });
+  });
+
   it("binds roles, expiry and the active tenant for a tenant membership", () => {
     expect(
       compile(

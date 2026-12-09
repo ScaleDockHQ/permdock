@@ -21,6 +21,7 @@ import {
   asStmts,
   boolOp,
   columnName,
+  clockFromNode,
   constValue,
   fingerprintSql,
   funcName,
@@ -35,6 +36,24 @@ import {
   stringVal,
   unwrap,
 } from "./import-nodes.ts";
+
+const COMPARISON = {
+  "=": "eq",
+  "<>": "ne",
+  ">": "gt",
+  ">=": "gte",
+  "<": "lt",
+  "<=": "lte",
+} as const;
+
+const REVERSED_COMPARISON = {
+  "=": "eq",
+  "<>": "ne",
+  ">": "lt",
+  ">=": "lte",
+  "<": "gt",
+  "<=": "gte",
+} as const;
 
 export async function conditionFromAst(
   sql: string | undefined,
@@ -545,20 +564,14 @@ function mapNode(value: unknown, ctx: MapContext): Condition | undefined {
     if (left === undefined) {
       return undefined;
     }
-    const comparison =
-      op === "="
-        ? "eq"
-        : op === "<>"
-          ? "ne"
-          : op === ">"
-            ? "gt"
-            : op === ">="
-              ? "gte"
-              : op === "<"
-                ? "lt"
-                : "lte";
+    // `now() < col` reads as `col > now()`.
+    const comparison = (leftIsColumn ? COMPARISON : REVERSED_COMPARISON)[op];
     if (isAuthUid(other) || isCurrentSettingUserId(other)) {
       return { op: comparison, field: left, value: { ref: "principal.id" } };
+    }
+    const clock = clockFromNode(other);
+    if (clock !== undefined) {
+      return { op: comparison, field: left, value: clock };
     }
     const literal = constValue(other);
     if (literal === undefined) {

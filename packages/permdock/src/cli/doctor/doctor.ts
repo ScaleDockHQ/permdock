@@ -552,6 +552,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
       ["PD152", ["rls", "sql", "policies"]],
       ["PD153", ["rls", "sql", "policies", "supabase"]],
       ["PD154", ["rls", "sql", "performance", "supabase"]],
+      ["PD160", ["rls", "sql", "performance"]],
     ] as const
   ).map(([code, groups]): DoctorCheck => ({
     code,

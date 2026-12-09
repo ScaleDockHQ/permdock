@@ -14,6 +14,7 @@ import type {
 import type { Delegation, Membership, Subject } from "./subject.ts";
 import type { Plan, Role } from "./vocabulary.ts";
 
+import { hasClockCondition } from "../conditions/ast.ts";
 import { bindConditionRefs } from "../conditions/bind.ts";
 import { compact } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
@@ -76,6 +77,11 @@ export function snapshotGrant(
     membership,
     requires: grant.portable ? requires : undefined,
     portable: grant.portable ? undefined : false,
+    clock:
+      grant.portable &&
+      (hasClockCondition(grant.where) || hasClockCondition(grant.check))
+        ? true
+        : undefined,
     fields: grant.fields,
     validity: wireValidity(grant.validity),
     name: grant.name,

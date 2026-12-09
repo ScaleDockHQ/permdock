@@ -207,6 +207,11 @@ export type CatalogGrant = {
    */
   readonly portable?: false;
   /**
+   * Present when `where` or `check` reads the clock, so a client knows the
+   * answer can change without a new snapshot.
+   */
+  readonly clock?: true;
+  /**
    * The grant's `meta`: a description plus the app's own `x`; absent when
    * empty.
    */

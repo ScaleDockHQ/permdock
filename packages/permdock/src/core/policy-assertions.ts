@@ -2,6 +2,7 @@ import type { PermissionTree, ResourceNode } from "./permission-types.ts";
 import type { Grant, RoleBinding, RoleScope } from "./policy-types.ts";
 import type { Scope } from "./scopes.ts";
 
+import { clockFieldsOf } from "../conditions/ast.ts";
 import { compact } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
 import {
@@ -13,6 +14,7 @@ import {
 import { flattenGrantee } from "./grantee.ts";
 import { listPermissions } from "./permission-registry.ts";
 import { isFieldRelation, isSelfParented } from "./resource-relations.ts";
+import { isTemporalField, resourceJsonSchema } from "./resource-schema.ts";
 import { resolveScope } from "./scopes.ts";
 import { memberOfFields, relatesTo, scopeField } from "./tenancy.ts";
 
@@ -266,6 +268,35 @@ export function assertRequires(
       if (!keys.has(key)) {
         throw new Error(
           `PermDock: '${grant.permission.key}' requires '${key}', which the policy does not declare`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * A clock reference meets a `date-time` or `date` column. Checked against the
+ * resource's JSON Schema, when its Standard Schema provides one; a schema that
+ * lists no properties has nothing to check against.
+ */
+export function assertClockFields(
+  grants: readonly Grant[],
+  resources: ReadonlyMap<string, ResourceNode>,
+): void {
+  for (const grant of grants) {
+    const fields = [
+      ...clockFieldsOf(grant.where),
+      ...clockFieldsOf(grant.check),
+    ];
+    if (fields.length === 0) {
+      continue;
+    }
+    const node = resources.get(grant.permission.resource);
+    const schema = node === undefined ? null : resourceJsonSchema(node);
+    for (const field of fields) {
+      if (isTemporalField(schema, field) === false) {
+        throw new Error(
+          `PermDock: '${grant.permission.key}' compares '${field}' with a clock, but '${grant.permission.resource}' declares no date-time or date column '${field}'`,
         );
       }
     }

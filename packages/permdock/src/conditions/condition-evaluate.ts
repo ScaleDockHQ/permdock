@@ -13,7 +13,13 @@ import { sameId } from "../core/ids.ts";
 import { ownGet } from "../core/paths.ts";
 import { resolveScope, scopeList, tenantOf } from "../core/scopes.ts";
 import { epochSeconds } from "../core/time.ts";
-import { isConditionDate, isConditionRef, parentHop } from "./ast.ts";
+import {
+  isConditionClock,
+  isConditionDate,
+  isConditionRef,
+  parentHop,
+} from "./ast.ts";
+import { clockInstant } from "./clock.ts";
 import { isoInstant } from "./instant.ts";
 import { resolveConditionRef } from "./refs.ts";
 
@@ -21,16 +27,20 @@ function resolveRef(ref: string, subject: Subject): unknown {
   return resolveConditionRef(ref, subject);
 }
 
-function unwrap(value: ConditionValue, subject: Subject): unknown {
+function unwrap(value: ConditionValue, subject: Subject, now: number): unknown {
   if (isConditionRef(value)) {
     return resolveRef(value.ref, subject);
+  }
+  if (isConditionClock(value)) {
+    const instant = clockInstant(value, now);
+    return instant === undefined ? undefined : new Date(instant);
   }
   if (isConditionDate(value)) {
     // Row values from an ORM arrive as `Date`, so both sides compare as one.
     return new Date(isoInstant(value.date) ?? Number.NaN);
   }
   if (isReadonlyArray(value)) {
-    return value.map((item) => unwrap(item, subject));
+    return value.map((item) => unwrap(item, subject, now));
   }
   return value;
 }
@@ -76,7 +86,16 @@ function comparablePair(
 
 type CompareOp = "eq" | "ne" | "gt" | "gte" | "lt" | "lte";
 
-function compare(op: CompareOp, left: unknown, right: unknown): boolean {
+// A bare `YYYY-MM-DD` row value is a `date` column: SQL compares it with the
+// UTC day of the clock, so the clock is cut to that day here too.
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/u;
+
+function compare(
+  op: CompareOp,
+  left: unknown,
+  right: unknown,
+  clocked = false,
+): boolean {
   if (
     left === undefined ||
     left === null ||
@@ -85,7 +104,21 @@ function compare(op: CompareOp, left: unknown, right: unknown): boolean {
   ) {
     return false;
   }
-  const comparable = comparablePair(left, right);
+  const comparable = comparablePair(
+    left,
+    clocked &&
+      typeof left === "string" &&
+      DATE_ONLY.test(left) &&
+      right instanceof Date
+      ? new Date(
+          Date.UTC(
+            right.getUTCFullYear(),
+            right.getUTCMonth(),
+            right.getUTCDate(),
+          ),
+        )
+      : right,
+  );
   if (comparable === undefined) {
     return false;
   }
@@ -271,7 +304,7 @@ export function evaluateCondition(
         return false;
       }
       const left = ownGet(data, condition.field);
-      const right = unwrap(condition.value, subject);
+      const right = unwrap(condition.value, subject, now);
       const matched = inList(left, right);
       return condition.op === "in"
         ? matched
@@ -283,7 +316,7 @@ export function evaluateCondition(
       }
       return contains(
         ownGet(data, condition.field),
-        unwrap(condition.value, subject),
+        unwrap(condition.value, subject, now),
       );
     }
     case "eq":
@@ -301,7 +334,8 @@ export function evaluateCondition(
       return compare(
         condition.op,
         ownGet(data, condition.field),
-        unwrap(condition.value, subject),
+        unwrap(condition.value, subject, now),
+        isConditionClock(condition.value),
       );
     }
     case "memberOf":

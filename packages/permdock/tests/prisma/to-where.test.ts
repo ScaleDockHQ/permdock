@@ -252,6 +252,16 @@ describe("permdock/prisma toWhere operators", () => {
     });
   }
 
+  it("binds a clock reference as a Date computed from now", () => {
+    const when = 1_700_000_000;
+    expect(
+      toWhere(
+        { op: "gt", field: "at", value: { clock: "after", duration: "PT24H" } },
+        { now: { epochMilliseconds: when * 1000 } },
+      ),
+    ).toStrictEqual({ at: { gt: new Date((when + 86_400) * 1000) } });
+  });
+
   it("resolves subject refs and fails closed without a subject", () => {
     const own: Condition = {
       op: "eq",

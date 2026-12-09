@@ -22,6 +22,7 @@ import { isBetterSupabaseModule } from "../sql/bsb-module.ts";
 import { tableKey } from "../sql/deciding-columns.ts";
 import { group, sqlStatements } from "../sql/statements.ts";
 import { tenantPredicates } from "../sql/tenant-predicates.ts";
+import { clockFindings, uniqueTargets } from "./clock-columns.ts";
 import { permdockSchema } from "./schema-checks.ts";
 
 /** One SQL file the policy rules read. */
@@ -43,6 +44,7 @@ export const POLICY_RULE_CODES = [
   "PD152",
   "PD153",
   "PD154",
+  "PD160",
 ] as const;
 export type PolicyRuleCode = (typeof POLICY_RULE_CODES)[number];
 
@@ -1004,6 +1006,7 @@ function scanFindings(
     for (const finding of [
       ...shapeFindings(policy, scanned),
       ...indexFindings(policy, scanned),
+      ...clockFindings(policy, scanned.leads, indexLockNote),
       ...clauseFindings(policy),
       ...selfReadFindings(policy),
       ...privilegeFindings(policy, scanned.privileges, supabase),
@@ -1014,14 +1017,9 @@ function scanFindings(
     }
   }
   byCode.get("PD150")?.push(...scanned.duplicates);
-  const indexed = byCode.get("PD147") ?? [];
-  byCode.set(
-    "PD147",
-    indexed.filter(
-      (finding, at) =>
-        indexed.findIndex((item) => item.target === finding.target) === at,
-    ),
-  );
+  for (const code of ["PD147", "PD160"]) {
+    byCode.set(code, uniqueTargets(byCode.get(code) ?? []));
+  }
   return POLICY_RULE_CODES.flatMap((code) => byCode.get(code) ?? []);
 }
 
