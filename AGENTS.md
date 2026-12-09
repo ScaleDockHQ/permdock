@@ -56,7 +56,8 @@ docs/agents/ docs/decisions/   corrections agents needed twice; exceptions to th
 pnpm install
 pnpm build                 # turbo run build (tsdown)
 pnpm check                 # format:check, lint, typecheck: the fast gate (16 to 24 s cold, 1 s warm)
-pnpm check:affected        # the pre-push gate against origin/main, cached
+pnpm check:affected        # the pre-push hook and edit loop against origin/main, cached
+pnpm check:pr              # before each PR push: CI's static lane and selected tests
 pnpm verify                # every CI gate: root steps, then cached turbo runs
 pnpm test                  # vitest unit + type tests; coverage only with COVERAGE=1
 pnpm test:changed          # the unit test files your diff reaches (pull request CI)

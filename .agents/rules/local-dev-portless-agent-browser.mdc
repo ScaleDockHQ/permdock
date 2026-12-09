@@ -16,4 +16,5 @@ paths:
 - Run `pnpm exec portless list` first and reuse a running PermDock route.
 - The Portless proxy is shared with other repositories. Never stop the proxy, run `portless clean` or `portless prune`, or kill a process you did not start.
 - Check UI and routing changes with `agent-browser` on the Portless URL, at 390 px and 1440 px, and show the screenshot.
+- In a new git worktree, run `pnpm worktree:setup` (add `--db` only when you need the example stack). It installs from the shared pnpm store; Turborepo shares its cache across worktrees and Next seeds the Turbopack cache from the main checkout, so the first build and dev start are warm.
 - Details and the fixes agents needed before: `docs/agents/portless.md` and `docs/agents/agent-browser.md`.

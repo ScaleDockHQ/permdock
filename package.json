@@ -15,6 +15,7 @@
     "changeset": "changeset",
     "check": "pnpm run format:check && pnpm run lint:root && env -u TURBO_CACHE_DIR turbo run lint typecheck typecheck:tooling",
     "check:affected": "env -u TURBO_CACHE_DIR TURBO_SCM_BASE=origin/main turbo run lint:root lint typecheck --affected --filter=!@permdock/example-prisma --filter=!@permdock/integration --cache=local:rw,remote:r --output-logs=errors-only --continue=dependencies-successful",
+    "check:pr": "pnpm run format:check && pnpm run lint:root && pnpm run boundaries && env -u TURBO_CACHE_DIR TURBO_SCM_BASE=origin/main turbo run lint typecheck typecheck:compat typecheck:tooling knip docs:drift openapi:check gen:check doctor size check:publish audit:high --affected --output-logs=errors-only --continue=dependencies-successful && env -u TURBO_CACHE_DIR TURBO_SCM_BASE=origin/main turbo run test --affected --filter='!permdock' --output-logs=errors-only && pnpm run authzen:vectors && node scripts/select-tests.ts unit",
     "check:publish": "env -u TURBO_CACHE_DIR turbo run check:publish",
     "cli:startup": "node scripts/cli-startup.ts",
     "dev": "turbo run dev --filter=marketing --filter=docs",
