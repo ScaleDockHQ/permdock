@@ -103,12 +103,15 @@ describe("testLimitStore rejects a store that ignores by", () => {
     per: input.per,
     ...(input.now === undefined ? {} : { now: input.now }),
   });
-  brokenFor(/by actor and by credential|the id by names is absent/u, () => {
-    testLimitStore({
-      consume: (input) => store.consume(principalOnly(input)),
-      remaining: (input) => store.remaining(principalOnly(input)),
-    });
-  });
+  brokenFor(
+    /by actor, credential, bot and client|the id by names is absent/u,
+    () => {
+      testLimitStore({
+        consume: (input) => store.consume(principalOnly(input)),
+        remaining: (input) => store.remaining(principalOnly(input)),
+      });
+    },
+  );
 });
 
 describe("testAgentSource rejects a source that answers another agent", () => {

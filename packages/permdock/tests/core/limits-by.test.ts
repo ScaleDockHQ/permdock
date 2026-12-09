@@ -41,6 +41,8 @@ const policies: Readonly<
   principal: policyWith({ count: 1, per: 3600, by: "principal" }),
   actor: policyWith({ count: 1, per: 3600, by: "actor" }),
   credential: policyWith({ count: 1, per: 3600, by: "credential" }),
+  bot: policyWith({ count: 1, per: 3600, by: "bot" }),
+  client: policyWith({ count: 1, per: 3600, by: "client" }),
 };
 
 function credential(id: string, principal: string): Credential {
@@ -285,5 +287,142 @@ describe("memoryLimitStore keys", () => {
       expect(store.remaining(one)?.remaining).toBe(-1);
     }
     expect(store.size()).toBe(0);
+  });
+});
+
+function visitor(
+  id: string,
+  extra: {
+    readonly client?: unknown;
+    readonly actor?: { readonly id: string; readonly kind: string };
+  } = {},
+): Subject {
+  return {
+    context: extra.client === undefined ? {} : { client: extra.client },
+    principal: { id, roles: ["member"] },
+    ...(extra.actor === undefined
+      ? {}
+      : {
+          actor: extra.actor,
+          delegation: { scopes: [permissions.report.export.scope] },
+        }),
+  };
+}
+
+describe("limit.by 'bot' and 'client'", () => {
+  it("counts each verified Web Bot Auth signer on its own", () => {
+    const store = memoryLimitStore();
+    const a = visitor("anon", { actor: { id: "key-a", kind: "web-bot-auth" } });
+    const b = visitor("anon", { actor: { id: "key-b", kind: "web-bot-auth" } });
+    expect(outcome("bot", a, store)).toBe("granted");
+    expect(outcome("bot", a, store)).toBe("denied:limit");
+    expect(outcome("bot", b, store)).toBe("granted");
+  });
+
+  it("denies an unsigned caller or another actor kind limit-unavailable under by: 'bot'", () => {
+    const store = memoryLimitStore();
+    expect(outcome("bot", visitor("anon"), store)).toBe(
+      "denied:limit-unavailable",
+    );
+    expect(
+      outcome(
+        "bot",
+        visitor("anon", { actor: { id: "x", kind: "agent" } }),
+        store,
+      ),
+    ).toBe("denied:limit-unavailable");
+    expect(store.size()).toBe(0);
+  });
+
+  it("counts each client key of the server's choosing on its own", () => {
+    const store = memoryLimitStore();
+    const a = visitor("anon", { client: "203.0.113.0/24" });
+    const b = visitor("anon", { client: "198.51.100.0/24" });
+    expect(outcome("client", a, store)).toBe("granted");
+    expect(outcome("client", a, store)).toBe("denied:limit");
+    expect(outcome("client", b, store)).toBe("granted");
+    expect(outcome("client", b, store)).toBe("denied:limit");
+  });
+
+  it("denies limit-unavailable without a usable client key", () => {
+    const store = memoryLimitStore();
+    for (const client of [undefined, "", 42, { ip: "1" }]) {
+      expect(outcome("client", visitor("anon", { client }), store)).toBe(
+        "denied:limit-unavailable",
+      );
+    }
+    expect(store.size()).toBe(0);
+  });
+
+  it("keeps bot, client and principal counters apart", () => {
+    const store = memoryLimitStore();
+    const subject = visitor("anon", {
+      client: "k",
+      actor: { id: "k", kind: "web-bot-auth" },
+    });
+    for (const by of ["principal", "bot", "client"] as const) {
+      expect(outcome(by, subject, store)).toBe("granted");
+    }
+    for (const by of ["principal", "bot", "client"] as const) {
+      expect(outcome(by, subject, store)).toBe("denied:limit");
+    }
+  });
+
+  it("hands the store the id it counts on", () => {
+    const seen: LimitConsumeInput[] = [];
+    const inner = memoryLimitStore();
+    const store: LimitStore = {
+      consume: (input) => {
+        seen.push(input);
+        return inner.consume(input);
+      },
+      remaining: (input) => inner.remaining(input),
+    };
+    const subject = visitor("anon", {
+      client: "203.0.113.0/24",
+      actor: { id: "key-a", kind: "web-bot-auth" },
+    });
+    outcome("bot", subject, store);
+    outcome("client", subject, store);
+    expect(
+      seen.map(({ by, botId, clientKey, actorId }) => ({
+        by,
+        botId,
+        clientKey,
+        actorId,
+      })),
+    ).toStrictEqual([
+      { by: "bot", botId: "key-a", clientKey: undefined, actorId: undefined },
+      {
+        by: "client",
+        botId: undefined,
+        clientKey: "203.0.113.0/24",
+        actorId: undefined,
+      },
+    ]);
+  });
+
+  it("refuses a bot or client partition whose id is missing", () => {
+    const store = memoryLimitStore();
+    const input = {
+      key: "report.export",
+      subjectId: "u_1",
+      count: 1,
+      per: 3600,
+      now: { epochMilliseconds: 1_700_000_000_000 },
+    };
+    for (const one of [
+      { ...input, by: "bot" as const },
+      { ...input, by: "bot" as const, botId: "" },
+      { ...input, by: "bot" as const, clientKey: "k" },
+      { ...input, by: "client" as const },
+      { ...input, by: "client" as const, clientKey: "" },
+      { ...input, by: "client" as const, botId: "k" },
+    ]) {
+      expect(left(store, one)).toBe(-1);
+    }
+    expect(left(store, { ...input, by: "bot", botId: "k" })).toBe(0);
+    expect(left(store, { ...input, by: "client", clientKey: "k" })).toBe(0);
+    expect(store.size()).toBe(2);
   });
 });

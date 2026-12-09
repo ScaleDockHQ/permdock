@@ -106,6 +106,7 @@ const RLS = {
   staticGrants: STRING,
   treeValues: OBJECT,
   trustedReaders: ARRAY,
+  contacts: OBJECT,
   migrate: OBJECT,
   shims: BOOLEAN_OR_OBJECT,
   tenants: STRING,

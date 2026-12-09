@@ -5,6 +5,7 @@ import type { Allow, EvaluationState } from "./state.ts";
 
 import { compact } from "../compact.ts";
 import { shouldConsumeQuota } from "../grant-conditions.ts";
+import { ownGet } from "../paths.ts";
 import { requiresApproval } from "../policy.ts";
 import { approvalOf } from "./approval.ts";
 
@@ -18,6 +19,23 @@ function credentialIdOf(state: EvaluationState): string | undefined {
   }
   const id: unknown = Reflect.get(credential, "id");
   return typeof id === "string" ? id : undefined;
+}
+
+/** The key id of the verified Web Bot Auth signer, when the actor is one. */
+function botIdOf(state: EvaluationState): string | undefined {
+  const actor = state.subject.actor;
+  return actor?.kind === "web-bot-auth" && actor.id !== ""
+    ? actor.id
+    : undefined;
+}
+
+/**
+ * The client key the server adapter set in `context.client`: a non-empty
+ * string, `undefined` for anything else.
+ */
+function clientKeyOf(state: EvaluationState): string | undefined {
+  const key: unknown = ownGet(state.subject.context, "client");
+  return typeof key === "string" && key !== "" ? key : undefined;
 }
 
 /**
@@ -43,6 +61,8 @@ function quotaOf(
     subjectId: subject.principal?.id ?? "",
     actorId: subject.actor?.id,
     credentialId: credentialIdOf(state),
+    botId: botIdOf(state),
+    clientKey: clientKeyOf(state),
     tenant: subject.principal?.tenant,
     now: state.now,
     consume,

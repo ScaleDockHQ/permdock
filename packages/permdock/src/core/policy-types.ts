@@ -171,10 +171,14 @@ export type GrantLimit = {
    * What the count belongs to, inside the principal and tenant: `'principal'`
    * (the default) counts every call of the principal together, `'actor'` each
    * actor (`subject.actor.id`) on its own and `'credential'` each API key (the
-   * credential id) on its own. A call without the actor or credential the limit
-   * counts on is denied with `limit-unavailable`.
+   * credential id) on its own. `'bot'` counts each verified Web Bot Auth signer
+   * (its key id, the `web-bot-auth` actor's id) on its own, and `'client'` each
+   * client key the server adapter puts in `context.client` from verified
+   * request facts (an IP prefix the server chooses, never a header the client
+   * controls). A call without the actor, credential, signer or client key the
+   * limit counts on is denied with `limit-unavailable`.
    */
-  readonly by?: "principal" | "actor" | "credential";
+  readonly by?: "principal" | "actor" | "credential" | "bot" | "client";
   readonly mode?: "hard" | "soft";
   readonly alertAt?: number;
 };

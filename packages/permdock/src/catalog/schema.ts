@@ -225,7 +225,9 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
             properties: {
               count: { type: "integer", minimum: 1 },
               per: seconds,
-              by: { enum: ["principal", "actor", "credential"] },
+              by: {
+                enum: ["principal", "actor", "credential", "bot", "client"],
+              },
               mode: { enum: ["hard", "soft"] },
             },
           },

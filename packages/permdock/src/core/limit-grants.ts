@@ -24,10 +24,12 @@ export function assertLimit(
     limit.by !== undefined &&
     limit.by !== "principal" &&
     limit.by !== "actor" &&
-    limit.by !== "credential"
+    limit.by !== "credential" &&
+    limit.by !== "bot" &&
+    limit.by !== "client"
   ) {
     throw new Error(
-      `PermDock: limit by on '${permissionKey}' must be 'principal', 'actor' or 'credential'`,
+      `PermDock: limit by on '${permissionKey}' must be 'principal', 'actor', 'credential', 'bot' or 'client'`,
     );
   }
   if (

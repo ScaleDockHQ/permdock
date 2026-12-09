@@ -218,7 +218,7 @@ role("payer", [allow(permissions.invoice.pay)], {
 });
 ```
 
-The narrowing applies to `can()`, `where()`, `snapshot()` and `decideFor()`, so ORM filters built from `where()` inherit it. Compiled [row-level security](/docs/standards/postgres-rls) does not know the principal kind: when contacts query the database directly, keep their memberships out of the tables the RLS functions read, or gate writes in the application.
+The narrowing applies to `can()`, `where()`, `snapshot()` and `decideFor()`, so ORM filters built from `where()` inherit it. Compiled [row-level security](/docs/standards/postgres-rls) does not know the principal kind. Set `rls.contacts: { via: 'contact' }` and the generated helpers apply the same write rule to the memberships whose `via` is `'contact'`: a write key counts only through a role whose `for` lists `contact`, and a custom role counts for nothing ([ownership](/docs/concepts/ownership#contacts-in-the-database)). Without `rls.contacts`, keep contacts' memberships out of the tables the RLS functions read, or gate writes in the application.
 
 **Why contacts are read-only by default.** A contact is a party to a row, not a member of the organisation that owns it. Role catalogues are written for members, so a `customer` role that grants `comment` today is likely to gain `update` tomorrow without anyone thinking of the customers who hold it. Making the write opt-in per role, through the existing `for` field, puts the decision on the one line that grants it and keeps every other grant fail-closed.
 

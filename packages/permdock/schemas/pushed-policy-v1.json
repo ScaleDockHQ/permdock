@@ -198,7 +198,7 @@
                 "minimum": 1
               },
               "by": {
-                "enum": ["principal", "actor", "credential"]
+                "enum": ["principal", "actor", "credential", "bot", "client"]
               },
               "mode": {
                 "enum": ["hard", "soft"]

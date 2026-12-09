@@ -15,6 +15,7 @@ import {
   activeSubjectSql,
   activeUserChecks,
   disabledKeep,
+  grantKeySql,
   grantPermissionSql,
   keptRowSql,
 } from "../sql/active.ts";
@@ -30,6 +31,7 @@ import { CUSTOM_ROLES, HELPERS, rootName, signedIn } from "../sql/shared.ts";
 import {
   globalKindFilterSql,
   keyTenantSql,
+  contactCustomSql,
   kindFilterSql,
   memberVia,
   subjectClaimJsonSql,
@@ -368,7 +370,13 @@ function tableBranch(
         : "p_grant";
   const checks = tableFilters(ctx, scope, table, tenantColumn, grant);
   const role = memberRoleOf(table, "m", "  ");
-  const kind = kindFilterSql(ctx, role.sql, memberVia(table));
+  const kind = kindFilterSql(
+    ctx,
+    role.sql,
+    memberVia(table),
+    grantKeySql(grant),
+  );
+  const noContact = contactCustomSql(ctx, memberVia(table));
   const gate =
     stale === true
       ? [`    and not (select ${qualified(ctx, HELPERS.tokenCurrent)}())`]
@@ -415,7 +423,10 @@ function tableBranch(
           ),
           ...(kind === undefined ? [] : [`    and ${kind}`]),
         ]
-      : [`    and not (${role.sql} = any(${sqlTextArray(declared)}))`]),
+      : [
+          `    and not (${role.sql} = any(${sqlTextArray(declared)}))`,
+          ...(noContact === undefined ? [] : [`    and ${noContact}`]),
+        ]),
     ...checks.filters,
   ];
   return lines.join("\n");
@@ -592,7 +603,7 @@ function claimDeclaredBody(
     ...claimKeptLines(ctx, "    ", grantPermissionSql(grant)),
     ...instances.filters.map((part) => `    and ${part}`),
   ];
-  const kind = kindFilterSql(ctx, "r.role", "m ->> 'via'");
+  const kind = kindFilterSql(ctx, "r.role", "m ->> 'via'", grantKeySql(grant));
   return [
     `  select (m ->> 'id')::${type}`,
     `  from ${membershipRows(ctx)}`,
@@ -637,9 +648,10 @@ function claimBody(ctx: RlsSqlContext, scope: string, type: string): string {
       .map((line) => `\n${line}`)
       .join("")}`;
   const filters = filtersFor(set ? "rp.grant_key" : "p_grant");
+  const noContact = andLine("    ", contactCustomSql(ctx, "m ->> 'via'"));
   const declared = `  select (m ->> 'id')::${type}${set ? ", rp.grant_key" : ""}
   from ${membershipRows(ctx)}
-${rpJoin(ctx, scope, "r.role", set, "  ")}  where ${signedIn(ctx)}${rpWhere(ctx, scope, "r.role", set, "    ")}${andLine("    ", kindFilterSql(ctx, "r.role", "m ->> 'via'"))}
+${rpJoin(ctx, scope, "r.role", set, "  ")}  where ${signedIn(ctx)}${rpWhere(ctx, scope, "r.role", set, "    ")}${andLine("    ", kindFilterSql(ctx, "r.role", "m ->> 'via'", grantKeySql(set ? "rp.grant_key" : "p_grant")))}
 ${filters}`;
   const custom = ctx.customRoles;
   if (custom === undefined) {
@@ -660,7 +672,7 @@ ${customKeysJoin(
 )}
   where ${signedIn(ctx)}
     and jsonb_typeof(cg.g) = 'array'
-    and not (r.role = any(${sqlTextArray(custom.declared)}))
+    and not (r.role = any(${sqlTextArray(custom.declared)}))${noContact}
 ${filtersFor("ck.grant_key")}`;
   }
   // A custom role rides the membership of the scope it is held at.
@@ -671,7 +683,7 @@ ${filtersFor("ck.grant_key")}`;
   cross join lateral (select m -> 'grants' -> r.role as g) cg
   where ${signedIn(ctx)}
     and jsonb_typeof(cg.g) = 'array'
-    and not (r.role = any(${sqlTextArray(custom.declared)}))
+    and not (r.role = any(${sqlTextArray(custom.declared)}))${noContact}
 ${filters}
 ${customKeysSql(
   ctx,
@@ -1043,7 +1055,8 @@ ${sourceRows(sources)}
   const declared = `  select (ms.id)::${type}${set ? ", rp.grant_key" : ""}
 ${rows}
 ${rpJoin(ctx, scope, "r.role", set, "  ")}  where ${signedIn(ctx)}
-    and ms.scope = ${quoteLiteral(scope)}${rpWhere(ctx, scope, "r.role", set, "    ")}${andLine("    ", kindFilterSql(ctx, "r.role", "ms.via"))}${narrow}${sourceFilters(ctx, scope, subjectIdSql(ctx), grantPermissionSql(set ? "rp.grant_key" : "p_grant"), sourcesKeep(sources))}`;
+    and ms.scope = ${quoteLiteral(scope)}${rpWhere(ctx, scope, "r.role", set, "    ")}${andLine("    ", kindFilterSql(ctx, "r.role", "ms.via", grantKeySql(set ? "rp.grant_key" : "p_grant")))}${narrow}${sourceFilters(ctx, scope, subjectIdSql(ctx), grantPermissionSql(set ? "rp.grant_key" : "p_grant"), sourcesKeep(sources))}`;
+  const noContact = andLine("    ", contactCustomSql(ctx, "ms.via"));
   const custom = ctx.customRoles;
   if (custom === undefined) {
     return sourcesBodyOf(declared, sources, subjectIdSql(ctx));
@@ -1066,7 +1079,7 @@ ${rows}
   cross join lateral (${keys}) ck(grant_key)
   where ${signedIn(ctx)}
     and ms.scope = ${quoteLiteral(scope)}
-    and not (r.role = any(${sqlTextArray(custom.declared)}))${narrow}${sourceFilters(ctx, scope, subjectIdSql(ctx), grantPermissionSql("ck.grant_key"), sourcesKeep(sources))}`,
+    and not (r.role = any(${sqlTextArray(custom.declared)}))${noContact}${narrow}${sourceFilters(ctx, scope, subjectIdSql(ctx), grantPermissionSql("ck.grant_key"), sourcesKeep(sources))}`,
       sources,
       subjectIdSql(ctx),
     );
@@ -1084,7 +1097,7 @@ ${rows}
   cross join lateral (${arrays}) pdk_e
   where ${signedIn(ctx)}
     and ms.scope = ${quoteLiteral(scope)}
-    and not (r.role = any(${sqlTextArray(custom.declared)}))${narrow}${sourceFilters(ctx, scope, subjectIdSql(ctx), grantPermissionSql("p_grant"), sourcesKeep(sources))}`,
+    and not (r.role = any(${sqlTextArray(custom.declared)}))${noContact}${narrow}${sourceFilters(ctx, scope, subjectIdSql(ctx), grantPermissionSql("p_grant"), sourcesKeep(sources))}`,
       [declared],
       "p_grant",
     ),

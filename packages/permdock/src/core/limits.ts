@@ -24,7 +24,15 @@ function limitWindowId(per: number, now: number): string | undefined {
 
 type LimitPartition = Pick<
   LimitConsumeInput,
-  "subjectId" | "key" | "per" | "tenant" | "by" | "actorId" | "credentialId"
+  | "subjectId"
+  | "key"
+  | "per"
+  | "tenant"
+  | "by"
+  | "actorId"
+  | "credentialId"
+  | "botId"
+  | "clientKey"
 >;
 
 /**
@@ -41,7 +49,11 @@ function partitionOf(input: LimitPartition): string | null | undefined {
       ? input.actorId
       : by === "credential"
         ? input.credentialId
-        : undefined;
+        : by === "bot"
+          ? input.botId
+          : by === "client"
+            ? input.clientKey
+            : undefined;
   return typeof id === "string" && id !== "" ? id : undefined;
 }
 
@@ -191,6 +203,10 @@ export type QuotaInput = {
   readonly actorId?: string | undefined;
   /** The API key's credential id; a `by: 'credential'` limit counts on it. */
   readonly credentialId?: string | undefined;
+  /** The verified Web Bot Auth key id; a `by: 'bot'` limit counts on it. */
+  readonly botId?: string | undefined;
+  /** The server's client key; a `by: 'client'` limit counts on it. */
+  readonly clientKey?: string | undefined;
   readonly tenant: string | undefined;
   readonly now: number;
   readonly consume: boolean;
@@ -229,6 +245,12 @@ function applyQuota(store: LimitStore, input: QuotaInput): QuotaVerdict {
       : {}),
     ...(by === "credential" && input.credentialId !== undefined
       ? { credentialId: input.credentialId }
+      : {}),
+    ...(by === "bot" && input.botId !== undefined
+      ? { botId: input.botId }
+      : {}),
+    ...(by === "client" && input.clientKey !== undefined
+      ? { clientKey: input.clientKey }
       : {}),
   };
   const cacheKey = limitCacheKey(payload, input.now);
