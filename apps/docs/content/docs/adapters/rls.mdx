@@ -333,7 +333,7 @@ A role's `for` reaches the helpers, and the membership `exists` check of a resou
 
 ### Contact memberships
 
-`rls.contacts: { via: 'contact' }` carries the contact rule of [contact principals](/docs/concepts/subject#contact-principals) into the helpers: on a membership whose `via` is the contact kind, a write key counts only through a role whose `for` lists it. It applies to `permitted_<scope>_ids`, its `_for` and set forms, and to the `exists` check of a resource role, in `jwt` and `database` mode, and keeps custom roles off contact memberships. [Contacts in the database](/docs/concepts/ownership#contacts-in-the-database) has the rule and its limits.
+`rls.contacts: { via: 'contact' }` carries the contact rule of [contact principals](/docs/concepts/subject#contact-principals) into the helpers: on a membership whose `via` is the contact kind, a write key counts only through a role whose `for` lists it. It applies to `permitted_<scope>_ids`, its `_for` and set forms, and to the `exists` check of a resource role, in `jwt` and `database` mode, and keeps custom roles off contact memberships. For contacts with no membership rows, `rls.contacts.table` adds the `principal_kind` claim and one restrictive `<table>_<command>_contacts` policy per write command, calling `permdock_is_contact()`. [Contacts in the database](/docs/concepts/ownership#contacts-in-the-database) has the rule and its limits.
 
 ### Custom roles
 
