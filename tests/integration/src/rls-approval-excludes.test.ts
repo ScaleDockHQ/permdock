@@ -61,9 +61,9 @@ describe("approval excludes in permdock_is_approver", () => {
                    jsonb_build_object('kind', 'user', 'id', 'ann'),
                    jsonb_build_object('kind', 'user', 'id', 'cy'))),
                  'excludes', '[{"resource": "bill", "relation": "preparer"}]'::jsonb,
-                 'on', $2::text),
+                 'on', $1::text),
                'o1') as ok`,
-            [user, on],
+            [on],
           )
         ).rows[0]?.ok,
     );
