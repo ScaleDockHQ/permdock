@@ -2,6 +2,12 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.45.0 (2026-12-09)
+
+- Changed output: a `chain` approval decider with `active` now walks past an inactive manager instead of stopping at them, so the managers above still decide. The inactive manager and their covers still decide nothing. `active` can also read an end date column through `endsOn`, with an optional `timeZone` (UTC by default), so a manager whose end date has passed no longer decides. The docs now say that a decider's `resource` must match the name in a cover's `resources` exactly.
+- PermDock now needs better-supabase 0.104.0 or later. `authorizationProvider` lists `permitted_<tenant>_ids` in better-supabase's new `tenantIdSets` field by default, so doctor BS213 counts a tenant column that a write policy checks with it as pinned. The helper never goes into `permissionFilters`. The `tenantIdSets: true` option is gone; it never shipped in a release. On 0.104.0, a catalog `answers` entry for a block's record type (`recordTypes.<type>.<action>`) or for the block (`blocks.<block>.<action>`) now changes the key that `can_subject` and the subject registry checks use. Run better-supabase doctor (BS251) before `better-supabase upgrade`. Doctor PD094 now tells an app on 0.104.0 or later to remove a repeated `blocks.<name>.permissions` entry of the approvals, custom-fields, pipelines, relations and subjects blocks.
+- `authorizationProvider({ tenantIdSets: true })` lists `permitted_<tenant>_ids` in better-supabase's `permissionFilters`, so doctor BS213 counts a tenant column a write policy checks with it as pinned. PD094 now tells you to remove a block key that repeats the provider's only when the installed better-supabase reads the provider's key for that block, and says to keep it otherwise.
+
 ## 0.44.0 (2026-12-09)
 
 - An `operationPermissions` entry for a route that checks no permission may now leave out `oauthScopes`, written as `{}` or `{ operationId }`, and takes the scopes the `oauthScopes` option sets for its method. A map of such routes with `{ GET: ["api:read"], POST: ["api:write"], PUT: ["api:write"], PATCH: ["api:write"], DELETE: ["api:write"] }` lists scopes only on the operations that break the read and write rule. An entry whose method has no scopes in the option still throws, now naming the method. Maps that do not set the option behave as before.
