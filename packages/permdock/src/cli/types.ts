@@ -62,6 +62,8 @@ export type {
   RlsSuspension,
   RlsTable,
   RlsTableOwner,
+  RlsTableVia,
+  RlsTableViaInput,
   RlsTarget,
 } from "./types-rls.ts";
 export type {

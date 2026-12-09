@@ -10,6 +10,7 @@ import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type { RelationReader } from "./relations.ts";
 import type { CustomRole, Membership, Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 import { readAppData } from "./app-data.ts";
 import { compact } from "./compact.ts";
@@ -93,7 +94,7 @@ export type EvalEnv = {
    */
   readonly limits: Limits | undefined;
   readonly limitCache: Map<string, number>;
-  readonly team: string | undefined;
+  readonly within: Within | undefined;
   /** Relation facts, read through the instance's per-request cache. */
   readonly relations?: RelationReader;
   /** Data-driven approval requirements, loaded with the instance. */

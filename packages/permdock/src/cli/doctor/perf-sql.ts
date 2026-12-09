@@ -11,6 +11,7 @@ import { taggedPolicyId, taggedPolicyIds } from "../sql/bsb-access.ts";
 import { isBetterSupabaseModule } from "../sql/bsb-module.ts";
 import { tableKey } from "../sql/deciding-columns.ts";
 import { group, sqlStatements } from "../sql/statements.ts";
+import { viaList } from "../sql/tables.ts";
 import { permdockSchema } from "./schema-checks.ts";
 
 /** One statement of a schema or migration file. */
@@ -391,14 +392,21 @@ function wantedIndexes(config: PermDockConfig): readonly Wanted[] {
       wanted.push({ table, column: entry.user, role: "walk user" });
     }
     if (entry.via !== undefined) {
-      if (entry.via.key !== undefined) {
-        wanted.push({ table, column: entry.via.key, role: "parent key" });
+      const hops = viaList(entry.via);
+      const [head] = hops;
+      if (head?.key !== undefined) {
+        wanted.push({ table, column: head.key, role: "parent key" });
       }
-      wanted.push({
-        table: tableKey(entry.via.table),
-        column: entry.via.column,
-        role: "parent scope column",
-      });
+      for (const [index, hop] of hops.entries()) {
+        wanted.push({
+          table: tableKey(hop.table),
+          column: hop.column,
+          role:
+            index === hops.length - 1
+              ? "parent scope column"
+              : `hop ${index + 1} column`,
+        });
+      }
     }
   }
   return wanted;

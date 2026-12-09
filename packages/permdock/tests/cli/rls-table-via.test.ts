@@ -86,4 +86,90 @@ describe("rls table via", () => {
       );
     });
   });
+
+  describe("rls.tables via, several hops", () => {
+    const HOPS = `[
+      { table: 'cloud.environments', column: 'stage_id', type: 'text' },
+      { table: 'cloud.stages', column: 'org_id', type: 'text' },
+    ]`;
+
+    it("chains the helpers, the last hop first, each over the next", async () => {
+      const cwd = project(`{ deploy: { table: 'deployments', via: ${HOPS} } }`);
+      const generated = await rlsGenerate(["--target", "sql"], { cwd });
+      expect(generated.code).toBe(0);
+      const sql = readFileSync(join(cwd, "rls.sql"), "utf8");
+      const stage = sql.indexOf('function "permdock".permitted_stage_ids');
+      const environment = sql.indexOf(
+        'function "permdock".permitted_environment_ids',
+      );
+      expect(stage).toBeGreaterThan(-1);
+      expect(environment).toBeGreaterThan(stage);
+      expect(sql).toContain('p."org_id" = any(array(select');
+      expect(sql).toContain("permitted_org_ids");
+      expect(sql).toContain('p."stage_id" = any(array(select');
+      expect(sql).toContain("permitted_stage_ids(p_grant)");
+      // The policy filters on the first parent, uncorrelated.
+      expect(sql).toContain('"environment_id" = any(array(select');
+      const explained = await run(["rls", "explain"], { cwd });
+      expect(explained.stdout).toContain(
+        "cloud.environments.stage_id -> cloud.stages.org_id",
+      );
+    });
+
+    it("refuses more than four hops, an empty list and a repeated table", async () => {
+      const hop = (table: string): string =>
+        `{ table: '${table}', column: 'x', type: 'text' }`;
+      const five = ["a", "b", "c", "d", "e"].map((name) => hop(`s.${name}`));
+      for (const [via, message] of [
+        [`[${five.join(",")}]`, "lists 5 hops; give one to 4"],
+        ["[]", "lists 0 hops"],
+        [`[${hop("s.a")}, ${hop("s.b")}, ${hop("s.a")}]`, "same table twice"],
+      ] as const) {
+        const cwd = project(`{ deploy: { via: ${via} } }`);
+        const generated = await rlsGenerate(["--target", "sql"], { cwd });
+        expect(generated.code).toBe(2);
+        expect(generated.stdout + generated.stderr).toContain(message);
+      }
+    });
+
+    it("keeps key on the first hop and scope on the last", async () => {
+      const keyed = project(
+        `{ deploy: { via: [{ table: 'a.p', column: 'q' }, { table: 'a.q', column: 'org_id', key: 'k' }] } }`,
+      );
+      const first = await rlsGenerate(["--target", "sql"], { cwd: keyed });
+      expect(first.code).toBe(2);
+      expect(first.stdout + first.stderr).toContain(
+        "only the first hop has a key",
+      );
+      const scoped = project(
+        `{ deploy: { via: [{ table: 'a.p', column: 'q', scope: 'org' }, { table: 'a.q', column: 'org_id' }] } }`,
+      );
+      const second = await rlsGenerate(["--target", "sql"], { cwd: scoped });
+      expect(second.code).toBe(2);
+      expect(second.stdout + second.stderr).toContain(
+        "only the last hop names the scope",
+      );
+    });
+
+    it("refuses two resources that share a parent but reach different next hops", async () => {
+      const cwd = project(`{
+        deploy: { via: [{ table: 'a.env', column: 'stage_id' }, { table: 'a.stage', column: 'org_id' }] },
+        release: { via: [{ table: 'a.env', column: 'region_id' }, { table: 'a.region', column: 'org_id' }] },
+      }`);
+      const generated = await rlsGenerate(["--target", "sql"], { cwd });
+      expect(generated.code).toBe(2);
+      expect(generated.stdout + generated.stderr).toContain(
+        "permitted_env_ids",
+      );
+    });
+
+    it("lists an index target for each hop's column", async () => {
+      const cwd = project(`{ deploy: { table: 'deployments', via: ${HOPS} } }`);
+      const generated = await rlsGenerate(["--target", "sql"], { cwd });
+      expect(generated.code).toBe(0);
+      const said = generated.stdout + generated.stderr;
+      expect(said).toContain("create index on cloud.environments (stage_id)");
+      expect(said).toContain("create index on cloud.stages (org_id)");
+    });
+  });
 });

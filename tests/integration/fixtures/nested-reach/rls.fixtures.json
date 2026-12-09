@@ -1,0 +1,271 @@
+{
+  "fixtures": [
+    {
+      "subject": {
+        "id": "u-acct",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "legal_entity",
+            "id": "e1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["accountant"]
+          }
+        ]
+      },
+      "action": "invoice.read",
+      "row": {
+        "id": "i1",
+        "organization_id": "T",
+        "legal_entity_id": "e1"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-acct",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "legal_entity",
+            "id": "e1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["accountant"]
+          }
+        ]
+      },
+      "action": "invoice.read",
+      "row": {
+        "id": "i2",
+        "organization_id": "T",
+        "legal_entity_id": "e2"
+      },
+      "expected": "denied"
+    },
+    {
+      "subject": {
+        "id": "u-acct",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "legal_entity",
+            "id": "e1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["accountant"]
+          }
+        ]
+      },
+      "action": "invoice.read",
+      "row": {
+        "id": "i3",
+        "organization_id": "T",
+        "legal_entity_id": "e1"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-admin",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "organization",
+            "id": "T",
+            "roles": ["admin"]
+          }
+        ]
+      },
+      "action": "invoice.read",
+      "row": {
+        "id": "i1",
+        "organization_id": "T",
+        "legal_entity_id": "e1"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-admin",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "organization",
+            "id": "T",
+            "roles": ["admin"]
+          }
+        ]
+      },
+      "action": "invoice.read",
+      "row": {
+        "id": "i2",
+        "organization_id": "T",
+        "legal_entity_id": "e2"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-admin",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "organization",
+            "id": "T",
+            "roles": ["admin"]
+          }
+        ]
+      },
+      "action": "invoice.read",
+      "row": {
+        "id": "i3",
+        "organization_id": "T",
+        "legal_entity_id": "e1"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-mgr",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "branch",
+            "id": "b1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["manager"]
+          }
+        ]
+      },
+      "action": "bill.read",
+      "row": {
+        "id": "bill-1",
+        "organization_id": "T",
+        "branch_id": "b1"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-acct",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "legal_entity",
+            "id": "e1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["accountant"]
+          }
+        ]
+      },
+      "action": "bill.read",
+      "row": {
+        "id": "bill-1",
+        "organization_id": "T",
+        "branch_id": "b1"
+      },
+      "expected": "denied"
+    },
+    {
+      "subject": {
+        "id": "u-mgr",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "branch",
+            "id": "b1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["manager"]
+          }
+        ]
+      },
+      "action": "bill.read",
+      "row": {
+        "id": "bill-2",
+        "organization_id": "T",
+        "branch_id": "b2"
+      },
+      "expected": "denied"
+    },
+    {
+      "subject": {
+        "id": "u-acct",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "legal_entity",
+            "id": "e1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["accountant"]
+          }
+        ]
+      },
+      "action": "bill.read",
+      "row": {
+        "id": "bill-2",
+        "organization_id": "T",
+        "branch_id": "b2"
+      },
+      "expected": "denied"
+    },
+    {
+      "subject": {
+        "id": "u-mgr",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "branch",
+            "id": "b1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["manager"]
+          }
+        ]
+      },
+      "action": "bill.read",
+      "row": {
+        "id": "bill-3",
+        "organization_id": "T",
+        "branch_id": "b1"
+      },
+      "expected": "granted"
+    },
+    {
+      "subject": {
+        "id": "u-acct",
+        "tenant": "T",
+        "memberships": [
+          {
+            "scope": "legal_entity",
+            "id": "e1",
+            "within": {
+              "organization": "T"
+            },
+            "roles": ["accountant"]
+          }
+        ]
+      },
+      "action": "bill.read",
+      "row": {
+        "id": "bill-3",
+        "organization_id": "T",
+        "branch_id": "b1"
+      },
+      "expected": "denied"
+    }
+  ]
+}

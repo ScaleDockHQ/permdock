@@ -14,6 +14,7 @@ import type { Grant, Policy } from "./policy-types.ts";
 import type { ReadHolder, RelationCache, RelationReader } from "./relations.ts";
 import type { Scope } from "./scopes.ts";
 import type { Membership, Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 import { compact } from "./compact.ts";
 import { byCodePoint } from "./compare.ts";
@@ -503,7 +504,7 @@ export function whoCan(
     reader: internals.relations,
     cache: internals.relationCache,
     customGrants: internals.customGrants,
-    team: internals.team,
+    within: internals.within,
   });
 }
 
@@ -515,7 +516,7 @@ async function whoCanWith(input: {
   readonly reader: RelationReader;
   readonly cache: RelationCache;
   readonly customGrants: readonly CustomGrant[];
-  readonly team: string | undefined;
+  readonly within: Within | undefined;
 }): Promise<WhoCan> {
   const { policy, permission, row } = input;
   if (
@@ -586,7 +587,7 @@ async function whoCanWith(input: {
     sink: undefined,
     limits: undefined,
     limitCache: new Map(),
-    team: input.team,
+    within: input.within,
     relations: input.reader,
   };
   const now = nowSeconds();

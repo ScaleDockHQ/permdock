@@ -77,8 +77,11 @@ const snapshot = snapshotFor(policy, claims, {
   customRoles: orgRoles, // CustomRole[] loaded by the app, filtered to the subject's orgs
   assignable: { [org]: offered }, // optional: CustomRoleSource.assignable per tenant
   memberships: rowsFromDatabase, // database mode: replaces the memberships in the claims
+  within: { scope: "legal_entity", id: entity }, // optional: keep only the memberships inside that instance
 });
 ```
+
+`within` keeps only the memberships inside one instance of a declared non-root scope, as [`permdock.within(scope, id)`](/docs/concepts/scopes#selecting-a-nested-instance) selects it, so a page for one entity ships that entity's grants. The wire format is unchanged: `fromSnapshot(...).within(scope, id)` reads the ancestors from each grant's membership, so a snapshot of any version-3 producer supports it.
 
 It throws a `TypeError` when the policy's `subject` or `context` mapper is async, because a cached function must return the snapshot, not a promise. Load async inputs first and pass them as options.
 

@@ -113,15 +113,25 @@ export type RlsFunctionMapping = {
  * `column` holds the scope instance id. The generated policies call
  * `permitted_<parent, singular>_ids(p_grant)`, a `security definer` helper that
  * joins the parent to `permitted_<scope>_ids`.
+ *
+ * A list reaches the scope through up to four parents, nearest first. The
+ * `column` of every hop but the last holds the id of the next hop's table, and
+ * the last hop's holds the scope instance id; `key` belongs to the first hop
+ * and `scope` to the last. Each hop gets a `permitted_<parent>_ids` helper that
+ * selects the rows whose `column` the next helper (or `permitted_<scope>_ids`)
+ * returns.
  */
 export type RlsTableVia = {
   /** `schema.table` of the parent. */
   readonly table: string;
-  /** The parent's column holding the scope instance id. */
+  /**
+   * The parent's column holding the scope instance id, or, on a hop that is not
+   * the last, the id of the next hop's table.
+   */
   readonly column: string;
   /**
    * This table's column holding the parent's id. Default `<parent table,
-   * singular>_id`.
+   * singular>_id`. First hop only.
    */
   readonly key?: string;
   /** The parent's id column. Default `id`. */
@@ -131,9 +141,12 @@ export type RlsTableVia = {
    * dialect, else `text`.
    */
   readonly type?: string;
-  /** The scope `column` holds. Default the policy's root scope. */
+  /** The scope `column` holds. Default the policy's root scope. Last hop only. */
   readonly scope?: string;
 };
+
+/** `rls.tables.<t>.via`: one parent, or a list of hops, nearest first. */
+export type RlsTableViaInput = RlsTableVia | readonly RlsTableVia[];
 
 /**
  * A resource's table. `false` is a resource with no table. `{ tableOf }` is the
@@ -144,7 +157,7 @@ export type RlsTableVia = {
  */
 export type RlsTableOwner = {
   readonly table?: string;
-  readonly via?: RlsTableVia;
+  readonly via?: RlsTableViaInput;
   /** Other resources stored in this table. They get no policies of their own. */
   readonly also?: readonly string[];
   /**

@@ -6,10 +6,11 @@ import type {
   SnapshotGrant,
 } from "./snapshot-types.ts";
 import type { Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 import { flattenGrantee } from "./grantee.ts";
 import { findPermission } from "./permission-registry.ts";
-import { scopeList } from "./scopes.ts";
+import { findScope, resolveScope, rootScope, scopeList } from "./scopes.ts";
 import { expandSnapshot } from "./snapshot-compact.ts";
 import { evaluateSnapshot } from "./snapshot-evaluate.ts";
 import { subjectFromSnapshot } from "./snapshot-subject.ts";
@@ -163,7 +164,7 @@ export function grantedPermissionsOfExpanded(
       .filter((entry) => entry.effect === "allow")
       .map((entry) => entry.permission),
   );
-  const team = teamOf(policy, options);
+  const within = withinOf(policy, options);
   const scoped = { ...snapshot, grants };
   const subject = subjectFromSnapshot(scoped, options.tenant);
   const listed: Permission[] = [];
@@ -171,7 +172,7 @@ export function grantedPermissionsOfExpanded(
     const permission = findPermission(policy.permissions, key);
     if (
       permission !== undefined &&
-      grantsOutright(scoped, subject, permission, team)
+      grantsOutright(scoped, subject, permission, within)
     ) {
       listed.push(permission);
     }
@@ -187,27 +188,39 @@ function grantsOutright(
   snapshot: ExpandedSnapshot,
   subject: Subject,
   permission: Permission,
-  team: string | undefined,
+  within: Within | undefined,
 ): boolean {
   try {
     return (
-      evaluateSnapshot(snapshot, subject, permission, undefined, team, {}, true)
-        .outcome === "granted"
+      evaluateSnapshot(
+        snapshot,
+        subject,
+        permission,
+        undefined,
+        within,
+        {},
+        true,
+      ).outcome === "granted"
     );
   } catch {
     return false;
   }
 }
 
-/** `id` names the second scope's instance when `scope` is that scope. */
-function teamOf(
+/**
+ * `id` names an instance of `scope` when `scope` is a nested, non-managing
+ * scope.
+ */
+function withinOf(
   policy: Policy,
   options: GrantedPermissionsOptions,
-): string | undefined {
-  const second = scopeList(policy.scopes)[1];
-  return second !== undefined &&
-    second.manages === undefined &&
-    options.scope === second.name
-    ? options.id
+): Within | undefined {
+  const scopes = scopeList(policy.scopes);
+  const named = resolveScope(scopes, options.scope);
+  return named !== undefined &&
+    named !== rootScope(scopes) &&
+    findScope(scopes, named)?.manages === undefined &&
+    options.id !== undefined
+    ? { scope: named, id: options.id }
     : undefined;
 }

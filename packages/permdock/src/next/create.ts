@@ -467,8 +467,12 @@ export function createPermDock<
         stage: requirement.stage,
       }),
     );
+    const selected =
+      requirement.within === undefined
+        ? permdock
+        : permdock.within(requirement.within.scope, requirement.within.id);
     // SAFETY: assert's instance and collection overloads share one implementation that takes either kind.
-    const assert = permdock.assert as (
+    const assert = selected.assert as (
       next: Permission,
       row?: unknown,
       nextOptions?: DecideOptions,

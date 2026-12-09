@@ -42,7 +42,7 @@ function scope(overrides: Partial<WhereScope> = {}): WhereScope {
     partitioned: () => true,
     fieldOf: (name) => scopes.find((item) => item.name === name)?.key,
     tenant: "o1",
-    team: undefined,
+    within: undefined,
     now: NOW,
     subject: { principal: { id: "u1" }, context: {} },
     ...overrides,

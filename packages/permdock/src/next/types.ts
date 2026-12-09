@@ -155,6 +155,15 @@ export type NextOutcomeHandlers = {
 };
 
 export type PermissionRequirementOptions = GetPermDockQuery & {
+  /**
+   * Checks as `permdock.within(scope, id)`: one instance of a declared non-root
+   * scope inside the active tenant, so a page guard such as
+   * `requirePermission(permissions.invoice.read, undefined, { within: { scope:
+   * 'legal_entity', id: entityId } })` is answered for an entity-only member.
+   * Take `id` from the route, never trust it: the member's own memberships
+   * decide. A scope the policy does not declare denies.
+   */
+  readonly within?: { readonly scope: string; readonly id: string };
   /** For this call, in place of the factory's `interrupts`. */
   readonly interrupts?: NextInterrupts;
   /**

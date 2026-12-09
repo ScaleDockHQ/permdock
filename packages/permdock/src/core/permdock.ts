@@ -39,7 +39,7 @@ import type { Operation } from "./operations.ts";
 import type { Permission, ResourceNode, RowOf } from "./permission-types.ts";
 import type { Policy, PolicyVocabulary } from "./policy-types.ts";
 import type { PrincipalSource } from "./principal-source.ts";
-import type { Scope } from "./scopes.ts";
+import type { PolicyScopesInput, Scope, ScopeNames } from "./scopes.ts";
 import type { Snapshot, SnapshotTenants } from "./snapshot-types.ts";
 import type {
   Actor,
@@ -251,7 +251,14 @@ export type SnapshotOptions = {
   readonly audience?: string | readonly string[];
 };
 
-export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
+/**
+ * `N` is the scope names `within` accepts: the declared names and the `tenant`
+ * / `team` aliases, or `string` for a policy that declares none.
+ */
+export type PermDock<
+  V extends PolicyVocabulary = PolicyVocabulary,
+  N extends string = string,
+> = {
   readonly can: {
     <P extends Permission<string, unknown, "instance">>(
       permission: P,
@@ -467,7 +474,7 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
       readonly roles?: readonly (string | Role)[];
       readonly memberships?: readonly Membership[];
       readonly tenant?: string;
-    }): PermDock<V>;
+    }): PermDock<V, N>;
   };
   readonly snapshot: {
     (options?: SnapshotOptions & { readonly signer?: undefined }): Snapshot;
@@ -480,8 +487,20 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
     event: "decision" | "denied" | "approval" | "auth" | "error",
     handler: (payload: unknown) => void,
   ) => () => void;
-  readonly tenant: (id: string) => PermDock<V>;
-  readonly team: (id: string) => PermDock<V>;
+  readonly tenant: (id: string) => PermDock<V, N>;
+  /** `within` for the second scope. */
+  readonly team: (id: string) => PermDock<V, N>;
+  /**
+   * The instance with one instance of a declared non-root scope selected,
+   * inside the active tenant: only memberships inside it answer, and a check
+   * without a row (a page guard) is answered by a membership of that scope.
+   * Ancestors come from the memberships the subject holds, never from the
+   * arguments. A scope the policy does not declare, the root scope and a
+   * managing scope select nothing. A method, so a `PermDock<V, 'a'>` is a
+   * `PermDock<V>`.
+   */
+  // oxlint-disable-next-line typescript/method-signature-style -- bivariant in N
+  within(scope: N, id: string): PermDock<V, N>;
   /**
    * The subject's memberships, narrowed by `via` (an open `MembershipVia`, so
    * `"staff"` matches) and by `scope`.
@@ -619,7 +638,7 @@ export type PermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
    * instance loaded. Always a promise, since the sources it names may answer
    * asynchronously.
    */
-  readonly derive: (options: DeriveOptions) => Promise<PermDock<V>>;
+  readonly derive: (options: DeriveOptions) => Promise<PermDock<V, N>>;
 };
 
 /**
@@ -808,11 +827,12 @@ function create<
   TUser,
   TPrincipal extends Principal,
   V extends PolicyVocabulary,
+  S extends PolicyScopesInput,
 >(
-  policy: Policy<TUser, TPrincipal, V>,
+  policy: Policy<TUser, TPrincipal, V, S>,
   user: TUser | Subject | null,
   given: PermDockOptions,
-): PermDock<V> | Promise<PermDock<V>> {
+): PermDock<V, ScopeNames<S>> | Promise<PermDock<V, ScopeNames<S>>> {
   const options = withApp(policy, given);
   const auth: AuthEvent[] = [];
   const memo = sourceMemo(options.version?.known);
@@ -821,10 +841,13 @@ function create<
     // SAFETY: instantiate builds the instance from this policy, whose vocabulary type is V.
     return subject.then((resolved) =>
       instantiate(policy, resolved, options, auth, memo),
-    ) as Promise<PermDock<V>>;
+    ) as Promise<PermDock<V, ScopeNames<S>>>;
   }
   // SAFETY: instantiate builds the instance from this policy, whose vocabulary type is V.
-  return instantiate(policy, subject, options, auth, memo) as PermDock<V>;
+  return instantiate(policy, subject, options, auth, memo) as PermDock<
+    V,
+    ScopeNames<S>
+  >;
 }
 
 /**
@@ -837,11 +860,12 @@ export function getPermDockSync<
   TUser,
   TPrincipal extends Principal = Principal,
   V extends PolicyVocabulary = PolicyVocabulary,
+  S extends PolicyScopesInput = PolicyScopesInput,
 >(
-  policy: Policy<TUser, TPrincipal, V>,
+  policy: Policy<TUser, TPrincipal, V, S>,
   user: TUser | Subject | null,
   options: PermDockOptions = {},
-): PermDock<V> {
+): PermDock<V, ScopeNames<S>> {
   const created = create(policy, user, options);
   if (isThenable(created)) {
     // The sources already ran; keep their failure from surfacing as an unhandled rejection.
@@ -861,11 +885,12 @@ export function getPermDock<
   TUser,
   TPrincipal extends Principal = Principal,
   V extends PolicyVocabulary = PolicyVocabulary,
+  S extends PolicyScopesInput = PolicyScopesInput,
 >(
-  policy: Policy<TUser, TPrincipal, V>,
+  policy: Policy<TUser, TPrincipal, V, S>,
   user: TUser | Subject | null,
   options: PermDockOptions = {},
-): Promise<PermDock<V>> {
+): Promise<PermDock<V, ScopeNames<S>>> {
   const { instances, ...rest } = options;
   // Through `then`, so a mapper or source that throws rejects instead of throwing.
   return Promise.resolve().then(() =>
