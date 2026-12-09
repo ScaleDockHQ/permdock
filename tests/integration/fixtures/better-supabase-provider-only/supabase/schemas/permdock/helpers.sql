@@ -1265,7 +1265,7 @@ as $$
     select m."manager_id"::text, c.depth + 1, c.path || m."manager_id"::text
     from chain c
     join "public"."reporting_lines" m on m."user_id" = c.id::uuid
-    where c.depth < least(p_levels, 8)
+    where c.depth < least(p_levels, 32)
       and m."manager_id" is not null
       and not (m."manager_id"::text = any (c.path))
       and m."organization_id" = p_tenant::text
@@ -1273,7 +1273,7 @@ as $$
   select coalesce(
     p_requester <> ''
       and p_user <> ''
-      and p_levels between 1 and 8
+      and p_levels between 1 and 32
       and p_user <> p_requester
       and exists (select 1 from chain c where c.id = p_user),
     false
@@ -1456,8 +1456,8 @@ end;
 $$;
 revoke execute on function "permdock".permdock_cover_approves(uuid, jsonb, text, text) from public, anon, authenticated;
 
--- approvers with covers: the signed-in user, or a delegate inside an active cover of a delegator who is not the requester
-create or replace function "permdock".permdock_is_approver(p_approvers jsonb, p_tenant text, p_requester text, p_resource text)
+-- approvers with covers: the signed-in user, or a delegate inside an active cover of a delegator who is not the requester; a cover limited to permissions counts when it lists p_permission
+create or replace function "permdock".permdock_is_approver_by_permission(p_approvers jsonb, p_tenant text, p_requester text, p_resource text, p_permission text)
 returns boolean
 language plpgsql
 stable
@@ -1471,7 +1471,7 @@ begin
   if "permdock".permdock_approves(p_approvers, p_tenant, p_requester) then
     return true;
   end if;
-  if coalesce(v_user, '') = '' or coalesce(p_requester, '') = '' then
+  if coalesce(v_user, '') = '' or coalesce(p_requester, '') = '' or v_user = p_requester then
     return false;
   end if;
   if p_tenant is not null and not (p_tenant in (select m.id::text from "permdock".member_organization_ids() m(id))) then
@@ -1486,7 +1486,7 @@ begin
       and d."from" <= now()
       and now() < d."until"
       and (d.tenant is null or d.tenant = p_tenant)
-      and d.permissions is null
+      and (d.permissions is null or p_permission = any (d.permissions))
       and (d.resources is null or p_resource = any (d.resources))
   loop
     if "permdock".permdock_cover_approves(v_delegator, p_approvers, p_tenant, p_requester) then
@@ -1495,6 +1495,19 @@ begin
   end loop;
   return false;
 end;
+$$;
+revoke execute on function "permdock".permdock_is_approver_by_permission(jsonb, text, text, text, text) from public, anon;
+grant execute on function "permdock".permdock_is_approver_by_permission(jsonb, text, text, text, text) to authenticated;
+
+-- approvers with covers: the four-argument check, which counts only covers that hold no permission list
+create or replace function "permdock".permdock_is_approver(p_approvers jsonb, p_tenant text, p_requester text, p_resource text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select "permdock".permdock_is_approver_by_permission(p_approvers, p_tenant, p_requester, p_resource, null)
 $$;
 revoke execute on function "permdock".permdock_is_approver(jsonb, text, text, text) from public, anon;
 grant execute on function "permdock".permdock_is_approver(jsonb, text, text, text) to authenticated;
@@ -1828,7 +1841,7 @@ begin
       return next v_request ->> 'id';
       continue;
     end if;
-    if coalesce(v_request ->> 'requester', '') = '' then
+    if coalesce(v_request ->> 'requester', '') = '' or v_request ->> 'requester' = v_user then
       continue;
     end if;
     if v_covers is null then

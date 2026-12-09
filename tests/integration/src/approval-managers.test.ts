@@ -129,8 +129,8 @@ describe("approval managers", () => {
     ).toBe(true);
   });
 
-  it("refuses levels outside 1 to 8, the requester, and stops at a cycle", async () => {
-    for (const levels of [0, 9, 1.5, "2"]) {
+  it("refuses levels outside 1 to 32, the requester, and stops at a cycle", async () => {
+    for (const levels of [0, 33, 1.5, "2"]) {
       expect(
         await isApprover(HEAD, { kind: "manager", levels }, REQUESTER),
       ).toBe(false);

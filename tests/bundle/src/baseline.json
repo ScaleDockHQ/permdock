@@ -70,7 +70,7 @@
   "./cli": 1153242,
   "./cli/rls-sql": 443346,
   "./cli/plugins/rls": 584904,
-  "./cli/plugins/supabase-hook": 512321,
+  "./cli/plugins/supabase-hook": 517560,
   "./cli/plugins/powersync": 465606,
   "./cli/plugins/supabase": 601591,
   "./cli/plugins/better-supabase": 5114,

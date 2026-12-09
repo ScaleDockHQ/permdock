@@ -970,8 +970,8 @@ export default {
 };
 ```
 
-- The RLS generator writes `permdock_manages(p_requester, p_levels)`, a recursive walk up `table` from the requester's row. It stops after `levels` steps, at most 8, and never revisits a user, so a cycle in the table ends the walk. No client role may execute it.
-- It also writes the four-argument `permdock_is_approver`, which decides `manager` leaves through `permdock_manages` and every other leaf as the two-argument form does. A `levels` outside 1 to 8 matches nobody. The requester never manages themselves into an approval, even when the table names them as their own manager.
+- The RLS generator writes `permdock_manages(p_requester, p_levels)`, a recursive walk up `table` from the requester's row. It stops after `levels` steps, at most 32, the bound `manager({ levels })` accepts in the app, and never revisits a user, so a cycle in the table ends the walk. No client role may execute it.
+- It also writes the four-argument `permdock_is_approver`, which decides `manager` leaves through `permdock_manages` and every other leaf as the two-argument form does. A `levels` outside 1 to 32 matches nobody. The requester never manages themselves into an approval, even when the table names them as their own manager.
 - The table must exist before the generated SQL runs, because `permdock_manages` is a SQL function whose body Postgres checks on create. Its rows are read as the function owner, so the table needs no policy for `authenticated`.
 - Rerun `permdock supabase inspect --out`. `authorizationProvider` sees `permdock_manages` in the manifest and passes `{requester}`.
 - With `delegations: true` as well, the caller's own check includes `manager()`, and a cover passes a `manager()` leaf when the delegator manages the requester within `levels`, through `permdock_manages_for(p_user, p_requester, p_levels)`. No client role may execute it.
@@ -979,7 +979,7 @@ export default {
 
 `tests/integration/src/approval-managers.test.ts` runs the walk on Postgres: levels, a cycle, the requester, lists and covers.
 
-With `managers` set, the RLS generator also writes `permdock_request_approver_ids(p_requester, p_tenant)`, with `p_resource text default null` after them when `delegations` is on: the requester's managers up the chain, at most 8 steps, plus each delegate inside an active cover of one of them. A cover counts only in its own `tenant` (or with none), only for a resource its `resources` lists (or with none), and never when it lists `permissions`, so a cover for leave requests grants nothing on expenses. Without `p_resource` only a cover for every resource counts. The requester is never in the set. `authorizationProvider` fills `approverFor` from it as `permdock_request_approver_ids({requester}, {tenant}, pg_catalog.split_part({kind}, '.', 1))`, the same resource `permdock_is_approver` gets, so the leave, expense and time-entry blocks need no `*_chain_decides` decider.
+With `managers` set, the RLS generator also writes `permdock_request_approver_ids(p_requester, p_tenant)`, with `p_resource text default null` after them when `delegations` is on: the requester's managers up the chain, at most 8 steps, plus each delegate inside an active cover of one of them. A cover counts only in its own `tenant` (or with none), only for a resource its `resources` lists (or with none), and never when it lists `permissions`, so a cover for leave requests grants nothing on expenses. A cover that lists `permissions` counts in `permdock_request_approver_ids_by_permission(p_requester, p_tenant, p_resource, p_permission)`, written when a decider sets `permission`, for the permission it names. Without `p_resource` only a cover for every resource counts. The requester is never in the set. `authorizationProvider` fills `approverFor` from it as `permdock_request_approver_ids({requester}, {tenant}, pg_catalog.split_part({kind}, '.', 1))`, the same resource `permdock_is_approver` gets, so the leave, expense and time-entry blocks need no `*_chain_decides` decider.
 
 #### Self-referencing manager tables
 
@@ -1040,6 +1040,59 @@ export default {
 
 `rows` takes `table`, `user`, an optional `id` (default `id`) and `tenant`, which is required when the edges have one. With it the edge form writes the same four row helpers as the self-referencing form, under the same names and signatures. A row is managed when its user is below the caller in the edges of the row's tenant. The walks keep each step's tenant, stop after 8 steps and never revisit a user, so a cycle in the edges ends them. The edge table decides who reports to whom, so `rows` has no `active`; filter ended employees in the view.
 
+#### The manager chain
+
+`managers.chain` is the whole manager table as a chain of rows, so the user helpers, the row helpers and every decider share one walk instead of each decider carrying its own:
+
+```ts title="permdock.config.ts"
+export default {
+  rls: {
+    approvals: {
+      delegations: true,
+      managers: {
+        chain: {
+          table: "public.staff",
+          reportsTo: "reports_to",
+          user: "user_id",
+          tenant: "organization_id",
+          active: { status: "status", inactive: ["left"], endsOn: "ends_on" },
+          depth: 20,
+        },
+      },
+      deciders: {
+        expense: {
+          table: "public.expense_claims",
+          requester: {
+            column: "staff_id",
+            table: "public.staff",
+            user: "user_id",
+          },
+          tenant: "organization_id",
+          resource: "expense",
+          permission: permissions.expense.approve,
+        },
+      },
+    },
+  },
+};
+```
+
+`chain` takes `table`, `reportsTo`, `user`, an optional `id` (default `id`), `tenant` (required with a tenant scope), `active` (as above) and `depth`: how many steps up the walk goes, 8 by default and at most 32, the bound of `manager({ levels })` in the app. A row without a user account, and a manager row that is not `active`, pass the walk on and decide nothing; the rows above them still do, and so do their covers. Every step counts, so a row without an account is a step.
+
+| Function                                                                                                         | Over the chain                                                                                                      |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `permdock_manages(p_requester, p_levels)`                                                                        | Whether the caller is a user above the requester's rows within `p_levels` steps, at most 32                         |
+| `permdock_request_approver_ids(p_requester, p_tenant, p_resource)`                                               | The users above the requester's rows within `depth`, plus the delegates of active covers that hold no `permissions` |
+| `permdock_managed_user_ids(p_tenant)`                                                                            | The users of the rows below the caller's rows, through rows without an account                                      |
+| `permdock_manages_row`, `permdock_managed_row_ids_in`, `permdock_managed_row_ids`, `permdock_accessible_row_ids` | The row helpers of the self-referencing form, which pass an inactive row on here as the deciders do                 |
+| `permdock_<name>_decides`, `permdock_<name>_decides_many`                                                        | The deciders, walking the same rows at the decider's `depth`, or the chain's                                        |
+
+So `manager({ levels: 20 })` in the app, `permdock_manages` with `p_levels` 20 and a decider with `depth: 20` admit the same approvers on a chart 25 rows deep, accountless rows included. `tests/integration/src/approval-parity.test.ts` asserts it.
+
+A cover counts for a decider only as described above. The four-argument `permdock_is_approver` counts only covers that list no `permissions`; `permdock_is_approver_by_permission(p_approvers, p_tenant, p_requester, p_resource, p_permission)` takes the permission the caller decides and also counts a cover that lists it.
+
+A requester is never their own decider, whatever covers say: the deciders, `permdock_request_approver_ids` and `permdock_is_approver` all refuse the requester, including a requester who holds a cover from the requester's own manager, and `testApprovalStore` runs the same vector against a store. `tests/integration/src/approval-parity-vectors.ts` holds the conformance vectors, as data: leave requests, expense claims and timesheets through accountless rows, covers limited by permission, an ended cover and the self-approval case. Add a row to its `STAFF`, `REQUESTS` or `COVERS` and a vector to `DECIDES` to add a case.
+
 #### Deciders for the leave, expense and time-entry blocks
 
 `rls.approvals.deciders` writes, per request table, the function pair those blocks take as `decider` and `deciderMany`. Each key is a snake_case name:
@@ -1080,17 +1133,18 @@ export default {
 };
 ```
 
-| Option      | Meaning                                                                                                                    |
-| ----------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `table`     | The request table                                                                                                          |
-| `id`        | Its id column, default `id`                                                                                                |
-| `idType`    | The id column's type, default `uuid`                                                                                       |
-| `requester` | The column holding the requester's user id, or `{ column, table, id?, user }` for a column pointing at a row that holds it |
-| `tenant`    | The request's tenant column; required when `managers` has `tenant`, refused when it has none                               |
-| `resource`  | The name a cover's `resources` must list to count; without it only covers for every resource count                         |
-| `match`     | Only rows whose column equals the value, or one of the listed values                                                       |
-| `chain`     | `{ table, id?, reportsTo, user, tenant?, active? }`: walk the requester's own row up `reportsTo` instead of the user edges |
-| `depth`     | How many steps up `chain` the walk goes, default 8, at most 32; needs `chain`                                              |
+| Option       | Meaning                                                                                                                                                              |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `table`      | The request table                                                                                                                                                    |
+| `id`         | Its id column, default `id`                                                                                                                                          |
+| `idType`     | The id column's type, default `uuid`                                                                                                                                 |
+| `requester`  | The column holding the requester's user id, or `{ column, table, id?, user }` for a column pointing at a row that holds it                                           |
+| `tenant`     | The request's tenant column; required when `managers` has `tenant`, refused when it has none                                                                         |
+| `resource`   | The name a cover's `resources` must list to count; without it only covers for every resource count                                                                   |
+| `match`      | Only rows whose column equals the value, or one of the listed values                                                                                                 |
+| `chain`      | Deprecated, set `managers.chain` instead: `{ table, id?, reportsTo, user, tenant?, active? }` walks the requester's own row up `reportsTo` instead of the user edges |
+| `permission` | The permission the decider approves, a reference such as `permissions.expense.approve`; a cover limited to `permissions` counts when it lists its key                |
+| `depth`      | How many steps up the chain the walk goes, default 8 or the `depth` of `managers.chain`, at most 32; needs a chain here or in `managers.chain`                       |
 
 Each entry writes two functions, closed to `anon`:
 
@@ -1107,7 +1161,7 @@ blocks: [
 ],
 ```
 
-A cover counts for a decider only in the request's tenant (or a cover for every tenant), only when its `resources` is null or lists the decider's `resource`, and never when it is limited to `permissions`. A cover for another resource, such as one written for leave only, does not let its delegate decide an expense, so the generated deciders can answer no where a hand-written walk that reads every cover answers yes.
+A cover counts for a decider only in the request's tenant (or a cover for every tenant), only when its `resources` is null or lists the decider's `resource`, and, when it is limited to `permissions`, only when they list the key of the decider's `permission`. A decider with no `permission` counts only covers that list none, so a cover limited to `expense.approve` lets its delegate decide expenses and not leave requests, as `approvalsHandler` decides them. A cover for another resource, such as one written for leave only, does not let its delegate decide an expense, so the generated deciders can answer no where a hand-written walk that reads every cover answers yes.
 
 A cover's `resources` holds the names the app writes, which need not be the table name: covers for a table `invoices` may list `invoice`. The decider's `resource` must match that name exactly. With `resource: "invoices"`, or none, a cover limited to `invoice` grants nothing. PermDock does not derive the name from the table, because singular and plural forms and names an app maps cannot be guessed safely, and it never counts every cover regardless of its `resources`.
 
@@ -1134,7 +1188,9 @@ deciders: {
 },
 ```
 
-With `chain`, the set form walks up from each request's requester row, and the single form asks the set form for its one id, so the two cannot disagree. The requester's own user never decides, and covers count as above. The walk visits at most `depth` rows per request. On a table of 20,000 rows in chains of 25, deciding a batch of 124 requests took 2.1 ms and 10,432 buffers at depth 8 and 4.5 ms and 24,426 buffers at depth 20; one request took about 0.5 ms either way. The planner estimates the same cost for both, because it does not see the depth. `depth` without `chain` is refused: the user-edge walk is `permdock_request_approver_ids`, which `manager()` approvers share and which stops at 8 steps.
+With `chain`, the set form walks up from each request's requester row, and the single form asks the set form for its one id, so the two cannot disagree. The requester's own user never decides, and covers count as above. The walk visits at most `depth` rows per request. On a table of 20,000 rows in chains of 25, deciding a batch of 124 requests took 2.1 ms and 10,432 buffers at depth 8 and 4.5 ms and 24,426 buffers at depth 20; one request took about 0.5 ms either way. The planner estimates the same cost for both, because it does not see the depth. `depth` without a chain, here or in `managers.chain`, is refused: the user-edge walk is `permdock_request_approver_ids`, which `manager()` approvers share and which stops at 8 steps.
+
+A decider's own `chain` is deprecated. It keeps working, and `permdock doctor` reports it as PD160; [the manager chain](#the-manager-chain) replaces it.
 
 `deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view like the ones consumer apps keep: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user. `tests/integration/src/approval-deciders-chain.test.ts` does the same for `chain` on a staff table with a requester and a manager in the middle of the chain without an account, a manager who left, a manager whose end date has passed, a cycle, a chain of 12 steps, and covers limited to the resource name the decider states.
 

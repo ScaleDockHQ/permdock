@@ -419,6 +419,60 @@ describe("approver delegation", () => {
     ).toBeUndefined();
   });
 
+  it("counts a delegation limited to the request's permission, and never lets the requester decide", async () => {
+    const approve = async (
+      entry: {
+        readonly permissions?: readonly string[];
+        readonly delegate: string;
+      },
+      acting: string,
+    ): Promise<number> => {
+      const { store, request } = await pending();
+      const handler = approvalsHandler(store, {
+        subject: () => inTenant(acting),
+        approvalDelegations: memoryApprovalDelegationSource([
+          {
+            id: "limited",
+            delegator: "cfo",
+            tenant: "o1",
+            ...entry,
+            ...window(new Date()),
+          },
+        ]),
+        subjectFor: () => inTenant("cfo"),
+      });
+      const response = await handler(
+        new Request(
+          `https://api.example.com/approvals/${encodeURIComponent(request.id)}/approve`,
+          { method: "POST" },
+        ),
+      );
+      return response.status;
+    };
+    // The request is for payment.send: a cover that lists it decides, one that
+    // lists another permission does not.
+    expect(
+      await approve(
+        { delegate: "dana", permissions: ["payment.send"] },
+        "dana",
+      ),
+    ).toBe(200);
+    expect(
+      await approve(
+        { delegate: "dana", permissions: ["leave.approve"] },
+        "dana",
+      ),
+    ).toBe(403);
+    // Cara filed the request and covers the CFO: still refused.
+    expect(await approve({ delegate: "cara" }, "cara")).toBe(403);
+    expect(
+      await approve(
+        { delegate: "cara", permissions: ["payment.send"] },
+        "cara",
+      ),
+    ).toBe(403);
+  });
+
   it("matches nobody when the source or the delegator fails", async () => {
     const request = {
       v: 1 as const,

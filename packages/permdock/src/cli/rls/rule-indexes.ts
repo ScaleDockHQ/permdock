@@ -42,8 +42,9 @@ export function ruleIndexTargets(
       add(table, [entry.user ?? node?.id ?? "id"]);
     }
   }
-  const managers = config.managers;
-  if (managers !== undefined) {
+  const given = config.managers;
+  if (given !== undefined) {
+    const managers = "chain" in given ? given.chain : given;
     const tenant = managers.tenant === undefined ? [] : [managers.tenant];
     add(managers.table, [managers.user, ...tenant]);
     if ("reportsTo" in managers) {

@@ -15,7 +15,6 @@ import type {
 import type { IgnoredFinding } from "./baseline.ts";
 
 import { isRecord } from "../../core/compact.ts";
-import { scopeList } from "../../core/scopes.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
 import { runCollect } from "../collect.ts";
 import { didYouMean } from "../core/args.ts";
@@ -29,14 +28,8 @@ import { pgConnector } from "../pg.ts";
 import { loadProject } from "../project/project.ts";
 import { runSkillsInstall } from "../skills.ts";
 import { withSqlMemo } from "../sql/memo.ts";
-import { withSchemaDefaults } from "../sql/schema-tables.ts";
 import { pd045, pd074, pd127, pd136 } from "../supabase-config.ts";
 import { attrsPlan } from "../supabase-hook/claims.ts";
-import {
-  hookOut,
-  supabaseHookManifest,
-} from "../supabase-hook/supabase-hook.ts";
-import { pd039 } from "../supabase-setup.ts";
 import { pd123 } from "./action-keys.ts";
 import { pd064 } from "./assignments.ts";
 import { reported, settleBaseline } from "./baseline.ts";
@@ -45,6 +38,7 @@ import { pd132, pd133 } from "./budgets.ts";
 import { pd141, pd142, pd143, pd144 } from "./cache-scopes.ts";
 import { pd002, pd003, pd004, pd067, pd070 } from "./catalog.ts";
 import { pd077 } from "./config-names.ts";
+import { pd160 } from "./decider-chain.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
@@ -128,6 +122,7 @@ import {
 } from "./sql.ts";
 import { pd098, pd099 } from "./supabase-checklist.ts";
 import { pd113 } from "./supabase-jwt.ts";
+import { supabaseSetup } from "./supabase-setup-check.ts";
 import { pd145 } from "./suspended-in.ts";
 import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
@@ -262,6 +257,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["supabase"],
     run: (project) => pd159(project.cwd, project.config, project.sources()),
   },
+  { code: "PD160", groups: ["rls", "supabase"], run: pd160 },
   {
     code: "PD005",
     groups: ["skills"],
@@ -1047,30 +1043,4 @@ function markOf(severity: DoctorSeverity, style: Style): string {
       return unknown;
     }
   }
-}
-
-async function supabaseSetup(
-  input: Project,
-): Promise<readonly DoctorFinding[]> {
-  const policy = await input.policy();
-  if (policy === undefined) {
-    return [];
-  }
-  let manifest;
-  try {
-    manifest = supabaseHookManifest(
-      scopeList(policy.scopes),
-      await withSchemaDefaults(
-        input.cwd,
-        input.config,
-        policy,
-        input.schemaTables(),
-      ),
-      { out: hookOut(input.cwd, input.config) },
-      policy,
-    );
-  } catch {
-    return [];
-  }
-  return pd039({ cwd: input.cwd, config: input.config, manifest });
 }
