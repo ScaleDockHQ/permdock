@@ -185,7 +185,7 @@ as $$
 declare${typedSourceUsers(parts)}
 begin${suspended}
   return query
-  select x.ord, x.entry
+  select x.ord, x.entry${plansEntrySql(parts, "x.entry")}
   from (
 ${entriesSql(parts).replaceAll(/^/gmu, "    ")}
   ) x${filters.length === 0 ? "" : `\n  where ${filters.join("\n    and ")}`};
@@ -272,6 +272,33 @@ export function heldSql(parts: Parts, user: string): string {
   return parts.roles === undefined
     ? `  held := '[]'::jsonb;`
     : `  held := ${qualified(parts, GLOBAL_ROLES_FOR)}(${user});`;
+}
+
+/**
+ * ` || {"plans": [...]}` for a root-scope entry whose tenant holds plans
+ * (`rls.plans`, `jwt` mode): the active, unexpired plan names. Such an entry is
+ * not a plain one, so the compact claim writes it in the object form and the
+ * budget counts its bytes. Empty without `rls.plans`.
+ */
+function plansEntrySql(parts: Parts, entry: string): string {
+  const plans = parts.plans;
+  if (plans === undefined) {
+    return "";
+  }
+  const plan = quoteIdent(plans.plan);
+  const expiry =
+    plans.expiresAt === undefined
+      ? ""
+      : `
+        and (p.${quoteIdent(plans.expiresAt)} is null or p.${quoteIdent(plans.expiresAt)} > now())`;
+  return ` || coalesce((
+      select jsonb_build_object('plans', jsonb_agg(p.${plan}::text order by p.${plan}::text))
+      from ${quoteQualified(plans.table)} p
+      where ${entry} ->> 'scope' = ${quoteLiteral(parts.root)}
+        and p.${quoteIdent(plans.tenant)}::text = ${entry} ->> 'id'
+        and p.${plan} is not null${expiry}
+      having count(*) > 0
+    ), '{}'::jsonb)`;
 }
 
 /** The tenant id of an entry, as the hook orders by it. */

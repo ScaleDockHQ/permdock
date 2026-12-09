@@ -27,6 +27,7 @@ function holdersSql(
   idExpr: string,
   role: string | { readonly expr: string },
   into: string,
+  holder?: string,
 ): string {
   const roleExpr = typeof role === "string" ? quoteLiteral(role) : role.expr;
   const held = memberRoleOf(table, "m", "      ");
@@ -34,6 +35,9 @@ function holdersSql(
     `m.${quoteIdent(column)} = ${idExpr}`,
     `${held.sql} = ${roleExpr}`,
   ];
+  if (holder !== undefined) {
+    filters.push(`m.${quoteIdent(table.user)} = ${holder}`);
+  }
   if (table.expiresAt !== undefined) {
     const expires = memberColumn(table.expiresAt);
     filters.push(`(${expires} is null or ${expires} > now())`);
@@ -202,4 +206,64 @@ $$;
 ${trigger("insert")}
 ${trigger("update")}
 ${trigger("delete")}`;
+}
+
+/**
+ * `exclusiveWith` as a deferred constraint trigger: a membership write that
+ * leaves one person with two exclusive roles in one instance fails at commit
+ * with hint `conflicting-role`, as `checkRoleChange` answers. Deferred, so a
+ * swap (drop one role, add the other) passes in one transaction. The check
+ * reads the written row's person and instance, with the same kind, expiry and
+ * disabled rules as the holder counts.
+ */
+export function exclusiveTriggerSql(
+  ctx: RlsSqlContext,
+  scope: string,
+  table: RlsMembershipTable,
+  column: string,
+  pairs: readonly { readonly a: string; readonly b: string }[],
+): string {
+  const fn = qualified(ctx, `${OWNERSHIP.exclusive}_${scope}`);
+  const col = quoteIdent(column);
+  const user = quoteIdent(table.user);
+  const target = quoteQualified(table.table);
+  const checks = pairs.map(
+    (
+      pair,
+    ) => `    ${holdersSql(ctx, table, column, "v_key", pair.a, "v_a", "v_user")};
+    ${holdersSql(ctx, table, column, "v_key", pair.b, "v_b", "v_user")};
+    if v_a > 0 and v_b > 0 then
+      raise exception using
+        errcode = '23514',
+        hint = 'conflicting-role',
+        message = ${quoteLiteral(`permdock: ${pair.a} and ${pair.b} in ${scope} `)} || v_key::text || ${quoteLiteral(" are exclusive: one person cannot hold both")};
+    end if;`,
+  );
+  return `-- ${scope}: exclusive roles (${pairs.map((pair) => `${pair.a} / ${pair.b}`).join(", ")}), checked at commit
+create or replace function ${fn}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_key ${target}.${col}%type;
+  v_user ${target}.${user}%type;
+  v_a bigint;
+  v_b bigint;
+begin
+  v_key := new.${col};
+  v_user := new.${user};
+  if v_key is null or v_user is null then
+    return null;
+  end if;
+${checks.join("\n")}
+  return null;
+end;
+$$;
+drop trigger if exists ${objectName(OWNERSHIP.exclusive, scope)} on ${target};
+create constraint trigger ${objectName(OWNERSHIP.exclusive, scope)}
+  after insert or update on ${target}
+  deferrable initially deferred
+  for each row execute function ${fn}();`;
 }

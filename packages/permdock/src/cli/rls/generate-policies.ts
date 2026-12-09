@@ -15,7 +15,7 @@ import { policyRowConditionKeys } from "../../core/row-conditions.ts";
 import { qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { describeError } from "../core/errors.ts";
-import { compileGrants } from "../sql/compile.ts";
+import { compileGrants, loggedReadResources } from "../sql/compile.ts";
 import { scopeSources, scopeTable } from "../sql/names.ts";
 import { qualified } from "../sql/quote.ts";
 import { tableNames } from "../sql/tables.ts";
@@ -230,10 +230,23 @@ export function generatePolicies(
     );
   }
   const policyName = input.policyName ?? rls?.policyName;
+  // A resource that logs reads has no select policy: every read goes through
+  // permdock_read_<resource>, which logs it. Its select branches still feed
+  // permitted_<resource>_rows.
+  const logged = loggedReadResources(policy);
+  const tableBranches = compiled.branches.filter(
+    (branch) =>
+      branch.command !== "select" ||
+      branch.resource === undefined ||
+      !logged.has(branch.resource),
+  );
   const assembled = assemblePolicies(
-    fieldsMode === undefined
-      ? compiled.branches
-      : rowBranches(compiled.branches),
+    fieldsMode === undefined && !options.fieldWrites
+      ? tableBranches
+      : rowBranches(tableBranches, {
+          reads: fieldsMode !== undefined,
+          writes: options.fieldWrites,
+        }),
     {
       perRole: input.policyPerRole === true || rls?.policyPerRole === true,
       ...(policyName === undefined ? {} : { name: policyName }),

@@ -102,8 +102,12 @@ export function user(id: string): UserApprover {
   return Object.freeze({ kind: "user" as const, id });
 }
 
-/** The most `manager({ levels })` walks up the chain. */
-export const MAX_MANAGER_LEVELS = 8;
+/**
+ * The most `manager({ levels })` walks up the chain. The generated SQL walks
+ * stop at the same bound, so a chart that is deeper than this ends the walk in
+ * the app and in the database at the same step.
+ */
+export const MAX_MANAGER_LEVELS = 32;
 
 /**
  * Approves when the approver manages the requester, directly or within `levels`

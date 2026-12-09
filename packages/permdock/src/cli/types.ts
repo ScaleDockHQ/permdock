@@ -19,6 +19,8 @@ export type {
   RlsApprovalDecider,
   RlsApprovalDeciderChain,
   RlsApprovalDeciderRequester,
+  RlsApprovalManagerChain,
+  RlsApprovalManagerChained,
   RlsApprovalManagerEdgeRows,
   RlsApprovalManagerEdges,
   RlsApprovalManagerRows,
@@ -42,6 +44,7 @@ export type {
 } from "./types-rls-roles.ts";
 export type {
   RlsPermissionRef,
+  RlsReadAudit,
   RlsRealtime,
   RlsStorage,
   RlsStorageBucket,
@@ -55,6 +58,8 @@ export type {
   RlsMembershipTable,
   RlsMemberships,
   RlsPersona,
+  RlsPlans,
+  RlsQualifierTable,
   RlsSupportSessions,
   RlsSupportSessionsTable,
   RlsSuspendedMembership,
@@ -65,6 +70,7 @@ export type {
   RlsTableVia,
   RlsTableViaInput,
   RlsTarget,
+  RlsTenantAuthentication,
 } from "./types-rls.ts";
 export type {
   CatalogActivation,

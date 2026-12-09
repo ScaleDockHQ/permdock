@@ -80,6 +80,7 @@ import {
   resolveActiveTenant,
   tenantsOf,
 } from "./tenancy.ts";
+import { ungatedSubject } from "./tenant-authentication.ts";
 import { subjectInTenant, whereFromGrants } from "./where-scope.ts";
 
 /**
@@ -113,9 +114,17 @@ export function buildInstance(
     envBase.customLookup ?? indexCustomRoles(policy, envBase.customRoles);
   const customGrants = customLookup.grants;
   const unknownLevels = customLookup.unknownLevels;
+  const unknownQualifiers = customLookup.unknownQualifiers;
   const relationCache: RelationCache = envBase.relationCache ?? new Map();
   const shared = sharedFor(envBase.shared, customLookup);
   const held = heldSlot(teamShared(shared, within), subject);
+  // A snapshot lists no grants in a tenant whose authentication rule the subject misses.
+  const snapshotSubject = ungatedSubject(
+    subject,
+    envBase.tenantAuthentication,
+    scopeList(policy.scopes),
+    nowSeconds,
+  );
   const childEnv: InstanceEnv = {
     ...envBase,
     relationCache,
@@ -174,6 +183,9 @@ export function buildInstance(
     ...(envBase.approvalPolicies === undefined
       ? {}
       : { approvalPolicies: envBase.approvalPolicies }),
+    ...(envBase.tenantAuthentication === undefined
+      ? {}
+      : { tenantAuthentication: envBase.tenantAuthentication }),
   });
 
   const decideImpl = (
@@ -205,7 +217,10 @@ export function buildInstance(
     const named = unknownLevels.filter(
       (entry) => entry.permission === permission.key,
     );
-    return named.length === 0
+    const qualified = unknownQualifiers.filter(
+      (entry) => entry.permission === permission.key,
+    );
+    return named.length === 0 && qualified.length === 0
       ? explained
       : {
           ...explained,
@@ -219,6 +234,13 @@ export function buildInstance(
                 effect: "allow",
                 why: "unknown-level",
                 level: entry.level,
+              })),
+              ...qualified.map((entry): TraceSkip => ({
+                role: entry.role,
+                permission: entry.permission,
+                effect: "allow",
+                why: "unknown-qualifier",
+                qualifier: entry.qualifier,
               })),
             ],
           },
@@ -375,7 +397,14 @@ export function buildInstance(
       let granted = 0;
       let denied = 0;
       let approvalRequired = 0;
-      const quiet: EvalEnv = { ...envFor(false, true), outcomeOnly: true };
+      // A resource that logs reads gets one decision event per granted row,
+      // so each row it returns leaves the same evidence as a single check.
+      const logged =
+        getResource(policy.permissions, permission.resource)?.audit !==
+        undefined;
+      const quiet: EvalEnv = logged
+        ? envFor(true, true)
+        : { ...envFor(false, true), outcomeOnly: true };
       const trusted = options?.trusted ?? true;
       const decideOptions: DecideOptions = {
         ...options,
@@ -418,7 +447,8 @@ export function buildInstance(
         policy,
         subject,
         permission,
-        rows[0],
+        // On a logged resource each granted row already has its own event.
+        logged ? undefined : rows[0],
         summary,
         decideOptions,
         { ...quiet, emit: true },
@@ -581,7 +611,7 @@ export function buildInstance(
     snapshot: ((options?: SnapshotOptions): Snapshot | Promise<string> => {
       const expanded = snapshotOf(
         policy,
-        subject,
+        snapshotSubject,
         compact<Parameters<typeof snapshotOf>[2]>({
           customRoles: envBase.customRoles,
           customGrants,
@@ -679,7 +709,7 @@ export function buildInstance(
     grantedPermissions(
       options?: GrantedPermissionsOptions,
     ): readonly Permission[] {
-      grantedSnapshot ??= snapshotOf(policy, subject, {
+      grantedSnapshot ??= snapshotOf(policy, snapshotSubject, {
         customRoles: envBase.customRoles,
         customGrants,
         omitAssignable: true,
@@ -844,7 +874,7 @@ export function buildInstance(
     withExpandedView(instance, (key) =>
       snapshotOf(
         policy,
-        subject,
+        snapshotSubject,
         compact<Parameters<typeof snapshotOf>[2]>({
           customRoles: envBase.customRoles,
           customGrants,

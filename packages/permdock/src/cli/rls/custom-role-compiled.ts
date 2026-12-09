@@ -238,7 +238,7 @@ begin
   cross join lateral (
     select
       coalesce(jsonb_agg(jsonb_strip_nulls(jsonb_build_object(
-        'permission', c.permission, 'effect', c.effect, 'level', to_jsonb(c) ->> 'level'
+        'permission', c.permission, 'effect', c.effect, 'level', to_jsonb(c) ->> 'level'${(custom.qualifiers?.length ?? 0) > 0 ? ", 'qualifier', to_jsonb(c) ->> 'qualifier'" : ""}
       )) order by c.permission, c.effect), '[]'::jsonb) as grants,
       array(
         select i.include_role from ${includes} i

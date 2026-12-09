@@ -3,7 +3,12 @@ import type { AppData, MetaValue, AppDataSchema } from "./app-data.ts";
 import type { Approver, ApproverInput } from "./approvers.ts";
 import type { POLICY_SCOPES } from "./brands.ts";
 import type { AppObligation } from "./decision.ts";
-import type { GranteeInput, Grantee, ActorGrantee } from "./grantee.ts";
+import type {
+  GranteeInput,
+  Grantee,
+  ActorGrantee,
+  RelationGrantee,
+} from "./grantee.ts";
 import type { DecisionProvider } from "./interfaces.ts";
 import type { ActorKind, MembershipVia } from "./open-union.ts";
 import type {
@@ -92,6 +97,11 @@ export type ApprovalRequirement = {
   /** `'resource-change'` binds the approval to the row's `version` field. */
   readonly staleOn?: "resource-change";
   /**
+   * Relation selectors whose holders on the row never approve; see
+   * `ApprovalOption`.
+   */
+  readonly excludes?: readonly RelationGrantee[];
+  /**
    * Distinct approvers a request needs before it is approved under `by`; absent
    * means 1.
    */
@@ -138,6 +148,15 @@ export type ApprovalOption =
        * changes, resuming denies with `stale-approval`.
        */
       readonly staleOn?: "resource-change";
+      /**
+       * Separation of duties on the row: `relation()` selectors (an instance
+       * action, relations the resource declares) whose holders never approve
+       * this request, whoever asked for it, at any stage or escalation. They
+       * are read when the verdict is given, through the same `relations` source
+       * as a relation approver; a missing source or a failed read refuses every
+       * approver.
+       */
+      readonly excludes?: readonly RelationGrantee[];
       /**
        * Distinct approvers needed (an integer of at least 1); the same approver
        * counts once. Absent means 1.
@@ -511,6 +530,11 @@ export type Grant = {
    */
   readonly level?: string;
   /**
+   * Set on a custom-role grant narrowed by a qualifier value
+   * (`CustomRoleGrant.qualifier`).
+   */
+  readonly qualifier?: string;
+  /**
    * The permission key the subject must also hold, through a role, on the row's
    * scope instance or globally.
    */
@@ -626,6 +650,11 @@ export type Policy<
   /** Resources declared with `orderedLevels: true`, sorted; absent when none. */
   readonly orderedLevels?: readonly string[];
   /**
+   * Resource name to its qualifier field (`resource(…, { qualifier })`); absent
+   * when none is declared.
+   */
+  readonly qualifiers?: PolicyQualifiers;
+  /**
    * Coarse OAuth scopes in declaration order; absent when the policy declares
    * none.
    */
@@ -687,6 +716,9 @@ export type BundleMemo = {
 export type GrantCondition<T, K extends PermissionKind> = K extends "collection"
   ? Omit<GrantOptions<T>, "where" | "fields"> | ClosureGrantFn<T>
   : GrantOptions<T> | ClosureGrantFn<T>;
+
+/** Resource name to the field its qualifier narrows on. */
+export type PolicyQualifiers = Readonly<Record<string, string>>;
 
 /** Resource name to level name to its normalised condition. */
 export type PolicyLevels = Readonly<

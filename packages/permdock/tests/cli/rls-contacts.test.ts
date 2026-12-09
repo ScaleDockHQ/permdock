@@ -140,12 +140,12 @@ describe("rls.contacts in the helpers", () => {
   );
 });
 
-describe("PD160", () => {
+describe("PD165", () => {
   it("names a scoped role that writes and has no for, in an app with contacts", () => {
     const findings = contactRoleFindings(policy, true);
     expect(
       findings.map(({ code, severity }) => [code, severity]),
-    ).toStrictEqual([["PD160", "warning"]]);
+    ).toStrictEqual([["PD165", "warning"]]);
     expect(findings[0]?.message).toContain("role buyer");
     expect(findings[0]?.message).toContain("quote.update");
     expect(findings[0]?.fix).toBe(

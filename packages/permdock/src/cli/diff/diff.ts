@@ -32,6 +32,7 @@ export type BreakingKind =
   | "permission-removed"
   | "alias-removed"
   | "level-removed"
+  | "qualifier-removed"
   | "scope-removed"
   | "role-removed"
   | "allow-removed"
@@ -521,6 +522,26 @@ export function diffCatalogs(original: Side, b: Side): CatalogDiff {
       permission: item.permission,
       detail: `level ${item.level} of ${item.permission} no longer exists: stored custom roles that pick it now deny the permission`,
     });
+  }
+  const qualifiersAfter = new Map(
+    b.catalog.permissions.map((item) => [item.key, item.qualifier]),
+  );
+  for (const item of a.catalog.permissions) {
+    const after = qualifiersAfter.get(item.key);
+    if (
+      item.qualifier !== undefined &&
+      qualifiersAfter.has(item.key) &&
+      after !== item.qualifier
+    ) {
+      breaking.push({
+        kind: "qualifier-removed",
+        permission: item.key,
+        detail:
+          after === undefined
+            ? `${item.key} is no longer qualified on ${item.qualifier}: stored custom roles qualified on it now deny the permission`
+            : `${item.key} is now qualified on ${after}, not ${item.qualifier}: stored qualifier values now match another field`,
+      });
+    }
   }
   const scopes = setDiff(
     (a.catalog.scopes ?? []).map((scope) => scope.name),

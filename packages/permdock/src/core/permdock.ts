@@ -39,6 +39,7 @@ import type { Operation } from "./operations.ts";
 import type { Permission, ResourceNode, RowOf } from "./permission-types.ts";
 import type { Policy, PolicyVocabulary } from "./policy-types.ts";
 import type { PrincipalSource } from "./principal-source.ts";
+import type { QualifierSource } from "./qualifiers.ts";
 import type { PolicyScopesInput, Scope, ScopeNames } from "./scopes.ts";
 import type { Snapshot, SnapshotTenants } from "./snapshot-types.ts";
 import type {
@@ -49,6 +50,7 @@ import type {
   Principal,
   Subject,
 } from "./subject.ts";
+import type { TenantAuthenticationRules } from "./tenant-authentication.ts";
 import type { Instant } from "./time.ts";
 import type { Boundary } from "./validation.ts";
 import type { PlanTree, Role, RoleTree } from "./vocabulary.ts";
@@ -59,6 +61,7 @@ import { compact } from "./compact.ts";
 import { indexCustomRoles } from "./custom-roles.ts";
 import { buildInstance } from "./instance.ts";
 import { asMembershipSource } from "./memberships.ts";
+import { loadQualifiers } from "./qualifiers.ts";
 import { resolveSubject } from "./resolve-subject.ts";
 import {
   assignableNamesFor,
@@ -73,6 +76,7 @@ import {
   heldRoleNamesByOwner,
   tenantsOf,
 } from "./tenancy.ts";
+import { loadTenantAuthentication } from "./tenant-authentication.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -682,6 +686,12 @@ export type PermDockOptions = {
   };
   readonly customRoles?: CustomRoleSource | CustomRoleSourceFactory;
   /**
+   * The known values of qualified resources (`resource(…, { qualifier })`),
+   * such as the object types each tenant defined. A custom-role grant whose
+   * `qualifier` it does not know grants nothing (`unknown-qualifier`).
+   */
+  readonly qualifiers?: QualifierSource;
+  /**
    * Plans and seats from billing, merged into `principal.plans` for the active
    * tenant.
    */
@@ -714,8 +724,10 @@ export type PermDockOptions = {
   /** Other principals by id, for `decideFor`; asked with the active tenant. */
   readonly principals?: PrincipalSource;
   /**
-   * Tenant settings, read by `decideCredential` for the key's tenant; a call's
-   * own `settings` wins.
+   * Tenant settings: `decideCredential` reads them for the key's tenant (a
+   * call's own `settings` wins), and every decision first checks the tenant's
+   * `authentication`, read once for each tenant the subject belongs to. A throw
+   * denies.
    */
   readonly settings?: SettingsSource;
   /**
@@ -756,10 +768,20 @@ function instantiate(
   );
   const assignable = assignableNamesFor(roleSource, roleOwners, auth);
   const approvals = options.approvalPolicies?.load(policy, tenants, auth);
+  const tenantAuth = loadTenantAuthentication(options.settings, tenants, auth);
+  const checked = (
+    loaded: readonly CustomRole[] | Promise<readonly CustomRole[]>,
+  ): readonly CustomRole[] | Promise<readonly CustomRole[]> =>
+    isThenable(loaded)
+      ? loaded.then((roles) =>
+          loadQualifiers(policy, roles, options.qualifiers, auth),
+        )
+      : loadQualifiers(policy, loaded, options.qualifiers, auth);
   const build = (
     roles: readonly CustomRole[],
     names: ReadonlyMap<string, readonly string[]> | undefined,
     approvalPolicies: LoadedApprovalPolicies | undefined,
+    tenantAuthentication: TenantAuthenticationRules | undefined,
   ): PermDock => {
     const customLookup = indexCustomRoles(policy, roles);
     for (const entry of customLookup.unknownLevels) {
@@ -767,6 +789,13 @@ function instantiate(
         reason: "schema",
         source: "customRoles",
         cause: `unknown-level: ${entry.role} grants ${entry.permission} at '${entry.level}', which its resource does not declare`,
+      });
+    }
+    for (const entry of customLookup.unknownQualifiers) {
+      auth.push({
+        reason: "schema",
+        source: "customRoles",
+        cause: `unknown-qualifier: ${entry.role} grants ${entry.permission} for '${entry.qualifier}', which is not a known qualifier`,
       });
     }
     return buildInstance(
@@ -780,11 +809,13 @@ function instantiate(
         limitCache: new Map<string, number>(),
         simulated: false,
         roleSource,
+        qualifierSource: options.qualifiers,
         assignable: names,
         queuedAuth: auth,
         queuedErrors: errors,
         relations: options.relations,
         approvalPolicies,
+        tenantAuthentication,
         memberships:
           options.memberships === undefined
             ? undefined
@@ -801,11 +832,13 @@ function instantiate(
               intent: options.intent,
               memberships: options.memberships,
               customRoles: options.customRoles,
+              qualifiers: options.qualifiers,
               entitlements: options.entitlements,
               limits: options.limits,
               policies: options.policies,
               relations: options.relations,
               approvalPolicies: options.approvalPolicies,
+              settings: options.settings,
             }),
           ),
       }),
@@ -814,13 +847,25 @@ function instantiate(
   if (
     isThenable(customRoles) ||
     isThenable(assignable) ||
-    isThenable(approvals)
+    isThenable(approvals) ||
+    isThenable(tenantAuth)
   ) {
-    return Promise.all([customRoles, assignable, approvals]).then(
-      ([roles, names, loaded]) => build(roles, names, loaded),
+    return Promise.all([
+      checked(customRoles),
+      assignable,
+      approvals,
+      tenantAuth,
+    ]).then(([roles, names, loaded, rules]) =>
+      build(roles, names, loaded, rules),
     );
   }
-  return build(customRoles, assignable, approvals);
+  const roles = checked(customRoles);
+  if (isThenable(roles)) {
+    return roles.then((loaded) =>
+      build(loaded, assignable, approvals, tenantAuth),
+    );
+  }
+  return build(roles, assignable, approvals, tenantAuth);
 }
 
 function create<
@@ -853,8 +898,8 @@ function create<
 /**
  * The instance for `user`, built synchronously. Every input must answer
  * synchronously: the subject mapper, `memberships`, `customRoles`,
- * `entitlements`, `approvalPolicies` and the freshness check. One that answers
- * with a Promise throws here; use `getPermDock` for those.
+ * `entitlements`, `approvalPolicies`, `settings` and the freshness check. One
+ * that answers with a Promise throws here; use `getPermDock` for those.
  */
 export function getPermDockSync<
   TUser,
@@ -871,7 +916,7 @@ export function getPermDockSync<
     // The sources already ran; keep their failure from surfacing as an unhandled rejection.
     created.then(undefined, () => undefined);
     throw new Error(
-      "PermDock: getPermDockSync got a Promise from the subject mapper or a source (memberships, customRoles, entitlements, approvalPolicies); use getPermDock for asynchronous inputs",
+      "PermDock: getPermDockSync got a Promise from the subject mapper or a source (memberships, customRoles, entitlements, approvalPolicies, settings); use getPermDock for asynchronous inputs",
     );
   }
   return created;

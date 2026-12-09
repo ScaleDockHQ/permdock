@@ -35,3 +35,22 @@ export type RlsStorageBucket = {
 export type RlsStorage = {
   readonly buckets: Readonly<Record<string, RlsStorageBucket>>;
 };
+
+/**
+ * `rls.readAudit`: who reads `permdock_read_audit` and how long its rows stay.
+ * It applies when a resource declares `audit: { reads: 'logged' }`.
+ */
+export type RlsReadAudit = {
+  /**
+   * The permission key whose holders in a tenant read that tenant's audit rows;
+   * without scopes, whose holders read every row. Unset: no client role reads
+   * the audit.
+   */
+  readonly review?: string;
+  /**
+   * How long a row stays, as `'<n> days'` (or `minutes`, `hours`, `months`,
+   * `years`). Writes `permdock_read_audit_prune()`, which a `pg_cron` job
+   * calls.
+   */
+  readonly retain?: string;
+};

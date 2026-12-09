@@ -13,6 +13,14 @@ import type {
 import type { AttrsPlan, ExtraClaim } from "./claims.ts";
 import type { activeFromSql } from "./memberships.ts";
 
+/** `rls.plans` as configured; identifiers are quoted where they are used. */
+export type ResolvedHookPlans = {
+  readonly table: string;
+  readonly tenant: string;
+  readonly plan: string;
+  readonly expiresAt?: string;
+};
+
 export type Parts = {
   readonly schema: string;
   readonly scopes: readonly Scope[];
@@ -44,6 +52,12 @@ export type Parts = {
    */
   readonly customRoles: { readonly tenantType: string } | undefined;
   readonly users: RlsActiveRow | undefined;
+  /**
+   * `rls.plans` in `jwt` mode: the root-scope membership entries carry a
+   * `plans` list of the tenant's active plans, read by `<helpers
+   * schema>.tenants_with_plan`.
+   */
+  readonly plans: ResolvedHookPlans | undefined;
   /** `rls.suspension.scopes.<root>`: the active-row table of the tenants. */
   readonly tenants: RlsSuspendedScope | undefined;
   /**

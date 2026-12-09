@@ -1,11 +1,14 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 import type { RlsApprovalManagers } from "../types.ts";
 
-import { MAX_MANAGER_LEVELS } from "../../core/approvers.ts";
 import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
 import { qualified } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
-import { managerEdges } from "./approval-managers.ts";
+import {
+  DEFAULT_WALK_DEPTH,
+  isManagerChained,
+  managerEdges,
+} from "./approval-managers.ts";
 
 /** The caller plus active delegators, one hop. */
 export const APPROVER_FOR_IDS = "permdock_approver_for_ids";
@@ -74,7 +77,9 @@ grant execute on function ${approvers}(text, text) to authenticated;
 `
     : "";
   const managed =
-    options.managers === undefined ? "" : managedSql(ctx, options.managers, me);
+    options.managers === undefined || isManagerChained(options.managers)
+      ? ""
+      : managedSql(ctx, options.managers, me);
   return `
 -- approvers: the caller, plus each active delegator, one hop
 create or replace function ${approvers}()
@@ -135,7 +140,7 @@ as $$
     select m.${user}, d.depth + 1, d.path || m.${user}
     from down d
     join ${table} m on m.${boss} = d.id
-    where d.depth < ${String(MAX_MANAGER_LEVELS)}
+    where d.depth < ${String(DEFAULT_WALK_DEPTH)}
       and m.${user} is not null
       and m.${user} <> ${me}
       and not (m.${user} = any (d.path))${stepTenant}

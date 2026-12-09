@@ -665,6 +665,26 @@ export type HookOverrides = {
   readonly schema?: string;
 };
 
+/** `rls.plans` for the hook: `jwt` mode only, where the claim is the source. */
+function hookPlans(config: PermDockConfig): Parts["plans"] {
+  const plans = config.rls?.plans;
+  if (plans === undefined || resolveAuthorize(config) !== "jwt") {
+    return undefined;
+  }
+  quoteQualified(plans.table);
+  for (const column of [plans.tenant, plans.plan, plans.expiresAt]) {
+    if (column !== undefined) {
+      quoteIdent(column);
+    }
+  }
+  return {
+    table: plans.table,
+    tenant: plans.tenant,
+    plan: plans.plan,
+    ...(plans.expiresAt === undefined ? {} : { expiresAt: plans.expiresAt }),
+  };
+}
+
 export function hookParts(
   scopes: readonly Scope[],
   config: PermDockConfig,
@@ -731,6 +751,7 @@ export function hookParts(
           }
         : undefined,
     users: suspension?.users,
+    plans: hookPlans(config),
     tenants,
     disabledIn: sources.some(
       (source) =>

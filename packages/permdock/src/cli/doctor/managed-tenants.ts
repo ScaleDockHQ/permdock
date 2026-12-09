@@ -25,9 +25,11 @@ import {
   readPolicy,
   sqlCalls,
 } from "../sql/ast.ts";
+import { tableFor } from "../sql/compile.ts";
 import { tableKey } from "../sql/deciding-columns.ts";
 import {
   idArrayHelper,
+  loggedReadFunction,
   managedIdsForHelper,
   managedIdsHelper,
   managedRowsHelper,
@@ -406,4 +408,89 @@ export async function pd156(
     }
   }
   return findings;
+}
+
+const CLIENT_ROLES = new Set(["authenticated", "anon", "public"]);
+
+/**
+ * PD162: a migration adds a permissive `select` (or `all`) policy for a client
+ * role on the table of a resource that logs reads. Such a policy opens a read
+ * path that `permdock_read_<resource>` never logs.
+ */
+export async function pd162(
+  input: DoctorInput,
+): Promise<readonly DoctorFinding[]> {
+  const policy = await policyOf(input);
+  if (policy === undefined) {
+    return [];
+  }
+  const tables = tableNames(input.config.rls?.tables);
+  const logged = new Map<string, string>();
+  for (const node of policy.resources.values()) {
+    if (node.audit !== undefined) {
+      logged.set(
+        tableKey(qualifySqlTable(tableFor(node.name, tables))),
+        node.name,
+      );
+    }
+  }
+  if (logged.size === 0) {
+    return [];
+  }
+  const files = filesOf(input);
+  const active = new Map<
+    string,
+    ActivePolicy & { readonly resource: string }
+  >();
+  for (const path of sqlPathsOf(input)) {
+    if (!files.exists(path)) {
+      continue;
+    }
+    let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
+    try {
+      nodes = await parseSqlFile(files.read(path));
+    } catch (error) {
+      if (error instanceof SqlSyntaxError) {
+        continue;
+      }
+      throw error;
+    }
+    for (const node of nodes) {
+      if (node.kind === "DropStmt") {
+        dropActivePolicies(node.node, active);
+        continue;
+      }
+      const found = readPolicy(node);
+      if (found === undefined) {
+        continue;
+      }
+      const table = tableKey(`${found.schema}.${found.table}`);
+      const resource = logged.get(table);
+      const key = `${table}::${found.name}`;
+      if (
+        resource === undefined ||
+        !found.permissive ||
+        (found.command !== "select" && found.command !== "all") ||
+        !found.roles.some((role) => CLIENT_ROLES.has(role))
+      ) {
+        active.delete(key);
+        continue;
+      }
+      active.set(key, {
+        table,
+        name: found.name,
+        file: rel(input.cwd, path),
+        line: node.line,
+        calls: [],
+        resource,
+      });
+    }
+  }
+  return [...active.values()].map((hit) => ({
+    code: "PD162",
+    severity: "error" as const,
+    target: `${hit.table}:${hit.name}`,
+    message: `policy ${hit.name} on ${hit.table} (${hit.file}:${String(hit.line)}) lets a client role select rows of ${hit.resource}, which logs reads: those reads never reach ${loggedReadFunction(hit.resource)} and leave no audit row`,
+    fix: `drop the policy and read ${hit.resource} with rpc('${loggedReadFunction(hit.resource)}', { p_permission, p_ids, p_purpose })`,
+  }));
 }

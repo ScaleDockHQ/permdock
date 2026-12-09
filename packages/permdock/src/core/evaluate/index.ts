@@ -1,4 +1,4 @@
-import type { Decision } from "../decision.ts";
+import type { Decision, Denial } from "../decision.ts";
 import type { EvalEnv } from "../events.ts";
 import type { DecideOptions } from "../permdock.ts";
 import type { Permission } from "../permission-types.ts";
@@ -21,6 +21,7 @@ import { rowValues, selfRow } from "../row-pair.ts";
 import { rootScope, scopeList, subjectForPermission } from "../scopes.ts";
 import { narrowSupportSubject } from "../support-tenant.ts";
 import { partitionsOf, scopeField } from "../tenancy.ts";
+import { tenantAuthenticationDenial } from "../tenant-authentication.ts";
 import { epochSeconds, INVALID_NOW } from "../time.ts";
 import { allowedDecision } from "./allowed.ts";
 import { heldRoles, lacksActor, validatedRows, walkRoleFor } from "./call.ts";
@@ -69,6 +70,42 @@ function selfRows(call: EvaluationCall, data: unknown): Rows | undefined {
       : undefined,
   );
   return row === undefined ? undefined : { current: row, next: row };
+}
+
+/**
+ * The tenant's `authentication` rule applied before any grant: the decision's
+ * tenant is the row's root-scope id, else the principal's active tenant. It
+ * only denies; a rule met adds nothing.
+ */
+function tenantGate(
+  call: EvaluationCall,
+  scopes: ReturnType<typeof scopeList>,
+  rows: Rows,
+): Denial | undefined {
+  const rules = call.env.tenantAuthentication;
+  const principal = call.subject.principal;
+  if (rules === undefined || rules.size === 0 || principal === null) {
+    return undefined;
+  }
+  const root = rootScope(scopes);
+  const field =
+    root === undefined ? undefined : scopeField(call.resource, root, scopes);
+  const read = (row: unknown): string | undefined => {
+    if (field === undefined || typeof row !== "object" || row === null) {
+      return undefined;
+    }
+    const value: unknown = Reflect.get(row, field);
+    return typeof value === "string" && value !== "" ? value : undefined;
+  };
+  const tenant =
+    read(rows.current) ??
+    read(rows.next) ??
+    principal.unheldTenant ??
+    principal.tenant;
+  const rule = tenant === undefined ? undefined : rules.get(tenant);
+  return rule === undefined
+    ? undefined
+    : tenantAuthenticationDenial(rule, principal, call.now);
 }
 
 /**
@@ -126,6 +163,10 @@ export function evaluate(
     );
   }
   const settled = { ...call, current: rows.current };
+  const gate = tenantGate(settled, scopes, rows);
+  if (gate !== undefined) {
+    return deniedNow(settled, gate);
+  }
   if (isDelegatedPermission(policy, permission)) {
     return deniedNow(settled, {
       role: null,

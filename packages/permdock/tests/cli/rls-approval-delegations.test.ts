@@ -33,7 +33,14 @@ describe("rls.approvals.delegations", () => {
       'create or replace function "permdock".permdock_is_approver(p_approvers jsonb, p_tenant text, p_requester text, p_resource text)',
     );
     expect(sql).toContain("and d.delegator::text <> p_requester");
-    expect(sql).toContain("and d.permissions is null");
+    // The four-argument check names no permission, so it counts only covers
+    // without a list; the by-permission form also counts a cover that lists it.
+    expect(sql).toContain(
+      "and (d.permissions is null or p_permission = any (d.permissions))",
+    );
+    expect(sql).toContain(
+      'select "permdock".permdock_is_approver_by_permission(p_approvers, p_tenant, p_requester, p_resource, null)',
+    );
     expect(sql).toContain(
       'revoke execute on function "permdock".permdock_cover_approves(uuid, jsonb, text, text) from public, anon, authenticated;',
     );

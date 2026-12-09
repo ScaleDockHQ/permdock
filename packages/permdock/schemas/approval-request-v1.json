@@ -107,6 +107,31 @@
         "staleOn": {
           "const": "resource-change"
         },
+        "excludes": {
+          "description": "relation() selectors whose holders on the row never approve the request.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["kind", "resource", "relation"],
+            "properties": {
+              "kind": {
+                "const": "relation"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "relation": {
+                "type": "string"
+              },
+              "through": {},
+              "depth": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        },
         "quorum": {
           "type": "integer",
           "minimum": 1

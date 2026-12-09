@@ -76,6 +76,7 @@ export function buildCatalog(
       parent: node?.parent,
       links: node?.links,
       disclosure: node?.disclosure,
+      audit: node?.audit,
       self: node?.self,
       relations: node?.relations,
       version: node?.version,
@@ -103,6 +104,10 @@ export function buildCatalog(
           leaf.kind === "instance" &&
           getResource(tree, leaf.resource)?.orderedLevels === true
             ? (true as const)
+            : undefined,
+        qualifier:
+          leaf.kind === "instance"
+            ? getResource(tree, leaf.resource)?.qualifier?.field
             : undefined,
         hostable: hostable.has(leaf.key) ? (true as const) : undefined,
         answers:
@@ -160,6 +165,7 @@ function catalogApproval(
         mode: approval.mode,
         fallback: approval.fallback,
         staleOn: approval.staleOn,
+        excludes: approval.excludes,
         quorum: approval.quorum,
         ttl: approval.ttl,
         escalation: approval.escalation,
@@ -446,6 +452,7 @@ function compactResource(resource: {
   readonly parent?: CatalogDocument["resources"][string]["parent"] | undefined;
   readonly links?: CatalogDocument["resources"][string]["links"] | undefined;
   readonly disclosure?: "hide" | "reveal" | undefined;
+  readonly audit?: CatalogDocument["resources"][string]["audit"] | undefined;
   readonly self?: true | undefined;
   readonly relations?: CatalogDocument["resources"][string]["relations"];
   readonly version?: string | undefined;
@@ -476,6 +483,10 @@ function compactResource(resource: {
           : resource.links,
       disclosure:
         resource.disclosure === "hide" ? ("hide" as const) : undefined,
+      audit:
+        resource.audit === undefined
+          ? undefined
+          : { reads: resource.audit.reads, purposes: resource.audit.purposes },
       self: resource.self,
       relations,
       version: resource.version,

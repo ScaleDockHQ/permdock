@@ -102,6 +102,7 @@ export {
   APPROVAL_HEADER,
   DEFAULT_APPROVAL_TTL,
   approvalQuorum,
+  approverExcludeKey,
   approverRelationKey,
   escalationOpenAt,
 } from "./types.ts";

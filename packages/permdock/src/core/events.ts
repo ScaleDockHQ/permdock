@@ -11,6 +11,7 @@ import type { Policy } from "./policy-types.ts";
 import type { RelationReader } from "./relations.ts";
 import type { CustomRole, Membership, Subject } from "./subject.ts";
 import type { Within } from "./tenancy.ts";
+import type { TenantAuthenticationRules } from "./tenant-authentication.ts";
 
 import { readAppData } from "./app-data.ts";
 import { compact } from "./compact.ts";
@@ -99,6 +100,8 @@ export type EvalEnv = {
   readonly relations?: RelationReader;
   /** Data-driven approval requirements, loaded with the instance. */
   readonly approvalPolicies?: LoadedApprovalPolicies;
+  /** Each tenant's authentication rule, loaded with the instance. */
+  readonly tenantAuthentication?: TenantAuthenticationRules;
 };
 
 function credentialRef(
@@ -244,6 +247,12 @@ export function finish(
         typeof subject.context["reason"] === "string" &&
         subject.context["reason"] !== ""
           ? subject.context["reason"]
+          : undefined,
+      audit:
+        resource?.audit !== undefined &&
+        decision.outcome === "granted" &&
+        resourceId !== undefined
+          ? ("read" as const)
           : undefined,
       denials:
         decision.outcome === "denied"

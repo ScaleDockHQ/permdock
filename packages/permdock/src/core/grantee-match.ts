@@ -45,6 +45,27 @@ function seatsInTenant(
   );
 }
 
+/**
+ * Plans the tenant holds, read from the memberships that apply under the active
+ * tenant (`Membership.plans`).
+ */
+function plansInTenant(
+  subject: Subject,
+  scopes: readonly Scope[] | undefined,
+): readonly string[] {
+  const principal = subject.principal;
+  if (principal === null) {
+    return [];
+  }
+  const list = scopeList(scopes);
+  return (principal.memberships ?? []).flatMap((membership) =>
+    membership.plans !== undefined &&
+    activeFor(membership, list, principal.tenant)
+      ? membership.plans
+      : [],
+  );
+}
+
 function matchOne(
   grantee: Grantee,
   subject: Subject,
@@ -66,7 +87,8 @@ function matchOne(
       }
       const plans = subject.principal.plans ?? [];
       return plans.includes(grantee.plan) ||
-        seatsInTenant(subject, scopes).includes(grantee.plan)
+        seatsInTenant(subject, scopes).includes(grantee.plan) ||
+        plansInTenant(subject, scopes).includes(grantee.plan)
         ? { matched: true }
         : { matched: false, reason: "not-entitled" };
     }

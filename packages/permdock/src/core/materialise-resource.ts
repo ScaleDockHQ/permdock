@@ -5,8 +5,10 @@ import type {
   RegistryTree,
   ResourceInit,
   ResourceLevel,
+  ResourceAudit,
   ResourceLink,
   ResourceNode,
+  ResourceQualifier,
   ResourceRelation,
 } from "./permission-types.ts";
 
@@ -39,6 +41,42 @@ type BuildContext = {
   readonly former: ReadonlyMap<string, readonly string[]>;
   readonly x: PermissionsOptions<unknown, unknown>["x"];
 };
+
+/**
+ * The checked `qualifier` option: a field name on a resource with instance
+ * actions and no levels, since a stored entry carries one `@` suffix.
+ */
+function qualifierOf(
+  name: string,
+  option: unknown,
+  instanceActions: number,
+  levels: number,
+): ResourceQualifier | undefined {
+  if (option === undefined) {
+    return undefined;
+  }
+  const field =
+    option !== null && typeof option === "object" && "field" in option
+      ? option.field
+      : undefined;
+  if (typeof field !== "string" || field === "") {
+    throw new Error(
+      `PermDock: qualifier on '${name}' must be { field: string }`,
+    );
+  }
+  assertSafeKey(field, "qualifier field");
+  if (instanceActions === 0) {
+    throw new Error(
+      `PermDock: resource '${name}' declares a qualifier but no instance actions`,
+    );
+  }
+  if (levels > 0) {
+    throw new Error(
+      `PermDock: resource '${name}' declares both levels and a qualifier; a stored entry carries one of them`,
+    );
+  }
+  return Object.freeze({ field });
+}
 
 function materialiseResource(
   init: ResourceInit,
@@ -207,7 +245,14 @@ function materialiseResource(
       `PermDock: resource '${name}' sets orderedLevels with fewer than two levels`,
     );
   }
+  const qualifier = qualifierOf(
+    name,
+    init.options.qualifier,
+    instanceSet.size,
+    Object.keys(levels).length,
+  );
   const meta = resourceMetaFor(name, init.options.meta, build.x?.resource);
+  const audit = auditOf(name, init.options.audit, instanceSet);
   const resourceNode: ResourceNode = Object.freeze({
     ...(meta === undefined ? {} : { meta }),
     name,
@@ -228,6 +273,8 @@ function materialiseResource(
     collectionActions: collectionSet,
     levels: Object.freeze(levels),
     ...(ordered === true ? { orderedLevels: true as const } : {}),
+    ...(audit === undefined ? {} : { audit }),
+    ...(qualifier === undefined ? {} : { qualifier }),
   });
   assertIncludes(resourceNode);
   registry.set(name, resourceNode);
@@ -239,6 +286,54 @@ function materialiseResource(
   });
   return freezeDeep(node);
 }
+
+/**
+ * A resource's `audit` option, checked: `reads: 'logged'`, at least one
+ * purpose, each a lower-case SQL-safe name, and an instance action to read.
+ */
+function auditOf(
+  name: string,
+  audit: ResourceAudit | undefined,
+  instanceActions: ReadonlySet<string>,
+): ResourceAudit | undefined {
+  if (audit === undefined) {
+    return undefined;
+  }
+  if (audit === null || typeof audit !== "object") {
+    throw new TypeError(
+      `PermDock: audit on resource '${name}' must be { reads: 'logged', purposes }`,
+    );
+  }
+  if (audit.reads !== "logged") {
+    throw new Error(
+      `PermDock: audit.reads on resource '${name}' must be 'logged'`,
+    );
+  }
+  const purposes: unknown = audit.purposes;
+  if (
+    !Array.isArray(purposes) ||
+    purposes.length === 0 ||
+    !purposes.every(
+      (purpose) => typeof purpose === "string" && PURPOSE.test(purpose),
+    )
+  ) {
+    throw new Error(
+      `PermDock: audit.purposes on resource '${name}' must list at least one purpose matching ^[a-z][a-z0-9_]*$`,
+    );
+  }
+  if (instanceActions.size === 0) {
+    throw new Error(
+      `PermDock: resource '${name}' logs reads but declares no instance actions`,
+    );
+  }
+  return freezeDeep({
+    reads: "logged",
+    // SAFETY: every item was checked to be a string above.
+    purposes: [...new Set(purposes as readonly string[])],
+  });
+}
+
+const PURPOSE = /^[a-z][a-z0-9_]*$/u;
 
 /**
  * The resource a `definePermissions` resource node was built from, read from

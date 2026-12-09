@@ -76,7 +76,7 @@ deny(permissions.patient.read, {
 
 A break-glass grant is engaged when the caller asserts `context.purpose`. When engaged and satisfied, the outcome is `granted` with `matched.breakGlass: true` and `obligations: [{ kind: 'notify' }, { kind: 'review' }, { kind: 'justify', reason }]` — there are still only three outcomes, never a fourth. Missing requirements deny with `purpose` (the asserted purpose is not one it lists), `reason-required` (no `context.reason`), or `insufficient-user-authentication` (the `assurance` was not met). `DecisionEvent` records `purpose` and `reason`, and `toOcsf` maps a break-glass decision to high severity.
 
-RLS never compiles break-glass: the grant stays non-portable. The server reads restricted rows through a `security definer` function, `permdock.permdock_break_glass_<resource>(permission)`, that checks a signed break-glass session and writes an audit row. It lifts the deny, never the tenant boundary: a break-glass grant on a role reads only the rows of the scope instances where the subject holds it (its `role_permissions` row has the grant key `<permission>#break-glass`, which no table policy and no `authorize()` call matches), and a grant to no role reads the rows of the root scope instances the subject is a member of, or every row when the policy declares no scopes. `permdock doctor` PD034 flags a policy that tries to compile it under an `rls` config.
+RLS never compiles break-glass: the grant stays non-portable. On a resource that logs reads, `permdock_read_<resource>` takes the break-glass session instead of a separate function: the purpose comes from the claim, the restricted rows are added, and each audit row has `break_glass = true`. The server reads restricted rows through a `security definer` function, `permdock.permdock_break_glass_<resource>(permission)`, that checks a signed break-glass session and writes an audit row. It lifts the deny, never the tenant boundary: a break-glass grant on a role reads only the rows of the scope instances where the subject holds it (its `role_permissions` row has the grant key `<permission>#break-glass`, which no table policy and no `authorize()` call matches), and a grant to no role reads the rows of the root scope instances the subject is a member of, or every row when the policy declares no scopes. `permdock doctor` PD034 flags a policy that tries to compile it under an `rls` config.
 
 ## Support access with tenant consent
 
@@ -110,4 +110,20 @@ A better-supabase support session is the other way round: the token is the user'
 allow(permissions.record.read, { purpose: ["treatment"] });
 ```
 
-The grant applies only when the caller asserts a matching purpose. It is not portable; RLS honours it only through the break-glass session function.
+The grant applies only when the caller asserts a matching purpose. Purpose is not portable, with one exception: on a resource that logs reads, a `select` grant with `purpose` compiles into `permdock_read_<resource>`, which takes the purpose as an argument ([logged reads](/docs/adapters/rls#logged-reads)). Elsewhere RLS honours purpose only through the break-glass session function.
+
+### Logged reads
+
+`resource(…, { audit: { reads: "logged", purposes } })` logs every read of a row with its purpose:
+
+```ts
+carePlan: resource(CarePlan, {
+  actions: ["read", "update"],
+  audit: { reads: "logged", purposes: ["treatment", "billing"] },
+});
+```
+
+- **In the database**, RLS writes no `select` policy for the table and revokes `select` from `anon` and `authenticated`. Reads go through `permdock_read_<resource>(p_permission, p_ids, p_purpose)`, which writes one `permdock_read_audit` row per record it returns.
+- **In process**, a granted decision on a row sets `audit: "read"` on its decision event, and `filter()` emits one such event per row it returns. The event carries the subject, actor, tenant, resource id, permission, purpose and `matched.breakGlass`: the same fields as an audit row.
+
+The Dutch NEN 7513 care access log, data room access logs and access to restricted legal files need this evidence for every read path.

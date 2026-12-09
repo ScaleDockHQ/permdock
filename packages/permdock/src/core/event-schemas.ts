@@ -177,6 +177,7 @@ export const DECISION_EVENT_SCHEMA: JsonSchemaNode = family(
       },
       purpose: strings,
       reason: text,
+      audit: { const: "read" },
       denials: {
         type: "array",
         items: {

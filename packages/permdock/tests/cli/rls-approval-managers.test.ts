@@ -32,9 +32,9 @@ describe("rls.approvals.managers", () => {
       'create or replace function "permdock".permdock_manages(p_requester text, p_levels integer, p_tenant text default null)',
     );
     expect(sql).toContain('from "public"."reporting_lines" m');
-    expect(sql).toContain("where c.depth < least(p_levels, 8)");
+    expect(sql).toContain("where c.depth < least(p_levels, 32)");
     expect(sql).toContain('and not (m."manager_id"::text = any (c.path))');
-    expect(sql).toContain("and p_levels between 1 and 8");
+    expect(sql).toContain("and p_levels between 1 and 32");
     expect(sql).toContain("and p_user <> p_requester");
     expect(sql).toMatch(
       /select "permdock"\.permdock_manages_for\(\(select .+\)::text, p_requester, p_levels, p_tenant\)/u,
