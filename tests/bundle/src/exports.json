@@ -217,6 +217,7 @@
     "approvalSignatureClaims",
     "approvalView",
     "approvalsHandler",
+    "approverExcludeKey",
     "approverPermissions",
     "approverRelationKey",
     "approverRelations",

@@ -69,6 +69,7 @@ export type {
   RlsTableVia,
   RlsTableViaInput,
   RlsTarget,
+  RlsTenantAuthentication,
 } from "./types-rls.ts";
 export type {
   CatalogActivation,

@@ -25,6 +25,7 @@ import { pageApprovals } from "./page.ts";
 import { belongsToTenant } from "./tenancy.ts";
 import {
   approvalQuorum,
+  approverExcludeKey,
   approverRelationKey,
   DEFAULT_APPROVAL_TTL,
   escalationOpenAt,
@@ -271,6 +272,25 @@ function assertSeparateApprover(
   return principal;
 }
 
+/**
+ * Separation of duties: every `excludes` selector must have been read for the
+ * person and not held. A selector missing from `relations` (no source, a failed
+ * read, no row id) refuses them.
+ */
+function assertNotExcluded(
+  approvers: NonNullable<ApprovalRequest["approvers"]>,
+  relations: ReadonlySet<string>,
+): void {
+  for (const item of approvers.excludes ?? []) {
+    if (!relations.has(approverExcludeKey(item))) {
+      throw new ApprovalError(
+        "approver-not-eligible",
+        "approver holds, or could not be cleared of, a relation the request excludes",
+      );
+    }
+  }
+}
+
 function assertNotRepeated(request: ApprovalRequest, id: string): void {
   if (
     (request.approvals ?? []).some(
@@ -332,6 +352,7 @@ export function assertApprover(
     relations: new Set(relations),
     permissions: new Set(permissions),
   };
+  assertNotExcluded(approvers, facts.relations);
   const instant = now.getTime() / 1000;
   const eligible = (target: Approver | readonly Approver[]): boolean =>
     matchesApprovers(target, by, tenant, instant, facts);
@@ -442,6 +463,11 @@ export function applyApprovalVerdict(
       );
     }
     assertNotRepeated(request, delegate.id);
+    // The covering delegate is held to the same separation of duties.
+    const stored = storedApprovers(request);
+    if (stored !== undefined) {
+      assertNotExcluded(stored, new Set(verdict.relations ?? []));
+    }
     stage = assertApprover(
       request,
       behalf.subject,

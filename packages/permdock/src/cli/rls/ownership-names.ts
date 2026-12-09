@@ -9,6 +9,7 @@ export const OWNERSHIP = {
   canAssignAnyFor: "permdock_can_assign_any_for",
   holders: "permdock_holders",
   transferOnly: "permdock_transfer_only",
+  exclusive: "permdock_exclusive",
 } as const;
 
 /** Objects `rls.assignments` adds. Names are part of the SQL contract. */

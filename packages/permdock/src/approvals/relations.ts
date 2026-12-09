@@ -13,7 +13,7 @@ import { getRegistry } from "../core/permission-registry.ts";
 import { resolveRelated } from "../core/relation-walk.ts";
 import { pendingRelations, relationReader } from "../core/relations.ts";
 import { dateAt } from "../core/time.ts";
-import { approverRelationKey } from "./types.ts";
+import { approverExcludeKey, approverRelationKey } from "./types.ts";
 
 export type ApproverRelationsOptions = {
   /**
@@ -273,14 +273,21 @@ async function rowRelations(
       items.set(approverRelationKey(item), item);
     }
   }
-  if (items.size === 0) {
+  const excludes = new Map<string, RelationGrantee>();
+  for (const item of approvers.excludes ?? []) {
+    excludes.set(approverExcludeKey(item), item);
+  }
+  if (items.size === 0 && excludes.size === 0) {
     return [];
   }
   const registry = getRegistry(options.permissions);
   const cache: RelationCache = new Map();
   const reader = relationReader(options.relations, cache, registry);
   const now = dateAt(options.now).getTime() / 1000;
-  const holds = async (item: RelationGrantee): Promise<boolean> => {
+  // true when held, false when read and not held, undefined when unreadable.
+  const holdsOrUnread = async (
+    item: RelationGrantee,
+  ): Promise<boolean | undefined> => {
     const start = await startOf(
       item,
       request.resource.type,
@@ -290,7 +297,7 @@ async function rowRelations(
       registry,
     );
     if (start === undefined) {
-      return false;
+      return undefined;
     }
     const condition: RelatedCondition = {
       op: "related",
@@ -304,11 +311,25 @@ async function rowRelations(
       (value) => value === "relation-unavailable",
       cache,
     );
-    return verdict === true;
+    return typeof verdict === "boolean" ? verdict : undefined;
   };
   const entries = [...items];
-  const verdicts = await Promise.all(entries.map(([, item]) => holds(item)));
-  return entries.flatMap(([key], index) =>
-    verdicts[index] === true ? [key] : [],
-  );
+  const cleared = [...excludes];
+  const [verdicts, clearance] = await Promise.all([
+    Promise.all(entries.map(([, item]) => holdsOrUnread(item))),
+    // A failed read throws out of the walk: it clears nobody.
+    Promise.all(
+      cleared.map(([, item]) =>
+        holdsOrUnread(item).catch((): undefined => undefined),
+      ),
+    ),
+  ]);
+  return [
+    ...entries.flatMap(([key], index) =>
+      verdicts[index] === true ? [key] : [],
+    ),
+    ...cleared.flatMap(([key], index) =>
+      clearance[index] === false ? [key] : [],
+    ),
+  ];
 }

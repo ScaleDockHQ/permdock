@@ -19,7 +19,11 @@ import {
   sourceHoldersTriggerSql,
   sourceTransferTriggerSql,
 } from "./ownership-sources.ts";
-import { holdersTriggerSql, transferTriggerSql } from "./ownership-triggers.ts";
+import {
+  exclusiveTriggerSql,
+  holdersTriggerSql,
+  transferTriggerSql,
+} from "./ownership-triggers.ts";
 
 function roleScope(
   policy: Policy,
@@ -49,6 +53,10 @@ export function ownershipRules(
   const kinds: Record<string, readonly string[]> = {};
   const assigns: RlsOwnership["assigns"][number][] = [];
   const counted: RlsOwnership["counted"][number][] = [];
+  const exclusive = new Map<
+    string,
+    NonNullable<RlsOwnership["exclusive"]>[number]
+  >();
   for (const binding of policy.roles) {
     const scope = roleScope(policy, scopes, binding.name);
     if (binding.for !== undefined) {
@@ -78,6 +86,16 @@ export function ownershipRules(
         });
       }
     }
+    for (const other of binding.exclusiveWith ?? []) {
+      const at = roleScope(policy, scopes, other);
+      if (scope === undefined || at !== scope || other === binding.name) {
+        continue;
+      }
+      const [a, b] = [binding.name, other].toSorted();
+      if (a !== undefined && b !== undefined) {
+        exclusive.set(`${a}\u0000${b}`, { a, b, scope });
+      }
+    }
     const min = binding.min ?? 0;
     const transferOnly = binding.transferOnly === true;
     if (
@@ -94,11 +112,17 @@ export function ownershipRules(
   if (
     Object.keys(kinds).length === 0 &&
     assigns.length === 0 &&
-    counted.length === 0
+    counted.length === 0 &&
+    exclusive.size === 0
   ) {
     return undefined;
   }
-  return { kinds, assigns, counted };
+  return {
+    kinds,
+    assigns,
+    counted,
+    ...(exclusive.size === 0 ? {} : { exclusive: [...exclusive.values()] }),
+  };
 }
 
 /**
@@ -187,12 +211,15 @@ export function ownershipSql(ctx: RlsSqlContext): string {
   const skipped = ctx.skipOwnershipTriggers;
   for (const { name } of ctx.scopes) {
     const counted = own.counted.filter((rule) => rule.scope === name);
-    if (counted.length === 0) {
+    const exclusive = (own.exclusive ?? []).filter(
+      (pair) => pair.scope === name,
+    );
+    if (counted.length === 0 && exclusive.length === 0) {
       continue;
     }
     if (skipped === "all" || skipped?.includes(name) === true) {
       chunks.push(
-        `-- ${name}: rls.ownershipTriggers leaves out the triggers, so min, max and transferOnly are checked only by decideRoleChange`,
+        `-- ${name}: rls.ownershipTriggers leaves out the triggers, so min, max, transferOnly and exclusiveWith are checked only by decideRoleChange`,
       );
       continue;
     }
@@ -200,6 +227,12 @@ export function ownershipSql(ctx: RlsSqlContext): string {
       .filter((rule) => rule.transferOnly)
       .map((rule) => rule.role);
     const mapped = scopeTable(ctx, name);
+    if (mapped === undefined && counted.length === 0) {
+      chunks.push(
+        `-- ${name}: exclusiveWith is checked by decideRoleChange only; the triggers need a memberships table for the scope`,
+      );
+      continue;
+    }
     if (mapped === undefined) {
       const sources = holderSources(ctx, name);
       if (sources === undefined) {
@@ -218,9 +251,16 @@ export function ownershipSql(ctx: RlsSqlContext): string {
       }
       continue;
     }
-    chunks.push(
-      holdersTriggerSql(ctx, name, mapped.table, mapped.column, counted),
-    );
+    if (counted.length > 0) {
+      chunks.push(
+        holdersTriggerSql(ctx, name, mapped.table, mapped.column, counted),
+      );
+    }
+    if (exclusive.length > 0) {
+      chunks.push(
+        exclusiveTriggerSql(ctx, name, mapped.table, mapped.column, exclusive),
+      );
+    }
     if (transfer.length > 0) {
       chunks.push(
         transferTriggerSql(ctx, name, mapped.table, mapped.column, transfer),

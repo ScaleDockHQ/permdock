@@ -112,7 +112,7 @@ Every command checks the config before it runs. A module key that is neither a p
 Every key PermDock reads, with the kinds of value it accepts. The command page owns what each key does.
 
 | Key                       | Accepts                                                                   | Read by                                                                        |
-| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| -------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
 | `collect.srcPath`         | an array                                                                  | [collect](/docs/cli/collect)                                                   |
 | `collect.out`             | a string                                                                  | [collect](/docs/cli/collect)                                                   |
 | `collect.barrel`          | a boolean or a string                                                     | [collect](/docs/cli/collect)                                                   |
@@ -182,6 +182,7 @@ Every key PermDock reads, with the kinds of value it accepts. The command page o
 | `rls.approvals`           | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
 | `rls.jsonSchema`          | a boolean or a string                                                     | [rls](/docs/cli/rls)                                                           |
 | `rls.ownershipTriggers`   | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.tenantAuthentication` | an object                                                                 | [rls](/docs/cli/rls#tenant-authentication)                                     |
 | `rls.readOnlyActors`      | a boolean or an array                                                     | [rls](/docs/cli/rls)                                                           |
 | `rls.apiKeys`             | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
 | `rls.tokenScopes`         | a boolean or `{ delegations }`                                            | [rls](/docs/cli/rls)                                                           |

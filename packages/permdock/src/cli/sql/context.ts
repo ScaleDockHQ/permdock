@@ -11,6 +11,7 @@ import type {
   RlsMemberships,
   RlsMembershipTable,
   RlsSuspension,
+  RlsTenantAuthentication,
 } from "../types.ts";
 import type { ResolvedVia } from "./tables.ts";
 
@@ -360,6 +361,18 @@ export type RlsSqlContext = {
     readonly tables?: Readonly<Record<string, string>>;
   };
   readonly candidates?: string;
+  /** `rls.tenantAuthentication`, validated. */
+  readonly tenantAuthentication?: RlsTenantAuthentication;
+  /**
+   * The `relation()` selectors the policy's `approval.excludes` names, as
+   * `permdock_approver_excluded` can read them in SQL: a resource and a
+   * relation read through `permitted_<resource>_ids`. A selector with `through`
+   * or `depth` is not listed, so the helper treats it as held.
+   */
+  readonly approvalExcludes?: readonly {
+    readonly resource: string;
+    readonly relation: string;
+  }[];
 };
 
 export type ApiKeysPlan = {
@@ -424,6 +437,15 @@ export type RlsOwnership = {
     readonly min: number;
     readonly max?: number;
     readonly transferOnly: boolean;
+  }[];
+  /**
+   * Pairs of roles of one scope (`exclusiveWith`, either direction) that one
+   * person may not hold together in one instance. `a` sorts before `b`.
+   */
+  readonly exclusive?: readonly {
+    readonly a: string;
+    readonly b: string;
+    readonly scope: string;
   }[];
 };
 

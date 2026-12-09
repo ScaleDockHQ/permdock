@@ -48,7 +48,8 @@ function reasonOf(name: string): string {
   }
   if (
     name.startsWith("permdock_holders") ||
-    name.startsWith("permdock_transfer_only")
+    name.startsWith("permdock_transfer_only") ||
+    name.startsWith("permdock_exclusive")
   ) {
     return "ownershipTriggers; set rls.ownershipTriggers.<scope>: false to skip";
   }

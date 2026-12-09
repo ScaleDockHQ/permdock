@@ -157,6 +157,10 @@ With PermDock Cloud as the store, the environment's [directory mode](/docs/adapt
 | Bring your own | The signed `PermDock-Approver` token: `roles`, `memberships`, `tenant`, and the entry's `permissions` and `relations` | The only input                     |
 | Cloud-native   | Its own directory, and the policy `policyFromCatalog` rebuilds from the pushed catalog                                | Ignored                            |
 
+### Excluded relations
+
+A request's `approvers.excludes` (from `approval: { excludes: [relation(...)] }`, [separation of duties](/docs/security/approvals#excluding-people-on-the-row)) is read in the same call. `approverRelations` reads each selector by the request's resource id and adds `approverExcludeKey(item)` to `verdict.relations` only when the approver was read and does not hold it. `assertApprover` refuses an approver whose facts lack any selector's key with `approver-not-eligible`, so a missing `relations` source, a failed read, a request without a row id or a custom resolve path that sets no `verdict.relations` refuses everyone. A delegate who signs for someone else is checked for the same keys with their own facts, and the delegator with theirs. In SQL, `permdock_is_approver` takes an `excluding` approver, `{ "kind": "excluding", "by": <approvers>, "excludes": [{ "resource": "bill", "relation": "preparer" }], "on": "<row id>" }`: it is false when the signed-in user holds a selector on `on` (read through `permitted_<resource>_ids`, which `rls` writes for each excluded relation) or when that cannot be read, and otherwise answers for `by`. A cover and `permdock_approver_request_ids` never match an `excluding` approver, so they refuse rather than skip the exclusion.
+
 ## Tenant membership
 
 The request's tenant is `subject.principal.tenant` at the time it was created. An approver belongs to it when one of these holds:

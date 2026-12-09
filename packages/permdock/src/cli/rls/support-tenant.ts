@@ -8,6 +8,7 @@ import {
   quoteTable,
 } from "../sql/quote.ts";
 import { subjectClaimJsonSql } from "../sql/subject.ts";
+import { tenantAuthenticationSql } from "./tenant-authentication.ts";
 
 export const SUPPORT_HELPERS = {
   live: "permdock_support_live",
@@ -85,6 +86,21 @@ export function supportGlobalOpenSql(ctx: RlsSqlContext): string | undefined {
  *   `permdock_support_tenant()` is non-null, a matching root id.
  */
 export function supportNarrowSql(
+  ctx: RlsSqlContext,
+  scope: string,
+  tenantSql: string | undefined,
+): string | undefined {
+  const support = supportOnlyNarrowSql(ctx, scope, tenantSql);
+  const authentication = tenantAuthenticationSql(ctx, tenantSql);
+  if (authentication === undefined) {
+    return support;
+  }
+  return support === undefined
+    ? authentication
+    : `(${support} and ${authentication})`;
+}
+
+function supportOnlyNarrowSql(
   ctx: RlsSqlContext,
   scope: string,
   tenantSql: string | undefined,

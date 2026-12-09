@@ -62,6 +62,10 @@ import {
 } from "../sql/tables.ts";
 import { AUTHZ_VERSION_BUMP } from "../supabase-hook/version.ts";
 import { apiKeysPlan } from "./api-keys.ts";
+import {
+  approvalExcludeSelectors,
+  hasApprovalExcludes,
+} from "./approval-excludes.ts";
 import { contactPlan } from "./contacts.ts";
 import { customRoleSyncSql } from "./custom-role-sync.ts";
 import { closureDepths, graphPlan } from "./graph.ts";
@@ -71,6 +75,7 @@ import { ownershipRules, unsatisfiedKinds } from "./ownership.ts";
 import { resolvePlans } from "./plans.ts";
 import { resolveAuthorize } from "./rbac.ts";
 import { inheritTargets } from "./rows.ts";
+import { resolveTenantAuthentication } from "./tenant-authentication.ts";
 import { isTokenScopesSetting, tokenScopesPlan } from "./token-scopes.ts";
 
 /**
@@ -587,6 +592,18 @@ export function buildContext(
   const contacts = contactPlan(policy, rls?.contacts);
   const ownership = ownershipRules(policy, scopes);
   const graph = graphPlan(policy);
+  let tenantAuthentication: ReturnType<typeof resolveTenantAuthentication>;
+  try {
+    tenantAuthentication = resolveTenantAuthentication(
+      rls?.tenantAuthentication,
+      input.dialect,
+    );
+  } catch (cause) {
+    return { refusal: describeError(cause) };
+  }
+  const approvalExcludes = hasApprovalExcludes(policy)
+    ? approvalExcludeSelectors(policy)
+    : undefined;
   const apiKeys = apiKeysPlan(
     rls?.apiKeys,
     new Set(roleNames(policy)),
@@ -723,6 +740,8 @@ export function buildContext(
       : {}),
     ...(ownership === undefined ? {} : { ownership }),
     ...(contacts === undefined ? {} : { contacts }),
+    ...(approvalExcludes === undefined ? {} : { approvalExcludes }),
+    ...(tenantAuthentication === undefined ? {} : { tenantAuthentication }),
     ...seedsContext(rls),
     ...(rls?.ownershipTriggers === undefined
       ? {}

@@ -25,7 +25,12 @@ import {
   quoteQualified,
 } from "../sql/quote.ts";
 import { HELPERS, rootName } from "../sql/shared.ts";
-import { keyTenantSql, subjectIdSql, userIdHelperSql } from "../sql/subject.ts";
+import {
+  assuranceHelperSql,
+  keyTenantSql,
+  subjectIdSql,
+  userIdHelperSql,
+} from "../sql/subject.ts";
 import { hookTeamReadersSql } from "../supabase-hook/teams.ts";
 import {
   apiKeyAllowsCall,
@@ -490,6 +495,10 @@ export function helpersSql(
     chunks.push(
       `create schema if not exists ${s};\nrevoke all on schema ${s} from public;\ngrant usage on schema ${s} to ${anonUsage ? "anon, authenticated" : "authenticated"};`,
     );
+  }
+  if (ctx.tenantAuthentication !== undefined) {
+    // The membership helpers filter by it, and a SQL function's body is checked when it is created.
+    chunks.push(assuranceHelperSql(ctx));
   }
   if (ctx.dialect === "supabase") {
     chunks.push(userIdSql(ctx, options.anonExecute === true));

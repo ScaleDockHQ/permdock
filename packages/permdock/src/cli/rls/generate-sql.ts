@@ -434,7 +434,9 @@ function preambleSql(
     nonEmptyOr(permissionHoldersSql(ctx), undefined),
     actorKinds === undefined ? undefined : actorMayWriteSql(ctx, actorKinds),
     usesLiveSession ? sessionLiveHelperSql(ctx) : undefined,
-    usesAssurance ? assuranceHelperSql(ctx) : undefined,
+    usesAssurance && ctx.tenantAuthentication === undefined
+      ? assuranceHelperSql(ctx)
+      : undefined,
     ...sections,
     shims,
     rbac?.tail,

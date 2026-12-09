@@ -49,6 +49,7 @@ import type {
   Principal,
   Subject,
 } from "./subject.ts";
+import type { TenantAuthenticationRules } from "./tenant-authentication.ts";
 import type { Instant } from "./time.ts";
 import type { Boundary } from "./validation.ts";
 import type { PlanTree, Role, RoleTree } from "./vocabulary.ts";
@@ -73,6 +74,7 @@ import {
   heldRoleNamesByOwner,
   tenantsOf,
 } from "./tenancy.ts";
+import { loadTenantAuthentication } from "./tenant-authentication.ts";
 import { isThenable } from "./thenable.ts";
 
 /**
@@ -714,8 +716,10 @@ export type PermDockOptions = {
   /** Other principals by id, for `decideFor`; asked with the active tenant. */
   readonly principals?: PrincipalSource;
   /**
-   * Tenant settings, read by `decideCredential` for the key's tenant; a call's
-   * own `settings` wins.
+   * Tenant settings: `decideCredential` reads them for the key's tenant (a
+   * call's own `settings` wins), and every decision first checks the tenant's
+   * `authentication`, read once for each tenant the subject belongs to. A throw
+   * denies.
    */
   readonly settings?: SettingsSource;
   /**
@@ -756,10 +760,12 @@ function instantiate(
   );
   const assignable = assignableNamesFor(roleSource, roleOwners, auth);
   const approvals = options.approvalPolicies?.load(policy, tenants, auth);
+  const tenantAuth = loadTenantAuthentication(options.settings, tenants, auth);
   const build = (
     roles: readonly CustomRole[],
     names: ReadonlyMap<string, readonly string[]> | undefined,
     approvalPolicies: LoadedApprovalPolicies | undefined,
+    tenantAuthentication: TenantAuthenticationRules | undefined,
   ): PermDock => {
     const customLookup = indexCustomRoles(policy, roles);
     for (const entry of customLookup.unknownLevels) {
@@ -785,6 +791,7 @@ function instantiate(
         queuedErrors: errors,
         relations: options.relations,
         approvalPolicies,
+        tenantAuthentication,
         memberships:
           options.memberships === undefined
             ? undefined
@@ -806,6 +813,7 @@ function instantiate(
               policies: options.policies,
               relations: options.relations,
               approvalPolicies: options.approvalPolicies,
+              settings: options.settings,
             }),
           ),
       }),
@@ -814,13 +822,14 @@ function instantiate(
   if (
     isThenable(customRoles) ||
     isThenable(assignable) ||
-    isThenable(approvals)
+    isThenable(approvals) ||
+    isThenable(tenantAuth)
   ) {
-    return Promise.all([customRoles, assignable, approvals]).then(
-      ([roles, names, loaded]) => build(roles, names, loaded),
+    return Promise.all([customRoles, assignable, approvals, tenantAuth]).then(
+      ([roles, names, loaded, rules]) => build(roles, names, loaded, rules),
     );
   }
-  return build(customRoles, assignable, approvals);
+  return build(customRoles, assignable, approvals, tenantAuth);
 }
 
 function create<
@@ -853,8 +862,8 @@ function create<
 /**
  * The instance for `user`, built synchronously. Every input must answer
  * synchronously: the subject mapper, `memberships`, `customRoles`,
- * `entitlements`, `approvalPolicies` and the freshness check. One that answers
- * with a Promise throws here; use `getPermDock` for those.
+ * `entitlements`, `approvalPolicies`, `settings` and the freshness check. One
+ * that answers with a Promise throws here; use `getPermDock` for those.
  */
 export function getPermDockSync<
   TUser,
@@ -871,7 +880,7 @@ export function getPermDockSync<
     // The sources already ran; keep their failure from surfacing as an unhandled rejection.
     created.then(undefined, () => undefined);
     throw new Error(
-      "PermDock: getPermDockSync got a Promise from the subject mapper or a source (memberships, customRoles, entitlements, approvalPolicies); use getPermDock for asynchronous inputs",
+      "PermDock: getPermDockSync got a Promise from the subject mapper or a source (memberships, customRoles, entitlements, approvalPolicies, settings); use getPermDock for asynchronous inputs",
     );
   }
   return created;

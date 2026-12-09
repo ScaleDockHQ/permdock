@@ -13,6 +13,7 @@ import {
 import { subjectIdSql } from "../sql/subject.ts";
 import { approvalChainSql } from "./approval-chain.ts";
 import { approvalDecidersSql } from "./approval-deciders.ts";
+import { approverExcludedSql, APPROVER_EXCLUDED } from "./approval-excludes.ts";
 import {
   APPROVES,
   MANAGES_FOR,
@@ -289,6 +290,17 @@ function isApproverSql(ctx: RlsSqlContext, managers = false): string {
     : `revoke execute on function ${fn}(jsonb, text) from public, anon;
 grant execute on function ${fn}(jsonb, text) to authenticated;`;
   const root = ctx.scopes[0]?.name;
+  // An `excluding` approver is { kind, by, excludes, on }: `on` is the row the
+  // request is about, which the caller sets; the user must clear every selector.
+  const excluding =
+    ctx.approvalExcludes === undefined
+      ? ""
+      : `
+    when 'excluding' then
+      if ${qualified(ctx, APPROVER_EXCLUDED)}(p_approvers -> 'excludes', p_approvers ->> 'on') then
+        return false;
+      end if;
+      return ${fn}(p_approvers -> 'by', p_tenant);`;
   const inTenant =
     root === undefined
       ? "false"
@@ -344,7 +356,7 @@ begin
           return true;
         end if;
       end loop;
-      return false;
+      return false;${excluding}
     else
       return false;
   end case;
@@ -352,6 +364,10 @@ end;
 $$;
 ${exposure}
 `;
+}
+
+function excludedSql(ctx: RlsSqlContext): string {
+  return ctx.approvalExcludes === undefined ? "" : approverExcludedSql(ctx);
 }
 
 /**
@@ -374,6 +390,7 @@ export function approvalsSql(
   if (approvals === true) {
     return (
       approvalStoreSql(ctx, jsonSchema) +
+      excludedSql(ctx) +
       isApproverSql(ctx) +
       approvalSetsSql(ctx, { delegations: false }) +
       approverRequestIdsSql(ctx, { managers: false, delegations: false })
@@ -414,6 +431,7 @@ export function approvalsSql(
   }
   return (
     store +
+    excludedSql(ctx) +
     isApproverSql(ctx, managers !== undefined) +
     (managers === undefined
       ? ""

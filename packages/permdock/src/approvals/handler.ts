@@ -270,6 +270,8 @@ type Acting =
       readonly delegator: Subject;
       readonly relations: readonly string[];
       readonly permissions: readonly string[];
+      /** The covering delegate's own facts, for `excludes`. */
+      readonly delegateRelations: readonly string[];
     };
 
 async function factsFor(
@@ -340,6 +342,7 @@ async function actingApprover(
     delegator: match.delegator,
     relations: match.relations,
     permissions: match.permissions,
+    delegateRelations: facts.relations,
   };
 }
 
@@ -592,7 +595,8 @@ export function approvalsHandler(
         status: route.kind === "approve" ? "approved" : "rejected",
         by: subject,
         note: read.note,
-        relations: acting.kind === "self" ? acting.relations : undefined,
+        relations:
+          acting.kind === "self" ? acting.relations : acting.delegateRelations,
         permissions: acting.kind === "self" ? acting.permissions : undefined,
         otherApprovers:
           acting.kind === "self" ? acting.otherApprovers : undefined,

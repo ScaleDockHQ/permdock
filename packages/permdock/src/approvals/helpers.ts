@@ -139,6 +139,7 @@ export async function requestApproval(
           mode: approval.mode,
           fallback: approval.fallback,
           staleOn: approval.staleOn,
+          excludes: approval.excludes,
           quorum: approval.quorum,
           escalation: approval.escalation,
         });
