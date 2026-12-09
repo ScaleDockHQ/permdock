@@ -1,5 +1,13 @@
 # permdock
 
+## 0.44.0
+
+### Minor Changes
+
+- [#481](https://github.com/ScaleDockHQ/permdock/pull/481) [`c244daa`](https://github.com/ScaleDockHQ/permdock/commit/c244daab4a8fcef58017ed7cb23da3bdc3942ecb) Thanks [@martijn00](https://github.com/martijn00)! - `rls.approvals.deciders` entries take `chain`, which walks the requester's own row up a self-referencing manager column and resolves each row to its user only at the end, so a requester or a manager in the middle of the chain without a user account no longer ends the walk. `depth` sets how many steps the walk goes, 8 by default and at most 32. Deciders without `chain` generate the same SQL as before. The docs now say that a cover counts for a decider only when it is for the decider's resource and the request's tenant.
+
+- [#479](https://github.com/ScaleDockHQ/permdock/pull/479) [`2230505`](https://github.com/ScaleDockHQ/permdock/commit/2230505fb71d09c0f311370b92819e98253e7e51) Thanks [@martijn00](https://github.com/martijn00)! - An `operationPermissions` entry for a route that checks no permission may now leave out `oauthScopes`, written as `{}` or `{ operationId }`, and takes the scopes the `oauthScopes` option sets for its method. A map of such routes with `{ GET: ["api:read"], POST: ["api:write"], PUT: ["api:write"], PATCH: ["api:write"], DELETE: ["api:write"] }` lists scopes only on the operations that break the read and write rule. An entry whose method has no scopes in the option still throws, now naming the method. Maps that do not set the option behave as before.
+
 ## 0.43.0
 
 ### Minor Changes
