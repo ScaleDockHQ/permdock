@@ -21,6 +21,7 @@ Flags
   --capabilities                         Emit the link capability helpers
   --fields <views|mask>                  Field security
   --revoke-columns                       Revoke restricted columns on the table
+  --field-writes                         Refuse client writes to columns the write grants' fields leave out
   --helpers-only                         Write the helpers and keep the policies hand-written
   --shims                                Wrap each rls.migrate helper under its legacy name
   --schemas <pg-delta|migra|migrations>  Schema workflow (default supabase.schemas, else pg-delta)
