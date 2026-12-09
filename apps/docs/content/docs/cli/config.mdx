@@ -187,6 +187,7 @@ Every key PermDock reads, with the kinds of value it accepts. The command page o
 | `rls.storage`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
 | `rls.manages`             | an object keyed by managing scope                                         | [RLS managing scopes](/docs/adapters/rls#managing-scopes-and-support-sessions) |
 | `rls.supportSessions`     | `'better-supabase'` or `{ table, id?, endedAt?, expiresAt? }`             | [RLS managing scopes](/docs/adapters/rls#managing-scopes-and-support-sessions) |
+| `rls.plans`               | `{ table, tenant, plan, expiresAt? }`                                     | [RLS plans](/docs/adapters/rls#plans-and-tenant-entitlements)                  |
 | `betterSupabase.config`   | a string                                                                  | [supabase](/docs/cli/supabase)                                                 |
 | `betterSupabase.enabled`  | `false` to ignore a better-supabase dependency elsewhere in the workspace | [supabase](/docs/cli/supabase)                                                 |
 | `supabase.hook`           | an object                                                                 | [supabase](/docs/cli/supabase)                                                 |
