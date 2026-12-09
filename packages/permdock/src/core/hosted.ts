@@ -348,6 +348,7 @@ export function declaredGrantee(
     case "relation":
       return (
         grantee.resource === permissionResource &&
+        grantee.at === undefined &&
         getResource(policy.permissions, grantee.resource)?.relations[
           grantee.relation
         ] !== undefined &&

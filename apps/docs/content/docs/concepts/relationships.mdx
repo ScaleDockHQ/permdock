@@ -38,13 +38,13 @@ export const permissions = definePermissions({
 
 A resource may parent itself (`folder` above): that is what makes a chain. Every walk over a chain has a depth, 16 unless the grant sets one, and never more than 32.
 
-| Relation   | Declared as                                                | Held when                                                                                                                                                                                                                   |
-| ---------- | ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Field      | `owner: 'ownerId'` or `{ field }`                          | the row's field is the principal's id                                                                                                                                                                                       |
-| Edge table | `{ edge, object?, subject?, expiresAt?, match?, groups? }` | a row of `edge` has the object id in `object` (default `<resource>_id`) and the principal id in `subject` (default `user_id`), `expiresAt`, when named, is null or in the future, and every `match` column equals its value |
-| Principal  | `{ principal, period? }` on a principal resource           | the row's `principal` column is the principal's id and now is inside `period` (`startsAt`, `expiresAt` timestamp columns, `null` leaves a side open)                                                                        |
-| Implied    | `{ includes: ['editor'] }`                                 | the principal holds any relation in `includes`                                                                                                                                                                              |
-| Scope      | `{ field, memberOf }`                                      | tenancy, not the graph: a `through` grant never walks it                                                                                                                                                                    |
+| Relation   | Declared as                                                           | Held when                                                                                                                                                                                                                                                                   |
+| ---------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Field      | `owner: 'ownerId'` or `{ field }`                                     | the row's field is the principal's id                                                                                                                                                                                                                                       |
+| Edge table | `{ edge, object?, subject?, startsAt?, expiresAt?, match?, groups? }` | a row of `edge` has the object id in `object` (default `<resource>_id`) and the principal id in `subject` (default `user_id`), `startsAt`, when named, is null or in the past, `expiresAt`, when named, is null or in the future, and every `match` column equals its value |
+| Principal  | `{ principal, period? }` on a principal resource                      | the row's `principal` column is the principal's id and now is inside `period` (`startsAt`, `expiresAt` timestamp columns, `null` leaves a side open)                                                                                                                        |
+| Implied    | `{ includes: ['editor'] }`                                            | the principal holds any relation in `includes`                                                                                                                                                                                                                              |
+| Scope      | `{ field, memberOf }`                                                 | tenancy, not the graph: a `through` grant never walks it                                                                                                                                                                                                                    |
 
 `restricted` names a boolean column. A restricted object is reached only by grants on itself, never by relations held on its ancestors or through its [links](#links), and nothing below it is reached through it. Grants on the restricted object still reach its descendants.
 
@@ -260,6 +260,57 @@ In process the instance reads the target row through `RelationSource.row` and ca
 
 The RLS generator compiles the grant to `"driveId"::text in (select permitted_drive_rows('drive.read'))`, carried over each further link by its link helper, and writes [`permitted_<resource>_rows`](/docs/adapters/rls#row-helpers) for every resource an `inherit()` targets whether or not `rls.rowHelpers` lists it. Each targeted helper is first written as an empty stub, so helpers that call each other are created in any order. Inside `permitted_<resource>_match`, which both `can_<resource>` forms call, and `permitted_<resource>_rows(p_permission, p_ids)`, a one-link or `'parent'` inherit asks `permitted_drive_rows('drive.read', <ids>)` about the drive ids the checked rows hold, so a check reads those drives by primary key instead of the whole drive table. The generated policy applies to `authenticated`, so an `anyone()` grant on the target does not reach `anon` through it.
 
+### Holding a relation at the row's time
+
+A relation with a window (an edge's `startsAt` / `expiresAt`, a principal relation's `period`) is held while the window covers the decision's clock. `at` names a timestamp field of the checked row, and the window must cover that instant instead. Asset ownership is the usual case: a portal contact reads the work orders opened while their customer owned the asset, and neither the earlier nor the later owner reads them.
+
+```ts
+const permissions = definePermissions({
+  customer: resource(Customer, {
+    actions: ["read"],
+    relations: { contact: { edge: "customer_contacts" } },
+  }),
+  asset: resource(Asset, {
+    actions: ["read"],
+    relations: {
+      owner: {
+        edge: "asset_owners",
+        subject: "subject_id",
+        startsAt: "starts_at",
+        expiresAt: "ends_at",
+        groups: {
+          column: "kind",
+          resources: { customer: "contact" },
+          direct: "user",
+        },
+      },
+    },
+  }),
+  workOrder: resource(WorkOrder, {
+    actions: ["read"],
+    links: { asset: { field: "assetId", resource: "asset" } },
+  }),
+});
+
+allow(permissions.workOrder.read, {
+  to: relation(permissions.asset, "owner", {
+    through: ["asset"],
+    at: "createdAt",
+  }),
+});
+```
+
+| Rule                    | Behaviour                                                                                                                                                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Which window            | The holders of the relation on the instance the walk reaches (the edge rows on the asset above) must have started at or before `at` and not ended by it: `startsAt <= at < expiresAt`, `null` open |
+| Groups                  | A group named by such a holder is read at the decision's clock: the contact must belong to the customer now                                                                                        |
+| Row value               | A `Date`, a `Temporal.Instant` or an ISO 8601 string. A missing value, a number or any other value matches no window, so the grant does not apply                                                  |
+| Declaration             | `at` needs `through`, a relation that declares a window, and an `allow`. `relation()` and `definePolicy` throw otherwise, and an approver relation (`approval.by`) refuses `at`                    |
+| Snapshots and `where()` | The grant is server-only: `portable: false` in the snapshot, `partial: true` from `where()`                                                                                                        |
+| Hosted grants           | Refused                                                                                                                                                                                            |
+
+The RLS generator compiles the grant to `"assetId" in (select permitted_asset_ids_at('owner', "createdAt"::timestamptz))`. `permitted_<resource>_ids_at(p_relation, p_at)` is a `security definer` helper with the same arms as `permitted_<resource>_ids`, with `p_at` in place of `now()`; it is written only for the relations an `at` grant reads. It takes the row's column, so Postgres calls it once per row rather than once per statement. `tests/integration/src/rls-graph-at.test.ts` checks that the policy and `can` agree on Postgres.
+
 ### Resource roles down a tree
 
 A [resource role](/docs/concepts/tenancy) held on an instance of a self-parented resource reaches everything below it: a `folderAdmin` membership on `eng` applies to `eng`, to its subfolders, and to documents whose `parent` is one of them. In process this needs a `relations` source; without one the role applies only to the instance it names. RLS applies resource roles to that instance only (see [Row-level security](#row-level-security)).
@@ -343,7 +394,8 @@ The RLS generator emits `<schema>.permdock_closure(resource, ancestor, descendan
 Limits of the SQL side:
 
 - Resource roles apply to the instance the membership names, not to its descendants.
-- An edge `expiresAt` compares against `now()` and must be a `timestamptz` column.
+- An edge `startsAt` and `expiresAt` compare against `now()`, or against the row's `at` column, and must be `timestamptz` columns.
+- An `at` field must not be named `resource`, `ancestor`, `descendant` or `depth`, the closure table's columns; the generator refuses it.
 - Helper names use the resource's snake_case name: `chatThread` gets `permitted_chat_thread_ids`. A graph resource named `team` clashes with the implicit `team` scope (doctor PD032); declare `scopes` or rename the resource.
 - Hosted grants (`permdock/cloud`) reject a link list in `through`.
 
@@ -366,4 +418,5 @@ OpenFGA and SpiceDB are recipes, not package entries ([ecosystem index](/docs/re
 - **A shared group is walked once.** Teams that each contain the same sub-teams form a lattice whose paths grow exponentially with its depth, while its groups grow linearly. `can` remembers every group it has walked and the depth budget it had, and skips one already walked with as much budget, since that walk's verdict is already counted; `whoCan` keeps each group's member list per budget. The cycle check stays per path, so a cycle still denies with `relation-depth`.
 - **Inheritance names a permission, not a relation.** "A node is readable where its drive is" is a statement about every way the drive becomes readable. Restating each of them as relation grants on the node, or ORing helper calls in hand-written policies, drifts as soon as the drive gains a grant. `inherit()` asks the target permission itself, through the same row helper in SQL and the same decision in process, so the two stay one definition. Requiring the inheritance graph to be acyclic keeps both the recursion in process and the helper calls in SQL finite.
 - **ORM filters use SQL, Prisma uses ids.** Drizzle and Kysely accept raw SQL fragments inside a typed query, so the graph subquery runs inside the list query. Prisma's `where` input has no raw fragment, so `resolveRelated` reads the ids first. The same SQL builder feeds all three and the RLS helpers, and `tests/integration` checks each against `can()`.
+- **`at` reads the window at the row's instant, and only the first edge.** History questions ("who owned this asset when the order was opened") are a comparison between a row's timestamp and a validity window on another table. A `where` cannot compare two columns, and a `context` value is one instant for the whole request, so the window check moves into the relation walk, where the edge rows already are. Only the holders on the reached instance are read at the row's instant: group membership answers "is this person a contact of that customer", which is a question about now, and reading it in the past would grant access to a contact who has since left. The SQL helper takes the instant as an argument, so it runs once per row instead of once per statement; a grant without `at` keeps the per-statement helper. A deny with `at` is refused because a row without the timestamp would escape it. `where()` keeps such grants out, since the ORM compilers have no per-row helper.
 - **whoCan says when it is incomplete.** An access review that silently drops holders is worse than none. Global roles and plans are not enumerable from a row, so the list says `complete: false` instead of guessing.

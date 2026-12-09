@@ -42,8 +42,9 @@ export type MemoryRelationSourceData = {
   >;
   /**
    * Edge tables as the database holds them, keyed by `edge` name: each row is
-   * read through the relation's `object`, `subject`, `expiresAt`, `match` and
-   * `groups` columns. A relation whose table is here ignores `edges`.
+   * read through the relation's `object`, `subject`, `startsAt`, `expiresAt`,
+   * `match` and `groups` columns. A relation whose table is here ignores
+   * `edges`.
    */
   readonly tables?: Readonly<
     Record<string, readonly Readonly<Record<string, unknown>>[]>
@@ -68,11 +69,18 @@ function tableHolders(
       return [];
     }
   }
+  const startsAt =
+    spec.startsAt === undefined
+      ? undefined
+      : seconds(ownGet(row, spec.startsAt));
   const expiresAt =
     spec.expiresAt === undefined
       ? undefined
       : seconds(ownGet(row, spec.expiresAt));
-  const period = expiresAt === undefined ? {} : { expiresAt };
+  const period = {
+    ...(startsAt === undefined ? {} : { startsAt }),
+    ...(expiresAt === undefined ? {} : { expiresAt }),
+  };
   const groups = spec.groups;
   const direct = relationId(ownGet(row, spec.subject ?? "user_id"));
   if (groups === undefined) {

@@ -285,6 +285,7 @@ export function relationCondition(
         hops: path.hops,
         ...(resource === undefined ? {} : linkStop(resource, firstLink(path))),
         passRestricted: path.depth > 0 ? passesRestricted(target) : undefined,
+        at: grantee.at,
       });
     }
     const start = relationStart(grantee, resource, target);
@@ -303,6 +304,7 @@ export function relationCondition(
           ? restrictedFor(resource, "parent")
           : undefined,
       passRestricted: start.depth > 0 ? passesRestricted(target) : undefined,
+      at: grantee.at,
     });
   }
   const spec = resource?.relations?.[grantee.relation];

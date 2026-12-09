@@ -88,15 +88,19 @@ export function includePrefixes(
 function graphAware(grant: Grant, where: Grant["where"]): Grant {
   const combined = combineWhere(grant.where, where);
   const graph = hasConditionOp(combined, "related");
-  const inherits = flattenGrantee(grant.to).some(
-    (item) => item.kind === "inherit",
+  // A grant read at a row's instant compares each row with its own edge rows, so it stays server-side.
+  const serverOnly = flattenGrantee(grant.to).some(
+    (item) =>
+      item.kind === "inherit" ||
+      (item.kind === "relation" && item.at !== undefined),
   );
   return freezeDeep(
     compact({
       ...grant,
       where: combined,
       portable: graph ? false : grant.portable,
-      graph: graph && grant.portable && !inherits ? (true as const) : undefined,
+      graph:
+        graph && grant.portable && !serverOnly ? (true as const) : undefined,
     }),
   );
 }

@@ -24,6 +24,7 @@ import { idTypeOf, sqlType } from "./columns.ts";
 import { CLAIM } from "./context.ts";
 import {
   CLOSURE,
+  graphAtHelper,
   graphHelper,
   graphSqlText,
   inheritedRowsHelper,
@@ -691,6 +692,14 @@ function candidateIds(
 
 const idsArgument = (ids: string): string => `, ${ids}`;
 
+/** Columns of the closure table, which an unqualified row column must not share. */
+const CLOSURE_COLUMNS: ReadonlySet<string> = new Set([
+  "resource",
+  "ancestor",
+  "descendant",
+  "depth",
+]);
+
 /**
  * A `related` condition as uncorrelated subqueries, so Postgres runs the helper
  * once per statement: the row's field in the closure's descendants of the ids
@@ -712,13 +721,23 @@ function compileRelatedSql(
       ? quoteIdent(condition.field)
       : `${quoteIdent(condition.field)}::${rowsType}`;
   const relationKey = quoteLiteral(condition.relation);
-  const graphCall = `${qualified(ctx, graphHelper(condition.resource))}(${relationKey})`;
+  const at = condition.at;
+  if (at !== undefined && CLOSURE_COLUMNS.has(at)) {
+    throw configError(
+      `PermDock CLI: relation at '${at}' shares its name with a closure table column, so the generated subquery would read the closure's column; rename the field`,
+    );
+  }
+  const graphCall =
+    at === undefined
+      ? `${qualified(ctx, graphHelper(condition.resource))}(${relationKey})`
+      : `${qualified(ctx, graphAtHelper(condition.resource))}(${relationKey}, ${quoteIdent(at)}::timestamptz)`;
   const helper =
     condition.permission === undefined
       ? graphCall
       : `${qualified(ctx, inheritedRowsHelper(condition.resource))}(${quoteLiteral(condition.permission)}${condition.depth === 0 ? candidateIds(ctx, condition.field, idsArgument, rowsType) : ""})`;
   const held =
     condition.permission === undefined &&
+    at === undefined &&
     ctx.reuseMemo === true &&
     memoizes(ctx)
       ? memoHitList(
@@ -791,6 +810,13 @@ function compileHoppedSql(
         {
           text: `select ${schema}.${graphHelper(resource)}(${quoteLiteral(relation)})`,
         },
+      ],
+      holdersAt: (resource, relation, instant) => [
+        {
+          text: `select ${schema}.${graphAtHelper(resource)}(${quoteLiteral(relation)}, `,
+        },
+        ...instant,
+        { text: "::timestamptz)" },
       ],
       permitted: (resource, permission) => [
         {

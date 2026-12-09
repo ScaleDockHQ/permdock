@@ -3,6 +3,7 @@ import type { RelationGroup, RelationHolder } from "./interfaces.ts";
 import type { RelatedVerdict, RelationReader } from "./relations.ts";
 import type { Subject } from "./subject.ts";
 
+import { isoInstant } from "../conditions/instant.ts";
 import { isRecord } from "./compact.ts";
 import { ownGet } from "./paths.ts";
 import { DEFAULT_GROUP_DEPTH, relationId } from "./relations.ts";
@@ -25,6 +26,28 @@ function holdsNow(
     holder.principal.id === principalId &&
     activeNow(holder, now)
   );
+}
+
+/**
+ * Seconds since the epoch of a row's timestamp: a `Date`, an object with
+ * `epochMilliseconds` (`Temporal.Instant`), or an ISO 8601 string. A number is
+ * refused, since seconds and milliseconds cannot be told apart.
+ */
+export function rowInstant(value: unknown): number | undefined {
+  let millis: number | undefined;
+  if (value instanceof Date) {
+    millis = value.getTime();
+  } else if (typeof value === "string") {
+    millis = isoInstant(value);
+  } else if (
+    isRecord(value) &&
+    typeof value["epochMilliseconds"] === "number"
+  ) {
+    millis = value["epochMilliseconds"];
+  }
+  return millis === undefined || !Number.isFinite(millis)
+    ? undefined
+    : millis / 1000;
 }
 
 /** Where the walk starts after following `hops`, or why it cannot. */
@@ -204,6 +227,13 @@ export function resolveRelated(
   if (principal === null) {
     return false;
   }
+  const instant =
+    condition.at === undefined || !isRecord(row)
+      ? now
+      : rowInstant(ownGet(row, condition.at));
+  if (instant === undefined) {
+    return false;
+  }
   const walk = relationWalk(condition, row, reader);
   if (walk === undefined) {
     return false;
@@ -225,11 +255,12 @@ export function resolveRelated(
     const verdict = holdsRelation(
       { resource: condition.resource, id, relation: condition.relation },
       principal.id,
-      now,
+      { now, held: instant },
       reader,
       DEFAULT_GROUP_DEPTH,
       new Set(),
-      explored,
+      // A group walked at the row's instant says nothing about the same group at `now`.
+      condition.at === undefined ? explored : new Map<string, number>(),
     );
     if (verdict === true) {
       return true;
@@ -284,10 +315,11 @@ function groupKey(group: RelationGroup): string {
 
 /**
  * Whether the principal holds `at.relation` on one instance, directly or
- * through a group whose members hold it. Groups of `at`'s own resource nest at
- * most `budget` deep; a group of another resource gets a fresh budget
- * (declarations rule out cycles across resources). A group met twice on one
- * path, or one past the budget, is `relation-depth`. `explored` holds the
+ * through a group whose members hold it. The instance's own holders are read at
+ * `clock.held`, nested group memberships at `clock.now`. Groups of `at`'s own
+ * resource nest at most `budget` deep; a group of another resource gets a fresh
+ * budget (declarations rule out cycles across resources). A group met twice on
+ * one path, or one past the budget, is `relation-depth`. `explored` holds the
  * budget each group was walked with across the whole walk: a group already
  * walked with as much budget adds nothing, since its verdict already reached
  * the caller, so shared sub-groups cost one walk rather than one per path.
@@ -295,7 +327,7 @@ function groupKey(group: RelationGroup): string {
 function holdsRelation(
   at: RelationGroup,
   principalId: string,
-  now: number,
+  clock: { readonly now: number; readonly held: number },
   reader: RelationReader,
   budget: number,
   seen: ReadonlySet<string>,
@@ -311,14 +343,14 @@ function holdsRelation(
   if (holders === "pending" || holders === "failed") {
     return "relation-unavailable";
   }
-  if (holders.some((holder) => holdsNow(holder, principalId, now))) {
+  if (holders.some((holder) => holdsNow(holder, principalId, clock.held))) {
     return true;
   }
   const path = new Set(seen).add(key);
   let unavailable = false;
   let deep = false;
   for (const holder of holders) {
-    if (!("group" in holder) || !activeNow(holder, now)) {
+    if (!("group" in holder) || !activeNow(holder, clock.held)) {
       continue;
     }
     const nested = holder.group.resource === at.resource;
@@ -329,7 +361,7 @@ function holdsRelation(
     const verdict = holdsRelation(
       holder.group,
       principalId,
-      now,
+      { now: clock.now, held: clock.now },
       reader,
       nested ? budget - 1 : DEFAULT_GROUP_DEPTH,
       path,

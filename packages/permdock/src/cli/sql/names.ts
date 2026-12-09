@@ -53,6 +53,14 @@ export function graphHelper(resource: string): string {
   return permittedIdsHelper(sqlNameOf(resource, `resource '${resource}'`));
 }
 
+/**
+ * The helper returning the ids of `resource` whose relation window covered a
+ * given instant: `permitted_<snake_case resource>_ids_at`.
+ */
+export function graphAtHelper(resource: string): string {
+  return `${graphHelper(resource)}_at`;
+}
+
 export function inheritedRowsHelper(resource: string): string {
   return `permitted_${sqlNameOf(resource, `resource '${resource}'`)}_rows`;
 }

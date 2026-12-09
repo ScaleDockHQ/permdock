@@ -54,6 +54,15 @@ export type GraphSqlOptions = RelationsMapping & {
    * query (RLS calls its helper).
    */
   readonly holders?: (resource: string, relation: string) => GraphSql;
+  /**
+   * Ids of `resource` whose `relation` window covered `instant`, a row column,
+   * in place of the inline query (RLS calls its `_at` helper).
+   */
+  readonly holdersAt?: (
+    resource: string,
+    relation: string,
+    instant: GraphSql,
+  ) => GraphSql;
   readonly permitted?: (resource: string, permission: string) => GraphSql;
   /**
    * Ids of `resource` whose `link` points into `targets`, in place of reading
@@ -154,17 +163,41 @@ function col(alias: string, name: string): string {
   return `${alias}.${quoteSqlName(name)}`;
 }
 
-function notExpired(column: string): string {
-  return `(${column} is null or ${column} > now())`;
+/**
+ * The decision's clock; a `related` node with `at` passes the row's column
+ * instead.
+ */
+const NOW: GraphSql = [{ text: "now()" }];
+
+/** `column`'s window side holds at `instant`: started by then, or not yet ended. */
+function windowSide(
+  column: string,
+  side: "starts" | "expires",
+  instant: GraphSql,
+): GraphSql {
+  return [
+    text(
+      ` and (${column} is null or ${column} ${side === "starts" ? "<=" : ">"} `,
+    ),
+    ...instant,
+    text(")"),
+  ];
 }
 
-function edgeRowFilter(spec: EdgeRelation, alias: string): GraphSql {
+function edgeRowFilter(
+  spec: EdgeRelation,
+  alias: string,
+  instant: GraphSql = NOW,
+): GraphSql {
   const parts: GraphSqlPart[] = [];
   for (const [column, value] of Object.entries(spec.match ?? {})) {
     parts.push(text(` and ${col(alias, column)} = `), { value });
   }
+  if (spec.startsAt !== undefined) {
+    parts.push(...windowSide(col(alias, spec.startsAt), "starts", instant));
+  }
   if (spec.expiresAt !== undefined) {
-    parts.push(text(` and ${notExpired(col(alias, spec.expiresAt))}`));
+    parts.push(...windowSide(col(alias, spec.expiresAt), "expires", instant));
   }
   return parts;
 }
@@ -252,12 +285,14 @@ function selfGroupWhere(
 
 /**
  * One concrete relation's arm: `select <id>::text as id ...` for every instance
- * of `node` the subject holds `relation` on, through groups too.
+ * of `node` the subject holds `relation` on, through groups too. `instant` is
+ * when the instance's own window must hold; nested groups are read at `now()`.
  */
 function relationArm(
   build: Build,
   node: ResourceNode,
   relation: string,
+  instant: GraphSql = NOW,
 ): GraphSql {
   const spec = node.relations[relation];
   if (isEdgeRelation(spec)) {
@@ -269,7 +304,7 @@ function relationArm(
         `select ${asId(build, node.name, col(e, object))} as id from ${edge} ${e} where `,
       ),
       ...edgeHolderFilter(build, node, spec, e),
-      ...edgeRowFilter(spec, e),
+      ...edgeRowFilter(spec, e, instant),
     ];
     const self = groupEntries(spec).find(
       (group) => group.resource === node.name,
@@ -306,12 +341,11 @@ function relationArm(
     ];
     const startsAt = spec.period?.startsAt;
     if (startsAt !== undefined) {
-      const column = col(t, startsAt);
-      parts.push(text(` and (${column} is null or ${column} <= now())`));
+      parts.push(...windowSide(col(t, startsAt), "starts", instant));
     }
     const expiresAt = spec.period?.expiresAt;
     if (expiresAt !== undefined) {
-      parts.push(text(` and ${notExpired(col(t, expiresAt))}`));
+      parts.push(...windowSide(col(t, expiresAt), "expires", instant));
     }
     return parts;
   }
@@ -328,10 +362,15 @@ function relationArm(
   );
 }
 
-function holderIds(build: Build, resource: string, relation: string): GraphSql {
+function holderIds(
+  build: Build,
+  resource: string,
+  relation: string,
+  instant: GraphSql = NOW,
+): GraphSql {
   const node = nodeOf(build, resource);
   const arms = expandRelation(node, relation).map((name) =>
-    relationArm(build, node, name),
+    relationArm(build, node, name, instant),
   );
   if (arms.length === 0) {
     return [text(`select ${nullId(build, resource)} as id where false`)];
@@ -348,15 +387,16 @@ function holderIds(build: Build, resource: string, relation: string): GraphSql {
 
 /**
  * One concrete relation's arm, for helpers that guard each arm by the relation
- * asked for.
+ * asked for. `instant` replaces `now()` in the instance's own window.
  */
 export function relationArmSql(
   resource: string,
   relation: string,
   options: GraphSqlOptions,
+  instant: GraphSql = NOW,
 ): GraphSql {
   const build: Build = { options, alias: 0 };
-  return relationArm(build, nodeOf(build, resource), relation);
+  return relationArm(build, nodeOf(build, resource), relation, instant);
 }
 
 /**
@@ -380,6 +420,16 @@ function heldIds(build: Build, condition: RelatedCondition): GraphSql {
       );
     }
     return permitted(condition.resource, condition.permission);
+  }
+  if (condition.ids === undefined && condition.at !== undefined) {
+    const instant: GraphSql = [{ column: condition.at }];
+    return (
+      build.options.holdersAt?.(
+        condition.resource,
+        condition.relation,
+        instant,
+      ) ?? holderIds(build, condition.resource, condition.relation, instant)
+    );
   }
   if (condition.ids === undefined) {
     return groupHolders(build, condition.resource, condition.relation);

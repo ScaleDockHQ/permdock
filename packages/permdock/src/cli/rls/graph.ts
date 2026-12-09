@@ -27,6 +27,7 @@ import { activeUserSql } from "../sql/active.ts";
 import { idTypeOf } from "../sql/columns.ts";
 import {
   CLOSURE,
+  graphAtHelper,
   graphHelper,
   graphSqlName,
   graphSqlText,
@@ -61,6 +62,8 @@ export type GraphResource = {
   readonly relations: ReadonlySet<string>;
   /** Links a hop follows out of this resource. */
   readonly links: ReadonlySet<string>;
+  /** Relations a grant reads at a row's instant (`relation(..., { at })`). */
+  readonly timed: ReadonlySet<string>;
   /** Deepest `depth` any grant walks; absent when no grant walks the resource. */
   readonly closure?: number;
   readonly restrictedAncestors?: RestrictedAncestors;
@@ -72,6 +75,7 @@ type PlanEntry = {
   node: ResourceNode;
   relations: Set<string>;
   links: Set<string>;
+  timed: Set<string>;
   closure?: number;
   restrictedAncestors?: RestrictedAncestors;
 };
@@ -88,6 +92,7 @@ export function graphPlan(policy: Policy): GraphPlan {
       node,
       relations: new Set<string>(),
       links: new Set<string>(),
+      timed: new Set<string>(),
     };
     plan.set(node.name, entry);
     return entry;
@@ -154,6 +159,9 @@ export function graphPlan(policy: Policy): GraphPlan {
       }
       addRelation(node, condition.relation);
       const entry = entryFor(node);
+      if (condition.at !== undefined) {
+        entry.timed.add(condition.relation);
+      }
       if (condition.depth > 0 && isSelfParented(node)) {
         entry.closure = Math.max(entry.closure ?? 0, condition.depth);
       }
@@ -190,6 +198,7 @@ function relationArm(
   relation: string,
   asked: readonly string[],
   tables: Readonly<Record<string, string>> | undefined,
+  instant?: string,
 ): string {
   const spec = node.relations[relation];
   if (
@@ -206,17 +215,22 @@ function relationArm(
       ? `(p_relation is null or p_relation = ${quoteLiteral(asked[0] ?? relation)})`
       : `(p_relation is null or p_relation in (${asked.map(quoteLiteral).join(", ")}))`;
   const body = graphSqlText(
-    relationArmSql(node.name, relation, {
-      resources: new Map([...plan].map(([name, item]) => [name, item.node])),
-      ...(tables === undefined ? {} : { tables }),
-      qualify: qualifySqlTable,
-      idType: (resource) => idTypeOf(ctx, resource),
-      holders: (resource, groupRelation) => [
-        {
-          text: `select ${qualified(ctx, graphHelper(resource))}(${quoteLiteral(groupRelation)})`,
-        },
-      ],
-    }),
+    relationArmSql(
+      node.name,
+      relation,
+      {
+        resources: new Map([...plan].map(([name, item]) => [name, item.node])),
+        ...(tables === undefined ? {} : { tables }),
+        qualify: qualifySqlTable,
+        idType: (resource) => idTypeOf(ctx, resource),
+        holders: (resource, groupRelation) => [
+          {
+            text: `select ${qualified(ctx, graphHelper(resource))}(${quoteLiteral(groupRelation)})`,
+          },
+        ],
+      },
+      instant === undefined ? undefined : [{ text: instant }],
+    ),
     ctx,
   );
   const active = activeUserSql(ctx)
@@ -284,6 +298,51 @@ as $$
 ${query}
 $$;
 ${grants}`;
+}
+
+/**
+ * `permitted_<resource>_ids_at(relation, at)`: ids of `resource` whose relation
+ * window covered `at`, for grants that read a row's instant. Never memoized,
+ * since each row passes its own instant.
+ */
+function permittedAtSql(
+  ctx: RlsSqlContext,
+  plan: GraphPlan,
+  entry: GraphResource,
+  tables: Readonly<Record<string, string>> | undefined,
+): string {
+  const fn = qualified(ctx, graphAtHelper(entry.node.name));
+  const asked = [...entry.timed].toSorted();
+  const concrete = [
+    ...new Set(asked.flatMap((name) => expandRelation(entry.node, name))),
+  ].toSorted();
+  const arms = concrete.map((relation) =>
+    relationArm(
+      ctx,
+      plan,
+      entry.node,
+      relation,
+      asked.filter((name) =>
+        expandRelation(entry.node, name).includes(relation),
+      ),
+      tables,
+      "p_at",
+    ),
+  );
+  const idType = idTypeOf(ctx, entry.node.name);
+  return `-- ${entry.node.name}: ids whose relation window covered p_at (a row's own timestamp)
+create or replace function ${fn}(p_relation text, p_at timestamptz)
+returns setof ${idType}
+language sql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+${arms.join("\n  union\n")}
+$$;
+revoke execute on function ${fn}(text, timestamptz) from public, anon;
+grant execute on function ${fn}(text, timestamptz) to authenticated;`;
 }
 
 /**
@@ -640,6 +699,9 @@ export function graphSql(
     ...(entry.relations.size === 0 && entry.closure === undefined
       ? []
       : [permittedSql(ctx, plan, entry, tables)]),
+    ...(entry.timed.size === 0
+      ? []
+      : [permittedAtSql(ctx, plan, entry, tables)]),
     ...[...entry.links]
       .toSorted()
       .map((link) => linkSql(ctx, entry.node, link, tables)),

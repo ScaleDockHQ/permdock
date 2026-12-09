@@ -193,6 +193,8 @@ export type EdgeRelation = RelationIncludes & {
   readonly object?: string;
   /** Default `user_id`. */
   readonly subject?: string;
+  /** A timestamp column; an edge whose value is still ahead does not match. */
+  readonly startsAt?: string;
   /** A timestamp column; an edge whose value has passed does not match. */
   readonly expiresAt?: string;
   readonly match?: EdgeMatch;
