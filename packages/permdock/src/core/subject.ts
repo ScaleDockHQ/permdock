@@ -77,6 +77,13 @@ export type Membership = {
    */
   readonly entitlements?: readonly string[];
   /**
+   * The plans or modules the tenant of this membership holds, written by the
+   * `supabase.hook` on the root-scope entry when `rls.plans` is set; `plan()`
+   * grantees match them inside the active tenant, as they match `entitlements`.
+   * The database reads the same list.
+   */
+  readonly plans?: readonly string[];
+  /**
    * Set when the instance or an ancestor instance is suspended: the permission
    * keys the membership still grants (`suspension.scopes.<scope>.keep`). Every
    * other grant, allow or deny, ignores it, and so do role listings.

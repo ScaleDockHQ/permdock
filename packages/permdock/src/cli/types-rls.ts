@@ -208,6 +208,25 @@ export type RlsSupportSessionsTable = {
  */
 export type RlsSupportSessions = "better-supabase" | RlsSupportSessionsTable;
 
+/**
+ * The app's table of active plans or modules per tenant (`rls.plans`). A
+ * `plan()` grantee compiles to a check that the row's tenant holds the plan
+ * there; only plans the policy declares with `definePlans` count.
+ */
+export type RlsPlans = {
+  /** `schema.table` of the plans, such as `public.organization_plans`. */
+  readonly table: string;
+  /** Column holding the first scope's instance id (the tenant). */
+  readonly tenant: string;
+  /** Column holding the plan key, a name `definePlans` declares. */
+  readonly plan: string;
+  /**
+   * Nullable timestamp column: a row whose value is in the past holds no plan.
+   * Unset, a row holds its plan until it is deleted.
+   */
+  readonly expiresAt?: string;
+};
+
 export type RlsConfig = {
   /**
    * Per resource, the table its policies target; the table is named after the
@@ -228,6 +247,14 @@ export type RlsConfig = {
    * users and scope instances.
    */
   readonly suspension?: RlsSuspension;
+  /**
+   * The table of the plans each tenant holds, which `plan()` grantees read:
+   * `<helpers schema>.tenants_with_plan(p_plan)` answers the caller's tenants
+   * that hold a plan, from this table in `database` mode and from the `plans`
+   * entry the hook writes on a membership in `jwt` mode. Needs a policy that
+   * declares its plans with `definePlans`.
+   */
+  readonly plans?: RlsPlans;
   readonly functions?: Readonly<Record<string, RlsFunctionMapping>>;
   readonly inlineFunctions?: boolean;
   /**

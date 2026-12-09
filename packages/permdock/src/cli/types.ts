@@ -55,6 +55,7 @@ export type {
   RlsMembershipTable,
   RlsMemberships,
   RlsPersona,
+  RlsPlans,
   RlsSupportSessions,
   RlsSupportSessionsTable,
   RlsSuspendedMembership,

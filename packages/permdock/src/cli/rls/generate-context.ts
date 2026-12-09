@@ -8,6 +8,7 @@ import type {
 import type { SqlMembershipSource } from "../../supabase/sources.ts";
 import type {
   ResolvedRlsManages,
+  ResolvedRlsPlans,
   ResolvedSupportSessions,
   RlsSqlContext,
 } from "../sql/context.ts";
@@ -66,6 +67,7 @@ import { closureDepths, graphPlan } from "./graph.ts";
 import { interactiveOnlyKeys } from "./interactive-only.ts";
 import { MEMO_VERSION } from "./memo-generation.ts";
 import { ownershipRules, unsatisfiedKinds } from "./ownership.ts";
+import { resolvePlans } from "./plans.ts";
 import { resolveAuthorize } from "./rbac.ts";
 import { inheritTargets } from "./rows.ts";
 import { isTokenScopesSetting, tokenScopesPlan } from "./token-scopes.ts";
@@ -592,10 +594,12 @@ export function buildContext(
   const interactiveOnly = interactiveOnlyKeys(policy);
   let manages: readonly ResolvedRlsManages[] | undefined;
   let supportSessions: ResolvedSupportSessions | undefined;
+  let plans: ResolvedRlsPlans | undefined;
   let vias: ReturnType<typeof resolveVias>;
   try {
     manages = resolveManages(rls?.manages, scopes);
     supportSessions = resolveSupportSessions(rls?.supportSessions);
+    plans = resolvePlans(rls?.plans, policy);
     checkSharedTables(rls?.tables);
     vias = resolveVias(rls?.tables, scopes, input.dialect);
   } catch (cause) {
@@ -695,6 +699,7 @@ export function buildContext(
     ...(interactiveOnly === undefined ? {} : { interactiveOnly }),
     ...(manages === undefined ? {} : { manages }),
     ...(supportSessions === undefined ? {} : { supportSessions }),
+    ...(plans === undefined ? {} : { plans }),
     ...(supportForbids === undefined ? {} : { supportForbids }),
     ...(rls?.anonymousSignIns === "deny"
       ? { anonymousSignIns: "deny" as const }

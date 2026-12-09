@@ -63,7 +63,7 @@ import {
   permittedIdsHelper,
 } from "../sql/names.ts";
 import { resolveNames } from "../sql/resolve-names.ts";
-import { CUSTOM_ROLES, customRolesOn, HELPERS } from "../sql/shared.ts";
+import { CUSTOM_ROLES, customRolesOn, HELPERS, PLANS } from "../sql/shared.ts";
 import { USER_ID_HELPER } from "../sql/subject.ts";
 import { hookActiveTenant } from "./active-tenant.ts";
 import { PERMDOCK_SUBJECT } from "./api.ts";
@@ -437,6 +437,7 @@ function rlsSettings(
   | "apiKeys"
   | "supportSessions"
   | "tokenScopes"
+  | "plans"
 > {
   const rls = config.rls;
   const suspension = checkSuspension(rls?.suspension, parts.scopes);
@@ -503,6 +504,19 @@ function rlsSettings(
                 },
         }),
     ...(tokenScopesOn(rls?.tokenScopes) ? { tokenScopes: true } : {}),
+    ...(rls?.plans === undefined
+      ? {}
+      : {
+          plans: {
+            table: qualifySqlTable(rls.plans.table),
+            tenant: rls.plans.tenant,
+            plan: rls.plans.plan,
+            ...(rls.plans.expiresAt === undefined
+              ? {}
+              : { expiresAt: rls.plans.expiresAt }),
+            function: PLANS.tenantsWithPlan,
+          },
+        }),
   };
 }
 
@@ -677,6 +691,16 @@ export function draftManifestOf(
       scopes,
       helpers: [
         ...helpers,
+        ...(config.rls?.plans === undefined
+          ? []
+          : [
+              {
+                name: PLANS.tenantsWithPlan,
+                args: "p_plan text",
+                returns: `setof ${tenantTypeOf(ctx)}`,
+                execute: ["authenticated"],
+              },
+            ]),
         ...trustedHelpers(parts, config, types, tenantTypeOf(ctx), policy),
       ],
       memberships: parts.helpers.memberships,

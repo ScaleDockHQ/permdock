@@ -27,6 +27,7 @@ import { accessSql } from "../rls/helpers.ts";
 import { indexedFields } from "../rls/indexes.ts";
 import { interactiveAllowsCall } from "../rls/interactive-only.ts";
 import { requiresSql } from "../rls/permission-keys.ts";
+import { planGranteeSql } from "../rls/plans.ts";
 import { tokenScopeAllowsCall } from "../rls/token-scopes.ts";
 import { andSql, validitySql, wrapSql } from "./clauses.ts";
 import { arrayColumnsOf, columnTypesOf } from "./columns.ts";
@@ -711,7 +712,10 @@ export function compileGrants(
   skipClosures: boolean,
   rowActions = false,
 ): CompiledGrants {
-  const items = collectGrants(policy, { assurance: true });
+  const items = collectGrants(policy, {
+    assurance: true,
+    plans: ctx.plans !== undefined,
+  });
   const entries = items.flatMap((item) => {
     const entry = prepare(
       item,
@@ -735,7 +739,8 @@ export function compileGrants(
       entry.check !== undefined ||
       entry.item.grant.validity !== undefined ||
       entry.item.grant.requires !== undefined ||
-      entry.item.assurance !== undefined
+      entry.item.assurance !== undefined ||
+      entry.item.plans !== undefined
     ) {
       conditionedKeys.add(grantKey);
     }
@@ -883,6 +888,9 @@ export function compileGrants(
         accessExpr,
         assuranceSql(ctx, required, grant.permission.key),
       );
+    }
+    for (const held of item.plans ?? []) {
+      accessExpr = andSql(accessExpr, planGranteeSql(ctx, policy, held, grant));
     }
     for (const key of grant.requires ?? []) {
       accessExpr = andSql(

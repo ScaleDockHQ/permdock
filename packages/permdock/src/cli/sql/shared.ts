@@ -21,6 +21,9 @@ export const HELPERS = {
   roleGrantKeys: "permdock_role_grant_keys",
 } as const;
 
+/** The function `rls.plans` adds. The name is part of the SQL contract. */
+export const PLANS = { tenantsWithPlan: "tenants_with_plan" } as const;
+
 /**
  * Objects `--custom-roles` adds next to the helpers. Names are part of the SQL
  * contract.

@@ -136,7 +136,7 @@ begin
 end;
 $$;
 revoke execute on function ${bump}() from public, anon, authenticated;
-${triggers}${broadcastSql(parts, versionTable)}${memberUsersVersionSql(parts, bumpFor)}${managedVersionSql(parts, bumpFor)}${roleKeysVersionSql(parts, versionTable)}`;
+${triggers}${broadcastSql(parts, versionTable)}${memberUsersVersionSql(parts, bumpFor)}${managedVersionSql(parts, bumpFor)}${plansVersionSql(parts, bumpFor)}${roleKeysVersionSql(parts, versionTable)}`;
 }
 
 const AUTHZ_RECEIVE_POLICY = `create policy permdock_authz_version_receive on realtime.messages
@@ -529,6 +529,86 @@ ${bumpHolders(rows("permdock_old"), versionTable, `${indent}  `)}
 ${indent}else
 ${bumpHolders([...rows(changed("permdock_old", "permdock_new")), ...rows(changed("permdock_new", "permdock_old"))], versionTable, `${indent}  `)}
 ${indent}end if;`;
+}
+
+/**
+ * `rls.plans` in `jwt` mode: a plan row added, removed, expired by an edit or
+ * moved to another tenant changes the `plans` entry of that tenant's root-scope
+ * memberships, so one statement trigger bumps `authz_ver` for every member of
+ * each tenant the old and new rows name. A token carries the new plans from its
+ * next issue, and a `fresh` check sees the bump at once.
+ */
+function plansVersionSql(parts: Parts, bumpFor: string): string {
+  const plans = parts.plans;
+  if (plans === undefined) {
+    return "";
+  }
+  // A source holds the root scope as a fixed value or in a scope column.
+  const sources = parts.sources.filter(
+    (source) =>
+      source.sql.userThrough === undefined &&
+      (!("value" in source.sql.manifest.scope) ||
+        source.sql.manifest.scope.value === parts.root),
+  );
+  if (sources.length === 0) {
+    return "";
+  }
+  const bump = `${quoteIdent(parts.schema)}.permdock_bump_authz_version_plans`;
+  const tenant = quoteIdent(plans.tenant);
+  const rootOnly = (source: (typeof sources)[number]): string => {
+    const scope = source.sql.manifest.scope;
+    return "column" in scope
+      ? `m.${quoteIdent(scope.column)} = ${quoteLiteral(parts.root)}\n        and `
+      : "";
+  };
+  const side = (name: "old" | "new"): string => {
+    const queries = sources.map(
+      (source) =>
+        `      select m.${quoteIdent(source.sql.user)}::uuid from ${quoteQualified(source.sql.table)} m
+      where m.${quoteIdent(source.sql.manifest.id.column)}::text in (select t.${tenant}::text from permdock_${name} t where t.${tenant} is not null)
+        and ${rootOnly(source)}${signedUp(`m.${quoteIdent(source.sql.user)}::uuid`)}`,
+    );
+    return `    users := users || array(\n${queries.join("\n      union\n")}\n    );`;
+  };
+  const target = quoteQualified(plans.table);
+  return `
+
+-- a tenant's plans are in the plans entry of its members' memberships: a change bumps each member
+create or replace function ${bump}()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  users uuid[] := '{}';
+begin
+  if tg_op <> 'INSERT' then
+${side("old")}
+  end if;
+  if tg_op <> 'DELETE' then
+${side("new")}
+  end if;
+  perform ${bumpFor}(users);
+  return null;
+end;
+$$;
+revoke execute on function ${bump}() from public, anon, authenticated;
+drop trigger if exists ${quoteIdent("permdock_authz_version_plans_insert")} on ${target};
+create trigger ${quoteIdent("permdock_authz_version_plans_insert")}
+  after insert on ${target}
+  referencing new table as permdock_new
+  for each statement execute function ${bump}();
+drop trigger if exists ${quoteIdent("permdock_authz_version_plans_update")} on ${target};
+create trigger ${quoteIdent("permdock_authz_version_plans_update")}
+  after update on ${target}
+  referencing old table as permdock_old new table as permdock_new
+  for each statement execute function ${bump}();
+drop trigger if exists ${quoteIdent("permdock_authz_version_plans_delete")} on ${target};
+create trigger ${quoteIdent("permdock_authz_version_plans_delete")}
+  after delete on ${target}
+  referencing old table as permdock_old
+  for each statement execute function ${bump}();`;
 }
 
 /**
