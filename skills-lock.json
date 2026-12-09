@@ -777,8 +777,8 @@
       "sourceType": "github"
     },
     "scaledock-repo-standard": {
-      "commit": "7ea89338504c469d984097995e51e1e25d881e0e",
-      "computedHash": "8bc6d8dceabd3741277d8bb77c8e2bc1dc9fdc2ae734485571f4cd20df1d54ee",
+      "commit": "81d0f83ee3d8d74103554baf2a37bfaa6d5609be",
+      "computedHash": "8bf7b04dd1f01fcf90acc1160b305ed620e9db142e0515d8e1b4d061abaf50ab",
       "skillPath": "skills/scaledock-repo-standard/SKILL.md",
       "source": "ScaleDockHQ/scaledock-skills",
       "sourceType": "github"
