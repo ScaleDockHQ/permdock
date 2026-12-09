@@ -115,6 +115,7 @@ const RLS = {
   approvals: BOOLEAN_OR_OBJECT,
   jsonSchema: BOOLEAN_OR_STRING,
   ownershipTriggers: BOOLEAN_OR_OBJECT,
+  tenantAuthentication: OBJECT,
   readOnlyActors: BOOLEAN_OR_ARRAY,
   apiKeys: BOOLEAN_OR_OBJECT,
   tokenScopes: BOOLEAN_OR_OBJECT,

@@ -76,6 +76,49 @@ allow(permissions.payment.send, {
 
 `relation(resource, name)` in `by`, a stage or `escalation.to` names whoever holds that relation on the requested row, such as the manager on an expense. It is checked when the verdict is given, by the request's resource id, so a manager who changes between the ask and the answer is the one who may approve. `definePolicy` refuses a relation approver on a collection permission, on a resource other than the permission's own or the end of its `through` links, on an undeclared relation, and in an activation approval. The approvals handler reads the relation through its `relations` source ([approvals adapter](/docs/adapters/approvals#relation-approvers)); without one, a relation approver matches nobody.
 
+### Excluding people on the row
+
+The requester and the actor are always refused as approvers. Separation of duties often names someone else: the person who entered a bill is not the requester when a colleague submits it for approval, and still must not approve it. `excludes` lists `relation()` selectors whose holders never approve this request:
+
+```ts
+allow(permissions.bill.pay, {
+  approval: {
+    by: holder(permissions.bill.approve),
+    excludes: [relation(permissions.bill, "preparer")],
+  },
+});
+```
+
+An excluded person is refused (`approver-not-eligible`) however they would otherwise qualify: through `by`, a stage, an escalation, a quorum or a delegation (the covering delegate is held to it as well as the person they cover). The selectors are read when the verdict is given, through the same `relations` source as a relation approver, so a `preparer` who changes between the ask and the answer is the one excluded. It fails closed: a missing `relations` source, a read that fails, a request with no row id or a selector the source cannot answer refuses every approver, because nobody can be shown not to hold the relation. `definePolicy` applies the relation-approver rules to each selector (an instance action, a relation the resource declares, `through` links that end on it). `excludes` is stored on the request's `approvers`, so a store and PermDock Cloud see the same list; a hosted policy cannot set or drop it.
+
+**Recipe: the approver of step one cannot pay.** A two-step payout where whoever approved the bill must not release the money: store the approver on the row (`approved_by`), declare it as a principal relation, and deny the payment to its holder. A deny overrides every allow, so no role, stage or escalation reopens it:
+
+```ts
+const permissions = definePermissions({
+  bill: resource(schema, {
+    actions: ["approve", "pay"],
+    relations: { approver: { principal: "approved_by" } },
+  }),
+});
+
+const policy = definePolicy(permissions, {
+  roles: [
+    role(
+      "treasurer",
+      [
+        allow(permissions.bill.pay),
+        deny(permissions.bill.pay, {
+          to: relation(permissions.bill, "approver"),
+        }),
+      ],
+      { on: "tenant" },
+    ),
+  ],
+});
+```
+
+Step one's approval writes `approved_by` on the row, so the deny applies from then on, in `can`, in the approvals handler's decision for step two and, with `rls`, in the generated policies. Use `excludes` for the people named on the row when the request is made, and a deny on the stored column for the person a step records.
+
 ### Manager approvers
 
 `manager({ levels? })` names the requester's manager, read as whoever holds `manager` on the requester's `user` record through the same `relations` source. `levels` (1 to 8, default 1) walks further up the chain: `manager({ levels: 2 })` also admits the manager's manager. The walk runs by the requester's principal id when the verdict is given, so a reorganisation between the ask and the answer applies. Group holders, a missing source and a read that fails match nobody. It is better-supabase's `approvers.manager`. `permdock_is_approver` checks it in SQL only with [`rls.approvals.managers`](/docs/adapters/better-supabase#manager-approvers), which walks the app's table of reporting lines; without it, `permdock supabase` reports it and it matches nobody there.

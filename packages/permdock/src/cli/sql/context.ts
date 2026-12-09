@@ -11,6 +11,7 @@ import type {
   RlsMemberships,
   RlsMembershipTable,
   RlsSuspension,
+  RlsTenantAuthentication,
 } from "../types.ts";
 import type { ResolvedVia } from "./tables.ts";
 
@@ -333,6 +334,8 @@ export type RlsSqlContext = {
     readonly tables?: Readonly<Record<string, string>>;
   };
   readonly candidates?: string;
+  /** `rls.tenantAuthentication`, validated. */
+  readonly tenantAuthentication?: RlsTenantAuthentication;
   /**
    * The `relation()` selectors the policy's `approval.excludes` names, as
    * `permdock_approver_excluded` can read them in SQL: a resource and a

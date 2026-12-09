@@ -143,6 +143,17 @@
                       "properties": {
                         "kind": {
                           "const": "relation"
+                        },
+                        "resource": {
+                          "type": "string"
+                        },
+                        "relation": {
+                          "type": "string"
+                        },
+                        "through": {},
+                        "depth": {
+                          "type": "integer",
+                          "minimum": 0
                         }
                       }
                     }

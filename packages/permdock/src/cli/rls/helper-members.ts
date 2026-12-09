@@ -46,6 +46,7 @@ import {
 import { instancesActive, keyTenantLine, userActive } from "./helper-rows.ts";
 import { memoUserSql } from "./interactive-only.ts";
 import { supportNarrowSql } from "./support-tenant.ts";
+import { membershipTenantSql } from "./tenant-authentication.ts";
 
 /**
  * The memo key of `member_<scope>_ids()`: the request's whole claims, so an API
@@ -167,7 +168,7 @@ ${sourceRows(sources)}
     ? supportNarrowSql(
         ctx,
         scope,
-        tenantColumn === undefined ? undefined : memberColumn(tenantColumn),
+        membershipTenantSql(ctx, scope, tenantColumn, column),
       )
     : undefined;
   if (support !== undefined) {

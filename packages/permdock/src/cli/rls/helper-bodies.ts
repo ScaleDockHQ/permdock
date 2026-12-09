@@ -49,6 +49,7 @@ import {
   userActive,
 } from "./helper-rows.ts";
 import { supportNarrowSql } from "./support-tenant.ts";
+import { membershipTenantSql } from "./tenant-authentication.ts";
 
 /** The call that answers the grant keys a declared role holds on a scope. */
 function roleKeys(ctx: RlsSqlContext, scope: string, role: string): string {
@@ -283,6 +284,7 @@ function tableFilters(
   table: RlsMembershipTable,
   tenantColumn: string | undefined,
   grant: string,
+  column: string,
 ): TableFilters {
   const filters: string[] = [];
   if (table.expiresAt !== undefined) {
@@ -308,11 +310,9 @@ function tableFilters(
   if (keyed !== undefined) {
     filters.push(`    and ${keyed}`);
   }
-  const support = supportNarrowSql(
-    ctx,
-    scope,
-    tenantColumn === undefined ? undefined : memberColumn(tenantColumn),
-  );
+  // The root scope's own id column is its tenant.
+  const tenantOfRow = membershipTenantSql(ctx, scope, tenantColumn, column);
+  const support = supportNarrowSql(ctx, scope, tenantOfRow);
   if (support !== undefined) {
     filters.push(`    and ${support}`);
   }
@@ -366,7 +366,7 @@ function tableBranch(
       : set
         ? "rp.grant_key"
         : "p_grant";
-  const checks = tableFilters(ctx, scope, table, tenantColumn, grant);
+  const checks = tableFilters(ctx, scope, table, tenantColumn, grant, column);
   const role = memberRoleOf(table, "m", "  ");
   const kind = kindFilterSql(ctx, role.sql, memberVia(table));
   const gate =

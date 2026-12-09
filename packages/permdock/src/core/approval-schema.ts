@@ -48,7 +48,13 @@ export const approvalRequirementSchema: JsonSchemaNode = {
       items: {
         type: "object",
         required: ["kind", "resource", "relation"],
-        properties: { kind: { const: "relation" } },
+        properties: {
+          kind: { const: "relation" },
+          resource: { type: "string" },
+          relation: { type: "string" },
+          through: {},
+          depth: { type: "integer", minimum: 0 },
+        },
       },
     },
     quorum: { type: "integer", minimum: 1 },

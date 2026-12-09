@@ -72,6 +72,7 @@ import { MEMO_VERSION } from "./memo-generation.ts";
 import { ownershipRules, unsatisfiedKinds } from "./ownership.ts";
 import { resolveAuthorize } from "./rbac.ts";
 import { inheritTargets } from "./rows.ts";
+import { resolveTenantAuthentication } from "./tenant-authentication.ts";
 import { isTokenScopesSetting, tokenScopesPlan } from "./token-scopes.ts";
 
 /**
@@ -572,6 +573,15 @@ export function buildContext(
   }
   const ownership = ownershipRules(policy, scopes);
   const graph = graphPlan(policy);
+  let tenantAuthentication: ReturnType<typeof resolveTenantAuthentication>;
+  try {
+    tenantAuthentication = resolveTenantAuthentication(
+      rls?.tenantAuthentication,
+      input.dialect,
+    );
+  } catch (cause) {
+    return { refusal: describeError(cause) };
+  }
   const approvalExcludes = hasApprovalExcludes(policy)
     ? approvalExcludeSelectors(policy)
     : undefined;
@@ -708,6 +718,7 @@ export function buildContext(
       : {}),
     ...(ownership === undefined ? {} : { ownership }),
     ...(approvalExcludes === undefined ? {} : { approvalExcludes }),
+    ...(tenantAuthentication === undefined ? {} : { tenantAuthentication }),
     ...seedsContext(rls),
     ...(rls?.ownershipTriggers === undefined
       ? {}

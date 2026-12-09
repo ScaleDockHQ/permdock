@@ -443,6 +443,16 @@ export type RlsConfig = {
    */
   readonly ownershipTriggers?: false | Readonly<Record<string, false>>;
   /**
+   * The table that holds each tenant's `TenantSettings.authentication`, so RLS
+   * refuses a member the tenant's rule excludes, as `can` does. Every helper
+   * that reads a scope's memberships adds a filter on the root tenant: a tenant
+   * with a row here that the token does not meet (`permdock_assurance_met` for
+   * the assurance columns, the token's `iss` for `sso`) lists no ids. A tenant
+   * with no row, or a row with only null columns, is unchanged. Needs the
+   * `supabase` dialect, whose tokens carry `aal` and `amr`.
+   */
+  readonly tenantAuthentication?: RlsTenantAuthentication;
+  /**
    * Make a session acting for a user read-only in the database: one restrictive
    * policy per table and write command the generated policies allow, refusing
    * the write when the token's `act` claim names one of these actor kinds,
@@ -602,3 +612,24 @@ export type RlsPersona =
       readonly claims?: Readonly<Record<string, unknown>>;
     }
   | "anonymous";
+
+/**
+ * `rls.tenantAuthentication`: the table of per-tenant authentication rules and
+ * its columns. Only `tenant` is required; a column left out is no requirement.
+ */
+export type RlsTenantAuthentication = {
+  /** `schema.table` or `table` (public). */
+  readonly table: string;
+  readonly columns: {
+    /** The tenant id, compared as text with the root scope's id. */
+    readonly tenant: string;
+    /** `text`: `aal2` or null. */
+    readonly aal?: string;
+    /** `text[]`: methods the token's `amr` must all list, or null. */
+    readonly amr?: string;
+    /** `integer`: seconds since the last proof of a method, or null. */
+    readonly maxAge?: string;
+    /** `text[]`: issuers the token's `iss` must be one of, or null. */
+    readonly sso?: string;
+  };
+};

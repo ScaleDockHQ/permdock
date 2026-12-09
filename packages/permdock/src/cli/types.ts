@@ -63,6 +63,7 @@ export type {
   RlsTable,
   RlsTableOwner,
   RlsTarget,
+  RlsTenantAuthentication,
 } from "./types-rls.ts";
 export type {
   CatalogActivation,

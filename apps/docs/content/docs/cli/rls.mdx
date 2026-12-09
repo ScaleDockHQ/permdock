@@ -539,14 +539,35 @@ A key whose action sets `interactiveOnly: true` is left out of the map, and `per
 
 The check chains with [API keys](#api-keys) when both are set. The Supabase manifest lists `rls.tokenScopes` and the helper in `rls.helpers`, and `verify --introspect` reports drift when the helper is missing. `tests/integration/src/rls-token-scopes.test.ts` runs the same tokens through better-supabase's `member_can` and the generated table policies and asserts that they agree.
 
+### Tenant authentication
+
+A tenant can require how its members sign in: [`TenantSettings.authentication`](/docs/concepts/tenancy#tenant-authentication) denies a member who misses it in `can`, in snapshots and in decisions. `rls.tenantAuthentication` gives the database the same rule, from a table you keep next to the settings:
+
+```ts title="permdock.config.ts"
+rls: {
+  dialect: "supabase",
+  tenantAuthentication: {
+    table: "organization_authentication",
+    columns: { tenant: "organization_id", aal: "aal", amr: "amr", maxAge: "max_age", sso: "sso_issuers" },
+  },
+},
+```
+
+- `tenant` is required and compared as text with the root scope's id. `aal` (`text`, `'aal2'` or null), `amr` (`text[]`), `maxAge` (`integer`, seconds) and `sso` (`text[]` of issuers) are each optional; a null column is no requirement, and a tenant with no row is unchanged.
+- Every helper that reads a scope's memberships (`permitted_<scope>_ids`, in `database` and `jwt` mode, and the member-id helpers) adds a filter on the membership's tenant: a tenant whose row the token does not meet lists no ids, so the generated policies, and hand-written policies that call the helpers, return no rows from it. The filter joins the support-session narrowing, so it applies wherever that does.
+- The assurance columns are checked by `permdock_assurance_met`, which reads `aal`, `amr` and the latest `amr[].timestamp` from `auth.jwt()`; `sso` compares the token's `iss` claim with the listed issuers. The option needs the `supabase` dialect, and the helper is written for you.
+- It only tightens. A read of the table that fails fails the helper, which denies, and a tenant is never admitted by this row.
+- A trusted role that bypasses RLS is outside it, as for `assurance()` grants. A row filter that does not call a membership helper (a hand-written policy over a table of its own) is outside it too: call `permdock_assurance_met` there.
+
 ### Ownership rules
 
-When a role declares [`min`, `max`, `transferOnly`, `assigns` or `for`](/docs/concepts/ownership), the output adds, next to the helpers:
+When a role declares [`min`, `max`, `transferOnly`, `exclusiveWith`, `assigns` or `for`](/docs/concepts/ownership), the output adds, next to the helpers:
 
 | Object                                                                                                      | What it enforces                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `permdock_holders_<scope>` (deferred constraint trigger and function)                                       | `min` and `max` per instance of the scope, counted over live rows of its membership table (expiry and kind included), at commit. An instance with no membership rows left is being deleted and skips `min`. Errors are SQLSTATE `23514` with hint `last-holder` or `max-holders`                                                                                                                                                 |
 | `permdock_transfer_only_<scope>_insert` / `_update` / `_delete` (statement triggers over transition tables) | A `transferOnly` role's holder count in an instance that had holders before a statement and has some after it must not change: move it in one `UPDATE`, or demote the only holder before promoting the next one in the same transaction ([moving a transfer-only role](/docs/concepts/ownership#moving-a-transfer-only-role)). Hint `transfer-only`                                                                              |
+| `permdock_exclusive_<scope>` (deferred constraint trigger and function)                                     | `exclusiveWith` per person and instance of the scope: a row that leaves one person with two exclusive roles in one instance fails at commit with SQLSTATE `23514` and hint `conflicting-role`, counting live rows of its membership table (expiry, suspension and `for` included). A swap in one transaction passes. Needs one memberships table for the scope; `rls.ownershipTriggers` leaves it out with the others            |
 | `permdock_can_assign(p_role text, p_scope_id text) returns boolean`                                         | Whether the signed-in user holds, on a live membership of instance `p_scope_id` (the role's own scope or an ancestor's), a role whose `assigns` lists `p_role`; global assigners count at every instance. A null `p_scope_id` assigns a global role: only a global role whose `assigns` lists it answers `true`, and a scoped role never does. `stable security definer`, `search_path = ''`, `execute` for `authenticated` only |
 | `permdock_can_assign_for(p_user, p_role text, p_scope_id text) returns boolean`                             | `database` mode: what `permdock_can_assign` answers for `p_user` (a `uuid` on Supabase, `text` otherwise), with no active-tenant narrowing, for trusted SQL that acts later for a stored user, such as accepting an invitation the inviter sent earlier. No client role may execute it                                                                                                                                           |
 | `permdock_can_assign_any(p_role text, p_tenant, p_scope text, p_scope_id text) returns boolean`             | One check for any role: `permdock_can_assign(p_role, p_scope_id)` for a declared role and, with `rls.customRoles` in `database` mode, `permdock_can_assign_custom_role(p_tenant, p_scope, p_scope_id, p_role)` for a custom one. `p_scope` `'global'` (null tenant and instance) assigns a platform role. `p_tenant` has the tenant type. `execute` for `authenticated` only                                                     |

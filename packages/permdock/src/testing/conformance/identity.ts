@@ -431,6 +431,29 @@ export function testSettingsSource(
             ),
         ).toBe(true);
       }
+      const authentication = settings.authentication;
+      if (authentication !== undefined) {
+        const asked = authentication.assurance;
+        expect(
+          asked === undefined ||
+            ((asked.aal === undefined || asked.aal === "aal2") &&
+              (asked.amr === undefined ||
+                (Array.isArray(asked.amr) &&
+                  asked.amr.every(
+                    (method) => typeof method === "string" && method !== "",
+                  ))) &&
+              (asked.maxAge === undefined ||
+                (Number.isFinite(asked.maxAge) && asked.maxAge > 0))),
+        ).toBe(true);
+        expect(
+          authentication.sso === undefined ||
+            (Array.isArray(authentication.sso.issuers) &&
+              authentication.sso.issuers.length > 0 &&
+              authentication.sso.issuers.every(
+                (issuer) => typeof issuer === "string" && issuer !== "",
+              )),
+        ).toBe(true);
+      }
       const memberships = settings.memberships;
       if (memberships !== undefined) {
         expect(
