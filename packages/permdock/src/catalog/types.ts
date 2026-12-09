@@ -198,7 +198,7 @@ export type CatalogGrant = {
     /** Seconds. */
     readonly per: number;
     /** What the count belongs to; absent means `'principal'`. */
-    readonly by?: "principal" | "actor" | "credential";
+    readonly by?: "principal" | "actor" | "credential" | "bot" | "client";
     readonly mode?: "hard" | "soft";
   };
   /**

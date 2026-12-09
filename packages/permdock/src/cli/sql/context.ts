@@ -279,6 +279,11 @@ export type RlsSqlContext = {
    */
   readonly ownership?: RlsOwnership;
   /**
+   * `rls.contacts`: a membership of the kind `via` keeps a write key only
+   * through a role whose `for` lists that kind, as a contact does in process.
+   */
+  readonly contacts?: RlsContacts;
+  /**
    * Scopes whose holder-count and transfer-only triggers
    * `rls.ownershipTriggers` leaves out; `'all'` for every scope.
    */
@@ -365,6 +370,14 @@ export type TokenScopesPlan = {
 export type DelegatedKeys = {
   readonly all?: readonly string[];
   readonly clients: Readonly<Record<string, readonly string[]>>;
+};
+
+/** What `rls.contacts` narrows, as the SQL generator needs it. */
+export type RlsContacts = {
+  /** The membership kind (`via`) of a contact. */
+  readonly via: string;
+  /** The permission keys that write: those without a read-only hint. */
+  readonly writeKeys: readonly string[];
 };
 
 /** The policy's role ownership rules as the SQL generator needs them. */

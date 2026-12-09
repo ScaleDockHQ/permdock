@@ -271,6 +271,22 @@ Use it to pick a layout or a landing page (the staff app, the customer portal, t
 
 `decideRoleChange` gives the user a reason before the write; the triggers catch the write that skipped it (a script, an admin console, a second code path).
 
+### Contacts in the database
+
+A `kind: 'contact'` principal is read-only unless a role lists `contact` in `for` ([contact principals](/docs/concepts/subject#contact-principals)). The database cannot see the principal kind, but it sees the `via` of each membership, and `for` already compiles through it, so a staff-only role is safe. What does not compile on its own is the read-only default for a role without `for`. `rls.contacts` adds it:
+
+```ts
+export default defineConfig({
+  rls: { contacts: { via: "contact" } }, // `via` defaults to 'contact'
+});
+```
+
+For a membership whose `via` is `'contact'` (the table's `via` column, the constant of a source, or the claim entry), the `permitted_<scope>_ids` helpers drop every write key whose role has no `for`, in `jwt` and `database` mode, with no principal-kind claim. A write key is any permission without a read-only hint (`meta.readOnly`, or the `read` and `list` actions). A role whose `for` lists `contact` keeps its writes, so a `signer` role with `for: ['contact']` lets a customer accept a quote while a `buyer` role without `for` lets the same customer read it. A custom role never counts for a contact membership, reads included, which is stricter than in process. The same rule applies to the membership `exists` check of a resource role. The membership source or table needs a `via` that carries the kind, or the rule never matches.
+
+Doctor PD160 reports a scoped role with write grants and no `for` in an app with contacts, with the fix "add `for: ['staff']` or `for: ['contact']`". `rls verify` takes `kind: 'contact'` on a fixture subject: it runs in process as a contact and puts the fixture's memberships in the database with `via: 'contact'`, so the two answers can be compared.
+
+In process a contact holds only `on` memberships; the database rule also narrows scope memberships whose `via` is `'contact'`, so a database-only contact (a row in a customer-contacts table) is narrowed the same way.
+
 ### Moving a transfer-only role
 
 The transfer-only trigger looks at each statement, so write a transfer in one of two shapes, both inside one transaction:

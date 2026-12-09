@@ -45,6 +45,7 @@ import { pd132, pd133 } from "./budgets.ts";
 import { pd141, pd142, pd143, pd144 } from "./cache-scopes.ts";
 import { pd002, pd003, pd004, pd067, pd070 } from "./catalog.ts";
 import { pd077 } from "./config-names.ts";
+import { pd160 } from "./contact-roles.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
@@ -341,6 +342,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD122", groups: ["rls"], run: pd122 },
   { code: "PD134", groups: ["rls"], run: pd134 },
   { code: "PD135", groups: ["rls"], run: pd135 },
+  { code: "PD160", groups: ["rls", "ownership"], run: pd160 },
   { code: "PD072", groups: ["rls"], run: pd072 },
   { code: "PD073", groups: ["rls", "ownership"], run: pd073 },
   { code: "PD075", groups: ["rls"], run: pd075 },
@@ -957,15 +959,11 @@ function splitSkips(
   return [skipped, accepted];
 }
 
-const OVERRIDES: ReadonlySet<unknown> = new Set([
-  "off",
-  "info",
-  "warning",
-  "error",
-]);
-
 function isOverride(value: unknown): value is DoctorSeverityOverride {
-  return OVERRIDES.has(value);
+  return (
+    typeof value === "string" &&
+    ["off", "info", "warning", "error"].includes(value)
+  );
 }
 
 /** `doctor.severity` checked against the check codes, keyed by code. */

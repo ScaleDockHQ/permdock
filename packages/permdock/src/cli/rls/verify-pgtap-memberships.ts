@@ -6,6 +6,7 @@ import type { PermDockConfig } from "../types.ts";
 
 import { scopeColumn, scopeMembershipTable } from "../../conditions/compile.ts";
 import { normalizeMemberships, rootScope } from "../../core/scopes.ts";
+import { fixtureMemberships } from "../fixtures.ts";
 import { quoteIdent, quoteLiteral, quoteTable } from "../sql/quote.ts";
 
 type Column = readonly [column: string, value: string];
@@ -137,7 +138,7 @@ export function fixtureMembershipSql(
 ): readonly string[] {
   const lines: string[] = [];
   for (const membership of normalizeMemberships(
-    fixture.subject.memberships ?? [],
+    fixtureMemberships(fixture.subject),
     scopes,
   )) {
     const rows = [

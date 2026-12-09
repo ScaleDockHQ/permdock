@@ -10,6 +10,7 @@ import { SQL_IDENT, defaultSqlCommand } from "../../core/sql.ts";
 import { findPermission } from "../../index.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
 import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
+import { fixtureMemberships } from "../fixtures.ts";
 import { quoteIdent, quoteLiteral, quoteTable } from "../sql/quote.ts";
 import { customRolesOn } from "../sql/shared.ts";
 import { membershipSourcesOf } from "../sql/sources.ts";
@@ -175,7 +176,7 @@ export function subjectSettings(
 ): readonly (readonly [string, string])[] {
   const roles = fixture.subject.roles ?? [];
   const memberships = membershipsClaim(
-    fixture.subject.memberships ?? [],
+    fixtureMemberships(fixture.subject),
     subject.customRoles,
     subject.scopes,
   );

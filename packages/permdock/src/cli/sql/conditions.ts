@@ -311,10 +311,12 @@ function membershipSql(
     parts.push(`${held} = any(${textArrayLiteral(roles)})`);
     const via = memberVia(table);
     const single = sole(roles);
+    const grantSql =
+      ctx.permission === undefined ? undefined : quoteLiteral(ctx.permission);
     const kind =
       single === undefined
-        ? kindFilterSql(ctx, role.lookup, via)
-        : roleKindSql(ctx, single, via);
+        ? kindFilterSql(ctx, role.lookup, via, grantSql)
+        : roleKindSql(ctx, single, via, grantSql);
     if (kind !== undefined) {
       parts.push(kind);
     }

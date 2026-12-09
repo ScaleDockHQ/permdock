@@ -78,6 +78,20 @@ export default async function handler(request: Request): Promise<Response> {
 | `wrap`                           | A `PermDockWrap` applied to each instance after `otel`. Build it with `wrapPermDock` so `tenant()`, `team()` and `derive()` stay wrapped.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `operations`                     | `permdock/server` only: the result of `operationPermissions` from `permdock/openapi` (anything with `oauthScopesForRequest(method, path)`). `protect` reads the OAuth scopes the matching operation declares as the route's `oauthScopes`, unless the call passes its own.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 
+### Client key for limits
+
+A grant `limit: { count, per, by: 'client' }` counts each client on its own, so a public permission such as `availability.read` can give every anonymous caller 60 reads a minute instead of one count for the whole tenant. The count belongs to `context.client`, a non-empty string your `context` hook sets from a fact the server verified: an IP prefix the server chooses (`/24` for IPv4, `/56` for IPv6) read from the connection or from a header your platform overwrites, never from a header the client controls or a body field. Without it the call is denied with `limit-unavailable`.
+
+```ts
+createPermDock(policy, {
+  subject,
+  // `ipPrefix` is your own helper: the /24 or /56 of the platform-verified address.
+  context: (request) => ({ client: ipPrefix(clientAddress(request)) }),
+});
+```
+
+`context` reaches the snapshot, so the key is visible to that client's browser; hash the prefix with a server secret when it should not be. `by: 'bot'` needs no hook: it counts the key id of the verified `webBotAuth` signer ([Web Bot Auth](/docs/standards/web-bot-auth)).
+
 ### Intent from the method
 
 `intentFor(method)` from `permdock/server` is the rule the kernel applies when `intent` is absent or answers `undefined`: `read` for `GET`, `HEAD` and `OPTIONS` in any letter case, `write` for every other method. A route that builds its instance outside the kernel passes the result as the `intent` of its own call, so both paths read the cached version on the same requests:

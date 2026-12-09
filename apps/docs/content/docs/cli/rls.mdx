@@ -1363,7 +1363,7 @@ supabase test db
 
 ### Personas
 
-`rls.verify.personas` names the actors a team reasons about, and every fixture then also runs as each of them. A persona is a subject, with the same `id`, `roles`, `tenant`, `memberships` and `claims` a fixture subject takes, or `'anonymous'`, which runs as `anon` with no claims. A fixture's `personas` map states the outcome for some of them; a persona the map leaves out is still checked for parity between `can()` and the database.
+`rls.verify.personas` names the actors a team reasons about, and every fixture then also runs as each of them. A persona is a subject, with the same `id`, `roles`, `tenant`, `memberships` and `claims` a fixture subject takes (`kind: 'contact'` on a fixture subject runs it as a contact in process and gives its memberships `via: 'contact'` in the database, as `rls.contacts` reads them), or `'anonymous'`, which runs as `anon` with no claims. A fixture's `personas` map states the outcome for some of them; a persona the map leaves out is still checked for parity between `can()` and the database.
 
 ```ts title="permdock.config.ts"
 export default defineConfig({

@@ -260,7 +260,12 @@ export function activeSubjectSql(ctx: RlsSqlContext): string[] {
  * name `key`.
  */
 export function grantPermissionSql(grant: string): CheckedPermission {
-  return { sql: `split_part(split_part(${grant}, '#', 1), '@', 1)` };
+  return { sql: grantKeySql(grant) };
+}
+
+/** The permission key of a grant key (`key#condition`, `key@level`) as SQL. */
+export function grantKeySql(grant: string): string {
+  return `split_part(split_part(${grant}, '#', 1), '@', 1)`;
 }
 
 /**

@@ -15,6 +15,12 @@ export type RlsFixture = {
     readonly id: string;
     /** No token: the `anon` role in the database, no principal in process. */
     readonly anonymous?: true;
+    /**
+     * `'contact'`: a `kind: 'contact'` principal in process, whose memberships
+     * the database holds as `via: 'contact'`, so a fixture shows what
+     * `rls.contacts` and the in-process narrowing decide.
+     */
+    readonly kind?: "contact";
     readonly roles?: readonly string[];
     readonly tenant?: string;
     readonly memberships?: readonly Membership[];
@@ -215,6 +221,19 @@ export async function loadFixtures(
 }
 
 /**
+ * The fixture subject's memberships as the database holds them: a contact's
+ * carry `via: 'contact'`, as `contactMemberships` sets in process.
+ */
+export function fixtureMemberships(
+  subject: RlsFixture["subject"],
+): readonly Membership[] {
+  const memberships = subject.memberships ?? [];
+  return subject.kind === "contact"
+    ? memberships.map((membership) => ({ ...membership, via: "contact" }))
+    : memberships;
+}
+
+/**
  * The fixture subject as a `Subject`: a principal with no actor and an empty
  * context.
  */
@@ -227,7 +246,8 @@ export function fixtureSubject(fixture: RlsFixture["subject"]): Subject {
       id: fixture.id,
       roles: fixture.roles ?? [],
       ...(fixture.tenant === undefined ? {} : { tenant: fixture.tenant }),
-      memberships: fixture.memberships ?? [],
+      ...(fixture.kind === undefined ? {} : { kind: fixture.kind }),
+      memberships: fixtureMemberships(fixture),
       ...(fixture.claims === undefined ? {} : { claims: fixture.claims }),
     },
     context: {},

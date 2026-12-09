@@ -502,13 +502,21 @@ export type LimitConsumeInput = {
    * What the count belongs to inside `subjectId` and `tenant`; absent means
    * `'principal'`. `'actor'` counts per `actorId` and `'credential'` per
    * `credentialId`, each apart from the principal's own count. A store answers
-   * a negative `remaining` when the id `by` names is absent.
+   * a negative `remaining` when the id `by` names is absent. `'bot'` counts per
+   * `botId` and `'client'` per `clientKey`.
    */
-  readonly by?: "principal" | "actor" | "credential";
+  readonly by?: "principal" | "actor" | "credential" | "bot" | "client";
   /** The acting party's id (`subject.actor.id`); set when `by` is `'actor'`. */
   readonly actorId?: string;
   /** The API key's credential id; set when `by` is `'credential'`. */
   readonly credentialId?: string;
+  /** The verified Web Bot Auth key id; set when `by` is `'bot'`. */
+  readonly botId?: string;
+  /**
+   * The server-chosen client key (`context.client`); set when `by` is
+   * `'client'`.
+   */
+  readonly clientKey?: string;
 };
 
 export type LimitRemaining = { readonly remaining: number };

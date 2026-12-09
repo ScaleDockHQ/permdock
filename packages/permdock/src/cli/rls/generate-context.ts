@@ -61,6 +61,7 @@ import {
 } from "../sql/tables.ts";
 import { AUTHZ_VERSION_BUMP } from "../supabase-hook/version.ts";
 import { apiKeysPlan } from "./api-keys.ts";
+import { contactPlan } from "./contacts.ts";
 import { customRoleSyncSql } from "./custom-role-sync.ts";
 import { closureDepths, graphPlan } from "./graph.ts";
 import { interactiveOnlyKeys } from "./interactive-only.ts";
@@ -566,6 +567,22 @@ export function buildContext(
         "rls.trustedReaders must list Postgres role names, such as ['service_role']",
     };
   }
+  const contactsSetting: unknown = rls?.contacts;
+  if (
+    contactsSetting !== undefined &&
+    (contactsSetting === null ||
+      typeof contactsSetting !== "object" ||
+      Array.isArray(contactsSetting) ||
+      !Object.entries(contactsSetting).every(
+        ([key, value]) =>
+          key === "via" && typeof value === "string" && value !== "",
+      ))
+  ) {
+    return {
+      refusal: "rls.contacts must be an object like { via: 'contact' }",
+    };
+  }
+  const contacts = contactPlan(policy, rls?.contacts);
   const ownership = ownershipRules(policy, scopes);
   const graph = graphPlan(policy);
   const apiKeys = apiKeysPlan(
@@ -700,6 +717,7 @@ export function buildContext(
       ? { anonymousSignIns: "deny" as const }
       : {}),
     ...(ownership === undefined ? {} : { ownership }),
+    ...(contacts === undefined ? {} : { contacts }),
     ...seedsContext(rls),
     ...(rls?.ownershipTriggers === undefined
       ? {}

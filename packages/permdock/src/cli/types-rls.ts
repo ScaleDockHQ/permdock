@@ -20,6 +20,12 @@ export type RlsDialect = "supabase" | "neon" | "guc";
 
 export type RlsTarget = "sql" | "drizzle" | "prisma";
 
+/** `rls.contacts`. */
+export type RlsContactsOption = {
+  /** The membership kind of a contact; `'contact'` when absent. */
+  readonly via?: string;
+};
+
 export type RlsMembershipTable = {
   readonly table: string;
   readonly user: string;
@@ -566,6 +572,14 @@ export type RlsConfig = {
    */
   readonly staticGrants?: "inline" | "ref";
   readonly trustedReaders?: readonly string[];
+  /**
+   * Narrow contact memberships in the generated helpers, as a `kind: 'contact'`
+   * principal is narrowed in process. A membership whose `via` is `via` (the
+   * default `'contact'`) keeps a write key only through a role whose `for`
+   * lists that kind, and no custom role. Needs a membership source or table
+   * with a `via` that carries the kind.
+   */
+  readonly contacts?: RlsContactsOption;
   readonly treeValues?: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
   >;
