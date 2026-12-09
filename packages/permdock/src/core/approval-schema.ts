@@ -40,6 +40,17 @@ export const approvalRequirementSchema: JsonSchemaNode = {
       const: "confirm",
     },
     staleOn: { const: "resource-change" },
+    excludes: {
+      description:
+        "relation() selectors whose holders on the row never approve the request.",
+      type: "array",
+      minItems: 1,
+      items: {
+        type: "object",
+        required: ["kind", "resource", "relation"],
+        properties: { kind: { const: "relation" } },
+      },
+    },
     quorum: { type: "integer", minimum: 1 },
     ttl: seconds,
     escalation,

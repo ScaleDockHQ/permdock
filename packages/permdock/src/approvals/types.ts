@@ -35,6 +35,11 @@ export type ApprovalApprovers = {
   /** Set when the approval no longer applies once the row's `version` changes. */
   readonly staleOn?: "resource-change";
   /**
+   * Relation selectors whose holders on the request's row never approve it,
+   * whoever asked; read when the verdict is given.
+   */
+  readonly excludes?: readonly RelationGrantee[];
+  /**
    * Distinct approvers of `by` needed before `status` becomes `approved`;
    * absent means 1.
    */
@@ -335,4 +340,13 @@ export function approverRelationKey(item: RelationGrantee): string {
     item.through ?? null,
     item.depth ?? null,
   ]);
+}
+
+/**
+ * The key a verdict's `relations` lists an `excludes` selector under when the
+ * approver was read and does not hold it. A selector missing from the facts (no
+ * source, a failed read, no row id) refuses the approver.
+ */
+export function approverExcludeKey(item: RelationGrantee): string {
+  return JSON.stringify(["excludes", approverRelationKey(item)]);
 }

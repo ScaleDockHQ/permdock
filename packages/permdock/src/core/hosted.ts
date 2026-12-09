@@ -254,6 +254,7 @@ function approvalRank(
       readonly by?: string;
       readonly authorize: boolean;
       readonly stale: boolean;
+      readonly excludes?: string;
       readonly quorum: number;
       readonly ttl: number;
       readonly escalates: boolean;
@@ -278,6 +279,9 @@ function approvalRank(
         : JSON.stringify([approval.combine, approval.stages]),
     authorize: approval.mode !== "confirm",
     stale: approval.staleOn === "resource-change",
+    ...(approval.excludes === undefined
+      ? {}
+      : { excludes: JSON.stringify(approval.excludes) }),
     quorum: approval.quorum ?? 1,
     ttl: durationOf(approval.ttl) ?? Number.POSITIVE_INFINITY,
     escalates: approval.escalation !== undefined,
@@ -308,6 +312,10 @@ function approvalAtLeast(
       return false;
     }
     if (theirs.by !== undefined && mine.by !== theirs.by) {
+      return false;
+    }
+    // Separation of duties the code sets is never dropped or changed.
+    if (theirs.excludes !== undefined && mine.excludes !== theirs.excludes) {
       return false;
     }
     // Fewer approvers, a longer wait or a wider approver set is weaker.
@@ -391,7 +399,8 @@ function approvalAcceptable(
   if (
     approval["combine"] !== undefined ||
     approval["stages"] !== undefined ||
-    approval["distinct"] !== undefined
+    approval["distinct"] !== undefined ||
+    approval["excludes"] !== undefined
   ) {
     return false;
   }

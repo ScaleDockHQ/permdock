@@ -74,6 +74,8 @@ export type CatalogApproval =
       readonly mode?: "confirm" | "authorize";
       readonly fallback?: "confirm";
       readonly staleOn?: "resource-change";
+      /** `relation()` selectors whose holders on the row never approve. */
+      readonly excludes?: readonly unknown[];
       readonly quorum?: number;
       /** Seconds. */
       readonly ttl?: number;

@@ -61,6 +61,10 @@ import {
 } from "../sql/tables.ts";
 import { AUTHZ_VERSION_BUMP } from "../supabase-hook/version.ts";
 import { apiKeysPlan } from "./api-keys.ts";
+import {
+  approvalExcludeSelectors,
+  hasApprovalExcludes,
+} from "./approval-excludes.ts";
 import { customRoleSyncSql } from "./custom-role-sync.ts";
 import { closureDepths, graphPlan } from "./graph.ts";
 import { interactiveOnlyKeys } from "./interactive-only.ts";
@@ -568,6 +572,9 @@ export function buildContext(
   }
   const ownership = ownershipRules(policy, scopes);
   const graph = graphPlan(policy);
+  const approvalExcludes = hasApprovalExcludes(policy)
+    ? approvalExcludeSelectors(policy)
+    : undefined;
   const apiKeys = apiKeysPlan(
     rls?.apiKeys,
     new Set(roleNames(policy)),
@@ -700,6 +707,7 @@ export function buildContext(
       ? { anonymousSignIns: "deny" as const }
       : {}),
     ...(ownership === undefined ? {} : { ownership }),
+    ...(approvalExcludes === undefined ? {} : { approvalExcludes }),
     ...seedsContext(rls),
     ...(rls?.ownershipTriggers === undefined
       ? {}
