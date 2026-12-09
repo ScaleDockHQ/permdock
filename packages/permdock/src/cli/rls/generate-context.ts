@@ -9,11 +9,13 @@ import type { SqlMembershipSource } from "../../supabase/sources.ts";
 import type {
   ResolvedRlsManages,
   ResolvedSupportSessions,
+  RlsQualifierPlan,
   RlsSqlContext,
 } from "../sql/context.ts";
 import type { ResolvedNames } from "../sql/resolve-names.ts";
 import type {
   PermDockConfig,
+  RlsConfig,
   RlsMembershipTable,
   RlsMemberships,
   RlsMigrateConfig,
@@ -36,7 +38,7 @@ import {
   scopeChain,
   scopeList,
 } from "../../core/scopes.ts";
-import { qualifySqlTable } from "../../core/sql.ts";
+import { SQL_IDENT, qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { AUTHZ_TOPIC } from "../../supabase/authz-topic.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
@@ -317,6 +319,72 @@ function customRoleNames(
   };
 }
 
+/**
+ * The qualified resources custom-role SQL compiles, each with its
+ * `rls.qualifiers` table; a refusal for what this generator does not compile
+ * yet. `undefined` when no resource declares a qualifier.
+ */
+function qualifierPlans(
+  policy: Policy,
+  rls: RlsConfig | undefined,
+  authorize: "database" | "jwt",
+):
+  | { readonly plans?: readonly RlsQualifierPlan[] }
+  | { readonly error: string } {
+  const qualifiers = policy.qualifiers;
+  if (qualifiers === undefined) {
+    return {};
+  }
+  const names = Object.keys(qualifiers).toSorted();
+  const which = names.map((name) => `'${name}'`).join(", ");
+  if (authorize !== "database") {
+    return {
+      error: `resource ${which} declares a qualifier: qualified custom-role grants compile with rls.authorize 'database' only`,
+    };
+  }
+  const custom = rls?.customRoles;
+  if (typeof custom === "object" && custom.from !== undefined) {
+    return {
+      error: `resource ${which} declares a qualifier: rls.customRoles.from copies legacy role tables without a qualifier column; drop from or the qualifier`,
+    };
+  }
+  if (rls?.customRoleWrites?.roles?.primaryKey !== undefined) {
+    return {
+      error: `resource ${which} declares a qualifier: the by-id writers (rls.customRoleWrites.roles.primaryKey) do not store qualifiers yet`,
+    };
+  }
+  const plans: RlsQualifierPlan[] = [];
+  for (const resource of names) {
+    const values = rls?.qualifiers?.[resource];
+    if (values === undefined) {
+      return {
+        error: `resource '${resource}' declares a qualifier: set rls.qualifiers.${resource} to the table of its values ({ table, column, tenant? })`,
+      };
+    }
+    if (
+      typeof values.table !== "string" ||
+      !SQL_IDENT.test(values.column) ||
+      (values.tenant !== undefined && !SQL_IDENT.test(values.tenant))
+    ) {
+      return {
+        error: `rls.qualifiers.${resource} needs a table and plain column names`,
+      };
+    }
+    plans.push({
+      resource,
+      field: qualifiers[resource] ?? "",
+      permissions: listPermissions(policy.permissions)
+        .filter(
+          (leaf) => leaf.kind === "instance" && leaf.resource === resource,
+        )
+        .map((leaf) => leaf.key)
+        .toSorted(),
+      values,
+    });
+  }
+  return { plans };
+}
+
 /** Declaration order of each ordered resource's levels, per permission key. */
 function levelOrderOf(
   policy: Policy,
@@ -546,6 +614,13 @@ export function buildContext(
   if (requires.error !== undefined) {
     return { refusal: requires.error };
   }
+  const qualifying =
+    input.customRoles === true || customRolesOn(rls)
+      ? qualifierPlans(policy, rls, authorize)
+      : {};
+  if ("error" in qualifying) {
+    return { refusal: qualifying.error };
+  }
   if (
     rls?.customRoleWrites?.audit !== undefined &&
     rls.customRoleWrites.roles?.primaryKey === undefined
@@ -672,6 +747,9 @@ export function buildContext(
       ? {
           customRoles: {
             ...customRoleNames(policy, requires.keys),
+            ...(qualifying.plans === undefined
+              ? {}
+              : { qualifiers: qualifying.plans }),
             ...(rls?.customRoleWrites?.roles === undefined
               ? {}
               : { table: rls.customRoleWrites.roles }),

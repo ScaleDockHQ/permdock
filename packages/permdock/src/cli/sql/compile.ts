@@ -27,6 +27,7 @@ import { accessSql } from "../rls/helpers.ts";
 import { indexedFields } from "../rls/indexes.ts";
 import { interactiveAllowsCall } from "../rls/interactive-only.ts";
 import { requiresSql } from "../rls/permission-keys.ts";
+import { qualifiedAccessSql, qualifierPlanOf } from "../rls/qualifiers.ts";
 import { tokenScopeAllowsCall } from "../rls/token-scopes.ts";
 import { andSql, validitySql, wrapSql } from "./clauses.ts";
 import { arrayColumnsOf, columnTypesOf } from "./columns.ts";
@@ -37,6 +38,7 @@ import {
 } from "./conditions.ts";
 import { breakGlassHolder, breakGlassKey, collectGrants } from "./grants.ts";
 import { quoteLiteral } from "./quote.ts";
+import { rootName } from "./shared.ts";
 import {
   assuranceSql,
   subjectClaimJsonSql,
@@ -846,6 +848,24 @@ export function compileGrants(
         column,
         access.scope === "global" ? undefined : via?.helper,
       );
+      const qualifying = qualifierPlanOf(ctx, grant.permission.resource);
+      if (
+        qualifying !== undefined &&
+        column !== undefined &&
+        via === undefined &&
+        grant.effect === "allow" &&
+        access.scope === rootName(ctx) &&
+        ctx.customRoles?.assignable.includes(access.role) === true
+      ) {
+        // A qualified custom-role grant reaches the rows of its values only.
+        accessExpr = `(${accessExpr} or ${qualifiedAccessSql(
+          ctx,
+          qualifying,
+          grantKey,
+          column,
+          rowCtx.columnTypes?.[qualifying.field],
+        )})`;
+      }
       if (column !== undefined) {
         filters(grant.permission.resource, table, column);
       }

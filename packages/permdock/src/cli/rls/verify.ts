@@ -12,6 +12,7 @@ import {
   hasConditionOp,
   getPermDock,
   memoryCustomRoleSource,
+  memoryQualifierSource,
 } from "../../index.ts";
 import { usageResult } from "../core/errors.ts";
 import { writeFileEnsuringDir } from "../files.ts";
@@ -171,7 +172,12 @@ export async function runRlsVerify(input: {
     const permdock = await getPermDock(
       policy,
       fixtureSubject(fixture.subject),
-      { customRoles: memoryCustomRoleSource(customRoles) },
+      {
+        customRoles: memoryCustomRoleSource(customRoles),
+        ...(loaded.qualifiers === undefined
+          ? {}
+          : { qualifiers: memoryQualifierSource(loaded.qualifiers) }),
+      },
     );
     const granted = canFixture(
       permdock,

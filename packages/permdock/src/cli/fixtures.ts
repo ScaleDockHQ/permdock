@@ -1,7 +1,12 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { CustomRole, Membership, Subject } from "../index.ts";
+import type {
+  CustomRole,
+  Membership,
+  MemoryQualifierValues,
+  Subject,
+} from "../index.ts";
 
 import { isRecord } from "../core/compact.ts";
 import { anonymousSubject } from "../core/subject.ts";
@@ -39,6 +44,12 @@ export type FixtureFile = {
   readonly fixtures: readonly RlsFixture[];
   /** Tenant-defined roles the fixtures' memberships may hold. */
   readonly customRoles: readonly CustomRole[];
+  /**
+   * The known qualifier values the fixtures' custom roles may name, as
+   * `memoryQualifierSource` takes them; the database reads its `rls.qualifiers`
+   * tables instead.
+   */
+  readonly qualifiers?: MemoryQualifierValues;
 };
 
 export type FollowedRowFixture = Omit<
@@ -175,9 +186,23 @@ function asCustomRoles(value: unknown): readonly CustomRole[] {
   return value["customRoles"] as readonly CustomRole[];
 }
 
+function asQualifiers(value: unknown): MemoryQualifierValues | undefined {
+  if (!isRecord(value) || value["qualifiers"] === undefined) {
+    return undefined;
+  }
+  const qualifiers = value["qualifiers"];
+  if (!isRecord(qualifiers)) {
+    throw new TypeError(
+      "PermDock CLI: fixtures qualifiers must map each resource to its values",
+    );
+  }
+  // SAFETY: a record checked above; memoryQualifierSource keeps only string values.
+  return qualifiers as MemoryQualifierValues;
+}
+
 /**
  * A `.json` file or a module exporting `fixtures` (or default) and optionally
- * `customRoles`.
+ * `customRoles` and `qualifiers`.
  */
 export function loadFixtures(cwd: string, path: string): Promise<FixtureFile>;
 export function loadFixtures(
@@ -195,6 +220,7 @@ export async function loadFixtures(
 ): Promise<{
   readonly fixtures: readonly PowerSyncFixture[];
   readonly customRoles: readonly CustomRole[];
+  readonly qualifiers?: MemoryQualifierValues;
 }> {
   const abs = resolve(cwd, path);
   if (!existsSync(abs)) {
@@ -202,15 +228,19 @@ export async function loadFixtures(
   }
   if (abs.endsWith(".json")) {
     const parsed: unknown = readJsonFile(abs);
+    const qualifiers = asQualifiers(parsed);
     return {
       fixtures: asFixtures(parsed, followed),
       customRoles: asCustomRoles(parsed),
+      ...(qualifiers === undefined ? {} : { qualifiers }),
     };
   }
   const mod = await loadModule(abs);
+  const qualifiers = asQualifiers(mod);
   return {
     fixtures: asFixtures(pickNamed(mod, ["fixtures", "default"]), followed),
     customRoles: asCustomRoles(mod),
+    ...(qualifiers === undefined ? {} : { qualifiers }),
   };
 }
 
