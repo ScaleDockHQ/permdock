@@ -490,6 +490,15 @@ export type RlsConfig = {
    */
   readonly revokeColumns?: boolean;
   /**
+   * Enforce write-side `fields` in the database: one `before` trigger per table
+   * whose `update` or `create` grants carry `fields` refuses (`42501`, hint
+   * `field-not-writable`) a client write that changes a column `can(permission,
+   * row, { field })` would refuse. Writes by the table owner, a `security
+   * definer` function or a backend role pass. Independent of `fields`. Off by
+   * default.
+   */
+  readonly fieldWrites?: boolean;
+  /**
    * Policy name template: `{table}`, `{op}`, plus `{role}` and `{permission}`
    * with `policyPerRole`.
    */

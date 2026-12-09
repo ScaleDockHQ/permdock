@@ -94,6 +94,7 @@ const RLS = {
   anonymousSignIns: STRING,
   fields: STRING,
   revokeColumns: BOOLEAN,
+  fieldWrites: BOOLEAN,
   policyName: STRING,
   rbac: OBJECT,
   roles: OBJECT,

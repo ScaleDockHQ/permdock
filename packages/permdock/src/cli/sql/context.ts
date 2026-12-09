@@ -319,6 +319,8 @@ export type RlsSqlContext = {
   readonly roles?: GlobalRoles;
   /** Set when field views compile: grant keys also split by field set. */
   readonly fields?: "views" | "mask";
+  /** Set with `rls.fieldWrites`: write grants split by field set too. */
+  readonly fieldWrites?: true;
   /**
    * `rls.tables` entries with `via`, by resource: policies filter on the
    * parent's id through `via.helper`.

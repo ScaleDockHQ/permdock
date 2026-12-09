@@ -67,18 +67,30 @@ function covers(branch: CompiledBranch, column: string): boolean {
  * the row) or an allow with an empty list (it grants nothing). With field views
  * it leaves the row policy and lives in the view's masks.
  */
-function fieldOnly(branch: CompiledBranch): boolean {
-  if (branch.command !== "select" || branch.fields === undefined) {
+function fieldOnly(
+  branch: CompiledBranch,
+  shaped: { readonly reads: boolean; readonly writes: boolean },
+): boolean {
+  if (branch.fields === undefined) {
     return false;
   }
-  return branch.effect === "deny" || branch.fields.length === 0;
+  const shapes =
+    branch.command === "select"
+      ? shaped.reads
+      : (branch.command === "insert" || branch.command === "update") &&
+        shaped.writes;
+  return shapes && (branch.effect === "deny" || branch.fields.length === 0);
 }
 
-/** Branches the row policies keep when field views compile. */
+/**
+ * Branches the row policies keep when field views (`reads`) or field-write
+ * triggers (`writes`) compile; the rest move into the masks.
+ */
 export function rowBranches(
   branches: readonly CompiledBranch[],
+  shaped: { readonly reads: boolean; readonly writes: boolean },
 ): CompiledBranch[] {
-  return branches.filter((branch) => !fieldOnly(branch));
+  return branches.filter((branch) => !fieldOnly(branch, shaped));
 }
 
 /**
@@ -99,8 +111,16 @@ function audience(
   return branch.roles[0] === "anon" ? `not (${signedIn(ctx)})` : undefined;
 }
 
-function clause(ctx: RlsSqlContext, branch: CompiledBranch): string {
-  return andSql(audience(ctx, branch), branchClauses(branch).using) ?? "true";
+/**
+ * A branch's condition for one row: `using` is the stored row (a read, or an
+ * update's old row); `check` is the row being written (an insert).
+ */
+function clause(
+  ctx: RlsSqlContext,
+  branch: CompiledBranch,
+  side: "using" | "check",
+): string {
+  return andSql(audience(ctx, branch), branchClauses(branch)[side]) ?? "true";
 }
 
 /**
@@ -108,21 +128,22 @@ function clause(ctx: RlsSqlContext, branch: CompiledBranch): string {
  * holds for the row and no covering deny does. Every access term is the
  * uncorrelated helper call the row policy uses, so it runs once per statement.
  */
-function maskSql(
+export function maskSql(
   ctx: RlsSqlContext,
   allows: readonly CompiledBranch[],
   denies: readonly CompiledBranch[],
   column: string,
+  side: "using" | "check" = "using",
 ): string {
   const allowed = allows
     .filter((branch) => covers(branch, column))
-    .map((branch) => clause(ctx, branch));
+    .map((branch) => clause(ctx, branch, side));
   if (allowed.length === 0) {
     return "false";
   }
   const denied = denies
     .filter((branch) => covers(branch, column))
-    .map((branch) => clause(ctx, branch));
+    .map((branch) => clause(ctx, branch, side));
   const allow = orSql(allowed);
   if (denied.length === 0) {
     return allow;
@@ -133,7 +154,7 @@ function maskSql(
     : `${wrapSql(allow)} and not ${wrapSql(deny)}`;
 }
 
-function schemaColumns(
+export function schemaColumns(
   policy: Policy,
   resource: string,
 ): readonly string[] | undefined {

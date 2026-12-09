@@ -38,7 +38,6 @@ import {
 } from "../supabase-hook/supabase-hook.ts";
 import { pd039 } from "../supabase-setup.ts";
 import { pd123 } from "./action-keys.ts";
-import { pd064 } from "./assignments.ts";
 import { reported, settleBaseline } from "./baseline.ts";
 import { pd078, pd079, pd082, pd087, pd094, pd100 } from "./better-supabase.ts";
 import { pd132, pd133 } from "./budgets.ts";
@@ -132,6 +131,7 @@ import { pd145 } from "./suspended-in.ts";
 import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
 import { pd138 } from "./truncated-users.ts";
+import { WRITE_CHECKS } from "./write-checks.ts";
 
 export type { DoctorFinding } from "../shared/doctor-types.ts";
 
@@ -471,12 +471,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     when: (config) => config.rls?.suspension?.scopes !== undefined,
     run: pd061,
   },
-  {
-    code: "PD064",
-    groups: ["rls", "assignments"],
-    when: (config) => config.rls?.assignments !== undefined,
-    run: pd064,
-  },
+  ...WRITE_CHECKS,
   { code: "PD157", groups: ["rls", "assignments"], run: pd157 },
   {
     code: "PD158",

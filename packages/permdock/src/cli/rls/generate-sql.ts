@@ -46,6 +46,7 @@ import {
   migrationOut,
   migrationSql,
 } from "./emit.ts";
+import { fieldWriteGuards, fieldWritesSql } from "./field-writes.ts";
 import { rowBranches } from "./fields.ts";
 import { treeHelperSql, walkChainSql } from "./follows.ts";
 import { isRefusal, splitsPart } from "./generate-options.ts";
@@ -237,7 +238,7 @@ function sectionsSql(
     const readable = (grants: CompiledGrants): readonly CompiledBranch[] => [
       ...(options.fieldsMode === undefined
         ? grants.branches
-        : rowBranches(grants.branches)),
+        : rowBranches(grants.branches, { reads: true, writes: false })),
       ...grants.actionBranches,
     ];
     try {
@@ -411,9 +412,19 @@ function preambleSql(
   const created = generatedTables(core, built.schema);
   let ownTriggers: string;
   let audit: string;
+  let fieldWrites = "";
   try {
     ownTriggers = triggersSql(rls?.triggers, built.schema, created);
     audit = auditSql(rls?.audit, built.schema, created);
+    if (options.fieldWrites) {
+      const guards = fieldWriteGuards(policy, ctx, compiled.branches);
+      fieldWrites = fieldWritesSql(ctx, guards);
+      if (guards.length === 0) {
+        warnings.push(
+          "rls.fieldWrites: no update or create grant limits a column, so no field-write trigger is written",
+        );
+      }
+    }
   } catch (cause) {
     return { refusal: describeError(cause) };
   }
@@ -423,7 +434,7 @@ function preambleSql(
       ? ""
       : closureBackfillSql(ctx, built.graph, tableNames(rls?.tables));
   return {
-    preamble: [core, ownTriggers, seedsSplit ? "" : audit, closure]
+    preamble: [core, ownTriggers, fieldWrites, seedsSplit ? "" : audit, closure]
       .filter((part) => part !== "")
       .join("\n"),
     audit,

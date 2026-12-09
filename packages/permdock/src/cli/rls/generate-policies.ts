@@ -231,9 +231,12 @@ export function generatePolicies(
   }
   const policyName = input.policyName ?? rls?.policyName;
   const assembled = assemblePolicies(
-    fieldsMode === undefined
+    fieldsMode === undefined && !options.fieldWrites
       ? compiled.branches
-      : rowBranches(compiled.branches),
+      : rowBranches(compiled.branches, {
+          reads: fieldsMode !== undefined,
+          writes: options.fieldWrites,
+        }),
     {
       perRole: input.policyPerRole === true || rls?.policyPerRole === true,
       ...(policyName === undefined ? {} : { name: policyName }),
