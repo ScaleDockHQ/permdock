@@ -123,6 +123,18 @@ export type AuthorizationProviderOptions<P = undefined> = {
    */
   readonly tenantFilters?: boolean;
   /**
+   * Also list the tenant scope's id-set helper,
+   * `permitted_<tenant>_ids(p_grant)`, in better-supabase's
+   * `permissionFilters`, so doctor BS213 counts a tenant column that a write
+   * policy checks with it (`organization_id = any(array(select
+   * permdock.permitted_organization_ids('<key>')))`, the form PermDock's own
+   * policies use) as pinned. Off by default: the helper returns every tenant
+   * where the caller holds the key, not only the active one, so it does not
+   * meet the purity BS430 assumes of a permission filter. Turn it on only when
+   * no `shares.functions` entry of the app calls it.
+   */
+  readonly tenantIdSets?: boolean;
+  /**
    * Fill better-supabase's `roleIn` with `permdock_role_in`, which the manifest
    * lists with `rls.customRoles` in `database` mode, so the `membership_roles`
    * trigger refuses another tenant's custom role. Off by default.
@@ -366,6 +378,31 @@ function permissionsOf(
   });
 }
 
+/**
+ * The tenant scope's id-set helpers the manifest lists, by `schema.name`: each
+ * `permitted_<tenant>_ids` that takes one grant key and returns a set of ids,
+ * as the RLS generator writes it for `rls.scopes[0]`. Read from `rls.helpers`,
+ * so the list follows what `permdock generate` wrote.
+ */
+function tenantIdSetHelpers(
+  rls: Pick<SupabaseManifest["rls"], "schema" | "scopes" | "helpers">,
+): readonly string[] {
+  const root = rls.scopes[0]?.name;
+  if (root === undefined) {
+    return [];
+  }
+  const name = `permitted_${root}_ids`;
+  return rls.helpers
+    .filter(
+      (helper) =>
+        helper.name === name &&
+        helper.args.split(",").length === 1 &&
+        /^p_grant\s+text$/u.test(helper.args.trim()) &&
+        helper.returns.startsWith("setof "),
+    )
+    .map((helper) => `${rls.schema}.${helper.name}`);
+}
+
 /** One entry of better-supabase's `permissionFilters`. */
 type PermissionFilter = {
   readonly keyArgument: number;
@@ -380,13 +417,22 @@ type PermissionFilter = {
  * function's own tenant parameter.
  */
 function permissionFiltersOf(
-  rls: Pick<SupabaseManifest["rls"], "permissionFilters" | "tenantPureHelpers">,
+  rls: Pick<
+    SupabaseManifest["rls"],
+    "permissionFilters" | "tenantPureHelpers" | "schema" | "scopes" | "helpers"
+  >,
   tenantFilters: boolean,
+  tenantIdSets: boolean,
 ): Readonly<Record<string, PermissionFilter>> | undefined {
   const entries: (readonly [string, PermissionFilter])[] = [
     ...rls.permissionFilters.map(
       (filter) => [filter.name, { keyArgument: filter.keyPosition }] as const,
     ),
+    ...(tenantIdSets
+      ? tenantIdSetHelpers(rls).map(
+          (name) => [name, { keyArgument: 0 }] as const,
+        )
+      : []),
     ...(tenantFilters
       ? rls.tenantPureHelpers.map(
           (helper) =>
@@ -473,6 +519,7 @@ export function authorizationProvider<P = undefined>(
   const permissionFilters = permissionFiltersOf(
     rls,
     options.tenantFilters === true,
+    options.tenantIdSets === true,
   );
   const sharedFunctions =
     options.sharedFunctions === true &&

@@ -536,6 +536,15 @@ create function public.note_total() returns numeric language sql stable as $$ se
         tenantArgument: 0,
       },
     });
+    expect(
+      authorizationProvider({ manifest, tenantIdSets: true }).permissionFilters,
+    ).toStrictEqual({
+      "permdock.permdock_organization_has_active": { keyArgument: 0 },
+      "permdock.permitted_organization_permission_keys_active": {
+        keyArgument: 0,
+      },
+      "permdock.permitted_organization_ids": { keyArgument: 0 },
+    });
     writeFileSync(
       path,
       JSON.stringify({
