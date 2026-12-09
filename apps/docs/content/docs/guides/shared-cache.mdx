@@ -116,7 +116,7 @@ The entry is not sound when the widening grant carries a condition, or when a re
 
 ## Reference app dry run
 
-`node scripts/reference-app-dry-run.ts --stack` copies a large multi-tenant reference app, runs the 0.31 codemods and `generate`, sets `tables: true` and `sharedFunctions: true`, starts the copy's local Supabase stack, loads its schema files with `supabase db schema declarative sync` and runs `permdock rls verify --shadow` and better-supabase's doctor against it. It writes `scripts/reference-app-dry-run.json`. Without the app's checkout it reads the fixture only.
+`node scripts/reference-app-dry-run.ts --stack` copies a large multi-tenant reference app, runs the 0.31 codemods and `generate`, sets `tables: true` and `sharedFunctions: true`, starts the copy's local Supabase stack, loads its schema files with `supabase db schema declarative sync` and runs `permdock rls verify --shadow` and better-supabase's doctor against it. It writes `scripts/reference-app-dry-run.json`, which git ignores because it describes the copied app; the figures below that come from it are the ones about PermDock's own helpers and checks. Without the app's checkout the script reads the fixture only, says so and exits 1.
 
 The run checks that `rls verify --shadow` finds the schema files and the database in agreement, and that BS428, BS429 and BS430 accept the `tenant` tables and the shared functions. better-supabase 0.85.0 matched the provider's `permitted_{scope}_ids_by_permission({permission})` template against `pg_policies.qual`, which Postgres stores with a cast, as `permitted_organization_ids_by_permission('asset.read'::text)`; the pattern expected `)` after the literal and found `::text`, so BS428 reported every `tenant` table until better-supabase reads the cast ([request](https://github.com/ScaleDockHQ/permdock/blob/main/docs/agents/better-supabase-requests.md)). The dry run found two PermDock faults, both fixed: `rls.tableReads` kept a table a later migration drops or renames, which BS428 reported as `the database has no such table`, and `permdock rls verify --shadow` looked for `supabase/schemas` in the package directory, so it found no file in a monorepo whose `supabase/` sits at the root.
 
@@ -236,7 +236,7 @@ An earlier run on the same machine, with other processes busy, gave round trips 
 
 ### 0.33 against 0.32
 
-Same machine, versions and fixture as above. The numbers come from `scripts/reference-app-latency.json`, `scripts/reference-app-dry-run.json`, the integration tests and the changesets named in the last column.
+Same machine, versions and fixture as above. The numbers come from `scripts/reference-app-latency.json`, a local run of `scripts/reference-app-dry-run.ts` (its report is not committed), the integration tests and the changesets named in the last column.
 
 | Measurement                                                                  | 0.32              | 0.33                                   | Source                                 |
 | ---------------------------------------------------------------------------- | ----------------- | -------------------------------------- | -------------------------------------- |

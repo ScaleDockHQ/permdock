@@ -98,3 +98,6 @@ tests/bundle/tmp/
 
 # SWC plugin cache written by the workflow build
 .swc/
+
+# `scripts/reference-app-dry-run.ts` report: regenerated locally, describes the copied app
+scripts/reference-app-dry-run.json

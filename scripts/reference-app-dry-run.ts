@@ -27,15 +27,15 @@ import { runStack } from "./reference-app-stack.ts";
  * points `better-supabase` at another build, which is how a check runs against
  * a newer doctor than the catalog pin. It runs `codemod 0.31`, `codemod config
  * --prune`, `codemod bsb-access-tags` and `codemod bsb-action-keys` on the copy
- * and writes `scripts/reference-app-dry-run.json`: config lines per section,
- * the generated SQL diff, `rls report` totals, `rls.tableReads` counts per rule
- * with the table list and the reason of each `form` table, PD128 and
- * better-supabase BS409, BS428 and BS429, each before and after. `--stack`
- * starts the copy's Supabase stack, loads its schema files and adds `rls verify
- * --shadow` and the doctors BS409, BS428, BS429 and BS430 against it
- * (`scripts/reference-app-stack.ts`). Build `permdock` first. Without the
- * reference app's checkout it reads `tests/integration/fixtures/reference-app`
- * and says so in `source`.
+ * and writes `scripts/reference-app-dry-run.json` (git-ignored, never
+ * committed): config lines per section, the generated SQL diff, `rls report`
+ * totals, `rls.tableReads` counts per rule with the table list and the reason
+ * of each `form` table, PD128 and better-supabase BS409, BS428 and BS429, each
+ * before and after. `--stack` starts the copy's Supabase stack, loads its
+ * schema files and adds `rls verify --shadow` and the doctors BS409, BS428,
+ * BS429 and BS430 against it (`scripts/reference-app-stack.ts`). Build
+ * `permdock` first. Without the reference app's checkout it reads
+ * `tests/integration/fixtures/reference-app` and says so in `source`.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = join(ROOT, "packages", "permdock");
