@@ -13,6 +13,7 @@ import type {
   Snapshot,
 } from "./snapshot-types.ts";
 import type { Membership } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 import type { Role } from "./vocabulary.ts";
 
 import { boundedGet } from "./bounded-map.ts";
@@ -35,7 +36,7 @@ import {
 } from "./may-use.ts";
 import { listPermissions } from "./permission-registry.ts";
 import { rowIdOf } from "./row-pair.ts";
-import { normalizeMemberships, scopeList } from "./scopes.ts";
+import { normalizeMemberships, resolveScope, scopeList } from "./scopes.ts";
 import { compactSnapshot, expandSnapshot } from "./snapshot-compact.ts";
 import { evaluateSnapshot, whereFromSnapshot } from "./snapshot-evaluate.ts";
 import { snapshotReads } from "./snapshot-reads.ts";
@@ -60,7 +61,10 @@ function resourceRef(
 
 interface FromSnapshotOptions {
   readonly tenant?: string;
+  /** The instance of the second scope, as `within` with that scope's name. */
   readonly team?: string;
+  /** One instance of a declared non-root scope, as `permdock.within` selects. */
+  readonly within?: Within;
   /** The `clientBundle(policy)` of a snapshot built with `omitStatic`. */
   readonly bundle?: ClientBundle;
   /**
@@ -69,6 +73,33 @@ interface FromSnapshotOptions {
    * nothing.
    */
   readonly customRoles?: readonly CustomRoleRecord[];
+}
+
+/**
+ * The selection of `within(scope, id)`, with an alias resolved against the
+ * scopes the snapshot lists. A name it does not list matches no membership.
+ */
+function selectionOf(
+  snapshot: ExpandedSnapshot,
+  scope: string,
+  id: string,
+): Within {
+  return Object.freeze({
+    scope: resolveScope(scopeList(snapshot.scopes), scope) ?? scope,
+    id,
+  });
+}
+
+function withinOf(
+  snapshot: ExpandedSnapshot,
+  options: FromSnapshotOptions,
+): Within | undefined {
+  return (
+    options.within ??
+    (options.team === undefined
+      ? undefined
+      : selectionOf(snapshot, "team", options.team))
+  );
 }
 
 export function fromSnapshot(
@@ -95,14 +126,21 @@ function scopedInstance(
   options: FromSnapshotOptions,
 ): PermDock {
   const subject = subjectFromSnapshot(snapshot, options.tenant);
-  const team = options.team;
+  const within = withinOf(snapshot, options);
 
   const run = (
     permission: Permission,
     data?: unknown,
     decideOptions: DecideOptions = {},
   ): Decision =>
-    evaluateSnapshot(snapshot, subject, permission, data, team, decideOptions);
+    evaluateSnapshot(
+      snapshot,
+      subject,
+      permission,
+      data,
+      within,
+      decideOptions,
+    );
 
   // SAFETY: one implementation serves every PermDock['decide'] overload; all return a Decision.
   const decide = ((
@@ -124,7 +162,7 @@ function scopedInstance(
           subject,
           permission,
           data,
-          team,
+          within,
           decideOptions ?? {},
           true,
         ).outcome === "granted"
@@ -247,7 +285,7 @@ function scopedInstance(
         snapshot,
         subjectInTenant(subject, whereOptions?.tenant),
         permission,
-        team,
+        within,
       );
     },
     actions(resource, data, decideOptions) {
@@ -324,11 +362,23 @@ function scopedInstance(
           snapshot,
           compact({
             tenant: id,
-            team,
+            within,
             bundle: options.bundle,
             customRoles: options.customRoles,
           }),
         ),
+      );
+    },
+    within(scope: string, id: string): PermDock {
+      return scopedInstance(
+        wire,
+        snapshot,
+        compact({
+          tenant: options.tenant,
+          within: selectionOf(snapshot, scope, id),
+          bundle: options.bundle,
+          customRoles: options.customRoles,
+        }),
       );
     },
     team(id: string): PermDock {
@@ -337,7 +387,7 @@ function scopedInstance(
         snapshot,
         compact({
           tenant: options.tenant,
-          team: id,
+          within: selectionOf(snapshot, "team", id),
           bundle: options.bundle,
           customRoles: options.customRoles,
         }),

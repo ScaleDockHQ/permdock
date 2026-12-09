@@ -193,6 +193,24 @@ The RLS generator then writes `<schema>.permitted_environment_ids(p_grant text) 
 | `type`      | `uuid` in the `supabase` dialect, else `text`      |
 | `scope`     | The policy's root scope                            |
 
+A table whose parent knows the scope only through another parent takes a list, nearest parent first. Invoices of customers of sites of a branch:
+
+```ts
+rls: {
+  tables: {
+    invoice: {
+      table: 'invoices',
+      via: [
+        { table: 'customers', column: 'site_id', key: 'customer_id' }, // invoices.customer_id -> customers.id
+        { table: 'sites', column: 'branch_id', scope: 'branch' }, // customers.site_id -> sites.id, sites.branch_id is the scope
+      ],
+    },
+  },
+}
+```
+
+Each hop's `column` holds the next hop's id, and the last hop's holds the scope instance id. `key` belongs to the first hop and `scope` to the last; a list may have one to four hops and may visit a table once. The generator writes one helper per parent, the last first: `permitted_site_ids(p_grant)` selects the sites whose `branch_id` is in `permitted_branch_ids(p_grant)`, `permitted_customer_ids(p_grant)` the customers whose `site_id` is in `permitted_site_ids(p_grant)`, and the policies filter `customer_id = any(array(select permitted_customer_ids('invoice.read')))`. Every helper is uncorrelated and `stable security definer`, so the chain runs once per statement as an InitPlan (`pnpm rls-bench` asserts it), and the caller needs no read on any parent. Doctor `PD105` and the index suggestions cover each hop's column. A helper name is shared by every resource that goes through the same parent, so two chains through one table must continue the same way; one that does not is refused.
+
 The helper is named after the parent table with the plural dropped (`environments` gives `permitted_environment_ids`). Two resources may share a parent; two parents that give the same name are refused. A grant at a scope other than `via.scope` is refused. The in-process side needs no second mapping: the row carries its scope id, loaded through the relation the resource already declares. For a scope with its own membership and role grants, declare a nested scope instead ([Scopes](/docs/concepts/scopes#tables-reached-through-a-parent)).
 
 ### Row helpers

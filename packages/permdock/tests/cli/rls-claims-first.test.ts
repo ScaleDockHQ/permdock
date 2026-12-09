@@ -757,7 +757,17 @@ describe("claims first helper branches", () => {
       column: "org_id",
       id: "id",
       type: "uuid",
-    };
+      hops: [
+        {
+          helper: "permitted_org_ids",
+          table: "public.projects",
+          column: "org_id",
+          id: "id",
+          type: "uuid",
+          next: { kind: "scope", scope: "org" },
+        },
+      ],
+    } as const;
     const sql = helpers({
       vias: { first: via, second: { ...via, table: "public.tasks" } },
     });

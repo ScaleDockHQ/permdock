@@ -124,33 +124,45 @@ export function accessSql(
 }
 
 /**
- * `permitted_<parent>_ids(p_grant)` for each \`rls.tables\` \`via\`: the parent
- * rows whose scope instance the grant reaches. \`security definer\`, so the
- * caller needs no read on the parent, and called uncorrelated like
+ * `permitted_<parent>_ids(p_grant)` for each parent of each \`rls.tables\`
+ * \`via\`: the parent rows whose scope instance the grant reaches, through the
+ * next parent when there are several hops. \`security definer\`, so the caller
+ * needs no read on the parent, and called uncorrelated like
  * \`permitted_<scope>_ids\`.
  */
 function viaHelpersSql(ctx: RlsSqlContext, anonExecute: boolean): string[] {
   const done = new Set<string>();
   const chunks: string[] = [];
   for (const via of Object.values(ctx.vias ?? {})) {
-    if (done.has(via.helper)) {
-      continue;
-    }
-    done.add(via.helper);
-    chunks.push(
-      `-- rows of ${via.table} whose ${via.column} is a ${via.scope} the grant reaches
+    // The last hop first: a SQL function must find the one it calls.
+    for (const hop of via.hops.toReversed()) {
+      if (done.has(hop.helper)) {
+        continue;
+      }
+      done.add(hop.helper);
+      const reaches =
+        hop.next.kind === "scope"
+          ? `a ${hop.next.scope} the grant reaches`
+          : `a row ${hop.next.helper} returns`;
+      const inner =
+        hop.next.kind === "scope"
+          ? permittedIdsHelper(hop.next.scope)
+          : hop.next.helper;
+      chunks.push(
+        `-- rows of ${hop.table} whose ${hop.column} is ${reaches}
 ${helperFunction(
   ctx,
-  via.helper,
-  `setof ${via.type}`,
+  hop.helper,
+  `setof ${hop.type}`,
   sqlBody(
-    `  select p.${quoteIdent(via.id)}
-  from ${quoteQualified(via.table)} p
-  where p.${quoteIdent(via.column)} = any(array(select ${qualified(ctx, permittedIdsHelper(via.scope))}(p_grant)))`,
+    `  select p.${quoteIdent(hop.id)}
+  from ${quoteQualified(hop.table)} p
+  where p.${quoteIdent(hop.column)} = any(array(select ${qualified(ctx, inner)}(p_grant)))`,
   ),
   anonExecute,
 )}`,
-    );
+      );
+    }
   }
   return chunks;
 }

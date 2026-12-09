@@ -37,6 +37,8 @@ export function wrapPermDock<V extends PolicyVocabulary = PolicyVocabulary>(
       decideAllWith(replaced.decide, checks, options),
     tenant: (id: string): PermDock<V> => wrap(permdock.tenant(id)),
     team: (id: string): PermDock<V> => wrap(permdock.team(id)),
+    within: (scope: string, id: string): PermDock<V> =>
+      wrap(permdock.within(scope, id)),
     derive: async (
       options: Parameters<PermDock<V>["derive"]>[0],
     ): Promise<PermDock<V>> => wrap(await permdock.derive(options)),

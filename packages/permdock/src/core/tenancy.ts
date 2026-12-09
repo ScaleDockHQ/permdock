@@ -141,22 +141,31 @@ export function resolveActiveTenant(
 }
 
 /**
- * `permdock.team(id)`: only memberships inside that instance of the second
- * scope.
+ * One instance of a declared non-root scope that `permdock.within(scope, id)`
+ * (and `team(id)`, for the second scope) selected.
  */
-export function inTeam(
+export type Within = { readonly scope: string; readonly id: string };
+
+/**
+ * `permdock.within(scope, id)`: only memberships inside that instance, which
+ * are the memberships of `scope` with that id and those of a scope below it
+ * whose `within` names it. A scope the policy does not declare, the root scope
+ * and a managing scope select nothing, so the instance holds nothing.
+ */
+export function inWithin(
   membership: Membership,
   scopes: readonly Scope[],
-  team: string | undefined,
+  within: Within | undefined,
 ): boolean {
-  if (team === undefined) {
+  if (within === undefined) {
     return true;
   }
-  const second = scopes[1];
+  const selected = findScope(scopes, within.scope);
   return (
-    second !== undefined &&
-    second.manages === undefined &&
-    scopeIdOf(membership, second.name) === team
+    selected !== undefined &&
+    selected.name !== rootScope(scopes) &&
+    selected.manages === undefined &&
+    scopeIdOf(membership, selected.name) === within.id
   );
 }
 
@@ -287,21 +296,21 @@ export function rowInScope(
 
 /**
  * Whether a membership answers an instance check for `row`: any membership with
- * a row object, otherwise only the first scope or the instance of the second
- * scope that `team(id)` selected.
+ * a row object, otherwise only the first scope or a membership of the scope
+ * whose instance `within(scope, id)` selected.
  */
 export function nestedAppliesWithoutRow(
   membership: Membership,
   scopes: readonly Scope[],
   row: unknown,
-  team: string | undefined,
+  within: Within | undefined,
 ): boolean {
   if (row !== null && typeof row === "object") {
     return true;
   }
   return (
     membership.scope === rootScope(scopes) ||
-    (team !== undefined && membership.scope === scopes[1]?.name)
+    (within !== undefined && membership.scope === within.scope)
   );
 }
 
@@ -385,7 +394,7 @@ export function matchScopedMembership(
   now: number,
   rolesOf: (membership: Membership) => readonly string[] = (membership) =>
     membership.roles,
-  team?: string,
+  within?: Within,
   walk?: ResourceRoleWalk,
   instance = false,
   only?: string,
@@ -430,7 +439,7 @@ export function matchScopedMembership(
       if (
         !declared ||
         membership.scope !== scope ||
-        !inTeam(membership, scopes, team)
+        !inWithin(membership, scopes, within)
       ) {
         continue;
       }
@@ -444,7 +453,10 @@ export function matchScopedMembership(
           principal.unheldTenant === undefined;
         continue;
       }
-      if (instance && !nestedAppliesWithoutRow(membership, scopes, row, team)) {
+      if (
+        instance &&
+        !nestedAppliesWithoutRow(membership, scopes, row, within)
+      ) {
         sawWrongScope = true;
         continue;
       }

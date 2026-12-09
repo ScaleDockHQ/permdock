@@ -7,6 +7,7 @@ import type {
   SnapshotTenants,
 } from "./snapshot-types.ts";
 import type { CustomRole, Membership, Principal, Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 import type { Instant } from "./time.ts";
 
 import { compactWithBundle } from "./client-bundle.ts";
@@ -15,9 +16,9 @@ import { withoutCustomGrants } from "./custom-role-record.ts";
 import { freezeDeep } from "./freeze.ts";
 import { snapshotOf } from "./instance-snapshot.ts";
 import { resolveSubject } from "./resolve-subject.ts";
-import { scopeList } from "./scopes.ts";
+import { resolveScope, scopeList } from "./scopes.ts";
 import { compactSnapshot } from "./snapshot-compact.ts";
-import { tenantsOf } from "./tenancy.ts";
+import { inWithin, tenantsOf } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 import { nowSeconds } from "./time.ts";
 
@@ -39,6 +40,13 @@ export type SnapshotForOptions = {
    * `assignable`.
    */
   readonly assignable?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Keeps only the memberships inside one instance of a declared non-root
+   * scope, as `permdock.within(scope, id)` selects it: the snapshot is smaller
+   * and a client holds nothing outside it. A scope the policy does not declare
+   * keeps no membership. The client still selects with `within`.
+   */
+  readonly within?: { readonly scope: string; readonly id: string };
   /** Plans of the active tenant; replaces `principal.plans`. */
   readonly plans?: readonly string[];
   readonly include?: SnapshotInclude;
@@ -70,6 +78,32 @@ function withPlans(
       principal: compact<Principal>({
         ...subject.principal,
         plans: [...plans],
+      }),
+    }),
+  );
+}
+
+function withWithin(
+  policy: { readonly scopes: Policy["scopes"] },
+  subject: Subject,
+  selected: SnapshotForOptions["within"],
+): Subject {
+  if (selected === undefined || subject.principal === null) {
+    return subject;
+  }
+  const scopes = scopeList(policy.scopes);
+  const within: Within = {
+    scope: resolveScope(scopes, selected.scope) ?? selected.scope,
+    id: selected.id,
+  };
+  return freezeDeep(
+    compact<Subject>({
+      ...subject,
+      principal: compact<Principal>({
+        ...subject.principal,
+        memberships: (subject.principal.memberships ?? []).filter(
+          (membership) => inWithin(membership, scopes, within),
+        ),
       }),
     }),
   );
@@ -139,7 +173,11 @@ export function expandedSnapshotFor<
       "PermDock: snapshotFor() needs synchronous subject and context mappers. Resolve async data first and pass it as a Subject, or use (await getPermDock(...)).snapshot().",
     );
   }
-  const subject = withPlans(resolved, options.plans);
+  const subject = withWithin(
+    policy,
+    withPlans(resolved, options.plans),
+    options.within,
+  );
   // SAFETY: the generic policy's scopes are the same runtime list as the erased Policy's.
   const tenants = new Set(
     tenantsOf(subject.principal, scopeList(policy.scopes as Policy["scopes"])),

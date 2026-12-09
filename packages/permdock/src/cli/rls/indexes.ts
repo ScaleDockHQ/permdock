@@ -101,6 +101,12 @@ export function indexTargets(
   for (const { table, column } of rowColumns) {
     add(table, [column]);
   }
+  // Each hop's helper filters its parent on `column`.
+  for (const via of Object.values(ctx.vias ?? {})) {
+    for (const hop of via.hops) {
+      add(hop.table, [hop.column]);
+    }
+  }
   for (const scope of ctx.scopes) {
     const mapped = scopeTable(ctx, scope.name);
     if (mapped !== undefined) {

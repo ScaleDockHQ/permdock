@@ -261,6 +261,16 @@ describe("rls.tables via scope", () => {
     column: "id",
     id: "id",
     type: "uuid",
+    hops: [
+      {
+        helper: "permitted_customer_ids",
+        table: "public.customers",
+        column: "id",
+        id: "id",
+        type: "uuid",
+        next: { kind: "scope", scope: "customer" },
+      },
+    ],
   } as const;
 
   it("rejects a role granted at another scope than the via reaches", () => {

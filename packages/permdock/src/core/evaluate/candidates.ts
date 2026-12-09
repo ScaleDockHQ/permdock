@@ -34,7 +34,7 @@ import { expandRoleNames } from "../role-loading.ts";
 import { customRoleOwnerOf } from "../scopes.ts";
 import { isSupportForbidden, supportForbidDeny } from "../support-tenant.ts";
 import {
-  inTeam,
+  inWithin,
   isMembershipExpired,
   matchScopedMembership,
 } from "../tenancy.ts";
@@ -136,7 +136,7 @@ function holdsCustom(state: EvaluationState, custom: CustomRole): boolean {
     ? holdsGlobalCustomRole(state.subject.principal?.roles ?? [], custom)
     : (state.subject.principal?.memberships ?? []).some(
         (membership) =>
-          inTeam(membership, state.scopes, state.env.team) &&
+          inWithin(membership, state.scopes, state.env.within) &&
           holdsCustomRole(membership, custom, state.scopes),
       );
 }
@@ -207,7 +207,7 @@ function roleScope(
             ? [custom.name]
             : [];
         },
-        state.env.team,
+        state.env.within,
         state.walkRole,
         permission.kind === "instance",
         state.options.scope,
@@ -241,7 +241,7 @@ function granteeOf(
       (membership) =>
         membership.via === grant.viaOnly &&
         !isMembershipExpired(membership, now) &&
-        inTeam(membership, state.scopes, state.env.team),
+        inWithin(membership, state.scopes, state.env.within),
     )
   ) {
     skip(state.tracer, grant, permission.key, "via-only");

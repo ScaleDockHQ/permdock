@@ -7,6 +7,7 @@ import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type { RelationCache, RelationReader } from "./relations.ts";
 import type { Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 /**
  * What a feature function needs from a server instance beyond its public
@@ -21,7 +22,7 @@ export type InstanceInternals = {
   readonly policy: Policy;
   readonly subject: Subject;
   readonly env: InstanceEnv;
-  readonly team: string | undefined;
+  readonly within: Within | undefined;
   readonly customGrants: readonly CustomGrant[];
   readonly relations: RelationReader;
   readonly relationCache: RelationCache;

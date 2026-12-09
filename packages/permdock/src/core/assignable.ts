@@ -196,7 +196,7 @@ export function assignableIn(
     sink: undefined,
     limits: undefined,
     limitCache: new Map(),
-    team: undefined,
+    within: undefined,
   };
   const manage =
     heldNames.some((name) => roleMeta(policy, name)?.manageRoles === true) ||

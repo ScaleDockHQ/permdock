@@ -1,6 +1,7 @@
 import type { CustomRoleLookup } from "./custom-roles.ts";
 import type { HeldSlot } from "./evaluate/state.ts";
 import type { Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 import { boundedGet } from "./bounded-map.ts";
 
@@ -37,9 +38,15 @@ export function sharedFor(
 
 export function teamShared(
   shared: InstanceShared,
-  team: string | undefined,
+  within: Within | undefined,
 ): TeamShared {
-  return boundedGet(shared.teams, team, () => ({ held: new WeakMap() }));
+  return boundedGet(
+    shared.teams,
+    within === undefined
+      ? undefined
+      : JSON.stringify([within.scope, within.id]),
+    () => ({ held: new WeakMap() }),
+  );
 }
 
 /** The slot of `subject`, which the caller guarantees is frozen. */
