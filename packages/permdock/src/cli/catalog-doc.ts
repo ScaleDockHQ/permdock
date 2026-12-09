@@ -105,6 +105,10 @@ export function buildCatalog(
           getResource(tree, leaf.resource)?.orderedLevels === true
             ? (true as const)
             : undefined,
+        qualifier:
+          leaf.kind === "instance"
+            ? getResource(tree, leaf.resource)?.qualifier?.field
+            : undefined,
         hostable: hostable.has(leaf.key) ? (true as const) : undefined,
         answers:
           leaf.meta.answers === undefined || leaf.meta.answers.length === 0

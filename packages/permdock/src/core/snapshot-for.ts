@@ -1,6 +1,7 @@
 import type { AuthEvent } from "./event-types.ts";
 import type { SnapshotInclude } from "./instance-snapshot.ts";
 import type { Policy, PolicyVocabulary } from "./policy-types.ts";
+import type { QualifierCheck } from "./qualifiers.ts";
 import type {
   ExpandedSnapshot,
   Snapshot,
@@ -15,6 +16,7 @@ import { compact } from "./compact.ts";
 import { withoutCustomGrants } from "./custom-role-record.ts";
 import { freezeDeep } from "./freeze.ts";
 import { snapshotOf } from "./instance-snapshot.ts";
+import { markQualifiers } from "./qualifiers.ts";
 import { resolveSubject } from "./resolve-subject.ts";
 import { resolveScope, scopeList } from "./scopes.ts";
 import { compactSnapshot } from "./snapshot-compact.ts";
@@ -35,6 +37,12 @@ export type SnapshotForOptions = {
    * stays inline.
    */
   readonly customRoles?: readonly CustomRole[];
+  /**
+   * Which qualifier values of `customRoles` are known; without it every
+   * qualified grant is dropped as `unknown-qualifier`. Pass the same check to
+   * `customRoleRecord`.
+   */
+  readonly qualifiers?: QualifierCheck;
   /**
    * Per tenant, the role names `CustomRoleSource.assignable` returns; narrows
    * `assignable`.
@@ -130,13 +138,24 @@ export function snapshotFor<
       `PermDock: snapshotFor() writes snapshot wire version 3 only, got v: ${String(version)}`,
     );
   }
-  const full = expandedSnapshotFor(policy, user, options);
   // SAFETY: the generics only type the caller's side; the records read the erased policy.
   const erased = policy as unknown as Policy;
+  const checked: SnapshotForOptions =
+    options.qualifiers === undefined || options.customRoles === undefined
+      ? options
+      : {
+          ...options,
+          customRoles: markQualifiers(
+            erased,
+            options.customRoles,
+            options.qualifiers,
+          ),
+        };
+  const full = expandedSnapshotFor(policy, user, checked);
   const { snapshot: expanded, custom } = withoutCustomGrants(
     erased,
     full,
-    options.customRoles ?? [],
+    checked.customRoles ?? [],
   );
   return options.omitStatic === true
     ? compactWithBundle(erased, expanded, custom)

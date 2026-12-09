@@ -388,6 +388,15 @@ export type RlsConfig = {
    */
   readonly customRoles?: boolean | RlsCustomRolesConfig;
   /**
+   * Per qualified resource (`resource(…, { qualifier })`), the table of its
+   * known values, such as the tenant's object types: `table`, its value
+   * `column`, and the `tenant` column when values belong to one tenant. A
+   * qualified custom-role grant reaches a row only while its value is in the
+   * table. Needed for each qualified resource when `customRoles` is on, in
+   * `database` mode.
+   */
+  readonly qualifiers?: Readonly<Record<string, RlsQualifierTable>>;
+  /**
    * Triggers the application owns on tables `generate` creates, by table name
    * without the schema (`custom_role_permissions`): written after the tables,
    * each as `drop trigger if exists` and `create trigger`.
@@ -705,4 +714,17 @@ export type RlsTenantAuthentication = {
     /** `text[]`: issuers the token's `iss` must be one of, or null. */
     readonly sso?: string;
   };
+};
+
+/** `rls.qualifiers.<resource>`: the table of a qualified resource's values. */
+export type RlsQualifierTable = {
+  /** Schema-qualified table, such as `public.custom_object_types`. */
+  readonly table: string;
+  /** The column holding the value a grant names. */
+  readonly column: string;
+  /**
+   * The column holding the value's tenant; absent for values every tenant
+   * shares.
+   */
+  readonly tenant?: string;
 };

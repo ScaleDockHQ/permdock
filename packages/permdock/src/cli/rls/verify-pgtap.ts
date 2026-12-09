@@ -247,11 +247,17 @@ export function customRoleRows(
       continue;
     }
     for (const grant of role.grants ?? []) {
+      const narrowing =
+        grant.level === undefined
+          ? grant.qualifier === undefined
+            ? undefined
+            : (["qualifier", grant.qualifier] as const)
+          : (["level", grant.level] as const);
       rows.push({
         sql:
-          grant.level === undefined
+          narrowing === undefined
             ? `insert into ${table("custom_role_permissions")} (tenant_id, scope, scope_id, role, permission, effect) values ($1, $2, $3, $4, $5, $6) on conflict do nothing`
-            : `insert into ${table("custom_role_permissions")} (tenant_id, scope, scope_id, role, permission, effect, level) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing`,
+            : `insert into ${table("custom_role_permissions")} (tenant_id, scope, scope_id, role, permission, effect, ${narrowing[0]}) values ($1, $2, $3, $4, $5, $6, $7) on conflict do nothing`,
         values: [
           role.tenant ?? null,
           at.scope,
@@ -259,7 +265,7 @@ export function customRoleRows(
           role.name,
           grant.permission,
           grant.effect ?? "allow",
-          ...(grant.level === undefined ? [] : [grant.level]),
+          ...(narrowing === undefined ? [] : [narrowing[1]]),
         ],
       });
     }

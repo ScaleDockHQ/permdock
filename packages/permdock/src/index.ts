@@ -338,7 +338,17 @@ export {
   validateCustomRole,
 } from "./core/custom-roles.ts";
 export { decideCustomRole } from "./core/decide-custom-role.ts";
-export type { CustomRoleDecision } from "./core/decide-custom-role.ts";
+export type {
+  CustomRoleDecision,
+  DecideCustomRoleOptions,
+} from "./core/decide-custom-role.ts";
+export { memoryQualifierSource } from "./core/qualifiers.ts";
+export type {
+  MemoryQualifierValues,
+  QualifierCheck,
+  QualifierQuery,
+  QualifierSource,
+} from "./core/qualifiers.ts";
 export { customRoleSource } from "./core/custom-role-source.ts";
 export type {
   CustomRoleReader,
@@ -351,6 +361,7 @@ export type {
   CustomRoleEntry,
   CustomRoleValidation,
   ResolvedCustomRole,
+  ResolveCustomRoleOptions,
   ValidateCustomRoleOptions,
 } from "./core/custom-roles.ts";
 export type { InstanceOptions } from "./core/instance-options.ts";
@@ -409,6 +420,7 @@ export type {
   ResourceLevel,
   ResourceAudit,
   ResourceMeta,
+  ResourceQualifier,
   ResourceXTree,
   ResourceNode,
   ResourceOptions,

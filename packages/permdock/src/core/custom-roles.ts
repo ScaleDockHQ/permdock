@@ -1,6 +1,7 @@
 import type { Condition } from "../conditions/ast.ts";
 import type { RoleGrantee } from "./grantee.ts";
 import type { Grant, Policy } from "./policy-types.ts";
+import type { QualifierCheck } from "./qualifiers.ts";
 import type { Scope } from "./scopes.ts";
 import type { CustomRole, CustomRoleGrant, Membership } from "./subject.ts";
 
@@ -11,7 +12,17 @@ import { sameId } from "./ids.ts";
 import { isForbiddenKey } from "./paths.ts";
 import { formerKeys } from "./permission-leaf.ts";
 import { findPermission } from "./permission-registry.ts";
-import { declaredRoleNames, grantList, levelCondition } from "./policy.ts";
+import {
+  declaredRoleNames,
+  grantList,
+  levelCondition,
+  qualifierField,
+} from "./policy.ts";
+import {
+  QUALIFIER_VALUE,
+  isKnownQualifier,
+  markQualifiers,
+} from "./qualifiers.ts";
 import { soleRole } from "./resolve-index.ts";
 import {
   customRoleOwnerOf,
@@ -25,7 +36,8 @@ export type CustomRoleDropReason =
   | "unknown-permission"
   | "outside-ceiling"
   | "condition-not-allowed"
-  | "unknown-level";
+  | "unknown-level"
+  | "unknown-qualifier";
 
 /**
  * Why part of a custom role was left out: a permission, or an undeclared
@@ -37,6 +49,8 @@ export type CustomRoleDrop =
       readonly reason: CustomRoleDropReason;
       /** The stored level, for `unknown-level`. */
       readonly level?: string;
+      /** The stored qualifier, for `unknown-qualifier`. */
+      readonly qualifier?: string;
     }
   | { readonly role: string; readonly reason: "unknown-role" }
   /**
@@ -92,13 +106,21 @@ const GRANT_KEYS: ReadonlySet<string> = new Set([
   "permission",
   "effect",
   "level",
+  "qualifier",
 ]);
 
+/** One narrowing of an own allow: a level or a qualifier value. */
+type Narrowing = {
+  readonly condition: Condition;
+  readonly level?: string;
+  readonly qualifier?: string;
+};
+
 /**
- * Every level of a permission an own allow reaches: `'all'` for an allow
- * without a level.
+ * Every narrowing of a permission an own allow reaches, keyed `l:<level>` or
+ * `q:<value>`: `'all'` for an allow without one.
  */
-type AllowLevels = "all" | Map<string, Condition>;
+type AllowLevels = "all" | Map<string, Narrowing>;
 
 /** `where` narrowed by a level; the empty level (`{}`) leaves it as is. */
 function andWhere(
@@ -132,16 +154,39 @@ export function leveled(
   level: string,
   condition: Condition,
 ): Grant {
+  return narrowed(grant, { condition, level });
+}
+
+/** A ceiling grant narrowed by a level or a qualifier, and marked with it. */
+function narrowed(grant: Grant, narrowing: Narrowing): Grant {
+  const { condition } = narrowing;
   const where = andWhere(grant.where, condition);
   const check =
     grant.check === undefined ? undefined : andWhere(grant.check, condition);
   return freezeDeep({
     ...grant,
-    level,
+    ...(narrowing.level === undefined ? {} : { level: narrowing.level }),
+    ...(narrowing.qualifier === undefined
+      ? {}
+      : { qualifier: narrowing.qualifier }),
     ...(where === undefined ? {} : { where }),
     ...(check === undefined ? {} : { check }),
   });
 }
+
+/** The condition a qualifier value ANDs into a grant: `<field> = <value>`. */
+function qualifierCondition(field: string, value: string): Condition {
+  return { op: "eq", field, value };
+}
+
+export type ResolveCustomRoleOptions = {
+  /**
+   * Which qualifier values are known. Without it, every qualified grant is
+   * dropped as `unknown-qualifier`; `getPermDock` checks them against its
+   * `QualifierSource` instead.
+   */
+  readonly qualifiers?: QualifierCheck;
+};
 
 /** The named scope a custom-role ceiling is keyed by. */
 export type CeilingScope = string;
@@ -281,8 +326,13 @@ function retarget(grant: Grant, role: CustomRole, scope: CeilingScope): Grant {
  */
 export function resolveCustomRole(
   policy: Policy,
-  role: CustomRole,
+  input: CustomRole,
+  options: ResolveCustomRoleOptions = {},
 ): ResolvedCustomRole {
+  const role =
+    options.qualifiers === undefined
+      ? input
+      : (markQualifiers(policy, [input], options.qualifiers)[0] ?? input);
   const scope = customRoleScope(role, scopeList(policy.scopes));
   if (scope === undefined) {
     return freezeDeep({ grants: [], dropped: [], renamed: [] });
@@ -299,7 +349,7 @@ export function resolveCustomRole(
     const id =
       "role" in entry
         ? `role:${entry.role}`
-        : `${entry.reason}:${entry.permission}`;
+        : `${entry.reason}:${entry.permission}${entry.qualifier === undefined ? "" : `@${entry.qualifier}`}`;
     if (!seen.has(id)) {
       seen.add(id);
       dropped.push(entry);
@@ -350,6 +400,7 @@ export function resolveCustomRole(
       readonly permission?: unknown;
       readonly effect?: unknown;
       readonly level?: unknown;
+      readonly qualifier?: unknown;
     };
     const raw = entry.permission;
     const key = typeof raw === "string" ? currentKey(policy, raw) : undefined;
@@ -363,10 +414,12 @@ export function resolveCustomRole(
     const effect = entry.effect ?? "allow";
     const extra = Object.keys(entry).some((name) => !GRANT_KEYS.has(name));
     const level = entry.level;
+    const qualifier = entry.qualifier;
     if (
       extra ||
       (effect !== "allow" && effect !== "deny") ||
-      (effect === "deny" && level !== undefined)
+      (effect === "deny" && (level !== undefined || qualifier !== undefined)) ||
+      (level !== undefined && qualifier !== undefined)
     ) {
       drop({ permission: key, reason: "condition-not-allowed" });
       // A malformed entry can only narrow: it still removes the permission.
@@ -377,7 +430,43 @@ export function resolveCustomRole(
       denyKeys.add(key);
       continue;
     }
-    let narrowing: readonly [string, Condition] | undefined;
+    let narrowing: readonly [string, Narrowing] | undefined;
+    if (qualifier !== undefined) {
+      const leaf = findPermission(policy.permissions, key);
+      const field =
+        leaf?.kind === "instance"
+          ? qualifierField(policy, leaf.resource)
+          : undefined;
+      // oxlint-disable-next-line typescript/no-base-to-string -- reports the rejected value as written
+      const written = String(qualifier);
+      if (field === undefined) {
+        drop({
+          permission: key,
+          reason: "unknown-qualifier",
+          qualifier: written,
+        });
+        // A qualifier the resource cannot take never falls back to the wider grant.
+        denyKeys.add(key);
+        continue;
+      }
+      if (
+        typeof qualifier !== "string" ||
+        !QUALIFIER_VALUE.test(qualifier) ||
+        !isKnownQualifier(item)
+      ) {
+        // An unknown value reaches nothing; the role's other grants stay.
+        drop({
+          permission: key,
+          reason: "unknown-qualifier",
+          qualifier: written,
+        });
+        continue;
+      }
+      narrowing = [
+        `q:${qualifier}`,
+        { condition: qualifierCondition(field, qualifier), qualifier },
+      ];
+    }
     if (level !== undefined) {
       const leaf = findPermission(policy.permissions, key);
       const condition =
@@ -395,7 +484,7 @@ export function resolveCustomRole(
         denyKeys.add(key);
         continue;
       }
-      narrowing = [level, condition];
+      narrowing = [`l:${level}`, { condition, level }];
     }
     if (!ceilingKeys.has(key)) {
       drop({ permission: key, reason: "outside-ceiling" });
@@ -435,8 +524,8 @@ export function resolveCustomRole(
         push(grant);
         continue;
       }
-      for (const [level, condition] of levels) {
-        push(leveled(grant, level, condition));
+      for (const narrowing of levels.values()) {
+        push(narrowed(grant, narrowing));
       }
     }
     for (const grant of policy.index.grantsByKey.get(key) ?? []) {
@@ -462,6 +551,8 @@ export type ValidateCustomRoleOptions = {
    * as `name-taken`.
    */
   readonly shared?: readonly CustomRole[];
+  /** See `ResolveCustomRoleOptions.qualifiers`. */
+  readonly qualifiers?: QualifierCheck;
 };
 
 export function validateCustomRole(
@@ -484,7 +575,11 @@ export function validateCustomRole(
       renamed: [],
     });
   }
-  const resolved = resolveCustomRole(policy, role);
+  const resolved = resolveCustomRole(
+    policy,
+    role,
+    options.qualifiers === undefined ? {} : { qualifiers: options.qualifiers },
+  );
   const permissions = [
     ...new Set(
       resolved.grants
@@ -500,20 +595,25 @@ export function validateCustomRole(
   });
 }
 
-/** The outcome of one stored allow entry, `<permission>[@<level>]`. */
+/**
+ * The outcome of one stored allow entry, `<permission>[@<level>]`, or
+ * `<permission>@<qualifier>` on a resource that declares a qualifier.
+ */
 export type CustomRoleEntry =
   | {
       readonly ok: true;
       /** The current key, after a `renamed` key resolves. */
       readonly permission: string;
       readonly level?: string;
+      readonly qualifier?: string;
     }
   | {
       readonly ok: false;
       readonly cause:
         | "unknown-permission"
         | "outside-ceiling"
-        | "unknown-level";
+        | "unknown-level"
+        | "unknown-qualifier";
     };
 
 /**
@@ -524,30 +624,51 @@ export type CustomRoleEntry =
 export function parseCustomRoleEntry(
   policy: Policy,
   entry: string,
-  options: { readonly scope?: string } = {},
+  options: {
+    readonly scope?: string;
+    /** The tenant the entry's qualifier is checked in. */
+    readonly tenant?: string;
+    readonly qualifiers?: QualifierCheck;
+  } = {},
 ): CustomRoleEntry {
   const at = entry.indexOf("@");
   const raw = at === -1 ? entry : entry.slice(0, at);
-  const level = at === -1 ? undefined : entry.slice(at + 1);
-  const checked = validateCustomRole(policy, {
-    name: "entry",
-    tenant: "entry",
-    ...(options.scope === undefined ? {} : { scope: options.scope }),
-    grants: [{ permission: raw, ...(level === undefined ? {} : { level }) }],
-  });
+  const suffix = at === -1 ? undefined : entry.slice(at + 1);
+  const leaf = findPermission(
+    policy.permissions,
+    currentKey(policy, raw) ?? raw,
+  );
+  const qualified =
+    suffix !== undefined &&
+    leaf?.kind === "instance" &&
+    qualifierField(policy, leaf.resource) !== undefined;
+  const narrowing =
+    suffix === undefined
+      ? {}
+      : qualified
+        ? { qualifier: suffix }
+        : { level: suffix };
+  const checked = validateCustomRole(
+    policy,
+    {
+      name: "entry",
+      tenant: options.tenant ?? "entry",
+      ...(options.scope === undefined ? {} : { scope: options.scope }),
+      grants: [{ permission: raw, ...narrowing }],
+    },
+    options.qualifiers === undefined ? {} : { qualifiers: options.qualifiers },
+  );
   const dropped = checked.dropped[0];
   if (dropped !== undefined) {
     const cause =
-      dropped.reason === "unknown-level" || dropped.reason === "outside-ceiling"
+      dropped.reason === "unknown-level" ||
+      dropped.reason === "unknown-qualifier" ||
+      dropped.reason === "outside-ceiling"
         ? dropped.reason
         : "unknown-permission";
     return { ok: false, cause };
   }
-  return {
-    ok: true,
-    permission: checked.renamed[0]?.to ?? raw,
-    ...(level === undefined ? {} : { level }),
-  };
+  return { ok: true, permission: checked.renamed[0]?.to ?? raw, ...narrowing };
 }
 
 function wellFormed(role: CustomRole): boolean {
@@ -614,6 +735,7 @@ function effectiveCustomRoles(
 export type CustomRoleLookup = CustomRoleNames & {
   readonly grants: readonly CustomGrant[];
   readonly unknownLevels: readonly UnknownLevel[];
+  readonly unknownQualifiers: readonly UnknownQualifier[];
   readonly grantsByKey: ReadonlyMap<string, readonly CustomGrant[]>;
 };
 
@@ -653,6 +775,7 @@ export function indexCustomRoles(
   const declared = declaredRoleNames(policy);
   const grants: CustomGrant[] = [];
   const unknownLevels: UnknownLevel[] = [];
+  const unknownQualifiers: UnknownQualifier[] = [];
   const grantsByKey = new Map<string, CustomGrant[]>();
   const rolesByName = new Map<string, CustomRole[]>();
   for (const role of effectiveCustomRoles(roles)) {
@@ -678,11 +801,19 @@ export function indexCustomRoles(
           level: entry.level ?? "",
         });
       }
+      if ("permission" in entry && entry.reason === "unknown-qualifier") {
+        unknownQualifiers.push({
+          role: role.name,
+          permission: entry.permission,
+          qualifier: entry.qualifier ?? "",
+        });
+      }
     }
   }
   return {
     grants,
     unknownLevels,
+    unknownQualifiers,
     grantsByKey,
     rolesByName,
     expanded: new WeakMap(),
@@ -718,6 +849,16 @@ export type UnknownLevel = {
   readonly role: string;
   readonly permission: string;
   readonly level: string;
+};
+
+/**
+ * A custom role grant whose `qualifier` the `QualifierSource` does not know, or
+ * whose resource declares none, so it grants nothing.
+ */
+export type UnknownQualifier = {
+  readonly role: string;
+  readonly permission: string;
+  readonly qualifier: string;
 };
 
 /** The grants of `roles` that name a level their resource does not declare. */
@@ -872,10 +1013,13 @@ export function customRoleClaim(
         continue;
       }
       const level = grant.level;
+      const qualifier = grant.qualifier;
       entries.push(
         typeof level === "string" && level !== ""
           ? `${keyOf(grant.permission)}@${level}`
-          : keyOf(grant.permission),
+          : typeof qualifier === "string" && qualifier !== ""
+            ? `${keyOf(grant.permission)}@${qualifier}`
+            : keyOf(grant.permission),
       );
     }
     claim[role.name] = entries;

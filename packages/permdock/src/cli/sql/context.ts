@@ -10,6 +10,7 @@ import type {
   RlsDialect,
   RlsMemberships,
   RlsMembershipTable,
+  RlsQualifierTable,
   RlsSuspension,
   RlsTenantAuthentication,
 } from "../types.ts";
@@ -254,6 +255,12 @@ export type RlsSqlContext = {
      */
     readonly levelOrder?: readonly (readonly [string, string, number])[];
     /**
+     * Resources with a `qualifier`: stored allows of their instance permissions
+     * may carry a value (`custom_role_permissions.qualifier`, `key@value` as an
+     * entry), compiled to `<grant key>@<value>`.
+     */
+    readonly qualifiers?: readonly RlsQualifierPlan[];
+    /**
      * The sync triggers (`rls.customRoles.from.sync`) as SQL, built from the
      * legacy tables.
      */
@@ -479,3 +486,14 @@ export function parseMembershipsFlag(
   };
   return { scopes: { tenant } };
 }
+
+/** One qualified resource, as the custom-role SQL compiles it. */
+export type RlsQualifierPlan = {
+  readonly resource: string;
+  /** The row field a value narrows on. */
+  readonly field: string;
+  /** The resource's instance permission keys, sorted. */
+  readonly permissions: readonly string[];
+  /** `rls.qualifiers.<resource>`. */
+  readonly values: RlsQualifierTable;
+};

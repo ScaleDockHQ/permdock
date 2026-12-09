@@ -157,6 +157,7 @@ export {
   testSettingsSource,
   testSubjectResolver,
 } from "./conformance/identity.ts";
+export { testQualifierSource } from "./conformance/qualifiers.ts";
 export {
   jwtFixtureAudience,
   jwtFixtureIssuer,

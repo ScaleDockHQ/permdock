@@ -14,6 +14,7 @@ import {
   hasConditionOp,
   getPermDock,
   memoryCustomRoleSource,
+  memoryQualifierSource,
 } from "../../index.ts";
 import { usageResult } from "../core/errors.ts";
 import { writeFileEnsuringDir } from "../files.ts";
@@ -201,7 +202,12 @@ export async function runRlsVerify(input: {
           policy.resources.get(permission.resource)?.audit,
         ),
       ),
-      { customRoles: memoryCustomRoleSource(customRoles) },
+      {
+        customRoles: memoryCustomRoleSource(customRoles),
+        ...(loaded.qualifiers === undefined
+          ? {}
+          : { qualifiers: memoryQualifierSource(loaded.qualifiers) }),
+      },
     );
     const row = fixtureRow(fixture, permission.kind);
     const rowGranted = canFixture(permdock, permission, row);

@@ -3,6 +3,7 @@ import type {
   PolicyAppDataSchemas,
   PolicyDelegation,
   PolicyLevels,
+  PolicyQualifiers,
 } from "./policy-types.ts";
 
 import { canonicalJson } from "./canonical-json.ts";
@@ -12,6 +13,7 @@ export function canonicalPolicy(
   delegations: readonly PolicyDelegation[],
   levels: PolicyLevels | undefined,
   orderedLevels: readonly string[] = [],
+  qualifiers?: PolicyQualifiers,
 ): string {
   const payload = canonicalGrants(grants);
   const withDelegations =
@@ -22,9 +24,13 @@ export function canonicalPolicy(
     levels === undefined
       ? withDelegations
       : `${withDelegations}\nlevels:${canonicalJson(levels)}`;
-  return orderedLevels.length === 0
-    ? withLevels
-    : `${withLevels}\norderedLevels:${JSON.stringify(orderedLevels)}`;
+  const withOrder =
+    orderedLevels.length === 0
+      ? withLevels
+      : `${withLevels}\norderedLevels:${JSON.stringify(orderedLevels)}`;
+  return qualifiers === undefined
+    ? withOrder
+    : `${withOrder}\nqualifiers:${canonicalJson(qualifiers)}`;
 }
 
 function canonicalGrants(grants: readonly Grant[]): string {

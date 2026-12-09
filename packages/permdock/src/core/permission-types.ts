@@ -291,6 +291,15 @@ export type ResourceOptions<
    */
   readonly orderedLevels?: true;
   /**
+   * The field that holds a data-defined record type, such as `objectType` on a
+   * generic custom-record table. A custom-role grant may then carry `qualifier:
+   * "<value>"`, which ANDs `<field> = <value>` into the ceiling grant it
+   * inherits. Values are data, checked against a `QualifierSource`; the
+   * permission stays a code reference. Needs instance actions; a resource with
+   * a qualifier declares no `levels`.
+   */
+  readonly qualifier?: ResourceQualifier;
+  /**
    * Display text and app data for the resource; carried to the catalog, never
    * read in evaluation.
    */
@@ -319,6 +328,9 @@ export type ResourceAudit = {
  * checked by `definePolicy`.
  */
 export type ResourceLevel = Readonly<Record<string, unknown>>;
+
+/** `resource(…, { qualifier })`: the field a qualified grant narrows on. */
+export type ResourceQualifier = { readonly field: string };
 
 export type ResourceInit<
   T = unknown,
@@ -355,6 +367,8 @@ export type ResourceNode<T = unknown> = {
   readonly levels?: Readonly<Record<string, ResourceLevel>>;
   /** Set when the resource declares `orderedLevels: true`. */
   readonly orderedLevels?: true;
+  /** Set when the resource declares a `qualifier`. */
+  readonly qualifier?: ResourceQualifier;
   /** The resource's `meta`, when it declares one. */
   readonly meta?: ResourceMeta;
   /** Set when the resource declares `audit`. */

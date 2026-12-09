@@ -296,6 +296,9 @@
           "orderedLevels": {
             "const": true
           },
+          "qualifier": {
+            "type": "string"
+          },
           "hostable": {
             "const": true
           },

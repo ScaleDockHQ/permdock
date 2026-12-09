@@ -3,6 +3,7 @@ import type {
   Policy,
   PolicyVocabulary,
 } from "./policy-types.ts";
+import type { QualifierCheck } from "./qualifiers.ts";
 import type {
   CustomRoleRecord,
   ExpandedSnapshot,
@@ -24,6 +25,7 @@ import {
   tenantCustomRoles,
 } from "./custom-roles.ts";
 import { freezeDeep } from "./freeze.ts";
+import { markQualifiers } from "./qualifiers.ts";
 import { resolveScope, scopeList, tenantOf } from "./scopes.ts";
 import { sha256Digest } from "./sha256.ts";
 
@@ -135,9 +137,15 @@ export function customRoleRecord<
   policy: Policy<TUser, TPrincipal, V>,
   customRoles: readonly CustomRole[],
   tenant: string | null,
+  options: { readonly qualifiers?: QualifierCheck } = {},
 ): CustomRoleRecord {
   // SAFETY: the generics only type the caller's side; the record reads the erased policy.
-  return recordedFor(policy as unknown as Policy, customRoles, tenant).record;
+  const erased = policy as unknown as Policy;
+  return recordedFor(
+    erased,
+    markQualifiers(erased, customRoles, options.qualifiers),
+    tenant,
+  ).record;
 }
 
 /**

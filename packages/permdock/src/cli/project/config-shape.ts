@@ -89,6 +89,7 @@ const RLS = {
   authorize: STRING,
   policyPerRole: BOOLEAN,
   customRoles: BOOLEAN_OR_OBJECT,
+  qualifiers: OBJECT,
   triggers: OBJECT,
   audit: OBJECT,
   capabilities: BOOLEAN,

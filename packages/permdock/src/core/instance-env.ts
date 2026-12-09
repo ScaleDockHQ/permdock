@@ -15,11 +15,13 @@ import type { Limits } from "./limits.ts";
 import type { DeriveOptions } from "./permdock.ts";
 import type { Policy } from "./policy-types.ts";
 import type { PrincipalSource } from "./principal-source.ts";
+import type { QualifierSource } from "./qualifiers.ts";
 import type { RelationCache } from "./relations.ts";
 import type { CustomRole, Subject } from "./subject.ts";
 import type { TenantAuthenticationRules } from "./tenant-authentication.ts";
 
 import { compact } from "./compact.ts";
+import { loadQualifiers } from "./qualifiers.ts";
 import {
   assignableNamesFor,
   customRolesFor,
@@ -46,6 +48,8 @@ export type InstanceEnv = {
   readonly limitCache: Map<string, number>;
   readonly simulated: boolean;
   readonly roleSource: CustomRoleSource | undefined;
+  /** Checks the qualifiers of custom roles a `derive()` loads again. */
+  readonly qualifierSource?: QualifierSource;
   /** `CustomRoleSource.assignable` per tenant, loaded with the custom roles. */
   readonly assignable?: ReadonlyMap<string, readonly string[]>;
   readonly queuedAuth: readonly AuthEvent[];
@@ -106,7 +110,7 @@ export function deriveEnv(
       : roleSourceFor(options.customRoles, subject, auth);
   const roleSource =
     options.customRoles === undefined ? base.roleSource : named;
-  const roles =
+  const fetched =
     options.customRoles === undefined
       ? base.customRoles
       : customRolesFor(
@@ -119,6 +123,14 @@ export function deriveEnv(
           heldRoleNamesByOwner(subject.principal, scopes),
           base.memo,
         );
+  const roles =
+    options.customRoles === undefined
+      ? fetched
+      : isThenable(fetched)
+        ? fetched.then((list) =>
+            loadQualifiers(policy, list, base.qualifierSource, auth),
+          )
+        : loadQualifiers(policy, fetched, base.qualifierSource, auth);
   const names =
     options.customRoles === undefined
       ? base.assignable

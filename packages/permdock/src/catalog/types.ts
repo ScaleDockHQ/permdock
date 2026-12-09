@@ -30,6 +30,11 @@ export type CatalogPermission = {
    * orderedLevels: true })`); absent otherwise.
    */
   readonly orderedLevels?: true;
+  /**
+   * The field a custom-role grant of the permission may be qualified on
+   * (`resource(…, { qualifier: { field } })`); absent when none.
+   */
+  readonly qualifier?: string;
   /** Present only when the policy lists the permission in `hostable`. */
   readonly hostable?: true;
   /**
