@@ -5,7 +5,7 @@
 
 ## Context
 
-`minimumReleaseAge` is 1440 minutes and AGENTS.md says never to lower it. turbo 2.11.14 was published on 2026-12-06 at 08:17 UTC, and the owner asked for every ScaleDock repository to move to it on the same day, so CentraKit, better-supabase and PermDock run the same turbo.
+`minimumReleaseAge` is 1440 minutes and AGENTS.md says never to lower it. turbo 2.11.14 was published on 2026-12-06 at 08:17 UTC, and the owner asked for every ScaleDock repository to move to it on the same day, so the owner's applications, better-supabase and PermDock run the same turbo.
 
 ## Decision
 

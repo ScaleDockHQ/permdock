@@ -50,9 +50,9 @@ Every other table is `row`, with the rules it breaks:
 
 Tables in the helpers' schema, `better_supabase` and the platform schemas are left out. The manifest is read from the files on disk, so run `permdock supabase inspect --out` after `permdock generate` changes a select policy. [Doctor PD128](/docs/cli/doctor#pd128-a-tenant-table-that-reads-by-row) fails when the committed manifest marks a table `tenant` that the files now make `row`.
 
-### How many CentraKit tables can share
+### Which tables can share
 
-Of the 229 `row` tables in the CentraKit dry run, `permdock codemod bsb-access-tags --check` would move none: a migration, a policy or a tenant column the codemod does not rewrite keeps each of the 66 `form` entries. 59 tables carry a `tenantFor` key, so a read of them can share by key without moving the policy; the other 170 stay per user. A table can break more than one rule, so the rule counts (66 `form`, 54 `owner`, 90 `condition`, 6 `restrictive`, 16 `unknown`) add up to more than 229. `scripts/centrakit-dry-run.json` holds every table with its `reason`.
+`permdock codemod bsb-access-tags --check` lists the `row` tables it would move. A migration, a policy or a tenant column the codemod does not rewrite keeps a `form` entry where it is. A table that carries a `tenantFor` key can share a read by key without moving the policy; the other `row` tables stay per user. A table can break more than one rule, so the rule counts in `rls.tableReads` can add up to more than the number of `row` tables, and each entry holds its `reason`.
 
 ## Make a `form` table tenant
 
@@ -114,21 +114,11 @@ These helpers are left out, and the guide says why:
 
 The entry is not sound when the widening grant carries a condition, or when a restrictive policy reads a column. Two holders then read different rows. `packages/permdock/tests/better-supabase/share-key.test.ts` covers the sound case, under `shareKey with widened keys`.
 
-## CentraKit dry run
+## Reference app dry run
 
-`node scripts/centrakit-dry-run.ts --stack` copies CentraKit, runs the 0.31 codemods and `generate`, sets `tables: true` and `sharedFunctions: true`, starts the copy's local Supabase stack, loads its schema files with `supabase db schema declarative sync` and runs `permdock rls verify --shadow` and better-supabase's doctor against it. The report is `scripts/centrakit-dry-run.json`. It ran on 24 November 2026 with better-supabase 0.85.0 and Supabase CLI 3.3.0.
+`node scripts/reference-app-dry-run.ts --stack` copies a large multi-tenant reference app, runs the 0.31 codemods and `generate`, sets `tables: true` and `sharedFunctions: true`, starts the copy's local Supabase stack, loads its schema files with `supabase db schema declarative sync` and runs `permdock rls verify --shadow` and better-supabase's doctor against it. It writes `scripts/reference-app-dry-run.json`. Without the app's checkout it reads the fixture only.
 
-| Check                                                            | Result                                                                                             |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| Tables in `rls.tableReads`                                       | 256: 28 `tenant`, 228 `row` (65 `form`, 54 `owner`, 90 `condition`, 6 `restrictive`, 16 `unknown`) |
-| `rls verify --shadow`                                            | no findings: the schema files and the database agree on policies, functions and grants             |
-| BS430 on the 4 functions of `rls.sharedFunctions`                | 0 findings                                                                                         |
-| BS429                                                            | 0 findings                                                                                         |
-| BS409                                                            | 3 warnings about `blocks.permissions.activeTenant` and `disabled`, which are CentraKit config      |
-| BS428 on the 28 `tenant` tables                                  | 28 findings, `its select policies check []`                                                        |
-| The same 28 tables with `::text` removed from `pg_policies.qual` | 28 of 28 check exactly their `permissions`                                                         |
-
-The 28 findings are not a table fault. better-supabase 0.85.0 matches the provider's `permitted_{scope}_ids_by_permission({permission})` template against `pg_policies.qual`, which Postgres stores as `permitted_organization_ids_by_permission('asset.read'::text)`; the pattern expects `)` after the literal and finds `::text`. The release therefore does not state that the 28 tables pass BS428: they pass once better-supabase reads the cast ([request](https://github.com/ScaleDockHQ/permdock/blob/main/docs/agents/better-supabase-requests.md)). The dry run found two PermDock faults and fixed them: `rls.tableReads` kept a table a later migration drops or renames (27 stale entries, which BS428 reported as `the database has no such table`), and `permdock rls verify --shadow` looked for `supabase/schemas` in the package directory, so it found no file in a monorepo whose `supabase/` sits at the root.
+The run checks that `rls verify --shadow` finds the schema files and the database in agreement, and that BS428, BS429 and BS430 accept the `tenant` tables and the shared functions. better-supabase 0.85.0 matched the provider's `permitted_{scope}_ids_by_permission({permission})` template against `pg_policies.qual`, which Postgres stores with a cast, as `permitted_organization_ids_by_permission('asset.read'::text)`; the pattern expected `)` after the literal and found `::text`, so BS428 reported every `tenant` table until better-supabase reads the cast ([request](https://github.com/ScaleDockHQ/permdock/blob/main/docs/agents/better-supabase-requests.md)). The dry run found two PermDock faults, both fixed: `rls.tableReads` kept a table a later migration drops or renames, which BS428 reported as `the database has no such table`, and `permdock rls verify --shadow` looked for `supabase/schemas` in the package directory, so it found no file in a monorepo whose `supabase/` sits at the root.
 
 ## Writes that RLS checks again
 
@@ -218,9 +208,9 @@ At 17.30 ms the fixture is over the 3 ms at which a compiled `policy-index` kind
 
 Variant B stores `permdock_token_current()` once per transaction and cuts the helpers' mean by 4.5% (0.403 to 0.385 ms) and 3.3% (0.430 to 0.416 ms), under the fifth a variant needs to ship, so the generated helpers stay as they are. Buffers are shared hits per statement.
 
-## CentraKit fixture timings
+## Reference fixture timings
 
-`node scripts/centrakit-latency.ts` measures the 0.31 request costs on `tests/integration/fixtures/centrakit` and writes `scripts/centrakit-latency.json`. It starts no database. A version read waits for 1.331 ms, the PostgREST round trip of `versionRead.postgrestRpcFloor` in `scripts/authz-latency.json`, so the call counts are exact and the milliseconds are that wait times the calls plus the work in process. Same machine and versions as above; cold instances ran 30 times in a fresh process each, the Server Action 200 times after the first, and `shareKey` 10,000 times.
+`node scripts/reference-app-latency.ts` measures the 0.31 request costs on `tests/integration/fixtures/reference-app` and writes `scripts/reference-app-latency.json`. It starts no database. A version read waits for 1.331 ms, the PostgREST round trip of `versionRead.postgrestRpcFloor` in `scripts/authz-latency.json`, so the call counts are exact and the milliseconds are that wait times the calls plus the work in process. Same machine and versions as above; cold instances ran 30 times in a fresh process each, the Server Action 200 times after the first, and `shareKey` 10,000 times.
 
 | Measurement                                                        | Before                          | After                             | Source                                       |
 | ------------------------------------------------------------------ | ------------------------------- | --------------------------------- | -------------------------------------------- |
@@ -229,16 +219,16 @@ Variant B stores `permdock_token_current()` once per transaction and cuts the he
 | Shared `bsb.kept` entry, two members with equal grants             | 2 fills                         | 1 fill                            | `sharedEntry.fillsForTwoMembers*`            |
 | `shareKey` for one page of 3 keys                                  | -                               | 0.024 ms (0.033)                  | `sharedEntry.shareKeyOnePage`                |
 | First request of a process, `runtimeCacheVersionStore` filled      | 1 version read, 1.43 ms         | 0 version reads, 0.012 ms         | `runtimeCacheVersionStore`                   |
-| Cold instance, CentraKit fixture: policy module (with `zod`)       | -                               | 35.73 ms (37.11)                  | `coldInstance.policyModule`                  |
-| Cold instance, CentraKit fixture: first `getPermDock`              | -                               | 0.88 ms (1.03)                    | `coldInstance.getPermDock`                   |
-| Cold instance, CentraKit fixture: first `can`                      | -                               | 1.11 ms (1.36)                    | `coldInstance.firstCan`                      |
+| Cold instance, reference fixture: policy module (with `zod`)       | -                               | 35.73 ms (37.11)                  | `coldInstance.policyModule`                  |
+| Cold instance, reference fixture: first `getPermDock`              | -                               | 0.88 ms (1.03)                    | `coldInstance.getPermDock`                   |
+| Cold instance, reference fixture: first `can`                      | -                               | 1.11 ms (1.36)                    | `coldInstance.firstCan`                      |
 | First request after the policy import: `getPermDock` and one `can` | 1.95 ms (2.06)                  | 1.17 ms (1.31), `warm()` 1.24 ms  | `firstRequest.withoutWarm/withWarm/warmCost` |
 
 The Server Action asks `database-write` for its update instead of `write`: RLS checks the row again on current data, so the cached version cannot grant the row change itself, and a role change shows within the 5 second window for reads and at once for a write that RLS does not check again (`definer` or no enforcement stays `write`).
 
 The two members share a `bsb.kept` entry only through the key. The fingerprint covers grants, not the tenant id: admins of two organisations get the same string, so a key for tenant data adds the tenant.
 
-The 8 keys and 6 roles of the fixture are CentraKit's target model, not its 0.28 policy; the policy module's 35.73 ms is the `zod` import plus `definePolicy`. `warm()` moves `getPermDock` and the first `can` out of the first request and costs the same 1.24 ms at boot.
+The 8 keys and 6 roles of the fixture are a target model, not a full application policy; the policy module's 35.73 ms is the `zod` import plus `definePolicy`. `warm()` moves `getPermDock` and the first `can` out of the first request and costs the same 1.24 ms at boot.
 
 Measured on the app's own stack, not here: `permdock_authz_version_for` over PostgREST, the helper without the suspension join, and a signed-in Server Action. Each needs the app's database, its suspension table and its `supabase.hook.api` wrapper, none of which this repository holds. `permdock rls measure --as <user>` runs requests as a user against that database and prints the version reads per request, the helper times from `pg_stat_user_functions` and `pg_stat_statements`, and the share of tenant tokens that get a share key ([`rls measure`](/docs/cli/rls#measure)). The Server Action row above models the version reads of a signed-in action; the command counts them on the database.
 
@@ -246,37 +236,30 @@ An earlier run on the same machine, with other processes busy, gave round trips 
 
 ### 0.33 against 0.32
 
-Same machine, versions and fixture as above. The numbers come from `scripts/centrakit-latency.json`, `scripts/centrakit-dry-run.json`, the integration tests and the changesets named in the last column.
+Same machine, versions and fixture as above. The numbers come from `scripts/reference-app-latency.json`, `scripts/reference-app-dry-run.json`, the integration tests and the changesets named in the last column.
 
 | Measurement                                                                  | 0.32              | 0.33                                   | Source                                 |
 | ---------------------------------------------------------------------------- | ----------------- | -------------------------------------- | -------------------------------------- |
 | Page of a member with a custom role (4 instances): version reads, first page | 6 reads, 21.85 ms | 1 read, 14.14 ms                       | `customRoleMember.before/after`        |
 | The same page, second page within the window                                 | 6 reads, 21.00 ms | 0 reads, 12.50 ms                      | `customRoleMember.before/after`        |
-| Memberships that fit the 1,024-byte claim budget (CentraKit user)            | 9                 | 25                                     | `compact-memberships-claim`            |
+| Memberships that fit the 1,024-byte claim budget (reference fixture user)    | 9                 | 25                                     | `compact-memberships-claim`            |
 | Memberships that fit with 2 custom roles                                     | 8                 | 23                                     | `compact-memberships-claim`            |
-| `row` tables with a `reason`                                                 | 0 of 229          | 229 of 229                             | `tableReads.rowWithoutReason`          |
-| `row` tables that can share by key                                           | not counted       | 59                                     | `tableReads.couldShareByKey`           |
-| `public.*_payload` functions listed with the reason each is not shared       | not listed        | 26, 0 shared                           | `functions` in the dry-run report      |
 | Read-only actor policies: median plan time added per statement               | not measured      | 0.06 to 0.08 ms, noise 0.11 to 0.13 ms | `stack.readOnlyActors`                 |
 | `permdock_actor_may_write()` call                                            | not measured      | 0.139 µs                               | `stack.readOnlyActors.guardCallMicros` |
-| `permdock generate`, 579 policies on 208 tables                              | not measured      | 1.5 s                                  | `timings.generateMs`                   |
-| `permdock rls verify --shadow` on the local stack                            | not measured      | 41.5 s                                 | `stack.shadow.ms`                      |
 
 The read-only actor policies cost less than the run-to-run noise, so 0.33 adds no trigger mode. A suspended tenant now reaches the app through the `suspended_in` claim and `permdock_subject()`; the database still denies it.
 
 ### 0.34 against 0.33
 
-Same machine. The dry run is `node scripts/centrakit-dry-run.ts --stack` on CentraKit `2fe64cf61` with better-supabase 0.87.0. The in-process rows above keep their call counts; the 26 November run of `scripts/centrakit-latency.json` stays in the same range, so it is not copied here.
+Same machine, with better-supabase 0.87.0. The in-process rows above keep their call counts; the 26 November run of `scripts/reference-app-latency.json` stays in the same range, so it is not copied here.
 
-| Measurement                                                 | 0.33                                   | 0.34                                             | Source                             |
-| ----------------------------------------------------------- | -------------------------------------- | ------------------------------------------------ | ---------------------------------- |
-| `public.*_payload` functions that pass the share check      | 0 of 26                                | 0 of 27                                          | `functions` in the dry-run report  |
-| Tables that can share                                       | 28 as `tenant`, 59 `row` tables by key | 28 as `tenant`, 59 `row` tables by key           | `after.tableReads`                 |
-| `permdock_organization_has_active('x')`                     | not generated                          | 33 µs per call; the two-argument helper 28 µs    | `stack.activeHelpers`, 2,000 calls |
-| `permitted_organization_permission_keys_active(array['x'])` | not generated                          | 1,279 µs per call; the two-argument helper 98 µs | `stack.activeHelpers`, 2,000 calls |
+| Measurement                                                 | 0.33          | 0.34                                             | Source                             |
+| ----------------------------------------------------------- | ------------- | ------------------------------------------------ | ---------------------------------- |
+| `permdock_organization_has_active('x')`                     | not generated | 33 µs per call; the two-argument helper 28 µs    | `stack.activeHelpers`, 2,000 calls |
+| `permitted_organization_permission_keys_active(array['x'])` | not generated | 1,279 µs per call; the two-argument helper 98 µs | `stack.activeHelpers`, 2,000 calls |
 
-CentraKit `2fe64cf61` adds `public.my_day_payload`, which is the 27th function. None of the 27 call `permdock_organization_has_active`, so the new filters do not move them. Each fails for one of these reasons: 11 call a function that is not shared, 6 are not `language sql`, `security invoker` and `stable`, 3 read the caller through `auth.uid()`, 3 call `permdock.permitted_organization_ids()` (it lists every tenant, so it is not a permission filter), 2 read a `row` table, 1 reads no table, and 1 reads `better_supabase.pipeline_stages`, which the schema files do not create.
+A payload function passes the share check only when it is `language sql`, `security invoker` and `stable`, calls only shared functions, reads only `tenant` tables, and does not read the caller through `auth.uid()`. A call to `permdock.permitted_organization_ids()` fails it too, because that helper lists every tenant and is not a permission filter.
 
 The wrapper times are the statement, which is what `pg_stat_statements` records and what `permdock rls measure` prints. The dry-run database has no users, so that command was not run; the figures are 2,000 calls of each statement on that database. The `has_active` wrapper adds 5 µs to the inner call. The keys wrapper's statement takes 1,279 µs against 98 µs for the inner helper. The database has no rows and no token, so both answers are empty; the difference is the extra call.
 
-The brief counts the policies declared in CentraKit's `helpers.sql`. At `2fe64cf61` that file declares 594: 211 insert, 192 update and 191 delete. The brief's 591 (210 insert, 191 update, 190 delete) is three policies below that, one of each command. The dry run counts `pg_policies` after `supabase db schema declarative sync`, which is 579: 206 insert, 187 update and 186 delete, on 208 tables. That is the same 579 the 24 November run measured. `rls verify --shadow` loads the schema files into a shadow database and reports no difference, so those 15 policies are absent from the shadow load as well. Four of them are on `realtime.messages` and `storage.objects`, which no schema file creates. The file says to apply the policies after the migrations that create the tables, and the dry run does not run migrations.
+`rls verify --shadow` loads the schema files into a shadow database, so it does not see policies on tables that only migrations create, such as `realtime.messages` and `storage.objects`; the dry run does not run migrations.

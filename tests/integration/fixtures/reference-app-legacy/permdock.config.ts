@@ -1,12 +1,12 @@
-import { sources, suspension } from "../centrakit/sources.ts";
+import { sources, suspension } from "../reference-app/sources.ts";
 
 /**
- * CentraKit before adoption: hand-written policies over its own helpers,
- * PermDock writing only the helpers.
+ * The reference app before adoption: hand-written policies over its own
+ * helpers, PermDock writing only the helpers.
  */
 export default {
-  permissions: "../centrakit/policy.ts",
-  policy: "../centrakit/policy.ts",
+  permissions: "../reference-app/policy.ts",
+  policy: "../reference-app/policy.ts",
   rls: {
     dialect: "supabase",
     authorize: "database",

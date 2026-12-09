@@ -16,25 +16,26 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
-import { runStack } from "./centrakit-stack.ts";
+import { runStack } from "./reference-app-stack.ts";
 
 /**
- * The 0.31 acceptance dry run: `node scripts/centrakit-dry-run.ts [--shadow
- * <url|stack>] [--stack] [--centrakit <dir>] [--keep]`. It copies
- * `../CentraKit` to a temp directory, never writing to the original, and links
- * the copy's `permdock` and `better-supabase` to this checkout's build and
- * installed copy. `BSB_CHECKOUT` points `better-supabase` at another build,
- * which is how a check runs against a newer doctor than the catalog pin. It
- * runs `codemod 0.31`, `codemod config --prune`, `codemod bsb-access-tags` and
- * `codemod bsb-action-keys` on the copy and writes
- * `scripts/centrakit-dry-run.json`: config lines per section, the generated SQL
- * diff, `rls report` totals, `rls.tableReads` counts per rule with the table
- * list and the reason of each `form` table, PD128 and better-supabase BS409,
- * BS428 and BS429, each before and after. `--stack` starts the copy's Supabase
- * stack, loads its schema files and adds `rls verify --shadow` and the doctors
- * BS409, BS428, BS429 and BS430 against it (`scripts/centrakit-stack.ts`).
- * Build `permdock` first. Without CentraKit it reads
- * `tests/integration/fixtures/centrakit` and says so in `source`.
+ * The 0.31 acceptance dry run: `node scripts/reference-app-dry-run.ts [--shadow
+ * <url|stack>] [--stack] [--app <dir>] [--keep]`. It copies the reference app's
+ * checkout at `--app` (or `$REFERENCE_APP_DIR`) to a temp directory, never
+ * writing to the original, and links the copy's `permdock` and
+ * `better-supabase` to this checkout's build and installed copy. `BSB_CHECKOUT`
+ * points `better-supabase` at another build, which is how a check runs against
+ * a newer doctor than the catalog pin. It runs `codemod 0.31`, `codemod config
+ * --prune`, `codemod bsb-access-tags` and `codemod bsb-action-keys` on the copy
+ * and writes `scripts/reference-app-dry-run.json`: config lines per section,
+ * the generated SQL diff, `rls report` totals, `rls.tableReads` counts per rule
+ * with the table list and the reason of each `form` table, PD128 and
+ * better-supabase BS409, BS428 and BS429, each before and after. `--stack`
+ * starts the copy's Supabase stack, loads its schema files and adds `rls verify
+ * --shadow` and the doctors BS409, BS428, BS429 and BS430 against it
+ * (`scripts/reference-app-stack.ts`). Build `permdock` first. Without the
+ * reference app's checkout it reads `tests/integration/fixtures/reference-app`
+ * and says so in `source`.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE = join(ROOT, "packages", "permdock");
@@ -44,8 +45,8 @@ const BSB = realpathSync(
   process.env["BSB_CHECKOUT"] ??
     join(PACKAGE, "node_modules", "better-supabase"),
 );
-const OUT = join(ROOT, "scripts", "centrakit-dry-run.json");
-const FIXTURE = join(ROOT, "tests", "integration", "fixtures", "centrakit");
+const OUT = join(ROOT, "scripts", "reference-app-dry-run.json");
+const FIXTURE = join(ROOT, "tests", "integration", "fixtures", "reference-app");
 const IDENTITY = join("packages", "identity");
 const GENERATED_SQL = join("supabase", "schemas", "identity", "permdock");
 const CODEMODS = [
@@ -76,7 +77,7 @@ const OVERRIDES: Readonly<Record<string, string>> = {
 
 const { values } = parseArgs({
   options: {
-    centrakit: { type: "string" },
+    app: { type: "string" },
     shadow: { type: "string" },
     stack: { type: "boolean", default: false },
     keep: { type: "boolean", default: false },
@@ -368,14 +369,14 @@ function measure(root: string, identity: string): Measure {
   };
 }
 
-function fixtureOnly(source: string): void {
+function fixtureOnly(source: string | undefined): void {
   const config = sections(join(FIXTURE, "permdock.config.ts"));
   writeFileSync(
     OUT,
     `${JSON.stringify({ source: "fixture", fixture: relative(ROOT, FIXTURE), config }, null, 2)}\n`,
   );
   process.stdout.write(
-    `CentraKit not found at ${source}: read the fixture only. See ${relative(ROOT, OUT)}\n`,
+    `No reference app checkout${source === undefined ? "" : ` at ${source}`}: read the fixture only. See ${relative(ROOT, OUT)}\n`,
   );
   process.exitCode = 1;
 }
@@ -442,7 +443,7 @@ async function dryRun(source: string, root: string): Promise<void> {
   const database = await databaseReport(root, identity);
 
   const result = {
-    source: "centrakit",
+    source: "reference-app",
     before,
     after,
     sql: {
@@ -464,11 +465,16 @@ async function dryRun(source: string, root: string): Promise<void> {
   process.exitCode = failed.length > 0 ? 1 : 0;
 }
 
-const source = values.centrakit ?? join(ROOT, "..", "CentraKit");
-if (existsSync(join(source, IDENTITY, "permdock.config.ts"))) {
-  const work = mkdtempSync(join(tmpdir(), "centrakit-dry-run-"));
+const source =
+  // oxlint-disable-next-line turbo/no-undeclared-env-vars -- a maintainer script, not a Turbo task
+  values.app ?? process.env["REFERENCE_APP_DIR"];
+if (
+  source !== undefined &&
+  existsSync(join(source, IDENTITY, "permdock.config.ts"))
+) {
+  const work = mkdtempSync(join(tmpdir(), "reference-app-dry-run-"));
   try {
-    await dryRun(source, join(work, "centrakit"));
+    await dryRun(source, join(work, "reference-app"));
   } finally {
     if (!values.keep) rmSync(work, { recursive: true, force: true });
   }

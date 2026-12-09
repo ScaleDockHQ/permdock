@@ -19,7 +19,7 @@ import { startPostgres } from "./support/postgres.ts";
 import { jwtClaims, visibleIds } from "./support/rls.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = join(HERE, "../fixtures/centrakit-legacy");
+const FIXTURE = join(HERE, "../fixtures/reference-app-legacy");
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -70,8 +70,8 @@ grant select, update on customers to authenticated;
 grant select on organizations, quotes to authenticated;
 `;
 
-/** CentraKit's call shapes, before `rls migrate`. */
-const LEGACY = `-- CentraKit domain policies
+/** The reference app's call shapes, before `rls migrate`. */
+const LEGACY = `-- Reference app domain policies
 alter table public.customers enable row level security;
 create policy customers_select on public.customers for select to authenticated
   using (organization_id in (select public.org_ids_with_permission('organization.customers.view')));
@@ -91,7 +91,7 @@ alter table public.quotes enable row level security;
 create policy quotes_select on public.quotes for select to authenticated using (false);
 `;
 
-describe("rls migrate on CentraKit, then verify --introspect with --helpers-only", () => {
+describe("rls migrate on the reference app, then verify --introspect with --helpers-only", () => {
   let db: Postgres | undefined;
   let dir = "";
   let migrated = "";
@@ -223,7 +223,7 @@ describe("rls migrate on CentraKit, then verify --introspect with --helpers-only
       writeFileSync(
         join(mapped, "permdock.config.ts"),
         `import legacy from ${JSON.stringify(join(FIXTURE, "permdock.config.ts"))};
-const policy = ${JSON.stringify(join(FIXTURE, "../centrakit/policy.ts"))};
+const policy = ${JSON.stringify(join(FIXTURE, "../reference-app/policy.ts"))};
 export default {
   ...legacy,
   permissions: policy,
@@ -277,8 +277,8 @@ export default {
 });
 
 /**
- * A permissions table CentraKit keeps in step with triggers, and the legacy
- * helper that reads it.
+ * A permissions table the reference app keeps in step with triggers, and the
+ * legacy helper that reads it.
  */
 const MATERIALISED = `create table public.user_permissions (user_id uuid not null, organization_id uuid not null, permission text not null);
 
@@ -301,7 +301,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 `;
 
-describe("rls migrate --retire-out on CentraKit's materialised permissions", () => {
+describe("rls migrate --retire-out on materialised permissions", () => {
   let db: Postgres | undefined;
   let dir = "";
   let sql = "";
@@ -321,7 +321,7 @@ describe("rls migrate --retire-out on CentraKit's materialised permissions", () 
     writeFileSync(
       join(dir, "permdock.config.ts"),
       `import legacy from ${JSON.stringify(join(FIXTURE, "permdock.config.ts"))};
-const policy = ${JSON.stringify(join(FIXTURE, "../centrakit/policy.ts"))};
+const policy = ${JSON.stringify(join(FIXTURE, "../reference-app/policy.ts"))};
 export default {
   ...legacy,
   permissions: policy,

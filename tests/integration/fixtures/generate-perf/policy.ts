@@ -11,7 +11,7 @@ import {
 } from "permdock";
 
 /**
- * CentraKit-size generator fixture: 39 resources, 7 actions, 273 permission
+ * Reference-size generator fixture: 39 resources, 7 actions, 273 permission
  * keys. The `admin` role holds 1,790 grants (6 per key, and a 7th on the first
  * 152 keys; every 5th key's 7th grant is a deny). `scripts/generate-perf.ts`
  * times `permdock` generate against this module. Keep the counts in step with

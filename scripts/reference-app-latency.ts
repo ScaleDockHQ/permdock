@@ -9,16 +9,22 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 /**
  * Measures the 0.31 request costs against
- * `tests/integration/fixtures/centrakit` and writes
- * `scripts/centrakit-latency.json`: `node scripts/centrakit-latency.ts` after
- * `pnpm build`. No database runs. A version read waits for the PostgREST round
- * trip that `scripts/authz-latency.json` measured on this machine
+ * `tests/integration/fixtures/reference-app` and writes
+ * `scripts/reference-app-latency.json`: `node scripts/reference-app-latency.ts`
+ * after `pnpm build`. No database runs. A version read waits for the PostgREST
+ * round trip that `scripts/authz-latency.json` measured on this machine
  * (`versionRead.postgrestRpcFloor`), so the call counts are exact and the
  * milliseconds are that latency times the calls plus the work in process.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
-const FIXTURE_DIR = join(ROOT, "tests", "integration", "fixtures", "centrakit");
-const OUT = join(ROOT, "scripts", "centrakit-latency.json");
+const FIXTURE_DIR = join(
+  ROOT,
+  "tests",
+  "integration",
+  "fixtures",
+  "reference-app",
+);
+const OUT = join(ROOT, "scripts", "reference-app-latency.json");
 const LATENCY = join(ROOT, "scripts", "authz-latency.json");
 const fromIntegration = createRequire(
   join(ROOT, "tests", "integration", "package.json"),
@@ -227,7 +233,8 @@ process.stdout.write(JSON.stringify(m));`;
   const span = (from: string, to: string): Stats =>
     stats(rows.map((row) => numberAt(row, [to]) - numberAt(row, [from])));
   return {
-    policy: "tests/integration/fixtures/centrakit/policy.ts: 8 keys, 6 roles",
+    policy:
+      "tests/integration/fixtures/reference-app/policy.ts: 8 keys, 6 roles",
     policyModule: span("permdock", "policy"),
     getPermDock: span("policy", "getPermDock"),
     firstCan: span("getPermDock", "can"),
@@ -548,7 +555,7 @@ const keys = ["quotes.read", "quotes.update", "customers.read"];
 
 const record = {
   machine: machine(),
-  stack: "tests/integration/fixtures/centrakit, no database",
+  stack: "tests/integration/fixtures/reference-app, no database",
   versionReadMs: latency,
   coldInstance: coldInstance(),
   firstRequest: firstRequest(),

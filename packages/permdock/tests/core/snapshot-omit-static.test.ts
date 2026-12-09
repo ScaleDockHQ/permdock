@@ -17,10 +17,6 @@ import { expandSnapshot } from "../../src/core/snapshot-compact.ts";
 import { snapshotFor } from "../../src/core/snapshot-for.ts";
 import { parseSnapshot } from "../../src/core/snapshot.ts";
 import {
-  policy as commerce,
-  commerceUser,
-} from "../fixtures/centrakit-shape.ts";
-import {
   adminOf,
   mixed,
   policy as large,
@@ -28,6 +24,10 @@ import {
 } from "../fixtures/large-policy.ts";
 import { personas, policy as named } from "../fixtures/named-scopes.ts";
 import { tree } from "../fixtures/org-tree.ts";
+import {
+  policy as commerce,
+  commerceUser,
+} from "../fixtures/reference-app-shape.ts";
 import {
   alice,
   bob,

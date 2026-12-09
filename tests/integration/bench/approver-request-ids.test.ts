@@ -7,7 +7,7 @@ import { allOf, anyOf, holder, manager, user as person } from "permdock";
 import { authorizationProvider } from "permdock/better-supabase";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { permissions } from "../fixtures/centrakit/policy.ts";
+import { permissions } from "../fixtures/reference-app/policy.ts";
 import { run as cli } from "../src/support/cli-run.ts";
 import { rlsGenerate } from "../src/support/rls.ts";
 
@@ -191,7 +191,7 @@ order by r.n`;
 }
 
 const SHAPES = [
-  ["CentraKit: requestApprovers only", {}, true],
+  ["reference app: requestApprovers only", {}, true],
   ["approvers by kind with requestApprovers", KIND_APPROVERS, true],
   ["approvers by kind", KIND_APPROVERS, false],
 ] as const;

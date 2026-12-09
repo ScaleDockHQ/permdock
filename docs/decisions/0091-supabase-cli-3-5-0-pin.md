@@ -10,7 +10,7 @@ The catalog pinned Supabase CLI 3.4.0. 3.5.0 was published at 17:05 UTC on 2026-
 
 ## Decision
 
-- The catalog pin and `scripts/centrakit-stack.ts` are `supabase@3.5.0`. No `minimumReleaseAgeExclude` entry: the release is older than 1440 minutes.
+- The catalog pin and `scripts/reference-app-stack.ts` are `supabase@3.5.0`. No `minimumReleaseAgeExclude` entry: the release is older than 1440 minutes.
 - The supported floor stays 3.2.0. PD136 still warns below 3.2.0. `database.yml` runs the catalog pin, as 0078 has it.
 - `--local` reads the stack flag in both shapes and sets `SUPABASE_EXPERIMENTAL_STACK=1` for `supabase status` when either turns the stack on and the caller left the variable unset. The example and test configs keep `[experimental] stack = true`, the shape 3.5.0 reads.
 

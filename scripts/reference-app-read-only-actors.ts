@@ -3,7 +3,7 @@
  * Time a write takes to parse, rewrite and plan with and without the
  * restrictive `{table}_{op}_read_only_actors` policies that
  * `rls.readOnlyActors` generates, and the cost of the function they call. The
- * database half of the CentraKit dry run runs it against the loaded stack.
+ * database half of the reference app dry run runs it against the loaded stack.
  *
  * Each statement is sent as `EXPLAIN` without `ANALYZE` by a role in
  * `authenticated` inside a transaction, and the client times the round trip:

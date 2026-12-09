@@ -10,7 +10,7 @@ The catalog pinned Supabase CLI 3.3.0. 3.4.0 was published at 15:55 UTC on 2026-
 
 ## Decision
 
-- The catalog pin and `scripts/centrakit-stack.ts` are `supabase@3.4.0`. No `minimumReleaseAgeExclude` entry: the release is older than 1440 minutes.
+- The catalog pin and `scripts/reference-app-stack.ts` are `supabase@3.4.0`. No `minimumReleaseAgeExclude` entry: the release is older than 1440 minutes.
 - The supported floor stays 3.2.0. PD136 still warns below 3.2.0. No CI job runs 3.2.0 or 3.3.0. `database.yml` runs the catalog pin, as 0078 has it.
 
 ## Consequences

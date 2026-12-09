@@ -21,14 +21,17 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Postgres } from "./support/postgres.ts";
 
-import { permissions, policy } from "../fixtures/centrakit-adoption/policy.ts";
+import {
+  permissions,
+  policy,
+} from "../fixtures/reference-app-adoption/policy.ts";
 import { run } from "./support/cli-run.ts";
 import { defined } from "./support/defined.ts";
 import { startPostgres } from "./support/postgres.ts";
 import { visibleIds, jwtClaims } from "./support/rls.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = join(HERE, "../fixtures/centrakit-adoption");
+const FIXTURE = join(HERE, "../fixtures/reference-app-adoption");
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -149,7 +152,7 @@ function staff(user: string, roles: readonly string[]): Principal {
   };
 }
 
-describe("CentraKit adoption shapes", () => {
+describe("reference app adoption shapes", () => {
   let db: Postgres | undefined;
   let dir = "";
   let generated = "";
@@ -466,7 +469,7 @@ describe("CentraKit adoption shapes", () => {
       });
       return handler(
         new Request(
-          `https://centrakit.test/permdock/approvals/${encodeURIComponent(request.id)}/approve`,
+          `https://example.test/permdock/approvals/${encodeURIComponent(request.id)}/approve`,
           { method: "POST" },
         ),
       );
@@ -486,8 +489,8 @@ describe("CentraKit adoption shapes", () => {
 });
 
 /**
- * CentraKit's own custom-role grants, before adoption, and an audit module that
- * registers a table by creating its trigger.
+ * The reference app's own custom-role grants, before adoption, and an audit
+ * module that registers a table by creating its trigger.
  */
 const LEGACY_ROLES = `
 create table role_permissions (role_id uuid not null references roles (id), permission text not null);
@@ -508,7 +511,7 @@ begin
 end $$;
 `;
 
-describe("CentraKit adoption: backfill and audit", () => {
+describe("reference app adoption: backfill and audit", () => {
   let db: Postgres | undefined;
   let dir = "";
   let backfill = "";

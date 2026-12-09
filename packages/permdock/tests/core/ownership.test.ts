@@ -186,7 +186,7 @@ describe("ownership: membership kinds", () => {
   });
 });
 
-describe("ownership: decideRoleChange (CentraKit assertion 8)", () => {
+describe("ownership: decideRoleChange (owner and self-change rules)", () => {
   const inT = (change: Partial<NamedChange>): RoleChange => ({
     kind: "assign",
     role: "member",

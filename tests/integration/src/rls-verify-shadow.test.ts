@@ -21,7 +21,7 @@ import type { Postgres } from "./support/postgres.ts";
 
 import { runPipingDbUrl } from "./db-url.ts";
 import {
-  CENTRAKIT,
+  REFERENCE_APP,
   CUSTOM_ROLES,
   ROLES,
 } from "./support/declarative-fixtures.ts";
@@ -240,7 +240,7 @@ describe("rls verify --shadow (pg-delta)", () => {
 
   for (const [fixture, setup, split] of [
     ["rls-custom-roles", CUSTOM_ROLES, "helpers"],
-    ["centrakit-roles", CENTRAKIT, "helpers,hook"],
+    ["reference-app-roles", REFERENCE_APP, "helpers,hook"],
   ] as const) {
     it(`plans the ${split} parts under strict coverage (${fixture})`, async () => {
       const parts = await generatedFiles(

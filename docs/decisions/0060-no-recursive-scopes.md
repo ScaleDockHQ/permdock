@@ -5,7 +5,7 @@
 
 ## Context
 
-A CentraKit-style tenant tree (organization, region, branch) asks for a `memberOf` scope that follows `through: 'parent'`, so a role held on a parent organization reaches the rows of its children.
+A multi-level tenant tree (organization, region, branch) asks for a `memberOf` scope that follows `through: 'parent'`, so a role held on a parent organization reaches the rows of its children.
 
 ## Decision
 

@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Postgres } from "./support/postgres.ts";
 
 import {
-  CENTRAKIT,
+  REFERENCE_APP,
   CUSTOM_ROLES,
   ROLES,
 } from "./support/declarative-fixtures.ts";
@@ -104,7 +104,7 @@ describe("supabase db diff over rls generate --grants-out", () => {
 
   for (const [fixture, setup, split] of [
     ["rls-custom-roles", CUSTOM_ROLES, "helpers"],
-    ["centrakit-roles", CENTRAKIT, "helpers,hook"],
+    ["reference-app-roles", REFERENCE_APP, "helpers,hook"],
   ] as const) {
     it(`finds nothing to change between the migrations and the ${split} schema (${fixture})`, async () => {
       const { schema, seeds, grants } = await generateSplit(fixture, split);
