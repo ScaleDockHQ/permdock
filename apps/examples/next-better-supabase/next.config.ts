@@ -19,6 +19,13 @@ const config: NextConfig = {
   },
   experimental: {
     authInterrupts: true,
+    globalNotFound: true,
+    requestInsights: true,
+    // Type-checks page and layout props and return values.
+    strictRouteTypes: true,
+    typedEnv: true,
+    // A barrel package outside Next's default list (`lucide-react` is in it).
+    optimizePackageImports: ["@base-ui/react"],
     // Retries navigation, prefetch and Server Action requests after the browser reconnects.
     useOffline: true,
     // `permdock/next` taints the PermDock instance and options so they cannot reach a client component.
@@ -29,6 +36,12 @@ const config: NextConfig = {
     // Read at `next build`; only the `test:e2e` build sets it.
     exposeTestingApiInProductionBuild:
       process.env["EXPOSE_TESTING_API"] === "1",
+    // Keeps a long `next dev` session small: collect unreachable work after a day
+    // and drop the compiled graph from memory after every cache snapshot.
+    turbopackGc: { rootTtlMs: 24 * 60 * 60 * 1000 },
+    turbopackMemoryEviction: "full",
+    // A new git worktree starts from the main checkout's Turbopack cache.
+    turbopackSeedCacheFromWorktree: true,
   },
 };
 
