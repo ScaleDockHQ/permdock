@@ -71,6 +71,7 @@ import {
   managedIdsBody,
 } from "./managed.ts";
 import { memoGenerationSql } from "./memo-generation.ts";
+import { tenantsWithPlanSql } from "./plans.ts";
 import { setHelpersSql } from "./set-helpers.ts";
 import {
   hasSupportSessions,
@@ -598,6 +599,10 @@ revoke all on table ${ur} from anon, authenticated, public;`);
   const managed = managedHelpersSql(ctx, anon);
   if (managed !== "") {
     chunks.push(managed);
+  }
+  const tenantPlans = tenantsWithPlanSql(ctx);
+  if (tenantPlans !== "") {
+    chunks.push(tenantPlans);
   }
   const teamReaders = hookTeamReadersSql(ctx);
   if (teamReaders !== "") {

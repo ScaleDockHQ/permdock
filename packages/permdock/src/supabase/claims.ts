@@ -28,6 +28,8 @@ export type SupabaseMembershipClaim = {
   readonly member?: { readonly group: string };
   readonly managed_by?: "idp";
   readonly entitlements?: readonly string[];
+  /** The plans the tenant holds (`rls.plans`), on a root-scope entry. */
+  readonly plans?: readonly string[];
   /**
    * The instance or an ancestor is suspended: the permission keys the
    * membership still grants.
@@ -238,6 +240,7 @@ function checkMembership(item: unknown, path: Path, issues: Issues): void {
     isStrings,
     "an array of strings",
   );
+  optional(item, "plans", path, issues, isStrings, "an array of strings");
   optional(item, "keep", path, issues, isStrings, "an array of strings");
   optional(item, "grants", path, issues, isRecord, "an object");
   const located =

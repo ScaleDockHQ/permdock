@@ -390,6 +390,21 @@ export type SupabaseManifestRls = {
    */
   readonly tokenScopes?: boolean;
   /**
+   * `rls.plans`: the app's table of the plans each tenant holds, and
+   * `function`, the helper in the `rls` schema that answers the caller's
+   * tenants holding one plan (`tenants_with_plan(p_plan text)`, `setof` the
+   * root scope's id type, executable by `authenticated`). A name the policy
+   * does not declare with `definePlans` returns nothing. In `jwt` mode the hook
+   * writes a `plans` list on each root-scope membership entry.
+   */
+  readonly plans?: {
+    readonly table: string;
+    readonly tenant: string;
+    readonly plan: string;
+    readonly expiresAt?: string;
+    readonly function: string;
+  };
+  /**
    * Whether every holder of a table's select permissions in a tenant reads the
    * same rows, read from the select policies the schema files, migrations and
    * `rls.out` leave defined; empty when they create no table.

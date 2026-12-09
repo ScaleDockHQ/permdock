@@ -1,4 +1,4 @@
-import type { AssuranceGrantee } from "../../core/grantee.ts";
+import type { AssuranceGrantee, PlanGrantee } from "../../core/grantee.ts";
 import type { Condition, Grant, Grantee, Policy } from "../../index.ts";
 
 import {
@@ -68,6 +68,11 @@ export type RlsGrant = {
    * `collectGrants` is called with `{ assurance: true }`.
    */
   readonly assurance?: readonly AssuranceGrantee[];
+  /**
+   * `plan()` grantees the row's tenant must hold as well, ANDed. Set only when
+   * `collectGrants` is called with `{ plans: true }`.
+   */
+  readonly plans?: readonly PlanGrantee[];
 };
 
 function granteeItems(to: Grant["to"]): readonly Grantee[] {
@@ -161,12 +166,13 @@ function accessOf(
  */
 export function collectGrants(
   policy: Policy,
-  options: { readonly assurance?: boolean } = {},
+  options: { readonly assurance?: boolean; readonly plans?: boolean } = {},
 ): readonly RlsGrant[] {
   return policy.grants.map((grant) => {
     const items = granteeItems(grant.to);
     const roles: Extract<Grantee, { readonly kind: "role" }>[] = [];
     const assurances: AssuranceGrantee[] = [];
+    const plans: PlanGrantee[] = [];
     let anyone = true;
     let where = grant.where;
     let delegated: RlsAccess | undefined;
@@ -205,8 +211,13 @@ export function collectGrants(
             `PermDock CLI: grant ${grant.permission.key} is limited to a bot grantee, which reads the request's bot check that Postgres never sees; enforce it in the application`,
           );
         case "plan":
+          if (options.plans === true) {
+            anyone = false;
+            plans.push(item);
+            break;
+          }
           throw configError(
-            `PermDock CLI: grant ${grant.permission.key} is limited to a ${item.kind} grantee, which RLS cannot compile; enforce it in the application`,
+            `PermDock CLI: grant ${grant.permission.key} is limited to a plan grantee, which RLS compiles only with rls.plans (the table of each tenant's active plans); set rls.plans or enforce it in the application`,
           );
         default: {
           const exhaustive: never = item;
@@ -225,6 +236,7 @@ export function collectGrants(
       access,
       ...(where === undefined ? {} : { where }),
       ...(assurances.length === 0 ? {} : { assurance: assurances }),
+      ...(plans.length === 0 ? {} : { plans }),
     };
   });
 }
@@ -254,7 +266,7 @@ export function roleNames(policy: Policy): readonly string[] {
   for (const leaf of listRoles(policy.vocabulary.roles)) {
     names.add(leaf.key);
   }
-  for (const item of collectGrants(policy, { assurance: true })) {
+  for (const item of collectGrants(policy, { assurance: true, plans: true })) {
     if (item.access.kind === "role" || item.access.kind === "resource") {
       names.add(item.access.role);
     }

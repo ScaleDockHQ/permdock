@@ -45,6 +45,19 @@ export type ResolvedSupportSessions =
       readonly expiresAt: string;
     };
 
+/**
+ * `rls.plans` resolved: the table quoted as written, plus the declared plan
+ * names.
+ */
+export type ResolvedRlsPlans = {
+  readonly table: string;
+  readonly tenant: string;
+  readonly plan: string;
+  readonly expiresAt?: string;
+  /** The plan keys the policy declares; any other name holds nothing. */
+  readonly declared: readonly string[];
+};
+
 export type RlsSqlContext = {
   readonly dialect: RlsDialect;
   /**
@@ -317,6 +330,8 @@ export type RlsSqlContext = {
    * resolves aliases).
    */
   readonly suspension?: RlsSuspension;
+  /** `rls.plans`, for `plan()` grantees and `tenants_with_plan`. */
+  readonly plans?: ResolvedRlsPlans;
   /**
    * The permission key of the grant being compiled, for the suspension `keep`
    * of its inline checks.

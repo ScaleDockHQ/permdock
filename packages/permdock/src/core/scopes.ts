@@ -426,6 +426,7 @@ export function normalizeMembership(
     member?: { readonly group: string };
     managedBy?: "idp";
     entitlements?: readonly string[];
+    plans?: readonly string[];
     keep?: readonly string[];
     x?: AppData;
   } = {};
@@ -471,6 +472,14 @@ export function normalizeMembership(
     );
     if (seats.length > 0) {
       extra.entitlements = Object.freeze(seats);
+    }
+  }
+  if (Array.isArray(raw["plans"])) {
+    const held = raw["plans"].filter(
+      (item): item is string => typeof item === "string" && item !== "",
+    );
+    if (held.length > 0) {
+      extra.plans = Object.freeze(held);
     }
   }
   if (raw["keep"] !== undefined) {

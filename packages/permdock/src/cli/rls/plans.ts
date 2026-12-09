@@ -1,0 +1,153 @@
+import type { PlanGrantee } from "../../core/grantee.ts";
+import type { Policy } from "../../index.ts";
+import type { ResolvedRlsPlans, RlsSqlContext } from "../sql/context.ts";
+import type { RlsPlans } from "../types.ts";
+import type { Body } from "./helper-bodies.ts";
+
+import { scopeField } from "../../core/tenancy.ts";
+import { listPlans } from "../../core/vocabulary.ts";
+import { configError } from "../core/errors.ts";
+import { scopeTypeOf } from "../sql/columns.ts";
+import {
+  qualified,
+  quoteIdent,
+  quoteLiteral,
+  quoteQualified,
+} from "../sql/quote.ts";
+import { PLANS, rootName } from "../sql/shared.ts";
+import { functionBody } from "./helper-bodies.ts";
+import { memberBodyFor } from "./helper-members.ts";
+import { activeTenant, narrowsTo } from "./helper-rows.ts";
+
+/**
+ * Validates `rls.plans` and pairs it with the plan names the policy declares
+ * with `definePlans`: a name outside that set holds nothing.
+ */
+export function resolvePlans(
+  plans: RlsPlans | undefined,
+  policy: Policy,
+): ResolvedRlsPlans | undefined {
+  if (plans === undefined) {
+    return undefined;
+  }
+  const row: Record<string, unknown> = { ...plans };
+  for (const key of ["table", "tenant", "plan"]) {
+    if (typeof row[key] !== "string" || row[key] === "") {
+      throw configError(
+        `PermDock CLI: rls.plans.${key} must name a ${key === "table" ? "table" : "column"}`,
+      );
+    }
+  }
+  if (
+    plans.expiresAt !== undefined &&
+    (typeof plans.expiresAt !== "string" || plans.expiresAt === "")
+  ) {
+    throw configError("PermDock CLI: rls.plans.expiresAt must name a column");
+  }
+  const declared = listPlans(policy.vocabulary.plans)
+    .map((plan) => plan.key)
+    .toSorted();
+  if (declared.length === 0) {
+    throw configError(
+      "PermDock CLI: rls.plans needs a policy that declares its plans with definePlans; a plan name the policy does not declare holds nothing",
+    );
+  }
+  return {
+    table: quoteQualified(plans.table),
+    tenant: quoteIdent(plans.tenant),
+    plan: quoteIdent(plans.plan),
+    ...(plans.expiresAt === undefined
+      ? {}
+      : { expiresAt: quoteIdent(plans.expiresAt) }),
+    declared,
+  };
+}
+
+/**
+ * A `plan()` grantee as a check that the row's tenant holds the plan: `<tenant
+ * column> = any(array(select tenants_with_plan('<name>')))`, one uncorrelated
+ * call per statement like `permitted_<scope>_ids`.
+ */
+export function planGranteeSql(
+  ctx: RlsSqlContext,
+  policy: Policy,
+  grantee: PlanGrantee,
+  grant: {
+    readonly permission: { readonly key: string; readonly resource: string };
+  },
+): string {
+  const root = rootName(ctx);
+  const column = scopeField(
+    policy.resources.get(grant.permission.resource),
+    root,
+    ctx.scopes,
+  );
+  if (column === undefined) {
+    throw configError(
+      `PermDock CLI: grant ${grant.permission.key} is limited to plan ${grantee.plan}, which RLS checks on the ${root} column of ${grant.permission.resource}; declare a memberOf relation to ${root} on it`,
+    );
+  }
+  return `${quoteIdent(column)} = any(array(select ${qualified(ctx, PLANS.tenantsWithPlan)}(${quoteLiteral(grantee.plan)})))`;
+}
+
+/**
+ * The tenants (instances of the first scope) the caller is a live member of
+ * where the tenant holds `p_plan`. A name the policy does not declare returns
+ * nothing. `database` mode reads `rls.plans` with owner rights, so a client
+ * needs no grant on it; `jwt` mode reads the `plans` entry of the root-scope
+ * membership the hook wrote, so a change is live at the next token.
+ */
+function tenantsWithPlanBody(
+  ctx: RlsSqlContext,
+  plans: ResolvedRlsPlans,
+): Body {
+  const root = rootName(ctx);
+  const type = scopeTypeOf(ctx, root);
+  const declared = `p_plan = any(array[${plans.declared.map((name) => quoteLiteral(name)).join(", ")}]::text[])`;
+  const active = activeTenant(ctx);
+  if (ctx.authorize !== "database") {
+    const members = memberBodyFor(ctx, root, type, { plan: "p_plan" });
+    return {
+      ...members,
+      sql: `${members.sql}
+    and ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or m ->> 'id' = ${active})` : ""}`,
+    };
+  }
+  const members = memberBodyFor(ctx, root, type, {});
+  const expiry =
+    plans.expiresAt === undefined
+      ? ""
+      : `\n      and (p.${plans.expiresAt} is null or p.${plans.expiresAt} > now())`;
+  return {
+    ...members,
+    sql: `  select t.id
+  from (
+${members.sql}
+  ) t(id)
+  where ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or t.id::text = ${active})` : ""}
+    and exists (
+      select 1 from ${plans.table} p
+      where p.${plans.tenant}::text = t.id::text
+      and p.${plans.plan} = p_plan${expiry}
+    )`,
+  };
+}
+
+/**
+ * `tenants_with_plan(p_plan text)`: the caller's tenants that hold a plan. An
+ * empty list for an anonymous caller or a plan the policy does not declare.
+ */
+export function tenantsWithPlanSql(ctx: RlsSqlContext): string {
+  const plans = ctx.plans;
+  if (plans === undefined) {
+    return "";
+  }
+  const fn = qualified(ctx, PLANS.tenantsWithPlan);
+  const type = scopeTypeOf(ctx, rootName(ctx));
+  return `-- the caller's tenants that hold a plan: a plan() grantee ANDs <tenant column> = any(array(select this(name))) into the grant
+create or replace function ${fn}(p_plan text)
+returns setof ${type}
+${functionBody(tenantsWithPlanBody(ctx, plans), true, true)}
+revoke execute on function ${fn}(text) from public, anon;
+grant execute on function ${fn}(text) to authenticated;`;
+}

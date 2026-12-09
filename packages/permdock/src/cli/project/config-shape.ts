@@ -69,6 +69,7 @@ const RLS = {
   memberships: OBJECT,
   membershipSources: ARRAY,
   suspension: OBJECT,
+  plans: OBJECT,
   functions: OBJECT,
   inlineFunctions: BOOLEAN,
   force: BOOLEAN,

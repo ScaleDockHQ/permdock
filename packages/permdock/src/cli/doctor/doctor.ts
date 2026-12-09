@@ -59,6 +59,7 @@ import { pd112 } from "./perf-snapshot.ts";
 import { pd103, pd104, pd105, pd106, pd107, pd108, pd139 } from "./perf-sql.ts";
 import { pd109, pd110, pd114 } from "./perf-token.ts";
 import { pd125, prestartPd125 } from "./pg-topo.ts";
+import { pd164 } from "./plans.ts";
 import { pd131 } from "./policy-count.ts";
 import { policyRule } from "./policy-rules.ts";
 import { pd017, pd019, pd021, pd024, pd026, pd033, pd035 } from "./policy.ts";
@@ -644,6 +645,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD155", groups: ["rls", "supabase", "sql"], run: pd155 },
   { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
   { code: "PD162", groups: ["rls", "supabase", "sql"], run: pd162 },
+  { code: "PD164", groups: ["rls", "supabase"], run: pd164 },
   {
     code: "PD125",
     groups: ["supabase", "sql"],
