@@ -1,5 +1,5 @@
 {
-  "source": "centrakit",
+  "source": "reference-app",
   "before": {
     "config": {
       "total": 152,

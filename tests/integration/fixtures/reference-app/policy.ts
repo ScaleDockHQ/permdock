@@ -11,9 +11,9 @@ import {
 import { z } from "zod";
 
 /**
- * CentraKit's target model: staff hold one role per organization through
- * `memberships`, portal contacts hold `contact` on their customer through
- * `contacts.user_id`, and platform roles live in `user_roles`.
+ * The reference app's target model: staff hold one role per organization
+ * through `memberships`, portal contacts hold `contact` on their customer
+ * through `contacts.user_id`, and platform roles live in `user_roles`.
  */
 const Customer = z.object({ id: z.uuid(), organization_id: z.uuid() });
 

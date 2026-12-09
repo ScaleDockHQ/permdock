@@ -10,7 +10,7 @@ import { run } from "./support/cli-run.ts";
 import { startPostgres } from "./support/postgres.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const CENTRAKIT = join(HERE, "../fixtures/centrakit");
+const REFERENCE_APP = join(HERE, "../fixtures/reference-app");
 
 const TABLE = `(id uuid primary key, organization_id uuid not null, customer_id uuid not null, user_id uuid, name text)`;
 
@@ -64,9 +64,9 @@ alter default privileges in schema public grant all on tables to anon, authentic
     );
     writeFileSync(
       join(cwd, "permdock.config.ts"),
-      `import { sources } from ${JSON.stringify(join(CENTRAKIT, "sources.ts"))};
+      `import { sources } from ${JSON.stringify(join(REFERENCE_APP, "sources.ts"))};
 export default {
-  permissions: ${JSON.stringify(join(CENTRAKIT, "policy.ts"))},
+  permissions: ${JSON.stringify(join(REFERENCE_APP, "policy.ts"))},
   supabase: { hook: { memberships: sources().slice(1) } },
 };
 `,

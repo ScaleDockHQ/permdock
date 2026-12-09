@@ -10,9 +10,9 @@ import { permissions } from "./large-policy.ts";
 /**
  * The shape of a multi-organisation commerce user: 11 memberships over three
  * declared roles, about 2,200 grants in the expanded form. It models the shape
- * of one CentraKit capture and is not a measurement of CentraKit.
+ * of one capture of the reference app and is not a measurement of it.
  */
-const CENTRAKIT_TENANTS = Array.from(
+const REFERENCE_APP_TENANTS = Array.from(
   { length: 11 },
   (_, index) => `org${index}`,
 );
@@ -55,7 +55,7 @@ export function commerceUser(): Principal {
   return {
     id: "u-commerce",
     tenant: "org0",
-    memberships: CENTRAKIT_TENANTS.map((tenant, index) => ({
+    memberships: REFERENCE_APP_TENANTS.map((tenant, index) => ({
       scope: "tenant",
       id: tenant,
       roles: [index === 0 ? "admin" : index <= 5 ? "member" : "viewer"],

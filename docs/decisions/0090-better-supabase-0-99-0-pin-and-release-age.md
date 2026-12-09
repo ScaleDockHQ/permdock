@@ -20,5 +20,5 @@ Remove the better-supabase exclude 24 hours after 0.99.0's publish time, after 2
 
 ## Alternatives considered
 
-- Wait for the 24-hour age: the provider would not compile until then, and CentraKit's API key tests on editor shares would stay red.
+- Wait for the 24-hour age: the provider would not compile until then, and an adopter's API key tests on editor shares would stay red.
 - Raise the floor to 0.99.0: adopters on 0.87 to 0.98 would have to upgrade for a slot they may not need.

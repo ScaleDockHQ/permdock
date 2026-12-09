@@ -1,5 +1,5 @@
 {
-  "source": "Supabase MCP execute_sql on CentraKit develop (bdnmvlukyibjrzgwyleb), read-only, 2026-11-07",
+  "source": "read-only execute_sql on a develop copy of the reference app, 2026-11-07",
   "method": "A DO block ran inside begin/rollback: custom_access_token_hook built the claims, set local role authenticated, set_config request.jwt.claims, then EXPLAIN (ANALYZE, BUFFERS) twice per query. The first run is cold (new backend, plpgsql not compiled); the second is warm. The block ended in raise exception so nothing committed.",
   "org": "525e9e5f-00ff-4d0d-b489-66abfec15438",
   "users": {

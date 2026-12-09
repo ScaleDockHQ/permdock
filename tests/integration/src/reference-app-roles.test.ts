@@ -13,13 +13,13 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Postgres } from "./support/postgres.ts";
 
-import { sources } from "../fixtures/centrakit-roles/sources.ts";
-import { permissions, policy } from "../fixtures/centrakit/policy.ts";
+import { sources } from "../fixtures/reference-app-roles/sources.ts";
+import { permissions, policy } from "../fixtures/reference-app/policy.ts";
 import { startPostgres } from "./support/postgres.ts";
 import { generateRlsParts } from "./support/rls.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = join(HERE, "../fixtures/centrakit-roles");
+const FIXTURE = join(HERE, "../fixtures/reference-app-roles");
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -148,7 +148,7 @@ insert into customer_contacts (organization_id, customer_id, contact_profile_id)
 
 type Claims = Record<string, unknown>;
 
-describe("CentraKit user_roles and organization_users through roles.key", () => {
+describe("reference app user_roles and organization_users through roles.key", () => {
   let db: Postgres | undefined;
   let sql = "";
   let query: SqlQuery = async () => [];

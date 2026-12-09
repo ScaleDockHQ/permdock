@@ -31,7 +31,7 @@ export const contactUser = {
 } as const;
 
 /**
- * CentraKit's real tables: staff in `organization_users (user_id,
+ * The reference app's tables: staff in `organization_users (user_id,
  * organization_id, role_id references roles(id))`, portal contacts in
  * `customer_contacts (customer_id, organization_id, contact_profile_id
  * references contact_profiles(id))` with the login on

@@ -8,7 +8,7 @@ import { fromSnapshot, getPermDockSync } from "../../src/core/permdock.ts";
 import { listPermissions } from "../../src/core/permission-registry.ts";
 import { expandSnapshot } from "../../src/core/snapshot-compact.ts";
 import { snapshotFor } from "../../src/core/snapshot-for.ts";
-import { commerceUser, policy } from "../fixtures/centrakit-shape.ts";
+import { commerceUser, policy } from "../fixtures/reference-app-shape.ts";
 
 const user = commerceUser();
 const options = {

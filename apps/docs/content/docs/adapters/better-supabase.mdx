@@ -547,7 +547,7 @@ export async function register() {
 }
 ```
 
-On the CentraKit fixture it moves 1.24 ms out of the first request ([Shared cache](/docs/guides/shared-cache#centrakit-fixture-timings)). better-supabase does not call `warm` itself yet; the request is in `docs/agents/better-supabase-requests.md`.
+On the reference fixture it moves 1.24 ms out of the first request ([Shared cache](/docs/guides/shared-cache#reference-fixture-timings)). better-supabase does not call `warm` itself yet; the request is in `docs/agents/better-supabase-requests.md`.
 
 ## Version cache and session snapshots
 
@@ -613,7 +613,7 @@ const snapshot = await getSnapshot(access, {
 
 Render that provider under the tenant's layout segment, keyed by the tenant, rather than once above every tenant with `tenants: "all"`: a client check reads only the active tenant, and the all-tenant snapshot evaluates every tenant's grants on each request. Keep `tenants: "all"` for a screen that compares tenants.
 
-With `omitStatic`, pass the generated `clientBundle` to the provider's `bundle` prop. Each extra membership adds about 40 bytes: on CentraKit's policy the snapshot weighs 1,850 bytes at 12 memberships and 3,383 at 50 ([snapshots](/docs/concepts/snapshots#why)).
+With `omitStatic`, pass the generated `clientBundle` to the provider's `bundle` prop. Each extra membership adds about 40 bytes: on the reference fixture's policy the snapshot weighs 1,850 bytes at 12 memberships and 3,383 at 50 ([snapshots](/docs/concepts/snapshots#why)).
 
 ### One instance per version
 

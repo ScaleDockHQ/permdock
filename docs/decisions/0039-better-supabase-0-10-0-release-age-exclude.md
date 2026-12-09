@@ -5,7 +5,7 @@
 
 ## Context
 
-The standard installs only versions older than `minimumReleaseAge` (1440 minutes in `pnpm-workspace.yaml`) and never bypasses it. better-supabase 0.10.0 reached npm at 13:50 UTC on 2026-10-20, and an adopter (CentraKit) runs it with `permdock` already. The peer range now ends below the minor after the latest version CI tests (`>=0.9.0 <0.11.0`), so CI must install 0.10.0 to accept it.
+The standard installs only versions older than `minimumReleaseAge` (1440 minutes in `pnpm-workspace.yaml`) and never bypasses it. better-supabase 0.10.0 reached npm at 13:50 UTC on 2026-10-20, and an adopter runs it with `permdock` already. The peer range now ends below the minor after the latest version CI tests (`>=0.9.0 <0.11.0`), so CI must install 0.10.0 to accept it.
 
 ## Decision
 

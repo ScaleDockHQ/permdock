@@ -12,12 +12,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { Postgres } from "./support/postgres.ts";
 
-import { sources } from "../fixtures/centrakit/sources.ts";
+import { sources } from "../fixtures/reference-app/sources.ts";
 import { run } from "./support/cli-run.ts";
 import { startPostgres } from "./support/postgres.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const FIXTURE = join(HERE, "../fixtures/centrakit");
+const FIXTURE = join(HERE, "../fixtures/reference-app");
 
 const id = (n: number) =>
   `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
@@ -123,7 +123,7 @@ const sorted = (ids: Iterable<string | undefined>): string[] =>
     .filter((value): value is string => value !== undefined)
     .toSorted();
 
-describe("CentraKit: hook claim, composeMemberships and the RLS helpers agree", () => {
+describe("reference app: hook claim, composeMemberships and the RLS helpers agree", () => {
   let db: Postgres | undefined;
   let query: SqlQuery = async () => [];
   /** `[role, grant, scope]` from the generated `role_permissions`. */
@@ -137,7 +137,7 @@ describe("CentraKit: hook claim, composeMemberships and the RLS helpers agree", 
     args: readonly string[],
     files: readonly string[] = ["out.sql"],
   ): Promise<string[]> {
-    const dir = mkdtempSync(join(tmpdir(), "permdock-centrakit-"));
+    const dir = mkdtempSync(join(tmpdir(), "permdock-reference-app-"));
     const placed = args.map((arg) => arg.replaceAll("{dir}", dir));
     const out = placed.includes("--out")
       ? []
@@ -363,7 +363,7 @@ describe("CentraKit: hook claim, composeMemberships and the RLS helpers agree", 
     });
   }
 
-  it("mints the claim CentraKit expects for every principal", async () => {
+  it("mints the expected claim for every principal", async () => {
     expect(membershipsOf(await mint(OWNER))).toStrictEqual([
       { scope: "organization", id: ORG_A, roles: ["owner"], via: "staff" },
     ]);

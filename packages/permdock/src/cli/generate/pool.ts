@@ -2,7 +2,7 @@ import { availableParallelism } from "node:os";
 
 /**
  * How many tasks may run at once. `1` runs them one at a time. Workers stay
- * off: a cold generate of the CentraKit-size fixture is 159 ms, and starting a
+ * off: a cold generate of the reference-size fixture is 159 ms, and starting a
  * worker costs more than the emit it would save on that fixture.
  */
 export function concurrencyOf(flag: number | undefined): number {

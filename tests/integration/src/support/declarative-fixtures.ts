@@ -32,7 +32,7 @@ create table public.team_members (
 );
 `;
 
-export const CENTRAKIT = `${AUTH}
+export const REFERENCE_APP = `${AUTH}
 create table public.organizations (id uuid primary key, disabled_at timestamptz);
 create table public.profiles (user_id uuid primary key, disabled_at timestamptz);
 create type public.scope_type as enum ('system', 'organization', 'user', 'team');

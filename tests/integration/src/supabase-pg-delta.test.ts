@@ -7,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Postgres } from "./support/postgres.ts";
 
 import {
-  CENTRAKIT,
+  REFERENCE_APP,
   CUSTOM_ROLES,
   ROLES,
 } from "./support/declarative-fixtures.ts";
@@ -102,7 +102,7 @@ describe("supabase db schema declarative sync over rls generate (pg-delta)", () 
 
   for (const [fixture, setup, split] of [
     ["rls-custom-roles", CUSTOM_ROLES, "helpers"],
-    ["centrakit-roles", CENTRAKIT, "helpers,hook"],
+    ["reference-app-roles", REFERENCE_APP, "helpers,hook"],
   ] as const) {
     it(`plans the ${split} schema with its grants and nothing left over (${fixture})`, async () => {
       const { schema, seeds } = await generateParts(fixture, split);

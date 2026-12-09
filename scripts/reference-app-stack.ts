@@ -5,16 +5,16 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import type { Query } from "./centrakit-read-only-actors.ts";
+import type { Query } from "./reference-app-read-only-actors.ts";
 
-import { measureReadOnlyActors } from "./centrakit-read-only-actors.ts";
+import { measureReadOnlyActors } from "./reference-app-read-only-actors.ts";
 
 /**
- * The database half of the CentraKit dry run: starts the Supabase stack of the
- * copy, loads its declarative schema files with `supabase db schema declarative
- * sync`, runs `permdock rls verify --shadow` and better-supabase's doctor
- * BS409, BS428, BS429 and BS430 against it, and reports each of the `tenant`
- * tables of `rls.tableReads` against BS428.
+ * The database half of the reference app dry run: starts the Supabase stack of
+ * the copy, loads its declarative schema files with `supabase db schema
+ * declarative sync`, runs `permdock rls verify --shadow` and better-supabase's
+ * doctor BS409, BS428, BS429 and BS430 against it, and reports each of the
+ * `tenant` tables of `rls.tableReads` against BS428.
  */
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const SUPABASE = "supabase@3.5.0";

@@ -1,6 +1,6 @@
 /**
- * CentraKit adopting PermDock: generated policies, its own verbs, shims under
- * its legacy helpers, platform and organization custom roles, and
+ * The reference app adopting PermDock: generated policies, its own verbs, shims
+ * under its legacy helpers, platform and organization custom roles, and
  * `organization_users.role_id` read through `roles.key`.
  */
 export default {

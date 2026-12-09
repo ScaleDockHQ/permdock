@@ -7,11 +7,11 @@ import { describe, expect, it } from "vitest";
 import { clientBundle } from "../../src/core/client-bundle.ts";
 import { getPermDockSync } from "../../src/core/permdock.ts";
 import { expandSnapshot } from "../../src/core/snapshot-compact.ts";
+import { adminOf, mixed, policy } from "../fixtures/large-policy.ts";
 import {
   commerceUser,
   policy as commerce,
-} from "../fixtures/centrakit-shape.ts";
-import { adminOf, mixed, policy } from "../fixtures/large-policy.ts";
+} from "../fixtures/reference-app-shape.ts";
 
 function bytes(snapshot: unknown): { raw: number; gzip: number } {
   const text = JSON.stringify(snapshot);
@@ -62,7 +62,7 @@ describe("snapshot size", () => {
     }
 
     // Ceilings sit about 20% above the measured wire v2 size: large admin
-    // 465 B (328 gzip), large mixed 812 B (458), CentraKit shape 1,039 B (524).
+    // 465 B (328 gzip), large mixed 812 B (458), reference shape 1,039 B (524).
     it("keeps the large admin snapshot under 1 KB", () => {
       const { inline, lean } = sizes((omitStatic) =>
         getPermDockSync(policy, adminOf("o0"), { tenant: "o0" }).snapshot({
@@ -88,7 +88,7 @@ describe("snapshot size", () => {
       expect(lean.gzip).toBeLessThanOrEqual(550);
     });
 
-    it("shrinks the CentraKit-shaped snapshot at least 5 times", () => {
+    it("shrinks the reference-shaped snapshot at least 5 times", () => {
       const { inline, lean } = sizes((omitStatic) =>
         getPermDockSync(commerce, commerceUser(), { tenant: "org0" }).snapshot({
           omitAssignable: true,
@@ -101,7 +101,7 @@ describe("snapshot size", () => {
       expect(lean.gzip).toBeLessThanOrEqual(630);
     });
 
-    it("ships the active tenant only by default, 17,311 B for the CentraKit shape", () => {
+    it("ships the active tenant only by default, 17,311 B for the reference shape", () => {
       const snapshot = getPermDockSync(commerce, commerceUser(), {
         tenant: "org0",
       }).snapshot({ omitAssignable: true });

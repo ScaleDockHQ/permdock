@@ -1,12 +1,13 @@
-import { sources, suspension } from "../centrakit/sources.ts";
+import { sources, suspension } from "../reference-app/sources.ts";
 
 /**
- * CentraKit's approvals in database mode: manager approvers, out-of-office
- * covers and no store, for the per-request and set approver checks.
+ * The reference app's approvals in database mode: manager approvers,
+ * out-of-office covers and no store, for the per-request and set approver
+ * checks.
  */
 export default {
-  permissions: "../centrakit/policy.ts",
-  policy: "../centrakit/policy.ts",
+  permissions: "../reference-app/policy.ts",
+  policy: "../reference-app/policy.ts",
   rls: {
     dialect: "supabase",
     authorize: "database",

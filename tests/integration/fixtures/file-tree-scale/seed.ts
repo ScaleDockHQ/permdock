@@ -1,5 +1,5 @@
 /**
- * A CentraKit-shaped file tree: 100 organizations with three drives (two
+ * A reference-shaped file tree: 100 organizations with three drives (two
  * company, one personal) and 645 nodes each, a parent tree four levels deep.
  * OWNER owns organizations 0 to 13 (6,020 company nodes) and holds grants
  * outside them that `requires` drops, plus 10 record grants. MEMBER reads

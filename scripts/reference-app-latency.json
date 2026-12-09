@@ -6,10 +6,10 @@
     "cpu": "Apple M5 Max (18 cores)",
     "commit": "29124e944"
   },
-  "stack": "tests/integration/fixtures/centrakit, no database",
+  "stack": "tests/integration/fixtures/reference-app, no database",
   "versionReadMs": 1.331,
   "coldInstance": {
-    "policy": "tests/integration/fixtures/centrakit/policy.ts: 8 keys, 6 roles",
+    "policy": "tests/integration/fixtures/reference-app/policy.ts: 8 keys, 6 roles",
     "policyModule": {
       "runs": 30,
       "meanMs": 36.142,
