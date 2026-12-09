@@ -5,6 +5,7 @@ import type {
   RegistryTree,
   ResourceInit,
   ResourceLevel,
+  ResourceAudit,
   ResourceLink,
   ResourceNode,
   ResourceRelation,
@@ -208,6 +209,7 @@ function materialiseResource(
     );
   }
   const meta = resourceMetaFor(name, init.options.meta, build.x?.resource);
+  const audit = auditOf(name, init.options.audit, instanceSet);
   const resourceNode: ResourceNode = Object.freeze({
     ...(meta === undefined ? {} : { meta }),
     name,
@@ -228,6 +230,7 @@ function materialiseResource(
     collectionActions: collectionSet,
     levels: Object.freeze(levels),
     ...(ordered === true ? { orderedLevels: true as const } : {}),
+    ...(audit === undefined ? {} : { audit }),
   });
   assertIncludes(resourceNode);
   registry.set(name, resourceNode);
@@ -239,6 +242,54 @@ function materialiseResource(
   });
   return freezeDeep(node);
 }
+
+/**
+ * A resource's `audit` option, checked: `reads: 'logged'`, at least one
+ * purpose, each a lower-case SQL-safe name, and an instance action to read.
+ */
+function auditOf(
+  name: string,
+  audit: ResourceAudit | undefined,
+  instanceActions: ReadonlySet<string>,
+): ResourceAudit | undefined {
+  if (audit === undefined) {
+    return undefined;
+  }
+  if (audit === null || typeof audit !== "object") {
+    throw new TypeError(
+      `PermDock: audit on resource '${name}' must be { reads: 'logged', purposes }`,
+    );
+  }
+  if (audit.reads !== "logged") {
+    throw new Error(
+      `PermDock: audit.reads on resource '${name}' must be 'logged'`,
+    );
+  }
+  const purposes: unknown = audit.purposes;
+  if (
+    !Array.isArray(purposes) ||
+    purposes.length === 0 ||
+    !purposes.every(
+      (purpose) => typeof purpose === "string" && PURPOSE.test(purpose),
+    )
+  ) {
+    throw new Error(
+      `PermDock: audit.purposes on resource '${name}' must list at least one purpose matching ^[a-z][a-z0-9_]*$`,
+    );
+  }
+  if (instanceActions.size === 0) {
+    throw new Error(
+      `PermDock: resource '${name}' logs reads but declares no instance actions`,
+    );
+  }
+  return freezeDeep({
+    reads: "logged",
+    // SAFETY: every item was checked to be a string above.
+    purposes: [...new Set(purposes as readonly string[])],
+  });
+}
+
+const PURPOSE = /^[a-z][a-z0-9_]*$/u;
 
 /**
  * The resource a `definePermissions` resource node was built from, read from

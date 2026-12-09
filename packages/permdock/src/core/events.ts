@@ -244,6 +244,12 @@ export function finish(
         subject.context["reason"] !== ""
           ? subject.context["reason"]
           : undefined,
+      audit:
+        resource?.audit !== undefined &&
+        decision.outcome === "granted" &&
+        resourceId !== undefined
+          ? ("read" as const)
+          : undefined,
       denials:
         decision.outcome === "denied"
           ? wireDenials(decision.denials)

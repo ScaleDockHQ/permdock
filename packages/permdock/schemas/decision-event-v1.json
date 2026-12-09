@@ -211,6 +211,9 @@
     "reason": {
       "type": "string"
     },
+    "audit": {
+      "const": "read"
+    },
     "denials": {
       "type": "array",
       "items": {

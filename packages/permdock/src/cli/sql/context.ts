@@ -121,6 +121,11 @@ export type RlsSqlContext = {
   readonly actions?: RlsActions;
   /** Resources `rls.tables` marks `false`: every action compiles as `'none'`. */
   readonly tableless?: ReadonlySet<string>;
+  /**
+   * Resources that log reads (`resource(…, { audit })`): a `select` grant with
+   * `purpose` compiles, checking the purpose the read function sets.
+   */
+  readonly loggedReads?: ReadonlySet<string>;
   readonly inlineFunctions?: boolean;
   /**
    * Schema of `role_permissions` and the RLS helpers (`permdock_has`,

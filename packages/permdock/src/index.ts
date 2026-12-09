@@ -404,6 +404,7 @@ export type {
   PermissionTree,
   ResourceInit,
   ResourceLevel,
+  ResourceAudit,
   ResourceMeta,
   ResourceXTree,
   ResourceNode,

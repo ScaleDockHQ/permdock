@@ -51,7 +51,7 @@ import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
 import { pd158 } from "./graphql.ts";
 import { eventsOf, pd085 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
-import { pd155, pd156 } from "./managed-tenants.ts";
+import { pd155, pd156, pd160 } from "./managed-tenants.ts";
 import { pd121InProject } from "./membership-facts.ts";
 import { pd157 } from "./membership-writes.ts";
 import { pd044, pd065 } from "./next.ts";
@@ -648,6 +648,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD137", groups: ["rls", "supabase"], run: pd137 },
   { code: "PD155", groups: ["rls", "supabase", "sql"], run: pd155 },
   { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
+  { code: "PD160", groups: ["rls", "supabase", "sql"], run: pd160 },
   {
     code: "PD125",
     groups: ["supabase", "sql"],

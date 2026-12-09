@@ -120,6 +120,7 @@ const RLS = {
   tokenScopes: BOOLEAN_OR_OBJECT,
   realtime: OBJECT,
   storage: OBJECT,
+  readAudit: OBJECT,
   manages: OBJECT,
   supportSessions: STRING_OR_OBJECT,
 } as const satisfies Record<keyof RlsConfig, KeyShape>;

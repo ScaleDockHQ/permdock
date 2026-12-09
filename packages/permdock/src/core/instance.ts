@@ -362,7 +362,14 @@ export function buildInstance(
       let granted = 0;
       let denied = 0;
       let approvalRequired = 0;
-      const quiet: EvalEnv = { ...envFor(false, true), outcomeOnly: true };
+      // A resource that logs reads gets one decision event per granted row,
+      // so each row it returns leaves the same evidence as a single check.
+      const logged =
+        getResource(policy.permissions, permission.resource)?.audit !==
+        undefined;
+      const quiet: EvalEnv = logged
+        ? envFor(true, true)
+        : { ...envFor(false, true), outcomeOnly: true };
       const trusted = options?.trusted ?? true;
       const decideOptions: DecideOptions = {
         ...options,
@@ -405,7 +412,8 @@ export function buildInstance(
         policy,
         subject,
         permission,
-        rows[0],
+        // On a logged resource each granted row already has its own event.
+        logged ? undefined : rows[0],
         summary,
         decideOptions,
         { ...quiet, emit: true },

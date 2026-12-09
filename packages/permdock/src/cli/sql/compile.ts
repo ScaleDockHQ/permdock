@@ -368,6 +368,11 @@ function capabilityAccess(
 type Prepared = {
   readonly item: RlsGrant;
   /**
+   * A purpose-bound read on a resource that logs reads: the branch applies only
+   * while `permdock_read_<resource>` reads under one of these purposes.
+   */
+  readonly purpose?: readonly string[];
+  /**
    * `'none'`: the action has no SQL command, so the grant is only seeded for
    * `permdock_has`.
    */
@@ -384,10 +389,11 @@ function prepare(
   tables: Readonly<Record<string, string>> | undefined,
   warnings: string[],
   skipClosures: boolean,
-  sql: Pick<RlsSqlContext, "actions" | "tableless">,
+  sql: Pick<RlsSqlContext, "actions" | "tableless" | "loggedReads">,
   rowActions = false,
 ): Prepared | undefined {
   const { grant, label } = item;
+  const purpose = loggedPurpose(item, sql);
   if (grant.breakGlass !== undefined) {
     // Break-glass never becomes a policy: the generated security definer
     // function reads restricted rows instead, so plain RLS keeps denying them.
@@ -396,7 +402,10 @@ function prepare(
     );
     return undefined;
   }
-  if (grant.closure !== undefined || grant.portable === false) {
+  if (
+    grant.closure !== undefined ||
+    (grant.portable === false && purpose === undefined)
+  ) {
     if (skipClosures) {
       warnings.push(
         `skipped non-portable grant ${label}/${grant.permission.key}`,
@@ -478,7 +487,39 @@ function prepare(
     table,
     ...(using === undefined ? {} : { using }),
     ...(check === undefined ? {} : { check }),
+    ...(purpose === undefined ? {} : { purpose }),
   };
+}
+
+/**
+ * The purposes of a `purpose` grant that RLS can compile: a plain read (no
+ * closure, no limit) on a resource that logs reads. Purpose stays non-portable
+ * everywhere else.
+ */
+function loggedPurpose(
+  item: RlsGrant,
+  sql: Pick<RlsSqlContext, "actions" | "loggedReads">,
+): readonly string[] | undefined {
+  const { grant } = item;
+  if (
+    grant.purpose === undefined ||
+    grant.closure !== undefined ||
+    grant.limit !== undefined ||
+    sql.loggedReads?.has(grant.permission.resource) !== true ||
+    commandFor(grant.permission.action, sql.actions) !== "select"
+  ) {
+    return undefined;
+  }
+  return grant.purpose;
+}
+
+/**
+ * The SQL a purpose-bound read adds: the purpose `permdock_read_<resource>` set
+ * for this transaction is one the grant lists. Outside the function the setting
+ * is empty, so the branch never applies.
+ */
+function purposeSql(purposes: readonly string[]): string {
+  return `(select current_setting('permdock.purpose', true)) = any(array[${purposes.map(quoteLiteral).join(", ")}]::text[])`;
 }
 
 function signature(entry: Prepared, byFields: boolean): string {
@@ -486,6 +527,7 @@ function signature(entry: Prepared, byFields: boolean): string {
     entry.item.grant.effect,
     entry.using ?? null,
     entry.check ?? null,
+    ...(entry.purpose === undefined ? [] : [entry.purpose.toSorted()]),
   ];
   return JSON.stringify(
     byFields ? [...base, entry.item.grant.fields ?? null] : base,
@@ -705,13 +747,18 @@ export function unmappedActions(
 
 export function compileGrants(
   policy: Policy,
-  ctx: RlsSqlContext,
+  given: RlsSqlContext,
   tables: Readonly<Record<string, string>> | undefined,
   warnings: string[],
   skipClosures: boolean,
   rowActions = false,
 ): CompiledGrants {
   const items = collectGrants(policy, { assurance: true });
+  const logged = loggedReadResources(policy);
+  const ctx: RlsSqlContext =
+    logged.size > 0 && given.loggedReads === undefined
+      ? { ...given, loggedReads: logged }
+      : given;
   const entries = items.flatMap((item) => {
     const entry = prepare(
       item,
@@ -735,7 +782,8 @@ export function compileGrants(
       entry.check !== undefined ||
       entry.item.grant.validity !== undefined ||
       entry.item.grant.requires !== undefined ||
-      entry.item.assurance !== undefined
+      entry.item.assurance !== undefined ||
+      entry.purpose !== undefined
     ) {
       conditionedKeys.add(grantKey);
     }
@@ -929,7 +977,10 @@ export function compileGrants(
           .join(" and "),
       );
     }
-    const using = compileOptional(entry.using, rowCtx);
+    const using = andSql(
+      compileOptional(entry.using, rowCtx),
+      entry.purpose === undefined ? undefined : purposeSql(entry.purpose),
+    );
     const check = compileOptional(entry.check, rowCtx);
     const fields = grant.fields === undefined ? {} : { fields: grant.fields };
     const branchKey = [
@@ -994,6 +1045,15 @@ export function compileGrants(
     levelReach:
       ctx.customRoles?.levels === true ? levelReachOf(policy, keys) : [],
   };
+}
+
+/** The resources that declare `audit: { reads: 'logged' }`. */
+export function loggedReadResources(policy: Policy): ReadonlySet<string> {
+  return new Set(
+    [...policy.resources.values()]
+      .filter((node) => node.audit !== undefined)
+      .map((node) => node.name),
+  );
 }
 
 /**

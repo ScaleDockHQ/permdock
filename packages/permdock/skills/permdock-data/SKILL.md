@@ -48,6 +48,7 @@ The same portable conditions decide `can()` in memory, narrow list queries throu
 - [ ] No `opaque` RLS grant wraps a named helper; use `sqlFunction` with a twin and map it in `rls.functions`. A set-returning helper uses `set: { column }` and a declared resource column (PD086).
 - [ ] No condition the database must enforce reads `context.*` (PD027); on Supabase, `supabase.hook.attrs` lists only server-owned values (PD028).
 - [ ] Graph declarations are walked by a grant (PD031) and nameable in SQL (PD032).
+- [ ] A resource whose reads must be logged per record (care records, data rooms, restricted legal files) declares `audit: { reads: 'logged', purposes }`, clients read it with `rpc('permdock_read_<resource>', { p_permission, p_ids, p_purpose })` over `POST`, and no migration adds a `select` policy on its table (PD160) ([logged reads](https://permdock.com/docs/adapters/rls#logged-reads)).
 - [ ] Every list endpoint has an `testOrmParity` run, every RLS table an `testRlsParity` or `rls verify --db-url-stdin` run, and a custom `RelationSource` passes `testRelationSource`.
 
 ## Reference index

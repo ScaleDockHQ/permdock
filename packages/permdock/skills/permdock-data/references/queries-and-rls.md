@@ -62,6 +62,20 @@ pnpm exec permdock rls verify --introspect
 - Index suggestions (the `indexes` part of `rls.split`, or `index suggestion` warnings) cover only the columns the policies and helpers look rows up by. Pipe the URL to `generate --db-url-stdin` so it leaves out indexes an existing index already leads with and columns the table lacks; never hand-copy a suggestion that duplicates an existing composite index.
 - Never emit `service_role`. Fixtures may carry `memberships`, `tenant` and `customRoles`.
 
+## Logged reads
+
+A resource with `audit: { reads: 'logged', purposes: ['treatment', 'billing'] }` gets no `select` policy, and `select` is revoked from `anon` and `authenticated`. Read it with:
+
+```ts
+const { data } = await supabase.rpc("permdock_read_care_plan", {
+  p_permission: "care_plan.read",
+  p_ids: [id], // or null for every permitted row
+  p_purpose: "treatment",
+});
+```
+
+The function refuses a missing, undeclared or unlisted purpose with `42501` and hint `purpose`, writes one `permdock_read_audit` row per returned record, and takes a break-glass claim's purpose when one is valid. `rls.readAudit: { review, retain }` sets who reads the audit and when `permdock_read_audit_prune()` drops rows. In process, granted decisions on rows carry `audit: 'read'` on the decision event. RLS fixtures take a `purpose` for `rls verify`.
+
 ## SQL as the authority
 
 When the database already holds the rules, skip `generate`. Map each helper in `rls.functions`, write `sqlFunction` twins in the policy, and fail CI on `rls verify --db-url-stdin`. `rls.inlineFunctions: true` inlines the twin for targets that cannot call a SQL function.

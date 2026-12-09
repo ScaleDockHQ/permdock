@@ -69,6 +69,22 @@
           "disclosure": {
             "const": "hide"
           },
+          "audit": {
+            "type": "object",
+            "required": ["reads", "purposes"],
+            "properties": {
+              "reads": {
+                "const": "logged"
+              },
+              "purposes": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1
+              }
+            }
+          },
           "self": {
             "const": true
           },

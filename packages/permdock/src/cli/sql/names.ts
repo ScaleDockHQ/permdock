@@ -53,6 +53,20 @@ export function graphHelper(resource: string): string {
   return permittedIdsHelper(sqlNameOf(resource, `resource '${resource}'`));
 }
 
+/**
+ * `permdock_read_<resource>`: the logged read path of a resource that declares
+ * `audit: { reads: 'logged' }`.
+ */
+export function loggedReadFunction(resource: string): string {
+  const name = `permdock_read_${sqlNameOf(resource, `resource '${resource}'`)}`;
+  if (new TextEncoder().encode(name).length > 63) {
+    throw configError(
+      `PermDock CLI: ${name} is longer than 63 bytes; give the resource a shorter name`,
+    );
+  }
+  return name;
+}
+
 export function inheritedRowsHelper(resource: string): string {
   return `permitted_${sqlNameOf(resource, `resource '${resource}'`)}_rows`;
 }

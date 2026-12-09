@@ -14,7 +14,11 @@ import type {
   RlsShimsConfig,
   RlsTrigger,
 } from "./types-rls-roles.ts";
-import type { RlsRealtime, RlsStorage } from "./types-rls-surfaces.ts";
+import type {
+  RlsReadAudit,
+  RlsRealtime,
+  RlsStorage,
+} from "./types-rls-surfaces.ts";
 
 export type RlsDialect = "supabase" | "neon" | "guc";
 
@@ -474,6 +478,12 @@ export type RlsConfig = {
    * scope folder. Supabase dialect only.
    */
   readonly storage?: RlsStorage;
+  /**
+   * The read audit of resources that declare `audit: { reads: 'logged' }`:
+   * `review`, the permission whose holders read a tenant's rows, and `retain`,
+   * how long rows stay.
+   */
+  readonly readAudit?: RlsReadAudit;
   /**
    * `'views'`: one `security_invoker` view `<table>_visible` per table with
    * field-limited read grants, whose restricted columns are `case when
