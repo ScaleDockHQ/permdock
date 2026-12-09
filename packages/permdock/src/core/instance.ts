@@ -123,7 +123,7 @@ export function buildInstance(
     subject,
     envBase.tenantAuthentication,
     scopeList(policy.scopes),
-    nowSeconds(),
+    nowSeconds,
   );
   const childEnv: InstanceEnv = {
     ...envBase,

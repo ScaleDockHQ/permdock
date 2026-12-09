@@ -225,12 +225,15 @@ export function ungatedSubject(
   subject: Subject,
   rules: TenantAuthenticationRules | undefined,
   scopes: readonly Scope[],
-  now: number,
+  clock: () => number,
 ): Subject {
   const principal = subject.principal;
   if (rules === undefined || rules.size === 0 || principal === null) {
     return subject;
   }
+  // Read the clock only when a rule needs it: a prerendered client component
+  // may not read `Date.now()`.
+  const now = clock();
   const refused = new Set<string>();
   for (const [tenant, rule] of rules) {
     if (tenantAuthenticationDenial(rule, principal, now) !== undefined) {
