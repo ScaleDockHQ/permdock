@@ -142,18 +142,34 @@ export type RlsApprovalDeciderChain = {
    * in its row's tenant.
    */
   readonly tenant?: string;
-  /** Which manager rows count; an inactive manager ends the walk. */
+  /**
+   * Which manager rows decide. The walk passes an inactive manager on, as it
+   * does a row without an account: the inactive manager and their covers decide
+   * nothing, and the managers above still do.
+   */
   readonly active?: RlsApprovalManagerActive;
 };
 
 /**
  * Which rows of a self-referencing manager table count. A row counts when
- * `status` is in `active`, when it is not in `inactive`, or both.
+ * `status` is in `active`, when it is not in `inactive`, or both, and when
+ * `endsOn` is null or not before today in `timeZone`. Set `status` with a list,
+ * `endsOn`, or both.
  */
 export type RlsApprovalManagerActive = {
-  readonly status: string;
+  readonly status?: string;
   readonly active?: readonly string[];
   readonly inactive?: readonly string[];
+  /**
+   * A `date` column holding the row's last active day. The row counts through
+   * that day and stops counting the day after.
+   */
+  readonly endsOn?: string;
+  /**
+   * The IANA time zone whose date `endsOn` is compared with. Default `UTC`.
+   * Needs `endsOn`.
+   */
+  readonly timeZone?: string;
 };
 
 /**

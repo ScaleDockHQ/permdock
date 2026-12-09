@@ -485,8 +485,10 @@ grant execute on function ${many}(${idType}[]) to authenticated;
  * The decider pair of a `chain` entry. The set form walks up from each
  * request's requester row along `reportsTo`, at most `depth` steps with a cycle
  * guard, and resolves the rows it passes to their users only at the end, so a
- * requester or a manager without a user account passes the walk on. A manager's
- * user decides, and so does a delegate inside an active cover of theirs for the
+ * requester or a manager without a user account passes the walk on. `active`
+ * applies at that end too: an inactive manager passes the walk on and decides
+ * nothing, and neither do their covers (decision 0104). A manager's user
+ * decides, and so does a delegate inside an active cover of theirs for the
  * request's tenant and resource. The requester's own user never decides. The
  * single form asks the set form for its one id, so the two cannot disagree.
  */
@@ -564,14 +566,14 @@ as $$
     from req r
     join ${table} s on s.${cid} = r.start
     join ${table} b on b.${cid} = s.${boss}${sameTenant("b", "s")}
-    where b.${cid} <> s.${cid}${active}
+    where b.${cid} <> s.${cid}
     union all
     select u.req, b.${cid}, u.depth + 1, u.path || b.${cid}
     from up u
     join ${table} m on m.${cid} = u.id
     join ${table} b on b.${cid} = m.${boss}${sameTenant("b", "m")}
     where u.depth < ${depth}
-      and not (b.${cid} = any (u.path))${active}
+      and not (b.${cid} = any (u.path))
   )
   select coalesce(array_agg(r.id), '{}')
   from req r
@@ -580,7 +582,7 @@ as $$
     from up u
     join ${table} b on b.${cid} = u.id
     where u.req = r.id
-      and b.${user} is not null
+      and b.${user} is not null${active}
       and b.${user} is distinct from r.requester
       and (b.${user} = ${me}${covers})
   )
