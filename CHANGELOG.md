@@ -2,6 +2,10 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.45.1 (2026-12-09)
+
+- PermDock is tested against better-supabase 0.105.0. The supported floor stays 0.104.0, and nothing changes for an app on either version.
+
 ## 0.45.0 (2026-12-09)
 
 - Changed output: a `chain` approval decider with `active` now walks past an inactive manager instead of stopping at them, so the managers above still decide. The inactive manager and their covers still decide nothing. `active` can also read an end date column through `endsOn`, with an optional `timeZone` (UTC by default), so a manager whose end date has passed no longer decides. The docs now say that a decider's `resource` must match the name in a cover's `resources` exactly.

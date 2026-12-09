@@ -1,5 +1,11 @@
 # permdock
 
+## 0.45.1
+
+### Patch Changes
+
+- [#491](https://github.com/ScaleDockHQ/permdock/pull/491) [`033d68f`](https://github.com/ScaleDockHQ/permdock/commit/033d68f6ff7e903f4b87b2cd11f5558c9f9a42f9) Thanks [@martijn00](https://github.com/martijn00)! - PermDock is tested against better-supabase 0.105.0. The supported floor stays 0.104.0, and nothing changes for an app on either version.
+
 ## 0.45.0
 
 ### Minor Changes
