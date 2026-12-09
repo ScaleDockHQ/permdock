@@ -130,7 +130,7 @@ export type RlsApprovalDecider = {
    *
    * Deprecated: set `rls.approvals.managers.chain` instead, so every decider
    * and row helper shares one walk. This keeps working; `permdock doctor`
-   * reports it as PD160. It is not tagged `@deprecated` because the generator
+   * reports it as PD163. It is not tagged `@deprecated` because the generator
    * itself still reads it.
    */
   readonly chain?: RlsApprovalDeciderChain;

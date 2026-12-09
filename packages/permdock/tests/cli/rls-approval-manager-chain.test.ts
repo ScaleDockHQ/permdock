@@ -228,7 +228,7 @@ describe("decider permission", () => {
   });
 });
 
-describe("PD160", () => {
+describe("PD163", () => {
   it("reports a decider that sets its own chain", () => {
     const config: PermDockConfig = {
       rls: {
@@ -244,7 +244,7 @@ describe("PD160", () => {
       pd160({ config: given } as DoctorInput);
     expect(check(config)).toMatchObject([
       {
-        code: "PD160",
+        code: "PD163",
         severity: "info",
         target: "rls.approvals.deciders.old.chain",
       },

@@ -1,7 +1,7 @@
 import type { DoctorFinding, DoctorInput } from "../shared/doctor-types.ts";
 
 /**
- * PD160: a decider sets its own `chain`, which `rls.approvals.managers.chain`
+ * PD163: a decider sets its own `chain`, which `rls.approvals.managers.chain`
  * now replaces. The per-decider `chain` keeps working, and each decider that
  * sets one walks a table of its own, so a second decider or a row helper can
  * disagree with it; the one `managers.chain` is walked by every helper and
@@ -16,7 +16,7 @@ export function pd160(input: DoctorInput): readonly DoctorFinding[] {
     typeof decider === "object" && decider?.chain !== undefined
       ? [
           {
-            code: "PD160",
+            code: "PD163",
             severity: "info" as const,
             target: `rls.approvals.deciders.${name}.chain`,
             message: `rls.approvals.deciders.${name}.chain is deprecated: the row helpers and the other deciders do not walk it`,

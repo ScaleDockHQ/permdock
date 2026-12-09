@@ -257,7 +257,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["supabase"],
     run: (project) => pd159(project.cwd, project.config, project.sources()),
   },
-  { code: "PD160", groups: ["rls", "supabase"], run: pd160 },
+  { code: "PD163", groups: ["rls", "supabase"], run: pd160 },
   {
     code: "PD005",
     groups: ["skills"],

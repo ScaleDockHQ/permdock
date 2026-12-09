@@ -1190,7 +1190,7 @@ deciders: {
 
 With `chain`, the set form walks up from each request's requester row, and the single form asks the set form for its one id, so the two cannot disagree. The requester's own user never decides, and covers count as above. The walk visits at most `depth` rows per request. On a table of 20,000 rows in chains of 25, deciding a batch of 124 requests took 2.1 ms and 10,432 buffers at depth 8 and 4.5 ms and 24,426 buffers at depth 20; one request took about 0.5 ms either way. The planner estimates the same cost for both, because it does not see the depth. `depth` without a chain, here or in `managers.chain`, is refused: the user-edge walk is `permdock_request_approver_ids`, which `manager()` approvers share and which stops at 8 steps.
 
-A decider's own `chain` is deprecated. It keeps working, and `permdock doctor` reports it as PD160; [the manager chain](#the-manager-chain) replaces it.
+A decider's own `chain` is deprecated. It keeps working, and `permdock doctor` reports it as PD163; [the manager chain](#the-manager-chain) replaces it.
 
 `deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view like the ones consumer apps keep: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user. `tests/integration/src/approval-deciders-chain.test.ts` does the same for `chain` on a staff table with a requester and a manager in the middle of the chain without an account, a manager who left, a manager whose end date has passed, a cycle, a chain of 12 steps, and covers limited to the resource name the decider states.
 
