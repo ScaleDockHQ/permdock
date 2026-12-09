@@ -539,7 +539,7 @@ function restatedKeyFinding(
   const from = registry
     ? SUBJECT_REGISTRY_KEYS_FROM_PROVIDER
     : BLOCK_KEYS_FROM_PROVIDER;
-  if (from !== undefined && atLeast(installed, from)) {
+  if (atLeast(installed, from)) {
     return {
       code: "PD094",
       severity: "error",
@@ -548,10 +548,6 @@ function restatedKeyFinding(
       fix: `delete ${name} from the better-supabase config`,
     };
   }
-  const release =
-    from === undefined
-      ? `the better-supabase release whose subject registry reads the provider's actionKeys for ${block}`
-      : `better-supabase ${from}`;
   const reads = registry
     ? `the ${block} block's subject registry`
     : "some of this block's functions";
@@ -560,7 +556,7 @@ function restatedKeyFinding(
     severity: "info",
     target: name,
     message: `better-supabase config sets ${name} to the key the provider supplies, but with better-supabase ${installed ?? "(not installed)"} ${reads} read the key from the config only, so removing it changes the key they check`,
-    fix: `keep ${name}; it can go from ${release} on`,
+    fix: `keep ${name}; it can go from better-supabase ${from} on`,
   };
 }
 

@@ -7,10 +7,7 @@ import type { DoctorFinding } from "../../src/cli/shared/doctor-types.ts";
 import type { PermDockConfig, ScanResult } from "../../src/cli/types.ts";
 
 import { buildCatalog } from "../../src/cli/catalog-doc.ts";
-import {
-  SUBJECT_REGISTRY_KEYS_FROM_PROVIDER,
-  atLeast,
-} from "../../src/cli/doctor/better-supabase-version.ts";
+import { SUBJECT_REGISTRY_KEYS_FROM_PROVIDER } from "../../src/cli/doctor/better-supabase-version.ts";
 import { pd094 } from "../../src/cli/doctor/better-supabase.ts";
 import { definePermissions, resource } from "../../src/index.ts";
 import { junctionMembershipSource } from "../../src/supabase/index.ts";
@@ -374,21 +371,24 @@ describe("PD094", () => {
       }
     });
 
-    it("keeps a subject registry block's key until the release that reads actionKeys for it", async () => {
-      const found = await keyFindings("0.103.0");
-      const relation = found.find(
-        (finding) => finding.target === "blocks.relations.permissions.create",
-      );
-      if (SUBJECT_REGISTRY_KEYS_FROM_PROVIDER === undefined) {
-        expect(relation?.severity).toBe("info");
-        expect(relation?.fix).toBe(
-          "keep blocks.relations.permissions.create; it can go from the better-supabase release whose subject registry reads the provider's actionKeys for relations on",
+    it("keeps a subject registry block's key before 0.104.0 and removes it from 0.104.0 on", async () => {
+      expect(SUBJECT_REGISTRY_KEYS_FROM_PROVIDER).toBe("0.104.0");
+      const relation = (found: readonly DoctorFinding[]) =>
+        found.find(
+          (finding) => finding.target === "blocks.relations.permissions.create",
         );
-      } else {
-        expect(relation?.severity).toBe(
-          atLeast("0.103.0", SUBJECT_REGISTRY_KEYS_FROM_PROVIDER)
-            ? "error"
-            : "info",
+      for (const version of ["0.103.0", "0.104.0-next.0"]) {
+        const found = relation(await keyFindings(version));
+        expect(`${version} ${found?.severity ?? ""}`).toBe(`${version} info`);
+        expect(found?.fix).toBe(
+          "keep blocks.relations.permissions.create; it can go from better-supabase 0.104.0 on",
+        );
+      }
+      for (const version of ["0.104.0", "0.105.1"]) {
+        const found = relation(await keyFindings(version));
+        expect(`${version} ${found?.severity ?? ""}`).toBe(`${version} error`);
+        expect(found?.fix).toBe(
+          "delete blocks.relations.permissions.create from the better-supabase config",
         );
       }
     });

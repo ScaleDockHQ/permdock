@@ -13,9 +13,9 @@ import { isRecord } from "../../core/compact.ts";
 export const BLOCK_KEYS_FROM_PROVIDER = "0.103.0";
 
 /**
- * Blocks whose subject registry still ignores the provider's `actionKeys` in
- * better-supabase 0.103.0, so their `blocks.<name>.permissions` entries decide
- * the key even when they repeat the provider's.
+ * Blocks whose subject registry ignored the provider's `actionKeys` before
+ * `SUBJECT_REGISTRY_KEYS_FROM_PROVIDER`, so their `blocks.<name>.permissions`
+ * entries decided the key even when they repeated the provider's.
  */
 export const SUBJECT_REGISTRY_BLOCKS: ReadonlySet<string> = new Set([
   "approvals",
@@ -26,13 +26,12 @@ export const SUBJECT_REGISTRY_BLOCKS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * SET THIS when better-supabase ships the subject registry fix: the first
- * release whose subject registry reads the provider's `actionKeys` for
- * `SUBJECT_REGISTRY_BLOCKS`. Until then PD094 never tells an app to remove a
- * repeated key of those blocks.
+ * The first better-supabase release whose subject registry reads the provider's
+ * `actionKeys` for `SUBJECT_REGISTRY_BLOCKS` and for the record types a block
+ * registers (better-supabase #1307 and #1315). Before it PD094 never tells an
+ * app to remove a repeated key of those blocks.
  */
-export const SUBJECT_REGISTRY_KEYS_FROM_PROVIDER: string | undefined =
-  undefined;
+export const SUBJECT_REGISTRY_KEYS_FROM_PROVIDER = "0.104.0";
 
 /** The better-supabase version the app at `cwd` installs, if any. */
 export function installedBetterSupabase(cwd: string): string | undefined {
