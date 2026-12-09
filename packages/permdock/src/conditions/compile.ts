@@ -18,7 +18,13 @@ import {
 } from "../core/scopes.ts";
 import { epochSeconds, INVALID_NOW } from "../core/time.ts";
 import { PermDockValidationError } from "../core/validation-error.ts";
-import { isConditionDate, isConditionRef, parentHop } from "./ast.ts";
+import {
+  isConditionClock,
+  isConditionDate,
+  isConditionRef,
+  parentHop,
+} from "./ast.ts";
+import { clockInstant } from "./clock.ts";
 import { relatedSql } from "./graph-sql.ts";
 import { isoInstant } from "./instant.ts";
 import { resolveConditionRef } from "./refs.ts";
@@ -243,7 +249,16 @@ function isScalar(value: unknown): boolean {
  * resolve, or resolves to an object, becomes `null`: the in-memory evaluator
  * never matches it, so the compiled form must not either.
  */
-function unwrap(value: ConditionValue, subject: Subject | undefined): unknown {
+function unwrap(
+  value: ConditionValue,
+  subject: Subject | undefined,
+  now: number,
+): unknown {
+  if (isConditionClock(value)) {
+    // A computed `Date` the ORM binds as a parameter: Prisma has no raw fragment.
+    const instant = clockInstant(value, now);
+    return instant === undefined ? null : new Date(instant);
+  }
   if (isConditionRef(value)) {
     const resolved = resolveConditionRef(value.ref, subject);
     if (Array.isArray(resolved)) {
@@ -257,7 +272,7 @@ function unwrap(value: ConditionValue, subject: Subject | undefined): unknown {
     return instant === undefined ? null : new Date(instant);
   }
   if (isReadonlyArray(value)) {
-    return value.map((item) => unwrap(item, subject));
+    return value.map((item) => unwrap(item, subject, now));
   }
   return value;
 }
@@ -602,7 +617,11 @@ function compileCompare(
     return condition.value === true ? ALWAYS : NEVER;
   }
   assertSafeKey(condition.field, "condition field");
-  const value = unwrap(condition.value, options.subject);
+  const now = epochSeconds(options.now);
+  if (!Number.isFinite(now)) {
+    throw new TypeError(`PermDock: compileWhere ${INVALID_NOW.message}`);
+  }
+  const value = unwrap(condition.value, options.subject, now);
   if (condition.op === "in" || condition.op === "notIn") {
     const list = Array.isArray(value)
       ? [

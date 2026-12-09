@@ -461,6 +461,11 @@ export type SnapshotGrant = {
    */
   readonly requires?: SnapshotRequires;
   readonly portable?: false;
+  /**
+   * `where` or `check` reads the clock: the client answers it with its own
+   * clock, so the answer can change without a new snapshot.
+   */
+  readonly clock?: true;
   readonly fields?: readonly string[];
   /**
    * When the grant applies (RFC 3339, `from` inclusive, `until` exclusive);

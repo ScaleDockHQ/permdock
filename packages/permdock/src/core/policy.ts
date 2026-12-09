@@ -42,6 +42,7 @@ import {
   assertInheritGrants,
   assertParentGraph,
   assertRelationGrants,
+  assertClockFields,
   assertRequires,
   assertScopeKeys,
   rescopeBinding,
@@ -295,6 +296,7 @@ export function definePolicy<
   assertApprovalRelations(grants, resources);
   assertRelationGrants(grants, resources);
   assertRequires(grants, tree);
+  assertClockFields(grants, resources);
   assertInheritGrants(grants, resources, tree);
   const delegations = (options.delegations ?? []).map((item, index) =>
     normalizeDelegation(item, index, tree),

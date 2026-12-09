@@ -318,3 +318,23 @@ describe("delegation change descriptions", () => {
     });
   });
 });
+
+describe("clock conditions", () => {
+  const window = (duration: string) =>
+    grant({
+      where: {
+        op: "gt",
+        field: "startsAt",
+        value: { clock: "after", duration },
+      },
+      clock: true,
+    });
+
+  it("reports a changed duration as a where change", () => {
+    const diff = compare([window("PT24H")], [window("PT12H")]);
+    expect(changesOf(diff)).toStrictEqual(["where changed"]);
+    expect(
+      changesOf(compare([window("PT24H")], [window("PT24H")])),
+    ).toStrictEqual([]);
+  });
+});

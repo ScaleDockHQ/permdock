@@ -1,4 +1,5 @@
 import type { Scope } from "../core/scopes.ts";
+import type { Instant } from "../core/time.ts";
 import type {
   Actor,
   CustomRole,
@@ -84,6 +85,13 @@ export type RlsParityOptions = {
    * `database`-mode tables is the caller's job.
    */
   readonly customRoles?: readonly CustomRole[];
+  /**
+   * The instant `can()` and the snapshot client read for a clock condition
+   * (`clock.after('PT24H')`). The database reads its own `now()`, which a
+   * session cannot set, so give a fixture row dates hours from `now`, never
+   * seconds, and pass an instant close to the database's.
+   */
+  readonly now?: Instant;
   /**
    * Also decide each case from the subject's serialized snapshot
    * (`fromSnapshot`); it must agree.
@@ -298,6 +306,8 @@ export async function testRlsParity<TUser>(
   const role = options.role ?? "authenticated";
   const customRoles = options.customRoles ?? [];
   const scopes = scopeList(policy.scopes);
+  const decideOptions =
+    options.now === undefined ? undefined : { now: options.now };
 
   async function runCase(fixture: RlsParityFixture): Promise<RlsParityCase> {
     // SAFETY: TUser is erased at the policy boundary; toSubject builds the Subject createPermDock reads.
@@ -312,10 +322,12 @@ export async function testRlsParity<TUser>(
         ? permdock.can(
             fixture.permission as Permission<string, unknown, "collection">,
             fixture.row,
+            decideOptions,
           )
         : permdock.can(
             fixture.permission as Permission<string, unknown, "instance">,
             fixture.row,
+            decideOptions,
           );
     let fromClient: boolean | undefined;
     if (options.snapshot === true) {
@@ -329,6 +341,7 @@ export async function testRlsParity<TUser>(
       fromClient = fromSnapshot(parseSnapshot(JSON.stringify(snapshot))).can(
         fixture.permission as Permission<string, unknown, "instance">,
         fixture.row,
+        decideOptions,
       );
     }
     await options.query("begin");

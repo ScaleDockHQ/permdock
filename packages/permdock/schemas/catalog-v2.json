@@ -580,6 +580,9 @@
           "portable": {
             "const": false
           },
+          "clock": {
+            "const": true
+          },
           "meta": {
             "type": "object"
           }

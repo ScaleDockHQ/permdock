@@ -230,6 +230,7 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
             },
           },
           portable: { const: false },
+          clock: { const: true },
           meta: { type: "object" },
         },
       },
