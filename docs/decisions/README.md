@@ -111,3 +111,4 @@ Copy `0000-template.md`, take the next number, and add a row below. When a decis
 | [0103](./0103-better-supabase-0-103-0-pin-and-release-age.md)              | Superseded by 0105: better-supabase 0.103.0 is the catalog pin and skips the release age; the floor stays 0.100.0, amending 0100     |
 | [0104](./0104-chain-deciders-pass-inactive-managers-and-read-end-dates.md) | Chain deciders pass an inactive manager on, and `active` can read an end date, amending 0102                                         |
 | [0105](./0105-better-supabase-0-104-0-floor-pin-and-release-age.md)        | better-supabase 0.104.0 is the peer floor and the catalog pin, skips the release age and receives `tenantIdSets`, superseding 0103   |
+| [0106](./0106-better-supabase-0-105-0-pin-and-release-age.md)              | better-supabase 0.105.0 is the catalog pin and skips the release age; the floor stays 0.104.0, amending 0105                         |

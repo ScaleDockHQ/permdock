@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-12-09
 - Supersedes: [0103](./0103-better-supabase-0-103-0-pin-and-release-age.md)
+- Amended by: [0106](./0106-better-supabase-0-105-0-pin-and-release-age.md) (the catalog pin is 0.105.0, 2026-12-09)
 - Amends: [0094](./0094-better-supabase-0-100-0-floor.md) (the floor version; the rule that sets it stays)
 
 ## Context
