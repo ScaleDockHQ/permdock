@@ -22,6 +22,8 @@ const config: NextConfig = {
     // and drop the compiled graph from memory after every cache snapshot.
     turbopackGc: { rootTtlMs: 24 * 60 * 60 * 1000 },
     turbopackMemoryEviction: "full",
+    // A new git worktree starts from the main checkout's Turbopack cache.
+    turbopackSeedCacheFromWorktree: true,
   },
 };
 
