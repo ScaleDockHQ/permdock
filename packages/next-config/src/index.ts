@@ -70,6 +70,8 @@ export function createNextConfig(options: CreateNextConfigOptions): NextConfig {
       // `permdock/next` taints the instance and options when React exposes `taintObjectReference`.
       taint: true,
       typedEnv: true,
+      // Type-checks page and layout props and return values.
+      strictRouteTypes: true,
       turbopackRustReactCompiler: true,
       serverComponentsHmrCancellation: true,
       exposeTestingApiInProductionBuild: options.exposeTestingApi,

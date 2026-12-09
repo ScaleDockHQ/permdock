@@ -19,6 +19,13 @@ const config: NextConfig = {
   },
   experimental: {
     authInterrupts: true,
+    globalNotFound: true,
+    requestInsights: true,
+    // Type-checks page and layout props and return values.
+    strictRouteTypes: true,
+    typedEnv: true,
+    // A barrel package outside Next's default list (`lucide-react` is in it).
+    optimizePackageImports: ["@base-ui/react"],
     // Retries navigation, prefetch and Server Action requests after the browser reconnects.
     useOffline: true,
     // `permdock/next` taints the PermDock instance and options so they cannot reach a client component.

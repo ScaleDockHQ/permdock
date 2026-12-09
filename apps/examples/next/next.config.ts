@@ -9,6 +9,11 @@ const config: NextConfig = {
   partialPrefetching: true,
   experimental: {
     authInterrupts: true,
+    globalNotFound: true,
+    requestInsights: true,
+    // Type-checks page and layout props and return values.
+    strictRouteTypes: true,
+    typedEnv: true,
     // `permdock/next` taints the PermDock instance and options so they cannot reach a client component.
     taint: true,
     useOffline: true,
