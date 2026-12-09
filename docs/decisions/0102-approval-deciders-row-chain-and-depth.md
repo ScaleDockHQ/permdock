@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Amended by: [0104](./0104-chain-deciders-pass-inactive-managers-and-read-end-dates.md) (an inactive manager passes the walk on, and `active` reads an end date, 2026-12-09)
 
 ## Context
 

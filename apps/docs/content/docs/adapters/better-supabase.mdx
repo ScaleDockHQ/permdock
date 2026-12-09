@@ -1001,7 +1001,7 @@ export default {
 };
 ```
 
-The walks join the table to itself through `reportsTo` and keep the rows `active` admits: a `status` in `active`, not in `inactive`, or both. A `with recursive` walk with a depth cap of 8 and a cycle guard answers each helper; no closure table is needed. Besides the user helpers this form writes four row helpers:
+The walks join the table to itself through `reportsTo` and keep the rows `active` admits: a `status` in `active`, not in `inactive`, or both, and with `endsOn` a row whose end date is null or not before today. `endsOn` names a `date` column holding the row's last active day: the row counts through that day and stops counting the day after. Today is the date in `timeZone`, an IANA name such as `Europe/Amsterdam`, and `UTC` by default; it is never the session's time zone, so two connections cannot disagree. `active` needs `status` with a list, `endsOn`, or both. In these walks an inactive row ends the walk, as before. A `with recursive` walk with a depth cap of 8 and a cycle guard answers each helper; no closure table is needed. Besides the user helpers this form writes four row helpers:
 
 | Helper                                      | Answers                                                                                                     |
 | ------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
@@ -1010,7 +1010,7 @@ The walks join the table to itself through `reportsTo` and keep the rows `active
 | `permdock_managed_row_ids()`                | The rows below the caller's rows in every tenant                                                            |
 | `permdock_accessible_row_ids(p_permission)` | The caller's own rows, the rows below them, and every row in a tenant where the caller holds `p_permission` |
 
-The caller's own rows are never in a managed set, so a self-decision stays refused. The two set helpers have distinct names and no overload, which `pg-topo` needs to order them. `permdock codemod manager-chain` replaces hand-written walks of the same table: it matches each function in `supabase/schemas` to a helper by signature, rewrites every call site, in policies and in function bodies, and deletes the definition with its grants. A walk whose status filter differs from `active` stays, and the report names the difference.
+The caller's own rows are never in a managed set, so a self-decision stays refused. The two set helpers have distinct names and no overload, which `pg-topo` needs to order them. `permdock codemod manager-chain` replaces hand-written walks of the same table: it matches each function in `supabase/schemas` to a helper by signature, rewrites every call site, in policies and in function bodies, and deletes the definition with its grants. A walk whose status filter differs from `active` stays, and so does one that compares with `current_date` when `active` has no `endsOn`, or does not read the `endsOn` column when it has one. The report names the difference.
 
 #### Row helpers over an edge table
 
@@ -1086,7 +1086,7 @@ export default {
 | `idType`    | The id column's type, default `uuid`                                                                                       |
 | `requester` | The column holding the requester's user id, or `{ column, table, id?, user }` for a column pointing at a row that holds it |
 | `tenant`    | The request's tenant column; required when `managers` has `tenant`, refused when it has none                               |
-| `resource`  | The resource a cover must list to count; without it only covers for every resource count                                   |
+| `resource`  | The name a cover's `resources` must list to count; without it only covers for every resource count                         |
 | `match`     | Only rows whose column equals the value, or one of the listed values                                                       |
 | `chain`     | `{ table, id?, reportsTo, user, tenant?, active? }`: walk the requester's own row up `reportsTo` instead of the user edges |
 | `depth`     | How many steps up `chain` the walk goes, default 8, at most 32; needs `chain`                                              |
@@ -1108,7 +1108,9 @@ blocks: [
 
 A cover counts for a decider only in the request's tenant (or a cover for every tenant), only when its `resources` is null or lists the decider's `resource`, and never when it is limited to `permissions`. A cover for another resource, such as one written for leave only, does not let its delegate decide an expense, so the generated deciders can answer no where a hand-written walk that reads every cover answers yes.
 
-The walk above follows the user edges of `managers`, so it ends at a row without a user account: a request filed for an employee who has no login has no deciders, and a manager without a login in the middle of the chain hides everyone above them. `chain` walks rows instead. It starts at the requester's own row, follows the self-referencing `reportsTo` column of `chain.table` and resolves each row it passes to its user only at the end, so a row without an account passes the walk on and decides nothing itself. `requester` must be the object form pointing at `chain.table`, and `chain.tenant` is required when the decider has `tenant`; each step stays in its row's tenant. `active` takes the same `{ status, active?, inactive? }` as the self-referencing `managers`, and an inactive manager ends the walk. `depth` sets how many steps the walk goes, 8 by default and at most 32:
+`resource` is compared with the cover's `resources` as written, so set it to the name the app writes into covers, not the table name. An app whose covers list `time_off_request`, `timesheet` and `expense` sets those three as the `resource` of the deciders over `time_off_requests`, `timesheets` and `expenses`; with `resource: "time_off_requests"`, or none, a cover limited to `time_off_request` grants nothing. PermDock does not derive the name from the table, because singular and plural forms, and names an app maps, cannot be guessed safely.
+
+The walk above follows the user edges of `managers`, so it ends at a row without a user account: a request filed for an employee who has no login has no deciders, and a manager without a login in the middle of the chain hides everyone above them. `chain` walks rows instead. It starts at the requester's own row, follows the self-referencing `reportsTo` column of `chain.table` and resolves each row it passes to its user only at the end, so a row without an account passes the walk on and decides nothing itself. `requester` must be the object form pointing at `chain.table`, and `chain.tenant` is required when the decider has `tenant`; each step stays in its row's tenant. `active` takes the same `{ status?, active?, inactive?, endsOn?, timeZone? }` as the self-referencing `managers`. An inactive manager passes the walk on like a row without an account: they and their covers decide nothing, and the managers above them still decide. Ending the walk there would hide everyone above a manager who left, until someone moves their reports. Passing them on never adds a decider: with the manager active, everyone above them decides too. `depth` counts the inactive row as a step. `depth` sets how many steps the walk goes, 8 by default and at most 32:
 
 ```ts title="permdock.config.ts"
 const staff = {
@@ -1116,7 +1118,7 @@ const staff = {
   reportsTo: "reports_to",
   user: "user_id",
   tenant: "organization_id",
-  active: { status: "status", inactive: ["left"] },
+  active: { status: "status", inactive: ["left"], endsOn: "ends_on" },
 };
 
 deciders: {
@@ -1133,7 +1135,7 @@ deciders: {
 
 With `chain`, the set form walks up from each request's requester row, and the single form asks the set form for its one id, so the two cannot disagree. The requester's own user never decides, and covers count as above. The walk visits at most `depth` rows per request. On a table of 20,000 rows in chains of 25, deciding a batch of 124 requests took 2.1 ms and 10,432 buffers at depth 8 and 4.5 ms and 24,426 buffers at depth 20; one request took about 0.5 ms either way. The planner estimates the same cost for both, because it does not see the depth. `depth` without `chain` is refused: the user-edge walk is `permdock_request_approver_ids`, which `manager()` approvers share and which stops at 8 steps.
 
-`deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view like the ones consumer apps keep: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user. `tests/integration/src/approval-deciders-chain.test.ts` does the same for `chain` on a staff table with a requester and a manager in the middle of the chain without an account, a manager who left, a cycle and a chain of 12 steps.
+`deciders` needs `managers`, in either form. `tests/integration/src/approval-deciders.test.ts` runs both forms on Postgres against an edge view like the ones consumer apps keep: the chain, tenants, an ended manager, a cycle, covers per resource, `match`, membership, and the set form against the single form for every user. `tests/integration/src/approval-deciders-chain.test.ts` does the same for `chain` on a staff table with a requester and a manager in the middle of the chain without an account, a manager who left, a manager whose end date has passed, a cycle, a chain of 12 steps, and covers limited to the resource name the decider states.
 
 ## Approval delegation
 
