@@ -295,6 +295,23 @@ export type ResourceOptions<
    * read in evaluation.
    */
   readonly meta?: ResourceMeta;
+  /**
+   * `{ reads: 'logged', purposes }`: every read of a row is logged with its
+   * purpose of use. RLS writes no `select` policy for the resource and reads it
+   * through `permdock_read_<resource>`, which logs one row per record; a
+   * granted decision on a row marks its decision event `audit: 'read'`.
+   */
+  readonly audit?: ResourceAudit;
+};
+
+/**
+ * `resource(…, { audit })`: reads are logged per record, each under one of
+ * `purposes`.
+ */
+export type ResourceAudit = {
+  readonly reads: "logged";
+  /** The purposes of use a read may name, each `^[a-z][a-z0-9_]*$`. */
+  readonly purposes: readonly string[];
 };
 
 /**
@@ -340,6 +357,8 @@ export type ResourceNode<T = unknown> = {
   readonly orderedLevels?: true;
   /** The resource's `meta`, when it declares one. */
   readonly meta?: ResourceMeta;
+  /** Set when the resource declares `audit`. */
+  readonly audit?: ResourceAudit;
 };
 
 export type PermissionTree = {

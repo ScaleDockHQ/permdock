@@ -287,9 +287,22 @@ function storagePolicies(
       ["update", bucket.write, "write"],
       ["delete", bucket.delete, "delete"],
     ];
+    let logged = false;
     const policies = commands.flatMap(([command, ref, field]) => {
       const key = grantKey(facts, ref, `${where}.${field}`, warnings, "row");
       if (key === undefined) {
+        return [];
+      }
+      const resource = resourceOf(key);
+      if (
+        command === "select" &&
+        policy?.resources.get(resource)?.audit !== undefined
+      ) {
+        // A download a policy allows never reaches the read audit.
+        logged = true;
+        warnings.push(
+          `${where}.read names ${resource}, which logs reads: no select policy on storage.objects is written, so download its objects through a signed URL your server mints after rpc('permdock_read_${resource}')`,
+        );
         return [];
       }
       const expression = condition(key);
@@ -307,7 +320,7 @@ function storagePolicies(
         },
       ];
     });
-    if (policies.length === 0) {
+    if (policies.length === 0 && !logged) {
       throw configError(`PermDock CLI: ${where} needs read, write or delete`);
     }
     return policies;

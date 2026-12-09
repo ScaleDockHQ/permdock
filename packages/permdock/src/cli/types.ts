@@ -42,6 +42,7 @@ export type {
 } from "./types-rls-roles.ts";
 export type {
   RlsPermissionRef,
+  RlsReadAudit,
   RlsRealtime,
   RlsStorage,
   RlsStorageBucket,

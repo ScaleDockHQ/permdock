@@ -21,9 +21,9 @@ import { qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { describeError } from "../core/errors.ts";
 import { nonEmptyOr } from "../core/non-empty.ts";
-import { compileGrants } from "../sql/compile.ts";
+import { compileGrants, loggedReadResources } from "../sql/compile.ts";
 import { INDEXES_MARKER, SEEDS_MARKER } from "../sql/markers.ts";
-import { graphHelper, scopeTable } from "../sql/names.ts";
+import { graphHelper, loggedReadFunction, scopeTable } from "../sql/names.ts";
 import { quoteQualified } from "../sql/quote.ts";
 import {
   ASSURANCE_HELPER,
@@ -55,6 +55,11 @@ import { closureBackfillSql, graphSql } from "./graph.ts";
 import { bootstrapPermissionsSql } from "./helper-bootstrap.ts";
 import { helpersSql, seedSql } from "./helpers.ts";
 import { indexTargets, indexesSql } from "./indexes.ts";
+import {
+  loggedReadEntries,
+  loggedReadsSql,
+  readAuditOptions,
+} from "./logged-reads.ts";
 import { ownershipSql } from "./ownership.ts";
 import { permissionHoldersSql } from "./permission-holders.ts";
 import { permissionHelpersSql } from "./permission-keys.ts";
@@ -229,11 +234,14 @@ function sectionsSql(
   let rowHelpers = "";
   const storageRows = storageResources(rls?.storage);
   const asked = rls?.rowHelpers;
-  const select = asked === true ? true : [...(asked ?? []), ...storageRows];
+  const logged = [...loggedReadResources(policy)];
+  const select =
+    asked === true ? true : [...(asked ?? []), ...storageRows, ...logged];
   if (
     asked !== undefined ||
     inheritTargets(policy).length > 0 ||
-    storageRows.length > 0
+    storageRows.length > 0 ||
+    logged.length > 0
   ) {
     const readable = (grants: CompiledGrants): readonly CompiledBranch[] => [
       ...(options.fieldsMode === undefined
@@ -264,9 +272,32 @@ function sectionsSql(
       return { refusal: describeError(cause) };
     }
   }
+  const glass = breakGlassEntries(policy, tableNames(rls?.tables));
+  let reads = "";
+  try {
+    const entries = loggedReadEntries(
+      policy,
+      ctx,
+      tableNames(rls?.tables),
+      glass,
+    );
+    reads = loggedReadsSql(ctx, entries, readAuditOptions(rls?.readAudit));
+    for (const entry of entries) {
+      warnings.push(
+        `${entry.resource} logs reads: no select policy is written; read it with rpc('${loggedReadFunction(entry.resource)}') (POST)${entry.breakGlass === undefined ? "" : ", which also takes its break-glass reads"}`,
+      );
+    }
+  } catch (cause) {
+    return { refusal: describeError(cause) };
+  }
+  if (rls?.readAudit !== undefined && logged.length === 0) {
+    warnings.push(
+      "rls.readAudit applies to resources that declare audit: { reads: 'logged' }, and none does",
+    );
+  }
   const breakGlass = breakGlassSql(
     ctx,
-    breakGlassEntries(policy, tableNames(rls?.tables)),
+    glass.filter((entry) => !logged.includes(entry.resource)),
   );
   const chain = walkChainSql(
     ctx,
@@ -281,6 +312,7 @@ function sectionsSql(
     graphed === "" ? undefined : graphed,
     breakGlass === "" ? undefined : breakGlass,
     rowHelpers === "" ? undefined : rowHelpers,
+    reads === "" ? undefined : reads,
     chain === "" ? undefined : chain,
     tree === "" ? undefined : tree,
   ];

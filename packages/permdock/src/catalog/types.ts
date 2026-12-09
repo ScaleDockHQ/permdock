@@ -96,6 +96,11 @@ export type CatalogResource = {
    * exist; absent for `'reveal'`.
    */
   readonly disclosure?: "hide";
+  /** `resource(…, { audit })`: reads are logged per record under a purpose. */
+  readonly audit?: {
+    readonly reads: "logged";
+    readonly purposes: readonly string[];
+  };
   /** Set when a rowless instance check reads the principal's own row. */
   readonly self?: true;
   readonly relations?: Readonly<Record<string, ResourceRelation>>;

@@ -576,7 +576,14 @@ grant execute on function ${fn}(${types}) to authenticated;`;
       returns: `setof ${idType}`,
       idType,
       scope: `rows${String(params.length)}.${node.name}`,
-      keySql: params.map(([name]) => `${name}::text`).join(" || '|' || "),
+      // A logged read decides under the purpose its read function set, so two
+      // purposes in one transaction never share a memo entry.
+      keySql: [
+        ...params.map(([name]) => `${name}::text`),
+        ...(node.audit === undefined
+          ? []
+          : ["coalesce(current_setting('permdock.purpose', true), '')"]),
+      ].join(" || '|' || "),
       userSql: memoUserSql(ctx, subjectIdSql(ctx)),
       query: `    ${query.replaceAll("\n", "\n    ")}`,
       ...(ctx.memo === undefined ? {} : { api: ctx.memo }),

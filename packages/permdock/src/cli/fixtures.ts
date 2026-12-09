@@ -35,6 +35,12 @@ export type RlsFixture = {
   readonly action: string;
   readonly expected?: "granted" | "denied";
   /**
+   * The purpose of use the read asserts: `context.purpose` in process, and
+   * `p_purpose` of `permdock_read_<resource>` for a resource that logs reads.
+   * Such a resource takes its first declared purpose when this is absent.
+   */
+  readonly purpose?: string;
+  /**
    * The outcome each `rls.verify.personas` entry must get for this row and
    * action; a persona left out is decided and printed, not asserted.
    */
@@ -159,6 +165,15 @@ function asFixtures(
         `PermDock CLI: fixture ${index} personas must map persona names to granted or denied`,
       );
     }
+    const purpose = item["purpose"];
+    if (
+      purpose !== undefined &&
+      (typeof purpose !== "string" || purpose.length === 0)
+    ) {
+      throw configError(
+        `PermDock CLI: fixture ${index} purpose must be a non-empty string`,
+      );
+    }
     const claims = item["subject"]["claims"];
     if (claims !== undefined && !isRecord(claims)) {
       throw configError(
@@ -237,7 +252,10 @@ export function fixtureMemberships(
  * The fixture subject as a `Subject`: a principal with no actor and an empty
  * context.
  */
-export function fixtureSubject(fixture: RlsFixture["subject"]): Subject {
+export function fixtureSubject(
+  fixture: RlsFixture["subject"],
+  purpose?: string,
+): Subject {
   if (fixture.anonymous === true) {
     return anonymousSubject();
   }
@@ -250,8 +268,19 @@ export function fixtureSubject(fixture: RlsFixture["subject"]): Subject {
       memberships: fixtureMemberships(fixture),
       ...(fixture.claims === undefined ? {} : { claims: fixture.claims }),
     },
-    context: {},
+    context: purpose === undefined ? {} : { purpose: [purpose] },
   };
+}
+
+/**
+ * The purpose a fixture reads under: its own, or for a resource that logs reads
+ * the first purpose it declares.
+ */
+export function fixturePurpose(
+  fixture: RlsFixture,
+  audit: { readonly purposes: readonly string[] } | undefined,
+): string | undefined {
+  return fixture.purpose ?? audit?.purposes[0];
 }
 
 /**

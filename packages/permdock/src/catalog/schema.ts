@@ -70,6 +70,14 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
             },
           },
           disclosure: { const: "hide" },
+          audit: {
+            type: "object",
+            required: ["reads", "purposes"],
+            properties: {
+              reads: { const: "logged" },
+              purposes: { ...strings, minItems: 1 },
+            },
+          },
           self: { const: true },
           relations: { type: "object" },
           version: { type: "string" },

@@ -17,7 +17,12 @@ import {
 } from "../../index.ts";
 import { usageResult } from "../core/errors.ts";
 import { writeFileEnsuringDir } from "../files.ts";
-import { fixtureRow, fixtureSubject, loadFixtures } from "../fixtures.ts";
+import {
+  fixturePurpose,
+  fixtureRow,
+  fixtureSubject,
+  loadFixtures,
+} from "../fixtures.ts";
 import { pgConnector } from "../pg.ts";
 import { loadPolicyAt } from "../project/load.ts";
 import { commandFor } from "../sql/compile.ts";
@@ -189,7 +194,13 @@ export async function runRlsVerify(input: {
     const kind = grantKind(policy, fixture.action);
     const permdock = await getPermDock(
       policy,
-      fixtureSubject(fixture.subject),
+      fixtureSubject(
+        fixture.subject,
+        fixturePurpose(
+          fixture,
+          policy.resources.get(permission.resource)?.audit,
+        ),
+      ),
       { customRoles: memoryCustomRoleSource(customRoles) },
     );
     const row = fixtureRow(fixture, permission.kind);

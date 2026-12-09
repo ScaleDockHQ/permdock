@@ -13,11 +13,14 @@ import { policyRowConditionKeys } from "../../core/row-conditions.ts";
 import { scopeList } from "../../core/scopes.ts";
 import { findPermission } from "../../index.ts";
 import { describeError } from "../core/errors.ts";
+import { fixturePurpose } from "../fixtures.ts";
+import { commandFor } from "../sql/compile.ts";
 import {
   HELPER_TABLE_POLICIES_SQL,
   helperTablePoliciesFromRows,
   rowConditionMessage,
 } from "../sql/helper-calls.ts";
+import { inheritedRowsHelper, loggedReadFunction } from "../sql/names.ts";
 import { quoteIdent, quoteTable } from "../sql/quote.ts";
 import { tableNameOf } from "../sql/tables.ts";
 import { FIELD_VIEWS, viewName } from "./fields.ts";
@@ -206,6 +209,66 @@ async function bindSubject(
   }
 }
 
+/**
+ * A read of a resource that logs reads: `permdock_read_<resource>` for the
+ * fixture's row under its purpose must return the row exactly when
+ * `permitted_<resource>_rows` holds it under that purpose, and when `can()`
+ * granted it in process. Runs inside the fixture's rolled-back transaction, so
+ * the audit rows it writes are discarded.
+ */
+async function loggedReadParity(
+  query: QueryFn,
+  read: {
+    readonly schema: string;
+    readonly resource: string;
+    /** The resource's id column. */
+    readonly id: string;
+    readonly fixture: RlsFixture;
+    readonly purpose: string;
+    readonly granted: boolean;
+  },
+): Promise<readonly RlsFinding[]> {
+  const { fixture, purpose } = read;
+  const schema = quoteIdent(read.schema);
+  const id = String(rowId(fixture.row));
+  const finding = (message: string): RlsFinding =>
+    rlsFinding(
+      "read-parity",
+      fixture.action,
+      `${fixtureKey(fixture)}/${purpose}`,
+      `${fixture.action} for ${purpose}: ${message}`,
+    );
+  await query("savepoint permdock_read");
+  const returned = await query(
+    `select exists (select 1 from ${schema}.${quoteIdent(loggedReadFunction(read.resource))}($1, null, $2) r where r.${quoteIdent(read.id)}::text = $3) as held`,
+    [fixture.action, purpose, id],
+  );
+  await query("rollback to savepoint permdock_read");
+  const viaFunction =
+    returned.code === undefined && returned.rows[0]?.["held"] === true;
+  const ids = await query(
+    `select set_config('permdock.purpose', $2, true), exists (select 1 from ${schema}.${quoteIdent(inheritedRowsHelper(read.resource))}($1) r where r::text = $3) as held`,
+    [fixture.action, purpose, id],
+  );
+  const viaHelper = ids.rows[0]?.["held"] === true;
+  const out: RlsFinding[] = [];
+  if (viaFunction !== viaHelper) {
+    out.push(
+      finding(
+        `${loggedReadFunction(read.resource)} ${viaFunction ? "returned" : "did not return"} the row, ${inheritedRowsHelper(read.resource)} ${viaHelper ? "holds" : "does not hold"} it`,
+      ),
+    );
+  }
+  if (viaFunction !== read.granted) {
+    out.push(
+      finding(
+        `in-process ${read.granted ? "granted" : "denied"}, ${loggedReadFunction(read.resource)} ${viaFunction ? "returned the row" : returned.code === "42501" ? "refused the read" : "did not return the row"}`,
+      ),
+    );
+  }
+  return out;
+}
+
 export async function verifyAgainstDatabase(input: {
   readonly db: string;
   readonly policy: Policy;
@@ -293,6 +356,23 @@ export async function verifyAgainstDatabase(input: {
           await seedCustomRoles(query, schema, input.customRoles, scopes);
         }
         await bindSubject(query, fixture, subject);
+        const audit = input.policy.resources.get(permission.resource)?.audit;
+        if (
+          audit !== undefined &&
+          commandFor(permission.action, input.config.rls?.actions) === "select"
+        ) {
+          mismatches.push(
+            ...(await loggedReadParity(query, {
+              schema: customRoleSchema(input.config),
+              resource: permission.resource,
+              id: input.policy.resources.get(permission.resource)?.id ?? "id",
+              fixture,
+              purpose: fixturePurpose(fixture, audit) ?? "",
+              granted: status.granted,
+            })),
+          );
+          continue;
+        }
         const statement = statementFor(fixture, permission.action, table);
         // A refused statement aborts the transaction; the per-column updates below need it alive.
         await query("savepoint permdock_case");

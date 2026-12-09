@@ -363,6 +363,31 @@ Only server-set claims belong in these conditions. On Supabase that is a claim t
 
 Anything else (`now()` arithmetic, `CASE`, multi-join subqueries, unmapped custom functions) becomes `opaque({ sql, fingerprint })`: kept verbatim for regeneration, flagged in the catalog, unusable for app-side `can`. Named helpers listed in `rls.functions` become `sqlFunction` instead.
 
+## Logged reads
+
+A resource that declares `audit: { reads: "logged", purposes }` ([purpose of use](/docs/concepts/elevated-access#logged-reads)) has one read path in the database, and every read on it writes an audit row per record.
+
+- **No select policy.** RLS writes no `select` policy for the table, drops the select coverage an update or delete grant would add, enables row level security and revokes `select` from `anon` and `authenticated`. A direct `select * from care_plans` as `authenticated` fails with `42501`. Writes keep their policies; an `update` or `delete` through the Data API needs to see the row, so write a logged resource through a function or the server.
+- **`permdock_read_<resource>(p_permission text, p_ids <id type>[], p_purpose text) returns setof <table>`.** The function is `security definer` with `search_path = ''`, executable by `authenticated` only. It refuses with `42501` and hint `purpose` when the purpose is missing, when the resource does not declare it, or when no allow of `p_permission` lists it. Otherwise it sets the transaction-local `permdock.purpose`, returns the rows `permitted_<resource>_rows(p_permission)` reaches (narrowed to `p_ids` unless it is null), and inserts one `permdock_read_audit` row per row it returns. The row helper is written for every logged resource, whatever `rls.rowHelpers` says.
+- **Purpose compiles here only.** An allow or deny with `purpose` on a logged resource's `select` action gets its own grant key, and its branch adds `current_setting('permdock.purpose', true) = any(<purposes>)`. Only the read function sets that setting, so the branch never applies to another query. A purpose grant on any other action or resource stays non-portable.
+- **Break-glass.** With a valid break-glass claim for `p_permission`, the function takes the purpose from the claim, adds the rows the break-glass grant reaches, and writes `break_glass = true`. A logged resource gets no `permdock_break_glass_<resource>`.
+- **Storage.** A bucket in `rls.storage` whose `read` names a logged resource gets no `select` policy on `storage.objects`. Download its objects through a signed URL your server mints after a read through the function.
+
+PostgREST runs a `GET` in a read-only transaction, and the function inserts, so call it with `POST`: `supabase.rpc("permdock_read_care_plan", { p_permission: "care_plan.read", p_ids: [id], p_purpose: "treatment" })`. Expose the helper schema to PostgREST or wrap the function in your API schema.
+
+`permdock_read_audit` holds `at`, `subject`, `actor` (the `act.sub` claim, else `client_id`), `tenant` (the row's first-scope column), `resource`, `record_id`, `permission`, `purpose` and `break_glass`. RLS is enabled, and a trigger refuses `update`, `delete` and `truncate` for every role, the owner included, outside the retention job. `rls.readAudit` configures the rest:
+
+```ts
+rls: {
+  readAudit: { review: "care_plan.audit", retain: "400 days" },
+}
+```
+
+- **`review`**: holders of this permission key in a tenant read that tenant's rows through `permitted_<root>_ids_by_permission`; without scopes, holders read every row. Unset, no client role reads the table.
+- **`retain`**: writes `permdock_read_audit_prune()`, executable by the owner only, which deletes rows older than the interval. Schedule it with `pg_cron`: `select cron.schedule('permdock-read-audit', '17 3 * * *', 'select permdock.permdock_read_audit_prune()')`.
+
+`permdock rls verify --db-url-stdin` checks a fixture on a logged resource through the function: under the fixture's `purpose` (or the first declared one), the function must return the row exactly when `permitted_<resource>_rows` holds it and `can()` grants it in process, and a difference is a `read-parity` finding. `permdock doctor` PD162 fails for a `select` policy a migration adds on the table.
+
 ## Closure table
 
 Graph grants ([relationships](/docs/concepts/relationships)) compile against a closure table instead of a recursive query per row. When a policy has `through: 'parent'` grants, `generate` emits:
@@ -614,6 +639,7 @@ Each preset takes the builder first and returns an array of policies, one per co
 
 ## Why
 
+- **A logged resource has one read path, and it is a function.** NEN 7513 asks for a log entry per record read, with actor, record, time and purpose. A `select` policy cannot write: a policy runs inside a read-only query and Postgres has no select trigger. So a logged resource drops its select policy and reads through a `security definer` function that checks the same compiled allows and denies as `permitted_<resource>_rows` and inserts the audit rows in the same statement. The function reads the grants through the row helper rather than restating them, so `rls verify` compares the two directly. Purpose is a transaction-local setting that only the function sets, which is what makes a purpose-bound grant portable here and nowhere else: outside the function the setting is empty and the branch never applies. The audit table is append-only through a trigger, because a `service_role` or owner connection bypasses RLS and could otherwise rewrite the log.
 - **Generated SQL keeps the evaluator's semantics, wildcards included.** A `contains` value that reaches `LIKE` unescaped turns `%` and `_` into wildcards, so the database admits rows `can` refuses. Escaping in SQL rather than in the value covers claim references too, where the value is only known at query time.
 - **A membership check keeps the row column outside its subquery.** Inside `exists (select 1 from members m where m.org_id = org_id)`, Postgres resolves the bare `org_id` to the membership table first, because the innermost `from` wins. Membership tables usually share the row's column names (`org_id`, `project_id`, `id`), so that comparison read `m.org_id = m.org_id` and admitted every row to anyone with one membership. `org_id in (select m.org_id from members m where …)` leaves the row column where only the policy's table can answer it, and needs no table name, so the same SQL works in a policy, a row helper and a field view. The suspension check takes the same form, wrapped in `coalesce(…, false)` so a null id stays suspended.
 - **`FORCE ROW LEVEL SECURITY` is a flag.** Without it the table owner bypasses every policy, which is the usual path for migrations, seed scripts and the Supabase dashboard. Forcing it by default would break those on the first run. `--force` (or `rls.force`) emits it for teams whose application connects as the owner. The Drizzle and Prisma targets write it to their `.migration.sql` file.
