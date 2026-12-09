@@ -71,7 +71,7 @@ const CHAIN_SHA256 =
  * with the goldens above; its row helpers are as 0.44.0 wrote it.
  */
 const ROWS_SHA256 =
-  "bb4552e0108ea424a213359124bfe8526a3844975920da536ba9dee1148198ff";
+  "6ec4a6a87997d94509115bce38ba673b3b4470529570ac3a4afcb166a4bcb0f8";
 
 function generated(
   approvals: Record<string, unknown>,

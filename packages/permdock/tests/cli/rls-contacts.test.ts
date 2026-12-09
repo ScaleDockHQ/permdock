@@ -102,8 +102,9 @@ function fn(sql: string, name: string): string {
 }
 
 describe("the contact plan", () => {
-  it("lists the write keys, the keys no read-only hint covers", () => {
+  it("lists the write keys, the keys no read-only hint covers, and the contact roles", () => {
     expect(contactPlan(policy, { via: "contact" })).toStrictEqual({
+      roles: ["signer"],
       via: "contact",
       writeKeys: ["quote.accept", "quote.update"],
     });
