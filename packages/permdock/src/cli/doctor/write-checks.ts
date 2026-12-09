@@ -12,7 +12,7 @@ export const WRITE_CHECKS: readonly DoctorCheck[] = [
     run: pd064,
   },
   {
-    code: "PD160",
+    code: "PD161",
     groups: ["rls", "fields"],
     when: (config) => config.rls?.fieldWrites === true,
     run: pd160,

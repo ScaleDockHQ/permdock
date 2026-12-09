@@ -48,7 +48,7 @@ function restrictedColumns(
 }
 
 /**
- * PD160: `rls.fieldWrites` guards a table whose `update` or `create` grants
+ * PD161: `rls.fieldWrites` guards a table whose `update` or `create` grants
  * limit fields, but no migration or the RLS generator output creates its
  * `_permdock_field_writes` trigger, so a client may write any column there.
  */
@@ -80,7 +80,7 @@ export async function pd160(
     const table = tableFor(resource, tableNames(rls.tables));
     if (!found.has(tableKey(table))) {
       findings.push({
-        code: "PD160",
+        code: "PD161",
         severity: "warning",
         message: `rls.fieldWrites guards ${columns.join(", ")} on ${table}, but no migration creates its ${FIELD_WRITES.trigger} trigger, so a client that may update ${table} may write those columns`,
         fix: "run permdock generate --only rls and apply its output in a migration, or set rls.out or doctor.migrations to where it lives",

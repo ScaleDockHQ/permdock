@@ -40,7 +40,7 @@ const policy = definePolicy(
 
 const dirs: string[] = [];
 
-describe("PD160", () => {
+describe("PD161", () => {
   afterEach(() => {
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true });
@@ -68,7 +68,7 @@ describe("PD160", () => {
     const findings = await pd160(project(undefined, { fieldWrites: true }));
     expect(findings).toMatchObject([
       {
-        code: "PD160",
+        code: "PD161",
         severity: "warning",
         message: expect.stringContaining(
           "rls.fieldWrites guards amount on invoice, but no migration creates its _permdock_field_writes trigger",
