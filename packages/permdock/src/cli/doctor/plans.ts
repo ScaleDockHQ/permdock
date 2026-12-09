@@ -5,7 +5,7 @@ import { listPlans } from "../../core/vocabulary.ts";
 import { policyOf } from "./inputs.ts";
 
 /**
- * PD160: a `plan()` grantee names a plan the policy does not declare with
+ * PD164: a `plan()` grantee names a plan the policy does not declare with
  * `definePlans`. `plan('<name>')` keeps working in process, but the RLS check
  * (`tenants_with_plan`) holds nothing for an undeclared name, so the grant
  * would never pass in the database.
@@ -33,7 +33,7 @@ export async function pd160(
       }
       if (!findings.has(name)) {
         findings.set(name, {
-          code: "PD160",
+          code: "PD164",
           severity: "info",
           target: name,
           message: `grant ${grant.permission.key} names plan '${name}' as a string, and the policy does not declare it with definePlans, so the RLS check holds nothing for it`,

@@ -191,7 +191,7 @@ rls: {
 - `permdock.tenants_with_plan(p_plan text) returns setof <tenant type>` answers the tenants the caller holds a root-scope membership in where the tenant holds the plan. It returns nothing for anonymous callers, for a name the policy does not declare with `definePlans`, and for a plan row whose `expiresAt` is in the past. With `rls.tenants: 'active'` (the default) a token with a tenant claim sees that tenant only. It is executable by `authenticated`, and in `database` mode it reads `rls.plans` with owner rights, so clients need no grant on the table.
 - `database` mode reads the table in the statement: turning a module off for a tenant takes effect at the next statement. `jwt` mode reads the `plans` list the [token hook](/docs/adapters/supabase-hook#plans-and-seats) writes on the tenant's root-scope membership: it takes effect at the next token, and a trigger on the plans table bumps `authz_ver` for every member of the tenant so a `fresh` check sees it at once.
 - A member of a sub-scope only (a team, with no membership in the tenant itself) holds no plan in SQL. In process, `entitlements` can still name a plan for them; keep the two inputs the same when a table is gated.
-- Grants naming a plan the policy does not declare compile the same call and match nothing in the database; doctor `PD160` names them.
+- Grants naming a plan the policy does not declare compile the same call and match nothing in the database; doctor `PD164` names them.
 
 ### Tables reached through a parent
 

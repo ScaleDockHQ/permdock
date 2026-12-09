@@ -228,7 +228,7 @@ describe("plans in memberships and grantees", () => {
   });
 });
 
-describe("PD160", () => {
+describe("PD164", () => {
   it("names a plan grantee the policy does not declare, once per name", async () => {
     const undeclared = definePolicy(
       { permissions },
@@ -246,8 +246,8 @@ describe("PD160", () => {
       policy: () => Promise.resolve(undeclared),
     });
     expect(findings.map((item) => [item.code, item.target])).toStrictEqual([
-      ["PD160", "pro"],
-      ["PD160", "team"],
+      ["PD164", "pro"],
+      ["PD164", "team"],
     ]);
     expect(findings[0]?.severity).toBe("info");
   });

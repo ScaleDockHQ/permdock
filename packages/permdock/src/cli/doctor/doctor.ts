@@ -649,7 +649,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD137", groups: ["rls", "supabase"], run: pd137 },
   { code: "PD155", groups: ["rls", "supabase", "sql"], run: pd155 },
   { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
-  { code: "PD160", groups: ["rls", "supabase"], run: pd160 },
+  { code: "PD164", groups: ["rls", "supabase"], run: pd160 },
   {
     code: "PD125",
     groups: ["supabase", "sql"],

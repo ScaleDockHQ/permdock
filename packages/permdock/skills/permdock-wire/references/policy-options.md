@@ -22,7 +22,7 @@ On a resource whose rows are principals (an account, a profile), set `self: true
 
 Gate a paid feature with `to: [roles.admin, plans.pro]` (an array is an intersection). A held role without the plan is denied with `not-entitled`; the API answers `403` `/not-entitled` with `plans`, and `describe(decision)` returns `kind: 'upgrade'` with the same `plans` for an upgrade link.
 
-On Supabase the database enforces the gate too: set `rls.plans` to `{ table, tenant, plan, expiresAt? }`, the app's table of the plans each tenant holds, and declare every name with `definePlans`; `permdock rls generate` then ANDs `tenants_with_plan('<name>')` into the grant. Without `rls.plans` a `plan()` grant fails generation, and doctor `PD160` flags a plan name `definePlans` does not declare.
+On Supabase the database enforces the gate too: set `rls.plans` to `{ table, tenant, plan, expiresAt? }`, the app's table of the plans each tenant holds, and declare every name with `definePlans`; `permdock rls generate` then ANDs `tenants_with_plan('<name>')` into the grant. Without `rls.plans` a `plan()` grant fails generation, and doctor `PD164` flags a plan name `definePlans` does not declare.
 
 Localise `describe` with `messages`. `messages.reasons` is a record per denial reason or a function `(reason, decision) => string | undefined` that also sees the denied decision; `undefined` keeps the reason code.
 
