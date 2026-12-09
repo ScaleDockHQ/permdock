@@ -1,6 +1,17 @@
+import { canonicalDuration } from "./clock.ts";
+
 export type ConditionRef = { readonly ref: string };
 
 export type ConditionDate = { readonly date: string };
+
+/**
+ * The decision clock as an operand: `now`, or `now` plus (`after`) or minus
+ * (`before`) an ISO 8601 `duration`. Compared with a `date-time` or `date`
+ * column; the answer changes with the clock, not with the data.
+ */
+export type ConditionClock =
+  | { readonly clock: "now"; readonly duration?: undefined }
+  | { readonly clock: "after" | "before"; readonly duration: string };
 
 export type ConditionValue =
   | string
@@ -9,7 +20,8 @@ export type ConditionValue =
   | null
   | readonly ConditionValue[]
   | ConditionRef
-  | ConditionDate;
+  | ConditionDate
+  | ConditionClock;
 
 export type ComparisonOp =
   | "eq"
@@ -198,7 +210,25 @@ export function isConditionDate(value: unknown): value is ConditionDate {
     typeof value === "object" &&
     "date" in value &&
     typeof value.date === "string" &&
-    !("ref" in value)
+    !("ref" in value) &&
+    !("clock" in value)
+  );
+}
+
+export function isConditionClock(value: unknown): value is ConditionClock {
+  if (value === null || typeof value !== "object" || !("clock" in value)) {
+    return false;
+  }
+  const keys = Object.keys(value);
+  if (value.clock === "now") {
+    return keys.length === 1;
+  }
+  return (
+    (value.clock === "after" || value.clock === "before") &&
+    keys.length === 2 &&
+    "duration" in value &&
+    typeof value.duration === "string" &&
+    canonicalDuration(value.duration) !== undefined
   );
 }
 
@@ -262,4 +292,53 @@ export function hasConditionOp(
       return exhaustive;
     }
   }
+}
+
+/**
+ * The fields `condition` compares with a clock reference, in order and repeated
+ * per comparison.
+ */
+export function clockFieldsOf(condition: Condition | undefined): string[] {
+  if (condition === undefined) {
+    return [];
+  }
+  switch (condition.op) {
+    case "and":
+    case "or":
+      return condition.conditions.flatMap((child) => clockFieldsOf(child));
+    case "not":
+      return clockFieldsOf(condition.condition);
+    case "sqlFunction":
+      return clockFieldsOf(condition.twin);
+    case "eq":
+    case "ne":
+    case "gt":
+    case "gte":
+    case "lt":
+    case "lte":
+      return isConditionClock(condition.value) ? [condition.field] : [];
+    case "contains":
+    case "in":
+    case "notIn":
+    case "isNull":
+    case "memberOf":
+    case "related":
+    case "opaque":
+    case "liveSession":
+      return [];
+    default: {
+      const exhaustive: never = condition;
+      /* v8 ignore next */
+      return exhaustive;
+    }
+  }
+}
+
+/**
+ * Whether a comparison in `condition` reads the clock (`clock.now()`,
+ * `clock.after(d)`, `clock.before(d)`): the answer then changes with time, not
+ * with the data or a new snapshot.
+ */
+export function hasClockCondition(condition: Condition | undefined): boolean {
+  return clockFieldsOf(condition).length > 0;
 }

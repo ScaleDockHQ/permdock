@@ -266,7 +266,7 @@ describe(manager, () => {
 
   it("validates levels, normalises through approval.by and labels the approver", () => {
     expect(() => manager({ levels: 0 })).toThrow(/levels/u);
-    expect(() => manager({ levels: 9 })).toThrow(/levels/u);
+    expect(() => manager({ levels: 33 })).toThrow(/levels/u);
     expect(() => manager({ levels: 1.5 })).toThrow(/levels/u);
     expect(manager({ levels: 1 })).toStrictEqual({ kind: "manager" });
     expect(normalizeApproval({ by: manager({ levels: 3 }) })).toMatchObject({

@@ -183,6 +183,11 @@
         },
         "managed_by": { "const": "idp" },
         "entitlements": { "type": "array", "items": { "type": "string" } },
+        "plans": {
+          "description": "The plans the entry's tenant holds (rls.plans), on a root-scope entry; plan() grantees match them in the active tenant.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "keep": {
           "description": "Set when the instance or an ancestor is suspended: the permission keys the membership still grants.",
           "type": "array",

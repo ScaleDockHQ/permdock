@@ -25,7 +25,12 @@ import {
   quoteQualified,
 } from "../sql/quote.ts";
 import { HELPERS, rootName } from "../sql/shared.ts";
-import { keyTenantSql, subjectIdSql, userIdHelperSql } from "../sql/subject.ts";
+import {
+  assuranceHelperSql,
+  keyTenantSql,
+  subjectIdSql,
+  userIdHelperSql,
+} from "../sql/subject.ts";
 import { hookTeamReadersSql } from "../supabase-hook/teams.ts";
 import {
   apiKeyAllowsCall,
@@ -71,6 +76,8 @@ import {
   managedIdsBody,
 } from "./managed.ts";
 import { memoGenerationSql } from "./memo-generation.ts";
+import { tenantsWithPlanSql } from "./plans.ts";
+import { QUALIFIER_PATTERN, qualifiersHelper } from "./qualifiers.ts";
 import { setHelpersSql } from "./set-helpers.ts";
 import {
   hasSupportSessions,
@@ -124,33 +131,45 @@ export function accessSql(
 }
 
 /**
- * `permitted_<parent>_ids(p_grant)` for each \`rls.tables\` \`via\`: the parent
- * rows whose scope instance the grant reaches. \`security definer\`, so the
- * caller needs no read on the parent, and called uncorrelated like
+ * `permitted_<parent>_ids(p_grant)` for each parent of each \`rls.tables\`
+ * \`via\`: the parent rows whose scope instance the grant reaches, through the
+ * next parent when there are several hops. \`security definer\`, so the caller
+ * needs no read on the parent, and called uncorrelated like
  * \`permitted_<scope>_ids\`.
  */
 function viaHelpersSql(ctx: RlsSqlContext, anonExecute: boolean): string[] {
   const done = new Set<string>();
   const chunks: string[] = [];
   for (const via of Object.values(ctx.vias ?? {})) {
-    if (done.has(via.helper)) {
-      continue;
-    }
-    done.add(via.helper);
-    chunks.push(
-      `-- rows of ${via.table} whose ${via.column} is a ${via.scope} the grant reaches
+    // The last hop first: a SQL function must find the one it calls.
+    for (const hop of via.hops.toReversed()) {
+      if (done.has(hop.helper)) {
+        continue;
+      }
+      done.add(hop.helper);
+      const reaches =
+        hop.next.kind === "scope"
+          ? `a ${hop.next.scope} the grant reaches`
+          : `a row ${hop.next.helper} returns`;
+      const inner =
+        hop.next.kind === "scope"
+          ? permittedIdsHelper(hop.next.scope)
+          : hop.next.helper;
+      chunks.push(
+        `-- rows of ${hop.table} whose ${hop.column} is ${reaches}
 ${helperFunction(
   ctx,
-  via.helper,
-  `setof ${via.type}`,
+  hop.helper,
+  `setof ${hop.type}`,
   sqlBody(
-    `  select p.${quoteIdent(via.id)}
-  from ${quoteQualified(via.table)} p
-  where p.${quoteIdent(via.column)} = any(array(select ${qualified(ctx, permittedIdsHelper(via.scope))}(p_grant)))`,
+    `  select p.${quoteIdent(hop.id)}
+  from ${quoteQualified(hop.table)} p
+  where p.${quoteIdent(hop.column)} = any(array(select ${qualified(ctx, inner)}(p_grant)))`,
   ),
   anonExecute,
 )}`,
-    );
+      );
+    }
   }
   return chunks;
 }
@@ -456,6 +475,56 @@ revoke execute on function ${fn}(text, text) from public, anon, authenticated;`;
 }
 
 /**
+ * The helpers of every qualified resource. Each lists the caller's grant keys
+ * at the first scope with the same body as `permitted_<scope>_ids`, keeps the
+ * `p_grant@<value>` ones, and checks each value against the values table in the
+ * key's tenant, so a value that is not there reaches nothing.
+ */
+function qualifierHelpersSql(ctx: RlsSqlContext, anonExecute: boolean): string {
+  const plans = ctx.customRoles?.qualifiers ?? [];
+  if (plans.length === 0 || ctx.authorize !== "database") {
+    return "";
+  }
+  const root = rootName(ctx);
+  const type = scopeTypeOf(ctx, root);
+  const ids = grantBodies({ ...ctx, grantSet: true }).ids(root);
+  return plans
+    .map((plan) => {
+      const fn = qualified(ctx, qualifiersHelper(plan.resource));
+      const values = plan.values;
+      const value = `substr(pdk_i.grant_key, length(p_grant) + 2)`;
+      const tenant =
+        values.tenant === undefined
+          ? ""
+          : ` and v.${quoteIdent(values.tenant)}::text = pdk_i.id::text`;
+      const body = {
+        sql: `  select distinct pdk_i.id, ${value}
+  from (
+${ids.sql}
+  ) pdk_i(id, grant_key)
+  where left(pdk_i.grant_key, length(p_grant) + 1) = p_grant || '@'
+    and ${value} ~ ${quoteLiteral(QUALIFIER_PATTERN)}
+    and exists (
+      select 1 from ${quoteQualified(values.table)} v
+      where v.${quoteIdent(values.column)}::text = ${value}${tenant}
+    )`,
+        vars: ids.vars,
+      };
+      const grants = anonExecute
+        ? `revoke execute on function ${fn}(text) from public;
+grant execute on function ${fn}(text) to anon, authenticated;`
+        : `revoke execute on function ${fn}(text) from public, anon;
+grant execute on function ${fn}(text) to authenticated;`;
+      return `-- the (${root}, qualifier) pairs at which the caller holds a grant key of ${plan.resource} through a qualified custom-role grant, for values in ${values.table}
+create or replace function ${fn}(p_grant text)
+returns table (tenant_id ${type}, qualifier text)
+${functionBody(body, true, true)}
+${grants}`;
+    })
+    .join("\n\n");
+}
+
+/**
  * `role_permissions`, its seeds, and the three `security definer` helpers with
  * `search_path = ''`. `execute` goes to `authenticated` only.
  */
@@ -477,6 +546,10 @@ export function helpersSql(
     chunks.push(
       `create schema if not exists ${s};\nrevoke all on schema ${s} from public;\ngrant usage on schema ${s} to ${anonUsage ? "anon, authenticated" : "authenticated"};`,
     );
+  }
+  if (ctx.tenantAuthentication !== undefined) {
+    // The membership helpers filter by it, and a SQL function's body is checked when it is created.
+    chunks.push(assuranceHelperSql(ctx));
   }
   if (ctx.dialect === "supabase") {
     chunks.push(userIdSql(ctx, options.anonExecute === true));
@@ -583,9 +656,17 @@ revoke all on table ${ur} from anon, authenticated, public;`);
       chunks.push(memberOfFunction(ctx, scope.name, type));
     }
   }
+  const qualifiers = qualifierHelpersSql(ctx, anon);
+  if (qualifiers !== "") {
+    chunks.push(qualifiers);
+  }
   const managed = managedHelpersSql(ctx, anon);
   if (managed !== "") {
     chunks.push(managed);
+  }
+  const tenantPlans = tenantsWithPlanSql(ctx);
+  if (tenantPlans !== "") {
+    chunks.push(tenantPlans);
   }
   const teamReaders = hookTeamReadersSql(ctx);
   if (teamReaders !== "") {

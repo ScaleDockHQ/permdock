@@ -152,7 +152,10 @@ export function explainRls(input: ExplainInput): RlsExplain {
       return via === undefined
         ? binding
         : Object.assign({}, binding, {
-            via: `${via.helper} over ${via.table}.${via.column} (${binding.table}.${via.key})`,
+            via:
+              via.hops.length === 1
+                ? `${via.helper} over ${via.table}.${via.column} (${binding.table}.${via.key})`
+                : `${via.helper} over ${via.hops.map((hop) => `${hop.table}.${hop.column}`).join(" -> ")} (${binding.table}.${via.key})`,
           });
     }),
     membershipSources: sources.map((source) => ({

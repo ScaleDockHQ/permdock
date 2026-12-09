@@ -137,6 +137,15 @@ export function graphPlan(policy: Policy): GraphPlan {
   };
   for (const grant of policy.grants) {
     const row = policy.resources.get(grant.permission.resource);
+    // approval.excludes reads a plain relation through permitted_<resource>_ids.
+    if (grant.approval !== undefined && grant.approval !== "human") {
+      for (const item of grant.approval.excludes ?? []) {
+        const node = policy.resources.get(item.resource);
+        if (node !== undefined && item.through === undefined) {
+          addRelation(node, item.relation);
+        }
+      }
+    }
     for (const item of flattenGrantee(grant.to)) {
       if (item.kind === "inherit") {
         const inherited = inheritCondition(item, row, policy.resources);

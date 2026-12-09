@@ -8,12 +8,15 @@ import type {
 import type { SqlMembershipSource } from "../../supabase/sources.ts";
 import type {
   ResolvedRlsManages,
+  ResolvedRlsPlans,
   ResolvedSupportSessions,
+  RlsQualifierPlan,
   RlsSqlContext,
 } from "../sql/context.ts";
 import type { ResolvedNames } from "../sql/resolve-names.ts";
 import type {
   PermDockConfig,
+  RlsConfig,
   RlsMembershipTable,
   RlsMemberships,
   RlsMigrateConfig,
@@ -36,7 +39,7 @@ import {
   scopeChain,
   scopeList,
 } from "../../core/scopes.ts";
-import { qualifySqlTable } from "../../core/sql.ts";
+import { SQL_IDENT, qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 import { AUTHZ_TOPIC } from "../../supabase/authz-topic.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
@@ -61,13 +64,20 @@ import {
 } from "../sql/tables.ts";
 import { AUTHZ_VERSION_BUMP } from "../supabase-hook/version.ts";
 import { apiKeysPlan } from "./api-keys.ts";
+import {
+  approvalExcludeSelectors,
+  hasApprovalExcludes,
+} from "./approval-excludes.ts";
+import { contactPlan } from "./contacts.ts";
 import { customRoleSyncSql } from "./custom-role-sync.ts";
 import { closureDepths, graphPlan } from "./graph.ts";
 import { interactiveOnlyKeys } from "./interactive-only.ts";
 import { MEMO_VERSION } from "./memo-generation.ts";
 import { ownershipRules, unsatisfiedKinds } from "./ownership.ts";
+import { resolvePlans } from "./plans.ts";
 import { resolveAuthorize } from "./rbac.ts";
 import { inheritTargets } from "./rows.ts";
+import { resolveTenantAuthentication } from "./tenant-authentication.ts";
 import { isTokenScopesSetting, tokenScopesPlan } from "./token-scopes.ts";
 
 /**
@@ -317,6 +327,72 @@ function customRoleNames(
   };
 }
 
+/**
+ * The qualified resources custom-role SQL compiles, each with its
+ * `rls.qualifiers` table; a refusal for what this generator does not compile
+ * yet. `undefined` when no resource declares a qualifier.
+ */
+function qualifierPlans(
+  policy: Policy,
+  rls: RlsConfig | undefined,
+  authorize: "database" | "jwt",
+):
+  | { readonly plans?: readonly RlsQualifierPlan[] }
+  | { readonly error: string } {
+  const qualifiers = policy.qualifiers;
+  if (qualifiers === undefined) {
+    return {};
+  }
+  const names = Object.keys(qualifiers).toSorted();
+  const which = names.map((name) => `'${name}'`).join(", ");
+  if (authorize !== "database") {
+    return {
+      error: `resource ${which} declares a qualifier: qualified custom-role grants compile with rls.authorize 'database' only`,
+    };
+  }
+  const custom = rls?.customRoles;
+  if (typeof custom === "object" && custom.from !== undefined) {
+    return {
+      error: `resource ${which} declares a qualifier: rls.customRoles.from copies legacy role tables without a qualifier column; drop from or the qualifier`,
+    };
+  }
+  if (rls?.customRoleWrites?.roles?.primaryKey !== undefined) {
+    return {
+      error: `resource ${which} declares a qualifier: the by-id writers (rls.customRoleWrites.roles.primaryKey) do not store qualifiers yet`,
+    };
+  }
+  const plans: RlsQualifierPlan[] = [];
+  for (const resource of names) {
+    const values = rls?.qualifiers?.[resource];
+    if (values === undefined) {
+      return {
+        error: `resource '${resource}' declares a qualifier: set rls.qualifiers.${resource} to the table of its values ({ table, column, tenant? })`,
+      };
+    }
+    if (
+      typeof values.table !== "string" ||
+      !SQL_IDENT.test(values.column) ||
+      (values.tenant !== undefined && !SQL_IDENT.test(values.tenant))
+    ) {
+      return {
+        error: `rls.qualifiers.${resource} needs a table and plain column names`,
+      };
+    }
+    plans.push({
+      resource,
+      field: qualifiers[resource] ?? "",
+      permissions: listPermissions(policy.permissions)
+        .filter(
+          (leaf) => leaf.kind === "instance" && leaf.resource === resource,
+        )
+        .map((leaf) => leaf.key)
+        .toSorted(),
+      values,
+    });
+  }
+  return { plans };
+}
+
 /** Declaration order of each ordered resource's levels, per permission key. */
 function levelOrderOf(
   policy: Policy,
@@ -546,6 +622,13 @@ export function buildContext(
   if (requires.error !== undefined) {
     return { refusal: requires.error };
   }
+  const qualifying =
+    input.customRoles === true || customRolesOn(rls)
+      ? qualifierPlans(policy, rls, authorize)
+      : {};
+  if ("error" in qualifying) {
+    return { refusal: qualifying.error };
+  }
   if (
     rls?.customRoleWrites?.audit !== undefined &&
     rls.customRoleWrites.roles?.primaryKey === undefined
@@ -566,8 +649,36 @@ export function buildContext(
         "rls.trustedReaders must list Postgres role names, such as ['service_role']",
     };
   }
+  const contactsSetting: unknown = rls?.contacts;
+  if (
+    contactsSetting !== undefined &&
+    (contactsSetting === null ||
+      typeof contactsSetting !== "object" ||
+      Array.isArray(contactsSetting) ||
+      !Object.entries(contactsSetting).every(
+        ([key, value]) =>
+          key === "via" && typeof value === "string" && value !== "",
+      ))
+  ) {
+    return {
+      refusal: "rls.contacts must be an object like { via: 'contact' }",
+    };
+  }
+  const contacts = contactPlan(policy, rls?.contacts);
   const ownership = ownershipRules(policy, scopes);
   const graph = graphPlan(policy);
+  let tenantAuthentication: ReturnType<typeof resolveTenantAuthentication>;
+  try {
+    tenantAuthentication = resolveTenantAuthentication(
+      rls?.tenantAuthentication,
+      input.dialect,
+    );
+  } catch (cause) {
+    return { refusal: describeError(cause) };
+  }
+  const approvalExcludes = hasApprovalExcludes(policy)
+    ? approvalExcludeSelectors(policy)
+    : undefined;
   const apiKeys = apiKeysPlan(
     rls?.apiKeys,
     new Set(roleNames(policy)),
@@ -592,10 +703,12 @@ export function buildContext(
   const interactiveOnly = interactiveOnlyKeys(policy);
   let manages: readonly ResolvedRlsManages[] | undefined;
   let supportSessions: ResolvedSupportSessions | undefined;
+  let plans: ResolvedRlsPlans | undefined;
   let vias: ReturnType<typeof resolveVias>;
   try {
     manages = resolveManages(rls?.manages, scopes);
     supportSessions = resolveSupportSessions(rls?.supportSessions);
+    plans = resolvePlans(rls?.plans, policy);
     checkSharedTables(rls?.tables);
     vias = resolveVias(rls?.tables, scopes, input.dialect);
   } catch (cause) {
@@ -672,6 +785,9 @@ export function buildContext(
       ? {
           customRoles: {
             ...customRoleNames(policy, requires.keys),
+            ...(qualifying.plans === undefined
+              ? {}
+              : { qualifiers: qualifying.plans }),
             ...(rls?.customRoleWrites?.roles === undefined
               ? {}
               : { table: rls.customRoleWrites.roles }),
@@ -695,11 +811,15 @@ export function buildContext(
     ...(interactiveOnly === undefined ? {} : { interactiveOnly }),
     ...(manages === undefined ? {} : { manages }),
     ...(supportSessions === undefined ? {} : { supportSessions }),
+    ...(plans === undefined ? {} : { plans }),
     ...(supportForbids === undefined ? {} : { supportForbids }),
     ...(rls?.anonymousSignIns === "deny"
       ? { anonymousSignIns: "deny" as const }
       : {}),
     ...(ownership === undefined ? {} : { ownership }),
+    ...(contacts === undefined ? {} : { contacts }),
+    ...(approvalExcludes === undefined ? {} : { approvalExcludes }),
+    ...(tenantAuthentication === undefined ? {} : { tenantAuthentication }),
     ...seedsContext(rls),
     ...(rls?.ownershipTriggers === undefined
       ? {}
@@ -723,6 +843,7 @@ export function buildContext(
                 },
         }),
     ...(options.fieldsMode === undefined ? {} : { fields: options.fieldsMode }),
+    ...(options.fieldWrites ? { fieldWrites: true as const } : {}),
     ...(vias === undefined ? {} : { vias }),
     ...(graph.size === 0 && inheritTargets(policy).length === 0
       ? {}

@@ -11,6 +11,7 @@ import type { Permission } from "./permission-types.ts";
 import type { Scope } from "./scopes.ts";
 import type { ExpandedSnapshot, SnapshotGrant } from "./snapshot-types.ts";
 import type { Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 import { evaluateCondition } from "../conditions/condition-evaluate.ts";
 import { requiresApproval } from "./approval-required.ts";
@@ -29,7 +30,7 @@ import { scopeList } from "./scopes.ts";
 import { grantsOf } from "./snapshot-index.ts";
 import {
   activeFor,
-  inTeam,
+  inWithin,
   isMembershipExpired,
   missingMembership,
   nestedAppliesWithoutRow,
@@ -106,7 +107,7 @@ function scopeOk(
   permission: Permission,
   subject: Subject,
   data: unknown,
-  team: string | undefined,
+  within: Within | undefined,
   now: number,
   only: string | undefined,
 ):
@@ -150,12 +151,12 @@ function scopeOk(
               : "tenant-mismatch",
       };
     }
-    if (!inTeam(membership, scopes, team)) {
+    if (!inWithin(membership, scopes, within)) {
       return { ok: false, reason: "scope" };
     }
     if (data === null || typeof data !== "object") {
       return permission.kind !== "instance" ||
-        nestedAppliesWithoutRow(membership, scopes, data, team)
+        nestedAppliesWithoutRow(membership, scopes, data, within)
         ? { ok: true }
         : { ok: false, reason: "scope" };
     }
@@ -285,7 +286,7 @@ export function evaluateSnapshot(
   subject: Subject,
   permission: Permission,
   data: unknown,
-  team: string | undefined,
+  within: Within | undefined,
   options: DecideOptions,
   // `can()` reads only the outcome: the decision is neither frozen nor given a token.
   outcomeOnly = false,
@@ -379,7 +380,7 @@ export function evaluateSnapshot(
       permission,
       subject,
       permission.kind === "instance" ? current : next,
-      team,
+      within,
       now(),
       options.scope,
     );
@@ -395,7 +396,7 @@ export function evaluateSnapshot(
         permission,
         subject,
         next,
-        team,
+        within,
         now(),
         options.scope,
       );
@@ -567,7 +568,7 @@ export function whereFromSnapshot(
   snapshot: ExpandedSnapshot,
   subject: Subject,
   permission: Permission,
-  team?: string,
+  within?: Within,
 ): WhereResult {
   return whereFromGrants(grantsOf(snapshot, permission.key), {
     resource: permission.resource,
@@ -578,7 +579,7 @@ export function whereFromSnapshot(
         ?.resources?.includes(permission.resource) === true,
     fieldOf: (name) => snapshotField(snapshot, name, permission.resource),
     tenant: subject.principal?.tenant,
-    team,
+    within,
     now: nowSeconds(),
     subject,
   });

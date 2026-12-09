@@ -62,7 +62,7 @@ export function breakGlassEntries(
   tables: Readonly<Record<string, string>> | undefined,
 ): readonly BreakGlassEntry[] {
   const byResource = new Map<string, BreakGlassGrant[]>();
-  for (const item of collectGrants(policy, { assurance: true })) {
+  for (const item of collectGrants(policy, { assurance: true, plans: true })) {
     const { grant } = item;
     if (grant.breakGlass === undefined) {
       continue;
@@ -114,7 +114,7 @@ export function breakGlassEntries(
  * root scopes the subject is a member of, or every row when the policy declares
  * no scopes.
  */
-function rowsFilter(ctx: RlsSqlContext, entry: BreakGlassEntry): string {
+export function rowsFilter(ctx: RlsSqlContext, entry: BreakGlassEntry): string {
   const arms = entry.grants.flatMap((grant) => {
     const asked = `p_permission = ${quoteLiteral(grant.permission)}`;
     if (grant.scope === "anyone") {
@@ -160,6 +160,21 @@ create table if not exists ${audit} (
 );
 alter table ${audit} enable row level security;
 revoke all on table ${audit} from anon, authenticated, public;`;
+}
+
+/**
+ * The break-glass session check: a signed claim for `permission` (a SQL text
+ * expression) with a reason that has not expired. `session` is the jsonb
+ * variable that holds the claim.
+ */
+export function validSessionSql(session: string, permission: string): string {
+  return `${session} is not null
+    and jsonb_typeof(${session}) = 'object'
+    and ${session} ->> 'v' = '1'
+    and ${session} ->> 'permission' = ${permission}
+    and coalesce(${session} ->> 'reason', '') <> ''
+    and jsonb_typeof(${session} -> 'expires_at') = 'number'
+    and (${session} ->> 'expires_at')::numeric > extract(epoch from now())`;
 }
 
 function readFunctionSql(ctx: RlsSqlContext, entry: BreakGlassEntry): string {

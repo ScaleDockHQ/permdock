@@ -424,6 +424,10 @@ function wrap<V extends PolicyVocabulary>(
       const next = permdock.team(id);
       return wrap(next, policy, next.subject, providers);
     },
+    within: (scope: string, id: string): PdpPermDock<V> => {
+      const next = permdock.within(scope, id);
+      return wrap(next, policy, next.subject, providers);
+    },
     derive: async (options) => {
       const derived = await permdock.derive(options);
       return wrap(derived, policy, derived.subject, providers);

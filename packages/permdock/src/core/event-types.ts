@@ -289,6 +289,12 @@ export type DecisionEvent = {
   readonly purpose?: readonly string[];
   /** The justification the caller supplied (`context.reason`); present when set. */
   readonly reason?: string;
+  /**
+   * `'read'`: a granted decision on one row of a resource that logs reads
+   * (`resource(…, { audit: { reads: 'logged' } })`), the in-process twin of a
+   * `permdock_read_audit` row.
+   */
+  readonly audit?: "read";
   readonly denials?: readonly WireDenial[];
   readonly alternatives?: readonly string[];
   readonly token?: string;

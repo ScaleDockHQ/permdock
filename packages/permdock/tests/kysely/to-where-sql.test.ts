@@ -211,6 +211,23 @@ describe("permdock/kysely toWhere with Kysely", () => {
     });
   }
 
+  it("binds a clock reference as a Date computed from now", () => {
+    const when = 1_700_000_000;
+    expect(
+      compile(
+        {
+          op: "lt",
+          field: "rank",
+          value: { clock: "before", duration: "P1D" },
+        },
+        { now: { epochMilliseconds: when * 1000 } },
+      ),
+    ).toStrictEqual({
+      sql: '"posts"."rank" < $1',
+      parameters: [new Date((when - 86_400) * 1000)],
+    });
+  });
+
   it("maps columns and refuses unsafe identifiers", () => {
     expect(
       compile(

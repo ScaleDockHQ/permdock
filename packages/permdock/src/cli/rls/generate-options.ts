@@ -112,6 +112,8 @@ export function isRefusal(value: object): value is Refusal {
 export type GenerateOptions = {
   readonly fieldsMode: "views" | "mask" | undefined;
   readonly revokeColumns: boolean;
+  /** `rls.fieldWrites`. */
+  readonly fieldWrites: boolean;
 };
 
 /** The checks that need no policy: `--fields` and `--revoke-columns`. */
@@ -132,7 +134,7 @@ export function generateOptions(
   if (revokeColumns && fieldsMode === undefined) {
     return { refusal: "rls.revokeColumns needs rls.fields views or mask" };
   }
-  return { fieldsMode, revokeColumns };
+  return { fieldsMode, revokeColumns, fieldWrites: rls?.fieldWrites === true };
 }
 
 /**

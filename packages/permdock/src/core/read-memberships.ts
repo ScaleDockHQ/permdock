@@ -94,6 +94,9 @@ function asMembership(item: unknown): Membership | undefined {
           (seat): seat is string => typeof seat === "string",
         )
       : undefined,
+    plans: Array.isArray(item["plans"])
+      ? asStrings(item["plans"]).filter((name) => name !== "")
+      : undefined,
     keep: keep === undefined ? undefined : asStrings(keep),
   });
 }

@@ -44,7 +44,7 @@ export function testLimitStore(store: LimitStore): void {
     expect(exhausted.remaining).toBeLessThan(0);
   });
 
-  it("counts by actor and by credential apart from the principal", async () => {
+  it("counts by actor, credential, bot and client apart from the principal", async () => {
     const input = {
       key: "report.share",
       subjectId: "u_1",
@@ -58,6 +58,10 @@ export function testLimitStore(store: LimitStore): void {
       { ...input, by: "actor" as const, actorId: "agent_2" },
       { ...input, by: "credential" as const, credentialId: "key_1" },
       { ...input, by: "credential" as const, credentialId: "key_2" },
+      { ...input, by: "bot" as const, botId: "kid_1" },
+      { ...input, by: "bot" as const, botId: "kid_2" },
+      { ...input, by: "client" as const, clientKey: "203.0.113.0/24" },
+      { ...input, by: "client" as const, clientKey: "198.51.100.0/24" },
     ];
     for (const partition of partitions) {
       expect((await store.consume(partition)).remaining).toBe(0);
@@ -81,6 +85,10 @@ export function testLimitStore(store: LimitStore): void {
     expect(actor.remaining).toBeLessThan(0);
     const credential = await store.consume({ ...input, by: "credential" });
     expect(credential.remaining).toBeLessThan(0);
+    const bot = await store.consume({ ...input, by: "bot" });
+    expect(bot.remaining).toBeLessThan(0);
+    const client = await store.consume({ ...input, by: "client" });
+    expect(client.remaining).toBeLessThan(0);
   });
 }
 

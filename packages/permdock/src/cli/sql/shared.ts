@@ -21,6 +21,9 @@ export const HELPERS = {
   roleGrantKeys: "permdock_role_grant_keys",
 } as const;
 
+/** The function `rls.plans` adds. The name is part of the SQL contract. */
+export const PLANS = { tenantsWithPlan: "tenants_with_plan" } as const;
+
 /**
  * Objects `--custom-roles` adds next to the helpers. Names are part of the SQL
  * contract.
@@ -86,7 +89,11 @@ export function rootName(ctx: RlsSqlContext): string {
  * or `key@level` with levels.
  */
 export function allowEntry(ctx: RlsSqlContext): string {
-  return ctx.customRoles?.levels === true
-    ? "permission || coalesce('@' || c.level, '')"
-    : "permission";
+  const level =
+    ctx.customRoles?.levels === true ? " || coalesce('@' || c.level, '')" : "";
+  const qualifier =
+    (ctx.customRoles?.qualifiers?.length ?? 0) > 0
+      ? " || coalesce('@' || c.qualifier, '')"
+      : "";
+  return `permission${level}${qualifier}`;
 }

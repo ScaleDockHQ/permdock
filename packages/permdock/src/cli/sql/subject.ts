@@ -12,19 +12,32 @@ import { qualified, quoteIdent, quoteLiteral } from "./quote.ts";
  * role when 'admin' then via = any(...) ... else true end`. A missing kind
  * (`viaExpr` null) holds none of them. A constant kind folds into the roles it
  * excludes, or no filter. `undefined` when nothing is filtered.
+ *
+ * With `rls.contacts` and the SQL of the grant's permission key (`grantSql`), a
+ * role without `for` (the `else` arm) also drops a write key on a membership of
+ * the contact kind, as a contact principal does in process.
  */
 export function kindFilterSql(
   ctx: RlsSqlContext,
   roleExpr: string,
   viaExpr: MemberVia,
+  grantSql?: string,
 ): string | undefined {
   const kinds = Object.entries(ctx.ownership?.kinds ?? {}).toSorted(
     ([a], [b]) => byCodePoint(a, b),
   );
+  const fallback = contactArmSql(ctx, viaExpr, grantSql);
   if (kinds.length === 0) {
-    return undefined;
+    return fallback === "true" ? undefined : fallback;
   }
   if (typeof viaExpr !== "string") {
+    if (fallback !== "true") {
+      const arms = kinds.map(
+        ([role, allowed]) =>
+          `when ${quoteLiteral(role)} then ${viaAllowed(viaExpr.value, allowed)}`,
+      );
+      return `case ${roleExpr} ${arms.join(" ")} else ${fallback} end`;
+    }
     const excluded = kinds
       .filter(([, allowed]) => !viaAllowed(viaExpr.value, allowed))
       .map(([role]) => role);
@@ -36,7 +49,47 @@ export function kindFilterSql(
     ([role, allowed]) =>
       `when ${quoteLiteral(role)} then coalesce(${viaExpr}, '') = any(array[${allowed.map(quoteLiteral).join(", ")}]::text[])`,
   );
-  return `case ${roleExpr} ${arms.join(" ")} else true end`;
+  return `case ${roleExpr} ${arms.join(" ")} else ${fallback} end`;
+}
+
+/**
+ * What a role without `for` allows on a membership: `true`, or with
+ * `rls.contacts` and a grant, no write key on a contact membership.
+ */
+function contactArmSql(
+  ctx: RlsSqlContext,
+  viaExpr: MemberVia,
+  grantSql: string | undefined,
+): string {
+  const contacts = ctx.contacts;
+  if (contacts === undefined || grantSql === undefined) {
+    return "true";
+  }
+  const writes = `${grantSql} = any(array[${contacts.writeKeys.map(quoteLiteral).join(", ")}]::text[])`;
+  if (typeof viaExpr !== "string") {
+    return viaExpr.value === contacts.via ? `not (${writes})` : "true";
+  }
+  return `not (coalesce(${viaExpr}, '') = ${quoteLiteral(contacts.via)} and ${writes})`;
+}
+
+/**
+ * The filter that keeps custom roles off a contact membership: a custom role
+ * has no `for`, and in process a contact never uses a grant from one.
+ * `undefined` without `rls.contacts`, or for a membership that is never a
+ * contact's.
+ */
+export function contactCustomSql(
+  ctx: RlsSqlContext,
+  viaExpr: MemberVia,
+): string | undefined {
+  const contacts = ctx.contacts;
+  if (contacts === undefined) {
+    return undefined;
+  }
+  if (typeof viaExpr !== "string") {
+    return viaExpr.value === contacts.via ? "false" : undefined;
+  }
+  return `coalesce(${viaExpr}, '') <> ${quoteLiteral(contacts.via)}`;
 }
 
 /**
@@ -47,10 +100,12 @@ export function roleKindSql(
   ctx: RlsSqlContext,
   role: string,
   viaExpr: MemberVia,
+  grantSql?: string,
 ): string | undefined {
   const allowed = ctx.ownership?.kinds[role];
   if (allowed === undefined) {
-    return undefined;
+    const fallback = contactArmSql(ctx, viaExpr, grantSql);
+    return fallback === "true" ? undefined : fallback;
   }
   if (typeof viaExpr !== "string") {
     return viaAllowed(viaExpr.value, allowed) ? undefined : "false";

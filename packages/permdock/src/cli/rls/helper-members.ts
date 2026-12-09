@@ -46,6 +46,7 @@ import {
 import { instancesActive, keyTenantLine, userActive } from "./helper-rows.ts";
 import { memoUserSql } from "./interactive-only.ts";
 import { supportNarrowSql } from "./support-tenant.ts";
+import { membershipTenantSql } from "./tenant-authentication.ts";
 
 /**
  * The memo key of `member_<scope>_ids()`: the request's whole claims, so an API
@@ -63,6 +64,7 @@ function memberBody(
   scope: string,
   type: string,
   roles?: string,
+  plan?: string,
 ): Body {
   if (ctx.authorize !== "database") {
     return sqlBody(`  select distinct (m ->> 'id')::${type}
@@ -74,7 +76,7 @@ function memberBody(
     and m ->> 'scope' = ${quoteLiteral(scope)}
     and m ->> 'id' is not null${keyTenantLine(ctx, scope, claimTenant(ctx, scope))}
     and jsonb_typeof(m -> 'roles') = 'array'
-    and jsonb_array_length(m -> 'roles') > 0${roles === undefined ? "" : `\n    and (m -> 'roles') ?| ${roles}`}
+    and jsonb_array_length(m -> 'roles') > 0${roles === undefined ? "" : `\n    and (m -> 'roles') ?| ${roles}`}${plan === undefined ? "" : `\n    and jsonb_typeof(m -> 'plans') = 'array'\n    and (m -> 'plans') ? ${plan}`}
     and case jsonb_typeof(m -> 'expires_at')
       when 'number' then (m ->> 'expires_at')::numeric > extract(epoch from now())
       else true
@@ -103,6 +105,20 @@ function memberBody(
     true,
     roles,
   );
+}
+
+/**
+ * `memberBody` for `rls.plans`: with `plan`, only memberships whose `plans`
+ * claim entry holds that plan (`jwt` mode; `database` mode reads the plans
+ * table on top of the plain rows).
+ */
+export function memberBodyFor(
+  ctx: RlsSqlContext,
+  scope: string,
+  type: string,
+  options: { readonly plan?: string },
+): Body {
+  return memberBody(ctx, scope, type, undefined, options.plan);
 }
 
 /**
@@ -167,7 +183,7 @@ ${sourceRows(sources)}
     ? supportNarrowSql(
         ctx,
         scope,
-        tenantColumn === undefined ? undefined : memberColumn(tenantColumn),
+        membershipTenantSql(ctx, scope, tenantColumn, column),
       )
     : undefined;
   if (support !== undefined) {

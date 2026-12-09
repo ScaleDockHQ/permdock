@@ -170,7 +170,13 @@ export function assignableIn(
               : tenantOf(item.membership, scopes) === tenant))),
     )
     .map((item) => item.grant);
-  const heldKeys = new Set(heldGrants.map((grant) => grant.permission.key));
+  // A qualified grant reaches one record type only: it never lets its holder
+  // hand out the permission, at that type or any other.
+  const heldKeys = new Set(
+    heldGrants
+      .filter((grant) => grant.qualifier === undefined)
+      .map((grant) => grant.permission.key),
+  );
   const heldNames = managing
     ? rankRoles(policy, [
         ...(principal.roles ?? []),
@@ -196,7 +202,7 @@ export function assignableIn(
     sink: undefined,
     limits: undefined,
     limitCache: new Map(),
-    team: undefined,
+    within: undefined,
   };
   const manage =
     heldNames.some((name) => roleMeta(policy, name)?.manageRoles === true) ||

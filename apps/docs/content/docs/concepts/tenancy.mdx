@@ -158,6 +158,29 @@ allow([permissions.post.update, permissions.post.delete], {
 
 Each reference becomes its own grant in the normalised policy, the catalog and the snapshot; the array is declaration sugar only, and `permdock collect` sees the individual leaves. Strings never appear; `listPermissions` returns references.
 
+## Tenant authentication
+
+`TenantSettings.authentication` lets a tenant require how its members sign in: organization-wide MFA, named methods, a recent proof or SSO. It is read through the same `SettingsSource` as the credential, support-session and joining rules, once for each tenant the subject belongs to when the instance is built:
+
+```ts
+const settings = memorySettingsSource({
+  o1: {
+    authentication: {
+      assurance: { aal: "aal2", maxAge: 900 },
+      sso: { issuers: ["https://idp.example.com"] },
+    },
+  },
+});
+const permdock = await getPermDock(policy, user, { settings });
+```
+
+- `assurance.aal` (`'aal2'`), `assurance.amr` (methods `principal.assurance.amr` must all list) and `assurance.maxAge` (seconds since `authTime`) are checked against the subject's `principal.assurance`; `sso.issuers` against `principal.issuer`. PermDock reads what the subject already carries and never verifies a token ([authentication](/docs/concepts/authentication)).
+- Every decision in that tenant first checks it, whatever grant would have allowed it: the decision's tenant is the row's root-scope id, else the principal's active tenant. A member who misses it is denied with `insufficient-user-authentication`. A failing assurance carries the `assurance()` requirement as the denial's `to`, so `stepUpOf(decision)` returns the `acr_values` and `max_age` a UI sends to MFA enrolment or a fresh sign-in, and `protect`'s Problem Details carry them as for an `assurance()` grant. A failing `sso` carries `detail.sso.issuers` and no step-up values: send the member through the tenant's identity provider.
+- It only tightens. A met rule adds nothing, a tenant without one is unchanged, and a person who is not a member of the tenant is outside it. A service, workload, link, feed or contact principal is not a signed-in member and is left to its own rules.
+- A throw or rejection from the source, or a rule that is not a `TenantAuthentication`, denies every decision in that tenant (`no-grant`, with an `auth` event naming the source), never admits.
+- A snapshot lists no grants for a tenant whose rule the subject misses, and `grantedPermissions` returns none, as `can` grants none. `decide` gives the reason and hint.
+- `getPermDockSync` needs a `SettingsSource` that answers synchronously. Under RLS, `rls.tenantAuthentication` ([rls](/docs/cli/rls#tenant-authentication)) filters the membership helpers by a table of the same rules.
+
 ## Evaluation
 
 The [policy rules](/docs/concepts/policies) gain one step between collecting grants and applying deny-overrides:
@@ -315,6 +338,7 @@ The instance stays frozen and request-scoped; tenancy adds derived instances and
 import { decideCustomRole, decideRoleChange } from "permdock";
 await permdock.tenant("o_globex").assert(permissions.post.update, post); // a derived instance with another active tenant
 permdock.team("t_design").can(permissions.post.publish); // scope a team for collection actions and checks without a row
+permdock.within("legal_entity", "e1").can(permissions.invoice.read, undefined); // the same for any declared nested scope
 
 permdock.memberships(); // Membership[]           for org lists and role chips
 permdock.tenants(); // string[]               tenants the subject belongs to
@@ -331,7 +355,7 @@ decideCustomRole(permdock, role); // CustomRoleDecision    may the subject save 
 
 An adapter's `tenant` option asks for the active tenant per request, under the same rule: the asked-for tenant is active only when the subject holds a live membership there. When the URL names the tenant by a slug, `tenantFromPath` from `permdock/next`, `permdock/server` or `permdock/supabase/middleware` resolves the slug through the application's store, and a slug that resolves to nothing leaves the instance without a tenant instead of falling back to the token's ([Next.js](/docs/adapters/next#active-tenant-from-a-slug), [server kernel](/docs/adapters/server-kernel#tenant-from-the-url-path)).
 
-`tenant()` and `team()` return new frozen instances (invariant 7); they never mutate the original and they re-run nothing, because memberships were loaded once. Switching a tenant the subject does not belong to yields an instance where every tenant-scoped check is `denied` with `no-membership`. On the client the same methods exist on the snapshot-backed instance, whose `tenant(id)` builds the tenant's instance once and returns that same instance for the same id, so a page needs no cache of its own; they back `useTenant`, `useMemberships`, `useRoles`, `useAssignableRoles` and `useAssignablePermissions` ([UI](/docs/concepts/ui)).
+`tenant()`, `team()` and `within()` return new frozen instances (invariant 7); they never mutate the original and they re-run nothing, because memberships were loaded once. Switching a tenant the subject does not belong to yields an instance where every tenant-scoped check is `denied` with `no-membership`. On the client the same methods exist on the snapshot-backed instance, whose `tenant(id)` builds the tenant's instance once and returns that same instance for the same id, so a page needs no cache of its own; they back `useTenant`, `useMemberships`, `useRoles`, `useAssignableRoles` and `useAssignablePermissions` ([UI](/docs/concepts/ui)).
 
 ### Access summary for one member
 

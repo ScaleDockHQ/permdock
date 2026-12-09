@@ -1,5 +1,7 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 import type {
+  RlsApprovalManagerChain,
+  RlsApprovalManagerChained,
   RlsApprovalManagerEdgeRows,
   RlsApprovalManagerRows,
   RlsApprovalManagers,
@@ -7,7 +9,7 @@ import type {
 
 import { MAX_MANAGER_LEVELS } from "../../core/approvers.ts";
 import { configError } from "../core/errors.ts";
-import { tenantTypeOf } from "../sql/columns.ts";
+import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
 import {
   qualified,
   quoteIdent,
@@ -26,6 +28,17 @@ export const MANAGES = "permdock_manages";
 export const APPROVES = "permdock_approves";
 
 export const MANAGES_FOR = "permdock_manages_for";
+
+/** The managers' users up a chain of rows, with the step each is at. */
+export const CHAIN_MANAGERS = "permdock_chain_managers";
+
+/**
+ * How many steps up a walk goes when nothing sets it: the user-edge walks, the
+ * row helpers and the deciders. `MAX_MANAGER_LEVELS` is the most any setting
+ * may ask for; keeping the default at 8 leaves a walk that never set a depth
+ * reaching the managers it always reached.
+ */
+export const DEFAULT_WALK_DEPTH = 8;
 
 function named(value: unknown): value is string {
   return typeof value === "string" && value !== "";
@@ -116,11 +129,78 @@ export function activeRows(
   };
 }
 
-/** Validates `rls.approvals.managers` in either form. */
+/** Validates `rls.approvals.managers.chain` and fills its `id` default. */
+function checkedChain(
+  chain: unknown,
+  tenant: unknown,
+  ctx: Pick<RlsSqlContext, "scopes">,
+): RlsApprovalManagerChain {
+  const at = "rls.approvals.managers.chain";
+  if (
+    typeof chain !== "object" ||
+    chain === null ||
+    !("table" in chain && named(chain.table)) ||
+    !("reportsTo" in chain && named(chain.reportsTo)) ||
+    !("user" in chain && named(chain.user)) ||
+    ("id" in chain && chain.id !== undefined && !named(chain.id)) ||
+    ("tenant" in chain && chain.tenant !== undefined && !named(chain.tenant))
+  ) {
+    throw configError(
+      `PermDock CLI: ${at} needs { table, reportsTo, user }, with optional \`id\`, \`tenant\`, \`active\` and \`depth\`: the self-referencing table, the column naming the manager's row and the user column`,
+    );
+  }
+  const rowTenant =
+    "tenant" in chain && named(chain.tenant) ? chain.tenant : tenant;
+  if (rowTenant === undefined && ctx.scopes.length > 0) {
+    throw configError(
+      `PermDock CLI: ${at} needs \`tenant\`, the column that holds each row's tenant; without it a row in one tenant would count in every tenant`,
+    );
+  }
+  const depth = "depth" in chain ? chain.depth : undefined;
+  if (
+    depth !== undefined &&
+    (typeof depth !== "number" ||
+      !Number.isInteger(depth) ||
+      depth < 1 ||
+      depth > MAX_MANAGER_LEVELS)
+  ) {
+    throw configError(
+      `PermDock CLI: ${at}.depth must be a whole number from 1 to ${String(MAX_MANAGER_LEVELS)}`,
+    );
+  }
+  const active = activeRows(
+    "active" in chain ? chain.active : undefined,
+    `${at}.active`,
+  );
+  return {
+    table: chain.table,
+    id: "id" in chain && named(chain.id) ? chain.id : "id",
+    reportsTo: chain.reportsTo,
+    user: chain.user,
+    ...(named(rowTenant) ? { tenant: rowTenant } : {}),
+    ...(active === undefined ? {} : { active }),
+    ...(depth === undefined ? {} : { depth }),
+  };
+}
+
+/** Validates `rls.approvals.managers` in any of its forms. */
 export function checkedManagers(
   managers: unknown,
   ctx: Pick<RlsSqlContext, "scopes">,
 ): RlsApprovalManagers {
+  if (
+    typeof managers === "object" &&
+    managers !== null &&
+    "chain" in managers
+  ) {
+    const extra = Object.keys(managers).filter((key) => key !== "chain");
+    if (extra.length > 0) {
+      throw configError(
+        `PermDock CLI: rls.approvals.managers.chain is the whole manager table: it takes { table, id, reportsTo, user, tenant, active } inside \`chain\`, not ${extra.join(", ")} beside it`,
+      );
+    }
+    return { chain: checkedChain(managers.chain, undefined, ctx) };
+  }
   const rows =
     typeof managers === "object" &&
     managers !== null &&
@@ -230,6 +310,71 @@ export function isManagerRows(
   return "reportsTo" in managers;
 }
 
+/** The table `rls.approvals.managers` reads, in any form. */
+function tableName(managers: RlsApprovalManagers): string {
+  return isManagerChained(managers) ? managers.chain.table : managers.table;
+}
+
+/** The quoted names of a chain's table and columns. */
+export function quoteChain(chain: RlsApprovalManagerChain): {
+  readonly table: string;
+  readonly id: string;
+  readonly boss: string;
+  readonly user: string;
+  readonly tenant?: string;
+} {
+  return {
+    table: quoteQualified(chain.table),
+    id: quoteIdent(chain.id ?? "id"),
+    boss: quoteIdent(chain.reportsTo),
+    user: quoteIdent(chain.user),
+    ...(chain.tenant === undefined ? {} : { tenant: quoteIdent(chain.tenant) }),
+  };
+}
+
+/** The tenant column `rls.approvals.managers` walks by, in any form. */
+export function managersTenant(
+  managers: RlsApprovalManagers,
+): string | undefined {
+  return isManagerChained(managers) ? managers.chain.tenant : managers.tenant;
+}
+
+/** Whether `rls.approvals.managers` is the chain form. */
+export function isManagerChained(
+  managers: RlsApprovalManagers,
+): managers is RlsApprovalManagerChained {
+  return "chain" in managers;
+}
+
+/** The chain of the chain form as the rows form that `activeRowSql` reads. */
+export function chainRows(
+  chain: RlsApprovalManagerChain,
+): RlsApprovalManagerRows {
+  return {
+    table: chain.table,
+    id: chain.id ?? "id",
+    reportsTo: chain.reportsTo,
+    user: chain.user,
+    ...(chain.tenant === undefined ? {} : { tenant: chain.tenant }),
+    ...(chain.active === undefined ? {} : { active: chain.active }),
+  };
+}
+
+/**
+ * The cover condition over `alias`: a cover without `permissions` always
+ * counts, and one with them counts when they list `key`, an SQL expression for
+ * the permission key the caller decides. Without a key only a cover for every
+ * permission counts, the fail-closed side.
+ */
+export function coverPermissionSql(
+  alias: string,
+  key: string | undefined,
+): string {
+  return key === undefined
+    ? `${alias}.permissions is null`
+    : `(${alias}.permissions is null or ${key} = any (${alias}.permissions))`;
+}
+
 function literalList(values: readonly string[]): string {
   return values.map((value) => quoteLiteral(value)).join(", ");
 }
@@ -274,6 +419,9 @@ export function activeRowSql(
 
 /** `rls.approvals.managers` as one edge per user and manager. */
 export function managerEdges(managers: RlsApprovalManagers): ManagerEdges {
+  if (isManagerChained(managers)) {
+    return managerEdges(chainRows(managers.chain));
+  }
   if (!isManagerRows(managers)) {
     return {
       from: quoteQualified(managers.table),
@@ -301,6 +449,75 @@ export function managerEdges(managers: RlsApprovalManagers): ManagerEdges {
 }
 
 /**
+ * `permdock_chain_managers(p_requester, [p_tenant,] p_depth)`: the users above
+ * `p_requester`'s rows in a chain of rows, one row per user with the nearest
+ * step they are at, at most `p_depth` steps (and `MAX_MANAGER_LEVELS`) up with
+ * a cycle guard. The walk goes row to row, so a row without a user account, and
+ * a row that is not `active`, pass it on and are not in the result: the rows
+ * above them still are. The requester is never in the result. Only the chain
+ * form's other functions call it.
+ */
+function chainManagersSql(
+  ctx: RlsSqlContext,
+  chain: RlsApprovalManagerChain,
+): string {
+  const fn = qualified(ctx, CHAIN_MANAGERS);
+  const user = userTypeOf(ctx);
+  const tenantType = tenantTypeOf(ctx);
+  const table = quoteQualified(chain.table);
+  const id = quoteIdent(chain.id ?? "id");
+  const boss = quoteIdent(chain.reportsTo);
+  const column = quoteIdent(chain.user);
+  const tenant =
+    chain.tenant === undefined ? undefined : quoteIdent(chain.tenant);
+  const same = (alias: string, other: string): string =>
+    tenant === undefined ? "" : ` and ${alias}.${tenant} = ${other}.${tenant}`;
+  const args =
+    tenant === undefined
+      ? `p_requester ${user}, p_depth integer`
+      : `p_requester ${user}, p_tenant ${tenantType}, p_depth integer`;
+  const types =
+    tenant === undefined
+      ? `${user}, integer`
+      : `${user}, ${tenantType}, integer`;
+  return `
+-- approval managers: the users above p_requester's rows in ${chain.table}, passing rows without an account on
+create or replace function ${fn}(${args})
+returns table (manager_id ${user}, steps integer)
+language sql
+stable
+security definer
+cost 1000
+rows 10
+parallel safe
+set search_path = ''
+as $$
+  with recursive up (id, depth, path) as (
+    select b.${id}, 1, array[s.${id}, b.${id}]
+    from ${table} s
+    join ${table} b on b.${id} = s.${boss}${same("b", "s")}
+    where s.${column} = p_requester${tenant === undefined ? "" : ` and s.${tenant} = p_tenant`}
+      and b.${id} <> s.${id}
+    union all
+    select b.${id}, u.depth + 1, u.path || b.${id}
+    from up u
+    join ${table} m on m.${id} = u.id
+    join ${table} b on b.${id} = m.${boss}${same("b", "m")}
+    where u.depth < least(p_depth, ${String(MAX_MANAGER_LEVELS)})
+      and not (b.${id} = any (u.path))
+  )
+  select b.${column}, min(u.depth)::integer
+  from up u
+  join ${table} b on b.${id} = u.id
+  where b.${column} is not null
+    and b.${column} <> p_requester${activeRowSql(chainRows(chain), "b")}
+  group by b.${column}
+$$;
+revoke execute on function ${fn}(${types}) from public, anon, authenticated;
+`;
+}
+
+/**
  * `rls.approvals.managers`: `permdock_manages(p_requester, p_levels)` walks the
  * app's manager table, keeping the edges of `p_tenant`, up to `levels` steps
  * (at most `MAX_MANAGER_LEVELS`) with a cycle guard, and `permdock_approves`
@@ -320,6 +537,7 @@ export function approvalManagersSql(
   delegations: boolean,
 ): string {
   const managers = checkedManagers(given, ctx);
+  const chained = isManagerChained(managers) ? managers.chain : undefined;
   const edges = managerEdges(managers);
   const table = edges.from;
   const user = edges.user;
@@ -365,8 +583,10 @@ $$;
 revoke execute on function ${isApprover}(jsonb, text, text) from public, anon;
 grant execute on function ${isApprover}(jsonb, text, text) to authenticated;
 `;
-  return `
--- approval managers: whether p_user manages p_requester within p_levels steps of ${managers.table}
+  const managesForSql =
+    chained === undefined
+      ? `
+-- approval managers: whether p_user manages p_requester within p_levels steps of ${tableName(managers)}
 create or replace function ${managesFor}(p_user text, p_requester text, p_levels integer, p_tenant text default null)
 returns boolean
 language sql
@@ -396,9 +616,34 @@ as $$
     false
   )
 $$;
-revoke execute on function ${managesFor}(text, text, integer, text) from public, anon, authenticated;
+`
+      : `${chainManagersSql(ctx, chained)}
+-- approval managers: whether p_user manages p_requester within p_levels steps of ${chained.table}, passing rows without an account on
+create or replace function ${managesFor}(p_user text, p_requester text, p_levels integer, p_tenant text default null)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case
+    when coalesce(p_requester, '') = ''
+      or coalesce(p_user, '') = ''
+      or p_user = p_requester
+      or p_levels is null
+      or p_levels not between 1 and ${String(MAX_MANAGER_LEVELS)} then false
+    else coalesce((
+      select true
+      from ${qualified(ctx, CHAIN_MANAGERS)}(p_requester::${userType}${chained.tenant === undefined ? "" : `, p_tenant::${tenantTypeOf(ctx)}`}, p_levels) c
+      where c.manager_id::text = p_user
+      limit 1
+    ), false)
+  end
+$$;
+`;
+  return `${managesForSql}revoke execute on function ${managesFor}(text, text, integer, text) from public, anon, authenticated;
 
--- approval managers: whether the signed-in user manages p_requester within p_levels steps of ${managers.table}
+-- approval managers: whether the signed-in user manages p_requester within p_levels steps of ${tableName(managers)}
 create or replace function ${manages}(p_requester text, p_levels integer, p_tenant text default null)
 returns boolean
 language sql

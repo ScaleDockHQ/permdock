@@ -30,6 +30,11 @@ export type CatalogPermission = {
    * orderedLevels: true })`); absent otherwise.
    */
   readonly orderedLevels?: true;
+  /**
+   * The field a custom-role grant of the permission may be qualified on
+   * (`resource(…, { qualifier: { field } })`); absent when none.
+   */
+  readonly qualifier?: string;
   /** Present only when the policy lists the permission in `hostable`. */
   readonly hostable?: true;
   /**
@@ -74,6 +79,8 @@ export type CatalogApproval =
       readonly mode?: "confirm" | "authorize";
       readonly fallback?: "confirm";
       readonly staleOn?: "resource-change";
+      /** `relation()` selectors whose holders on the row never approve. */
+      readonly excludes?: readonly unknown[];
       readonly quorum?: number;
       /** Seconds. */
       readonly ttl?: number;
@@ -96,6 +103,11 @@ export type CatalogResource = {
    * exist; absent for `'reveal'`.
    */
   readonly disclosure?: "hide";
+  /** `resource(…, { audit })`: reads are logged per record under a purpose. */
+  readonly audit?: {
+    readonly reads: "logged";
+    readonly purposes: readonly string[];
+  };
   /** Set when a rowless instance check reads the principal's own row. */
   readonly self?: true;
   readonly relations?: Readonly<Record<string, ResourceRelation>>;
@@ -198,7 +210,7 @@ export type CatalogGrant = {
     /** Seconds. */
     readonly per: number;
     /** What the count belongs to; absent means `'principal'`. */
-    readonly by?: "principal" | "actor" | "credential";
+    readonly by?: "principal" | "actor" | "credential" | "bot" | "client";
     readonly mode?: "hard" | "soft";
   };
   /**
@@ -206,6 +218,11 @@ export type CatalogGrant = {
    * `where` and `check` are then omitted.
    */
   readonly portable?: false;
+  /**
+   * Present when `where` or `check` reads the clock, so a client knows the
+   * answer can change without a new snapshot.
+   */
+  readonly clock?: true;
   /**
    * The grant's `meta`: a description plus the app's own `x`; absent when
    * empty.

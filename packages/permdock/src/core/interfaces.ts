@@ -502,13 +502,21 @@ export type LimitConsumeInput = {
    * What the count belongs to inside `subjectId` and `tenant`; absent means
    * `'principal'`. `'actor'` counts per `actorId` and `'credential'` per
    * `credentialId`, each apart from the principal's own count. A store answers
-   * a negative `remaining` when the id `by` names is absent.
+   * a negative `remaining` when the id `by` names is absent. `'bot'` counts per
+   * `botId` and `'client'` per `clientKey`.
    */
-  readonly by?: "principal" | "actor" | "credential";
+  readonly by?: "principal" | "actor" | "credential" | "bot" | "client";
   /** The acting party's id (`subject.actor.id`); set when `by` is `'actor'`. */
   readonly actorId?: string;
   /** The API key's credential id; set when `by` is `'credential'`. */
   readonly credentialId?: string;
+  /** The verified Web Bot Auth key id; set when `by` is `'bot'`. */
+  readonly botId?: string;
+  /**
+   * The server-chosen client key (`context.client`); set when `by` is
+   * `'client'`.
+   */
+  readonly clientKey?: string;
 };
 
 export type LimitRemaining = { readonly remaining: number };
@@ -548,11 +556,41 @@ export type CredentialVerifier = {
 };
 
 /**
- * What one tenant configures for itself. `credentials` and `supportSessions`
- * only tighten; `memberships` is the one that admits a person, through
- * `joinByDomain`.
+ * What one tenant configures for itself. `authentication`, `credentials` and
+ * `supportSessions` only tighten; `memberships` is the one that admits a
+ * person, through `joinByDomain`.
  */
+/**
+ * An authentication method reference (`amr`) as the token carries it, such as
+ * `totp`, `mfa/webauthn` or `sso/saml`: the strings `principal.assurance.amr`
+ * holds.
+ */
+export type AmrValue = string;
+
+/**
+ * How members of a tenant must be authenticated. Every field only tightens: a
+ * member who does not meet it is denied in that tenant with
+ * `insufficient-user-authentication`, and a step-up hint says what to ask for.
+ * PermDock never verifies a token; it reads what the subject already carries
+ * (`principal.assurance`, `principal.issuer`).
+ */
+export type TenantAuthentication = {
+  /** What the sign-in must show: MFA, named methods, a recent proof. */
+  readonly assurance?: {
+    /** `'aal2'`: the session completed MFA (`principal.assurance.acr`). */
+    readonly aal?: "aal2";
+    /** Methods `principal.assurance.amr` must all list. */
+    readonly amr?: readonly AmrValue[];
+    /** Seconds since the member last proved a method (`authTime`). */
+    readonly maxAge?: number;
+  };
+  /** The member must be signed in through one of these issuers. */
+  readonly sso?: { readonly issuers: readonly string[] };
+};
+
 export type TenantSettings = {
+  /** How members of this tenant must authenticate; see `TenantAuthentication`. */
+  readonly authentication?: TenantAuthentication;
   /** Rules for API keys created in, or used against, this tenant. */
   readonly credentials?: CredentialPolicy;
   /** Rules for support sessions started in this tenant. */

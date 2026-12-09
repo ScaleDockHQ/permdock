@@ -5,6 +5,7 @@ const KEYS: ReadonlySet<string> = new Set([
   "stages",
   "fallback",
   "staleOn",
+  "excludes",
   "quorum",
   "ttl",
   "escalation",
@@ -16,6 +17,15 @@ function isObject(value: unknown): value is Readonly<Record<string, unknown>> {
 
 function isCount(value: unknown): boolean {
   return value === undefined || (Number.isInteger(value) && Number(value) >= 1);
+}
+
+function isExcludes(value: unknown): boolean {
+  return (
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.length > 0 &&
+      value.every((item) => isObject(item) && item["kind"] === "relation"))
+  );
 }
 
 function isEscalation(value: unknown): boolean {
@@ -46,6 +56,7 @@ export function isApprovalRequirement(value: unknown): boolean {
     (mode === undefined || mode === "confirm" || mode === "authorize") &&
     (fallback === undefined || fallback === "confirm") &&
     (staleOn === undefined || staleOn === "resource-change") &&
+    isExcludes(value["excludes"]) &&
     isCount(value["quorum"]) &&
     isCount(value["ttl"]) &&
     isEscalation(value["escalation"]) &&

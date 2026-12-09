@@ -254,9 +254,11 @@ function customRolesOf(
     const permission = text(row["permission"]);
     const effect = row["effect"] === "deny" ? "deny" : "allow";
     const level = text(row["level"]);
+    // A qualified row stays qualified; the device resolves it to nothing.
+    const qualifier = text(row["qualifier"]);
     if (key !== undefined && permission !== undefined) {
       entry(key).grants.push(
-        compact<CustomRoleGrant>({ permission, effect, level }),
+        compact<CustomRoleGrant>({ permission, effect, level, qualifier }),
       );
     }
   }

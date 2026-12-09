@@ -122,6 +122,10 @@ function customRoleIn(
         level === null
           ? `${cr("level")} IS NULL`
           : `${cr("level")} = ${dialect.literal(level)}`,
+        // A qualified row reaches one record type: its rows are not synced yet.
+        ...(ctx.policy.qualifiers === undefined
+          ? []
+          : [`${cr("qualifier")} IS NULL`]),
       ];
       out.push([
         `${left} IN (SELECT ${id} FROM ${own.from}${join} INNER JOIN ${table} AS ${ALIAS} ON ${cr("role")} = ${roleKey} WHERE ${filters.join(" AND ")})`,

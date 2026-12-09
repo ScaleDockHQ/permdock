@@ -14,11 +14,21 @@ import type {
   RlsShimsConfig,
   RlsTrigger,
 } from "./types-rls-roles.ts";
-import type { RlsRealtime, RlsStorage } from "./types-rls-surfaces.ts";
+import type {
+  RlsReadAudit,
+  RlsRealtime,
+  RlsStorage,
+} from "./types-rls-surfaces.ts";
 
 export type RlsDialect = "supabase" | "neon" | "guc";
 
 export type RlsTarget = "sql" | "drizzle" | "prisma";
+
+/** `rls.contacts`. */
+export type RlsContactsOption = {
+  /** The membership kind of a contact; `'contact'` when absent. */
+  readonly via?: string;
+};
 
 export type RlsMembershipTable = {
   readonly table: string;
@@ -107,15 +117,25 @@ export type RlsFunctionMapping = {
  * `column` holds the scope instance id. The generated policies call
  * `permitted_<parent, singular>_ids(p_grant)`, a `security definer` helper that
  * joins the parent to `permitted_<scope>_ids`.
+ *
+ * A list reaches the scope through up to four parents, nearest first. The
+ * `column` of every hop but the last holds the id of the next hop's table, and
+ * the last hop's holds the scope instance id; `key` belongs to the first hop
+ * and `scope` to the last. Each hop gets a `permitted_<parent>_ids` helper that
+ * selects the rows whose `column` the next helper (or `permitted_<scope>_ids`)
+ * returns.
  */
 export type RlsTableVia = {
   /** `schema.table` of the parent. */
   readonly table: string;
-  /** The parent's column holding the scope instance id. */
+  /**
+   * The parent's column holding the scope instance id, or, on a hop that is not
+   * the last, the id of the next hop's table.
+   */
   readonly column: string;
   /**
    * This table's column holding the parent's id. Default `<parent table,
-   * singular>_id`.
+   * singular>_id`. First hop only.
    */
   readonly key?: string;
   /** The parent's id column. Default `id`. */
@@ -125,9 +145,12 @@ export type RlsTableVia = {
    * dialect, else `text`.
    */
   readonly type?: string;
-  /** The scope `column` holds. Default the policy's root scope. */
+  /** The scope `column` holds. Default the policy's root scope. Last hop only. */
   readonly scope?: string;
 };
+
+/** `rls.tables.<t>.via`: one parent, or a list of hops, nearest first. */
+export type RlsTableViaInput = RlsTableVia | readonly RlsTableVia[];
 
 /**
  * A resource's table. `false` is a resource with no table. `{ tableOf }` is the
@@ -138,7 +161,7 @@ export type RlsTableVia = {
  */
 export type RlsTableOwner = {
   readonly table?: string;
-  readonly via?: RlsTableVia;
+  readonly via?: RlsTableViaInput;
   /** Other resources stored in this table. They get no policies of their own. */
   readonly also?: readonly string[];
   /**
@@ -208,6 +231,25 @@ export type RlsSupportSessionsTable = {
  */
 export type RlsSupportSessions = "better-supabase" | RlsSupportSessionsTable;
 
+/**
+ * The app's table of active plans or modules per tenant (`rls.plans`). A
+ * `plan()` grantee compiles to a check that the row's tenant holds the plan
+ * there; only plans the policy declares with `definePlans` count.
+ */
+export type RlsPlans = {
+  /** `schema.table` of the plans, such as `public.organization_plans`. */
+  readonly table: string;
+  /** Column holding the first scope's instance id (the tenant). */
+  readonly tenant: string;
+  /** Column holding the plan key, a name `definePlans` declares. */
+  readonly plan: string;
+  /**
+   * Nullable timestamp column: a row whose value is in the past holds no plan.
+   * Unset, a row holds its plan until it is deleted.
+   */
+  readonly expiresAt?: string;
+};
+
 export type RlsConfig = {
   /**
    * Per resource, the table its policies target; the table is named after the
@@ -228,6 +270,14 @@ export type RlsConfig = {
    * users and scope instances.
    */
   readonly suspension?: RlsSuspension;
+  /**
+   * The table of the plans each tenant holds, which `plan()` grantees read:
+   * `<helpers schema>.tenants_with_plan(p_plan)` answers the caller's tenants
+   * that hold a plan, from this table in `database` mode and from the `plans`
+   * entry the hook writes on a membership in `jwt` mode. Needs a policy that
+   * declares its plans with `definePlans`.
+   */
+  readonly plans?: RlsPlans;
   readonly functions?: Readonly<Record<string, RlsFunctionMapping>>;
   readonly inlineFunctions?: boolean;
   /**
@@ -338,6 +388,15 @@ export type RlsConfig = {
    */
   readonly customRoles?: boolean | RlsCustomRolesConfig;
   /**
+   * Per qualified resource (`resource(…, { qualifier })`), the table of its
+   * known values, such as the tenant's object types: `table`, its value
+   * `column`, and the `tenant` column when values belong to one tenant. A
+   * qualified custom-role grant reaches a row only while its value is in the
+   * table. Needed for each qualified resource when `customRoles` is on, in
+   * `database` mode.
+   */
+  readonly qualifiers?: Readonly<Record<string, RlsQualifierTable>>;
+  /**
    * Triggers the application owns on tables `generate` creates, by table name
    * without the schema (`custom_role_permissions`): written after the tables,
    * each as `drop trigger if exists` and `create trigger`.
@@ -443,6 +502,16 @@ export type RlsConfig = {
    */
   readonly ownershipTriggers?: false | Readonly<Record<string, false>>;
   /**
+   * The table that holds each tenant's `TenantSettings.authentication`, so RLS
+   * refuses a member the tenant's rule excludes, as `can` does. Every helper
+   * that reads a scope's memberships adds a filter on the root tenant: a tenant
+   * with a row here that the token does not meet (`permdock_assurance_met` for
+   * the assurance columns, the token's `iss` for `sso`) lists no ids. A tenant
+   * with no row, or a row with only null columns, is unchanged. Needs the
+   * `supabase` dialect, whose tokens carry `aal` and `amr`.
+   */
+  readonly tenantAuthentication?: RlsTenantAuthentication;
+  /**
    * Make a session acting for a user read-only in the database: one restrictive
    * policy per table and write command the generated policies allow, refusing
    * the write when the token's `act` claim names one of these actor kinds,
@@ -475,6 +544,12 @@ export type RlsConfig = {
    */
   readonly storage?: RlsStorage;
   /**
+   * The read audit of resources that declare `audit: { reads: 'logged' }`:
+   * `review`, the permission whose holders read a tenant's rows, and `retain`,
+   * how long rows stay.
+   */
+  readonly readAudit?: RlsReadAudit;
+  /**
    * `'views'`: one `security_invoker` view `<table>_visible` per table with
    * field-limited read grants, whose restricted columns are `case when
    * <permitted> then col end`. `'mask'`: the same views plus
@@ -489,6 +564,15 @@ export type RlsConfig = {
    * through the view. Breaks `select *`.
    */
   readonly revokeColumns?: boolean;
+  /**
+   * Enforce write-side `fields` in the database: one `before` trigger per table
+   * whose `update` or `create` grants carry `fields` refuses (`42501`, hint
+   * `field-not-writable`) a client write that changes a column `can(permission,
+   * row, { field })` would refuse. Writes by the table owner, a `security
+   * definer` function or a backend role pass. Independent of `fields`. Off by
+   * default.
+   */
+  readonly fieldWrites?: boolean;
   /**
    * Policy name template: `{table}`, `{op}`, plus `{role}` and `{permission}`
    * with `policyPerRole`.
@@ -566,6 +650,14 @@ export type RlsConfig = {
    */
   readonly staticGrants?: "inline" | "ref";
   readonly trustedReaders?: readonly string[];
+  /**
+   * Narrow contact memberships in the generated helpers, as a `kind: 'contact'`
+   * principal is narrowed in process. A membership whose `via` is `via` (the
+   * default `'contact'`) keeps a write key only through a role whose `for`
+   * lists that kind, and no custom role. Needs a membership source or table
+   * with a `via` that carries the kind.
+   */
+  readonly contacts?: RlsContactsOption;
   readonly treeValues?: Readonly<
     Record<string, Readonly<Record<string, unknown>>>
   >;
@@ -602,3 +694,37 @@ export type RlsPersona =
       readonly claims?: Readonly<Record<string, unknown>>;
     }
   | "anonymous";
+
+/**
+ * `rls.tenantAuthentication`: the table of per-tenant authentication rules and
+ * its columns. Only `tenant` is required; a column left out is no requirement.
+ */
+export type RlsTenantAuthentication = {
+  /** `schema.table` or `table` (public). */
+  readonly table: string;
+  readonly columns: {
+    /** The tenant id, compared as text with the root scope's id. */
+    readonly tenant: string;
+    /** `text`: `aal2` or null. */
+    readonly aal?: string;
+    /** `text[]`: methods the token's `amr` must all list, or null. */
+    readonly amr?: string;
+    /** `integer`: seconds since the last proof of a method, or null. */
+    readonly maxAge?: string;
+    /** `text[]`: issuers the token's `iss` must be one of, or null. */
+    readonly sso?: string;
+  };
+};
+
+/** `rls.qualifiers.<resource>`: the table of a qualified resource's values. */
+export type RlsQualifierTable = {
+  /** Schema-qualified table, such as `public.custom_object_types`. */
+  readonly table: string;
+  /** The column holding the value a grant names. */
+  readonly column: string;
+  /**
+   * The column holding the value's tenant; absent for values every tenant
+   * shares.
+   */
+  readonly tenant?: string;
+};

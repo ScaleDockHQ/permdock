@@ -111,105 +111,111 @@ Every command checks the config before it runs. A module key that is neither a p
 
 Every key PermDock reads, with the kinds of value it accepts. The command page owns what each key does.
 
-| Key                       | Accepts                                                                   | Read by                                                                        |
-| ------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `collect.srcPath`         | an array                                                                  | [collect](/docs/cli/collect)                                                   |
-| `collect.out`             | a string                                                                  | [collect](/docs/cli/collect)                                                   |
-| `collect.barrel`          | a boolean or a string                                                     | [collect](/docs/cli/collect)                                                   |
-| `catalog.out`             | a string                                                                  | [catalog](/docs/cli/catalog)                                                   |
-| `gen.out`                 | a string                                                                  | [gen](/docs/cli/gen)                                                           |
-| `gen.kinds`               | an array                                                                  | [gen](/docs/cli/gen)                                                           |
-| `gen.fields`              | a boolean                                                                 | [gen](/docs/cli/gen)                                                           |
-| `gen.zod`                 | an object (`specifier`)                                                   | [gen](/docs/cli/gen)                                                           |
-| `budgets.bundle`          | a number                                                                  | [bundle](/docs/cli/bundle#budgets)                                             |
-| `budgets.snapshot`        | an object, `{ bytes, memberships }`                                       | [bundle](/docs/cli/bundle#budgets)                                             |
-| `budgets.claims`          | a number                                                                  | [bundle](/docs/cli/bundle#budgets)                                             |
-| `openapi.doc`             | an array                                                                  | [openapi](/docs/cli/openapi)                                                   |
-| `openapi.operations`      | a string                                                                  | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
-| `openapi.tenantPaths`     | an array                                                                  | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
-| `openapi.base`            | a string                                                                  | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
-| `openapi.enforcement`     | `"kernel"`                                                                | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
-| `rls.tables`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.dialect`             | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.memberships`         | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.membershipSources`   | an array                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.suspension`          | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.functions`           | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.inlineFunctions`     | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.force`               | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.fixtures`            | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.verify`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.tenantClaim`         | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.scopeTypes`          | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.roleClaim`           | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.roleValues`          | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.gucPrefix`           | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.out`                 | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.split`               | an array                                                                  | [rls](/docs/cli/rls#declarative-schemas)                                       |
-| `rls.drizzle`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.prisma`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.schema`              | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.authorize`           | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.policyPerRole`       | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.customRoles`         | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
-| `rls.triggers`            | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.audit`               | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.capabilities`        | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.anonymousSignIns`    | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.fields`              | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.revokeColumns`       | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.policyName`          | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.rbac`                | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.roles`               | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.actions`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.helpersOnly`         | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.rowHelpers`          | a boolean or an array                                                     | [rls](/docs/cli/rls)                                                           |
-| `rls.memo`                | `'none'`, `'permdock'` or `'better-supabase'`                             | [row helpers](/docs/adapters/rls#row-helpers)                                  |
-| `rls.memoLifetime`        | `'statement'` or `'transaction'`                                          | [row helpers](/docs/adapters/rls#row-helpers)                                  |
-| `rls.idTypes`             | an object                                                                 | [row helpers](/docs/adapters/rls#id-types-and-the-tenant-prefilter)            |
-| `rls.seeds`               | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.staticGrants`        | a string                                                                  | [rls](/docs/cli/rls#static-grants-by-reference)                                |
-| `rls.treeValues`          | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.trustedReaders`      | an array                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.migrate`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.shims`               | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
-| `rls.tenants`             | a string                                                                  | [rls](/docs/cli/rls)                                                           |
-| `rls.customRoleWrites`    | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.anonExecute`         | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.assignments`         | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
-| `rls.approvals`           | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
-| `rls.jsonSchema`          | a boolean or a string                                                     | [rls](/docs/cli/rls)                                                           |
-| `rls.ownershipTriggers`   | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
-| `rls.readOnlyActors`      | a boolean or an array                                                     | [rls](/docs/cli/rls)                                                           |
-| `rls.apiKeys`             | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
-| `rls.tokenScopes`         | a boolean or `{ delegations }`                                            | [rls](/docs/cli/rls)                                                           |
-| `rls.realtime`            | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.storage`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
-| `rls.manages`             | an object keyed by managing scope                                         | [RLS managing scopes](/docs/adapters/rls#managing-scopes-and-support-sessions) |
-| `rls.supportSessions`     | `'better-supabase'` or `{ table, id?, endedAt?, expiresAt? }`             | [RLS managing scopes](/docs/adapters/rls#managing-scopes-and-support-sessions) |
-| `betterSupabase.config`   | a string                                                                  | [supabase](/docs/cli/supabase)                                                 |
-| `betterSupabase.enabled`  | `false` to ignore a better-supabase dependency elsewhere in the workspace | [supabase](/docs/cli/supabase)                                                 |
-| `supabase.hook`           | an object                                                                 | [supabase](/docs/cli/supabase)                                                 |
-| `supabase.schemas`        | a string                                                                  | [supabase](/docs/cli/supabase)                                                 |
-| `powersync.out`           | a string                                                                  | [powersync](/docs/cli/powersync)                                               |
-| `powersync.resources`     | an array                                                                  | [powersync](/docs/cli/powersync)                                               |
-| `powersync.action`        | a string                                                                  | [powersync](/docs/cli/powersync)                                               |
-| `powersync.manifest`      | a string                                                                  | [powersync](/docs/cli/powersync)                                               |
-| `powersync.tables`        | an object                                                                 | [powersync](/docs/cli/powersync#tables-that-are-not-resources)                 |
-| `powersync.memberLevel`   | an object                                                                 | [powersync](/docs/cli/powersync#per-member-level)                              |
-| `doctor.sensitiveActions` | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.memberships`      | a string                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.credentials`      | a string                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.clientEntries`    | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.migrations`       | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.claims`           | a string                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.srcPath`          | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
-| `doctor.cacheHelpers`     | an array                                                                  | [doctor](/docs/cli/doctor#pd080-and-pd081-sources-and-caches-created-per-call) |
-| `doctor.actionGuards`     | an array                                                                  | [doctor](/docs/cli/doctor#pd116-unguarded-server-actions)                      |
-| `doctor.baseline`         | a string                                                                  | [doctor](/docs/cli/doctor#accept-a-finding)                                    |
-| `doctor.failOn`           | a string, `"error"` or `"warning"`                                        | [doctor](/docs/cli/doctor#accept-a-finding)                                    |
-| `doctor.severity`         | an object of check codes to `"off"`, `"info"`, `"warning"` or `"error"`   | [doctor](/docs/cli/doctor#change-the-severity-of-a-check)                      |
-| `doctor.policies`         | an object, `{ max }`                                                      | [doctor](/docs/cli/doctor#pd131-many-policies-for-one-command)                 |
+| Key                        | Accepts                                                                   | Read by                                                                        |
+| -------------------------- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `collect.srcPath`          | an array                                                                  | [collect](/docs/cli/collect)                                                   |
+| `collect.out`              | a string                                                                  | [collect](/docs/cli/collect)                                                   |
+| `collect.barrel`           | a boolean or a string                                                     | [collect](/docs/cli/collect)                                                   |
+| `catalog.out`              | a string                                                                  | [catalog](/docs/cli/catalog)                                                   |
+| `gen.out`                  | a string                                                                  | [gen](/docs/cli/gen)                                                           |
+| `gen.kinds`                | an array                                                                  | [gen](/docs/cli/gen)                                                           |
+| `gen.fields`               | a boolean                                                                 | [gen](/docs/cli/gen)                                                           |
+| `gen.zod`                  | an object (`specifier`)                                                   | [gen](/docs/cli/gen)                                                           |
+| `budgets.bundle`           | a number                                                                  | [bundle](/docs/cli/bundle#budgets)                                             |
+| `budgets.snapshot`         | an object, `{ bytes, memberships }`                                       | [bundle](/docs/cli/bundle#budgets)                                             |
+| `budgets.claims`           | a number                                                                  | [bundle](/docs/cli/bundle#budgets)                                             |
+| `openapi.doc`              | an array                                                                  | [openapi](/docs/cli/openapi)                                                   |
+| `openapi.operations`       | a string                                                                  | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
+| `openapi.tenantPaths`      | an array                                                                  | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
+| `openapi.base`             | a string                                                                  | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
+| `openapi.enforcement`      | `"kernel"`                                                                | [doctor](/docs/cli/doctor#pd091-a-tenant-operation-has-no-permission)          |
+| `rls.tables`               | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.dialect`              | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.memberships`          | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.membershipSources`    | an array                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.suspension`           | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.functions`            | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.inlineFunctions`      | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.force`                | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.fixtures`             | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.verify`               | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.tenantClaim`          | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.scopeTypes`           | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.roleClaim`            | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.roleValues`           | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.gucPrefix`            | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.out`                  | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.split`                | an array                                                                  | [rls](/docs/cli/rls#declarative-schemas)                                       |
+| `rls.drizzle`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.prisma`               | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.schema`               | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.authorize`            | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.policyPerRole`        | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.customRoles`          | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.qualifiers`           | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.triggers`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.audit`                | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.capabilities`         | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.anonymousSignIns`     | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.fields`               | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.revokeColumns`        | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.fieldWrites`          | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.policyName`           | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.rbac`                 | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.roles`                | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.actions`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.helpersOnly`          | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.rowHelpers`           | a boolean or an array                                                     | [rls](/docs/cli/rls)                                                           |
+| `rls.memo`                 | `'none'`, `'permdock'` or `'better-supabase'`                             | [row helpers](/docs/adapters/rls#row-helpers)                                  |
+| `rls.memoLifetime`         | `'statement'` or `'transaction'`                                          | [row helpers](/docs/adapters/rls#row-helpers)                                  |
+| `rls.idTypes`              | an object                                                                 | [row helpers](/docs/adapters/rls#id-types-and-the-tenant-prefilter)            |
+| `rls.seeds`                | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.staticGrants`         | a string                                                                  | [rls](/docs/cli/rls#static-grants-by-reference)                                |
+| `rls.treeValues`           | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.trustedReaders`       | an array                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.contacts`             | an object `{ via? }`                                                      | [ownership](/docs/concepts/ownership#contacts-in-the-database)                 |
+| `rls.migrate`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.shims`                | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.tenants`              | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.customRoleWrites`     | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.anonExecute`          | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.assignments`          | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.approvals`            | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.jsonSchema`           | a boolean or a string                                                     | [rls](/docs/cli/rls)                                                           |
+| `rls.ownershipTriggers`    | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.tenantAuthentication` | an object                                                                 | [rls](/docs/cli/rls#tenant-authentication)                                     |
+| `rls.readOnlyActors`       | a boolean or an array                                                     | [rls](/docs/cli/rls)                                                           |
+| `rls.apiKeys`              | a boolean or an object                                                    | [rls](/docs/cli/rls)                                                           |
+| `rls.tokenScopes`          | a boolean or `{ delegations }`                                            | [rls](/docs/cli/rls)                                                           |
+| `rls.realtime`             | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.storage`              | an object                                                                 | [rls](/docs/cli/rls)                                                           |
+| `rls.readAudit`            | `{ review?, retain? }`                                                    | [RLS logged reads](/docs/adapters/rls#logged-reads)                            |
+| `rls.manages`              | an object keyed by managing scope                                         | [RLS managing scopes](/docs/adapters/rls#managing-scopes-and-support-sessions) |
+| `rls.supportSessions`      | `'better-supabase'` or `{ table, id?, endedAt?, expiresAt? }`             | [RLS managing scopes](/docs/adapters/rls#managing-scopes-and-support-sessions) |
+| `rls.plans`                | `{ table, tenant, plan, expiresAt? }`                                     | [RLS plans](/docs/adapters/rls#plans-and-tenant-entitlements)                  |
+| `betterSupabase.config`    | a string                                                                  | [supabase](/docs/cli/supabase)                                                 |
+| `betterSupabase.enabled`   | `false` to ignore a better-supabase dependency elsewhere in the workspace | [supabase](/docs/cli/supabase)                                                 |
+| `supabase.hook`            | an object                                                                 | [supabase](/docs/cli/supabase)                                                 |
+| `supabase.schemas`         | a string                                                                  | [supabase](/docs/cli/supabase)                                                 |
+| `powersync.out`            | a string                                                                  | [powersync](/docs/cli/powersync)                                               |
+| `powersync.resources`      | an array                                                                  | [powersync](/docs/cli/powersync)                                               |
+| `powersync.action`         | a string                                                                  | [powersync](/docs/cli/powersync)                                               |
+| `powersync.manifest`       | a string                                                                  | [powersync](/docs/cli/powersync)                                               |
+| `powersync.tables`         | an object                                                                 | [powersync](/docs/cli/powersync#tables-that-are-not-resources)                 |
+| `powersync.memberLevel`    | an object                                                                 | [powersync](/docs/cli/powersync#per-member-level)                              |
+| `doctor.sensitiveActions`  | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.memberships`       | a string                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.credentials`       | a string                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.clientEntries`     | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.migrations`        | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.claims`            | a string                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.srcPath`           | an array                                                                  | [doctor](/docs/cli/doctor)                                                     |
+| `doctor.cacheHelpers`      | an array                                                                  | [doctor](/docs/cli/doctor#pd080-and-pd081-sources-and-caches-created-per-call) |
+| `doctor.actionGuards`      | an array                                                                  | [doctor](/docs/cli/doctor#pd116-unguarded-server-actions)                      |
+| `doctor.baseline`          | a string                                                                  | [doctor](/docs/cli/doctor#accept-a-finding)                                    |
+| `doctor.failOn`            | a string, `"error"` or `"warning"`                                        | [doctor](/docs/cli/doctor#accept-a-finding)                                    |
+| `doctor.severity`          | an object of check codes to `"off"`, `"info"`, `"warning"` or `"error"`   | [doctor](/docs/cli/doctor#change-the-severity-of-a-check)                      |
+| `doctor.policies`          | an object, `{ max }`                                                      | [doctor](/docs/cli/doctor#pd131-many-policies-for-one-command)                 |
 
 ## Side effects
 

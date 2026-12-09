@@ -20,6 +20,7 @@ import {
   rootName,
   signedIn,
 } from "../sql/shared.ts";
+import { QUALIFIER_PATTERN, withQualifiedKeys } from "./qualifiers.ts";
 
 /**
  * `permdock_role_in`: whether `p_role` is a role of tenant `p_tenant`, declared
@@ -98,12 +99,22 @@ export function customRolesSql(ctx: RlsSqlContext): string {
       const table = qualified(ctx, name);
       const leveled =
         custom.levels === true && name === CUSTOM_ROLES.permissions;
+      const qualifying =
+        (custom.qualifiers?.length ?? 0) > 0 &&
+        name === CUSTOM_ROLES.permissions;
       // `nulls not distinct` (Postgres 15) makes a null tenant, instance or level one
       // key, which the old `coalesce(...)` expression index spelled out.
-      const unique = `tenant_id, scope, scope_id, role, ${column}${name === CUSTOM_ROLES.permissions ? ", effect" : ""}${leveled ? ", level" : ""}`;
+      const unique = `tenant_id, scope, scope_id, role, ${column}${name === CUSTOM_ROLES.permissions ? ", effect" : ""}${leveled ? ", level" : ""}${qualifying ? ", qualifier" : ""}`;
       // A declarative file holds no drop: pg-delta drops the old `${name}_key` index
       // itself, and a migration project drops it once.
-      const index = `${leveled ? `alter table ${table} add column if not exists level text check (level ~ '^[a-z][a-z0-9_]*$');\n` : ""}create unique index if not exists ${quoteIdent(`${name}_nnd_key`)}`;
+      const qualifierColumn = qualifying
+        ? `alter table ${table} add column if not exists qualifier text check (qualifier ~ ${quoteLiteral(QUALIFIER_PATTERN)});
+alter table ${table} drop constraint if exists ${quoteIdent(`${name}_qualifier_allow`)};
+alter table ${table} add constraint ${quoteIdent(`${name}_qualifier_allow`)} check (effect = 'allow' or qualifier is null);
+`
+        : "";
+      // A qualified table keys its unique index on the qualifier too, under its own name.
+      const index = `${leveled ? `alter table ${table} add column if not exists level text check (level ~ '^[a-z][a-z0-9_]*$');\n` : ""}${qualifierColumn}create unique index if not exists ${quoteIdent(`${name}_nnd_${qualifying ? "q_" : ""}key`)}`;
       chunks.push(`create table if not exists ${table} (
   tenant_id ${tenantType},
   scope text not null default ${quoteLiteral(rootName(ctx))},
@@ -122,7 +133,7 @@ ${index}
   on ${table} (${unique}) nulls not distinct;
 -- the probe's equality columns lead, so one range scan reads a role's rows whatever its instance pin
 create index if not exists ${quoteIdent(`${name}_probe_idx`)}
-  on ${table} (tenant_id, scope, role) include (scope_id, ${column}${name === CUSTOM_ROLES.permissions ? ", effect" : ""}${leveled ? ", level" : ""});
+  on ${table} (tenant_id, scope, role) include (scope_id, ${column}${name === CUSTOM_ROLES.permissions ? ", effect" : ""}${leveled ? ", level" : ""}${qualifying ? ", qualifier" : ""});
 -- a row identity for triggers the application adds, such as an audit trigger that reads the primary key
 alter table ${table} add column if not exists id bigint generated always as identity primary key;
 alter table ${table} enable row level security;
@@ -147,15 +158,19 @@ revoke all on table ${ceiling} from anon, authenticated, public;`);
   }
   const renames = Object.entries(custom.renamed ?? {}).toSorted(byKey);
   const shared = sharedRoleSql(ctx);
+  const current = (expr: string): string => currentKeyExpr(renames, expr);
   if (custom.levels === true) {
-    chunks.push(leveledKeysSql(ctx, renames));
+    chunks.push(withQualifiedKeys(ctx, leveledKeysSql(ctx, renames), current));
     if (shared !== "") {
       chunks.push(shared);
     }
     return chunks.join("\n\n");
   }
   const rename = renamesSql(renames);
-  chunks.push(`-- one custom role: included ceiling keys and same-scope denies, plus every ceiling key of an allowed permission, minus denied permissions
+  chunks.push(
+    withQualifiedKeys(
+      ctx,
+      `-- one custom role: included ceiling keys and same-scope denies, plus every ceiling key of an allowed permission, minus denied permissions
 create or replace function ${keys}(p_allow text[], p_deny text[], p_include text[], p_scope text)
 returns setof text
 language sql
@@ -208,7 +223,10 @@ as $$
   select c.grant_key from ceiling c
   where c.permission in (select a.permission from allowed a)
 $$;
-revoke execute on function ${keys}(text[], text[], text[], text) from public, anon, authenticated;`);
+revoke execute on function ${keys}(text[], text[], text[], text) from public, anon, authenticated;`,
+      current,
+    ),
+  );
   if (shared !== "") {
     chunks.push(shared);
   }

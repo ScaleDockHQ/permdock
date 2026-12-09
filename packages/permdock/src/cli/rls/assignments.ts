@@ -29,7 +29,7 @@ import { ASSIGNMENTS, OWNERSHIP } from "./ownership-names.ts";
  * The client roles whose writes the assignment triggers check; any other role
  * is a trusted path.
  */
-const CLIENT_ROLES = ["anon", "anonymous", "authenticated"] as const;
+export const CLIENT_ROLES = ["anon", "anonymous", "authenticated"] as const;
 
 /**
  * One table whose rows assign a role at a scope instance, or a global role

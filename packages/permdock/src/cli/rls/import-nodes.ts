@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { deparse, parse } from "pgsql-parser";
 
+import type { ConditionClock } from "../../conditions/ast.ts";
 import type { ConditionValue, SqlFunctionArg } from "../../index.ts";
 import type { RlsFunctionMapping } from "../types.ts";
 
+import { canonicalDuration } from "../../conditions/clock.ts";
 import { isRecord } from "../../core/compact.ts";
 import { USER_ID_HELPER } from "../sql/subject.ts";
 
@@ -364,4 +366,130 @@ function isJwtCall(value: unknown): boolean {
   }
   const name = funcName(value);
   return name === "auth.jwt" || name === "auth.session";
+}
+
+const INTERVAL_UNIT: Readonly<Record<string, string>> = {
+  year: "Y",
+  years: "Y",
+  yr: "Y",
+  yrs: "Y",
+  mon: "M",
+  mons: "M",
+  month: "M",
+  months: "M",
+  week: "W",
+  weeks: "W",
+  day: "D",
+  days: "D",
+  hour: "H",
+  hours: "H",
+  hr: "H",
+  hrs: "H",
+  min: "m",
+  mins: "m",
+  minute: "m",
+  minutes: "m",
+  sec: "S",
+  secs: "S",
+  second: "S",
+  seconds: "S",
+};
+
+const CLOCK_TIME = /^(\d+):(\d{2})(?::(\d{2}(?:\.\d{1,3})?))?$/u;
+
+/**
+ * The ISO 8601 duration of a Postgres interval literal such as `1 day`, `24
+ * hours`, `1 year 2 mons` or `02:30:00`; `undefined` for a negative or
+ * unrecognised one.
+ */
+function intervalDuration(text: string): string | undefined {
+  const date: Record<string, number> = {};
+  const time: Record<string, number> = {};
+  const tokens = text.trim().toLowerCase().split(/\s+/u);
+  for (let index = 0; index < tokens.length; index += 1) {
+    const token = tokens[index] ?? "";
+    const clockTime = CLOCK_TIME.exec(token);
+    if (clockTime !== null) {
+      time["H"] = (time["H"] ?? 0) + Number(clockTime[1]);
+      time["m"] = (time["m"] ?? 0) + Number(clockTime[2]);
+      time["S"] = (time["S"] ?? 0) + Number(clockTime[3] ?? 0);
+      continue;
+    }
+    const unit = INTERVAL_UNIT[tokens[index + 1] ?? ""];
+    if (!/^\d+$/u.test(token) || unit === undefined) {
+      return undefined;
+    }
+    index += 1;
+    const into =
+      unit === "Y" || unit === "M" || unit === "W" || unit === "D"
+        ? date
+        : time;
+    into[unit] = (into[unit] ?? 0) + Number(token);
+  }
+  const iso =
+    `P${date["Y"] ?? 0}Y${date["M"] ?? 0}M${date["W"] ?? 0}W${date["D"] ?? 0}D` +
+    `T${time["H"] ?? 0}H${time["m"] ?? 0}M${time["S"] ?? 0}S`;
+  return canonicalDuration(iso);
+}
+
+function isNow(value: unknown): boolean {
+  const inner = scalarSubselect(value);
+  if (inner !== undefined) {
+    return isNow(inner);
+  }
+  const node = asNode(unwrap(value));
+  const name = funcName(node);
+  if (
+    name === "now" ||
+    name === "pg_catalog.now" ||
+    name === "transaction_timestamp" ||
+    name === "pg_catalog.transaction_timestamp"
+  ) {
+    const args = asNode(node?.["FuncCall"])?.["args"];
+    return !Array.isArray(args) || args.length === 0;
+  }
+  const svf = asNode(node?.["SQLValueFunction"])?.["op"];
+  return svf === "SVFOP_CURRENT_TIMESTAMP" || svf === 10;
+}
+
+function intervalOf(value: unknown): string | undefined {
+  const node = asNode(value);
+  const cast = asNode(node?.["TypeCast"]);
+  const names = asNode(cast?.["typeName"])?.["names"];
+  if (!Array.isArray(names) || stringVal(names.at(-1)) !== "interval") {
+    return undefined;
+  }
+  const text = constValue(cast?.["arg"]);
+  return typeof text === "string" ? intervalDuration(text) : undefined;
+}
+
+/**
+ * The clock a SQL expression reads: `now()` (or `current_timestamp`), and
+ * `now() + interval '…'` or `now() - interval '…'`, which `clock.after` and
+ * `clock.before` compile to. `undefined` for anything else.
+ */
+export function clockFromNode(value: unknown): ConditionClock | undefined {
+  const inner = scalarSubselect(value);
+  if (inner !== undefined) {
+    return clockFromNode(inner);
+  }
+  if (isNow(value)) {
+    return { clock: "now" };
+  }
+  const expr = asNode(asNode(unwrap(value))?.["A_Expr"]);
+  const op = operatorName(value);
+  if (expr === undefined || (op !== "+" && op !== "-")) {
+    return undefined;
+  }
+  const left = expr["lexpr"];
+  const right = expr["rexpr"];
+  const duration = isNow(left)
+    ? intervalOf(right)
+    : op === "+" && isNow(right)
+      ? intervalOf(left)
+      : undefined;
+  if (duration === undefined) {
+    return undefined;
+  }
+  return { clock: op === "+" ? "after" : "before", duration };
 }

@@ -19,9 +19,11 @@ import type {
 } from "./types.ts";
 
 import { catalogSchema } from "../catalog/schema.ts";
+import { hasClockCondition } from "../conditions/ast.ts";
 import { canonicalJson } from "../core/canonical-json.ts";
 import { isRecord } from "../core/compact.ts";
 import { byCodePoint } from "../core/compare.ts";
+import { resourceJsonSchema } from "../core/resource-schema.ts";
 import { policyRowConditionKeys } from "../core/row-conditions.ts";
 import { wireValidity } from "../core/validity.ts";
 import {
@@ -74,6 +76,7 @@ export function buildCatalog(
       parent: node?.parent,
       links: node?.links,
       disclosure: node?.disclosure,
+      audit: node?.audit,
       self: node?.self,
       relations: node?.relations,
       version: node?.version,
@@ -101,6 +104,10 @@ export function buildCatalog(
           leaf.kind === "instance" &&
           getResource(tree, leaf.resource)?.orderedLevels === true
             ? (true as const)
+            : undefined,
+        qualifier:
+          leaf.kind === "instance"
+            ? getResource(tree, leaf.resource)?.qualifier?.field
             : undefined,
         hostable: hostable.has(leaf.key) ? (true as const) : undefined,
         answers:
@@ -158,6 +165,7 @@ function catalogApproval(
         mode: approval.mode,
         fallback: approval.fallback,
         staleOn: approval.staleOn,
+        excludes: approval.excludes,
         quorum: approval.quorum,
         ttl: approval.ttl,
         escalation: approval.escalation,
@@ -198,6 +206,11 @@ function catalogGrant(grant: Grant): CatalogGrant {
         grant.requires?.length === 1 ? grant.requires[0] : grant.requires,
       limit,
       portable: grant.portable ? undefined : (false as const),
+      clock:
+        grant.portable &&
+        (hasClockCondition(grant.where) || hasClockCondition(grant.check))
+          ? (true as const)
+          : undefined,
       meta: nonEmpty(grant.meta),
     }),
   };
@@ -439,6 +452,7 @@ function compactResource(resource: {
   readonly parent?: CatalogDocument["resources"][string]["parent"] | undefined;
   readonly links?: CatalogDocument["resources"][string]["links"] | undefined;
   readonly disclosure?: "hide" | "reveal" | undefined;
+  readonly audit?: CatalogDocument["resources"][string]["audit"] | undefined;
   readonly self?: true | undefined;
   readonly relations?: CatalogDocument["resources"][string]["relations"];
   readonly version?: string | undefined;
@@ -469,6 +483,10 @@ function compactResource(resource: {
           : resource.links,
       disclosure:
         resource.disclosure === "hide" ? ("hide" as const) : undefined,
+      audit:
+        resource.audit === undefined
+          ? undefined
+          : { reads: resource.audit.reads, purposes: resource.audit.purposes },
       self: resource.self,
       relations,
       version: resource.version,
@@ -493,25 +511,7 @@ function metaRecord(meta: ActionMeta): Readonly<Record<string, unknown>> {
 }
 
 export function jsonSchemaOf(node: ResourceNode): unknown {
-  // SAFETY: every member is optional and checked with ?. and typeof before output() is called.
-  const schema = node.schema as
-    | {
-        readonly "~standard"?: {
-          readonly jsonSchema?: {
-            readonly output?: (options: { readonly target: string }) => unknown;
-          };
-        };
-      }
-    | undefined;
-  const output = schema?.["~standard"]?.jsonSchema?.output;
-  if (typeof output === "function") {
-    try {
-      return output({ target: "draft-2020-12" });
-    } catch {
-      return null;
-    }
-  }
-  return null;
+  return resourceJsonSchema(node);
 }
 
 export function formatCatalogJson(doc: CatalogDocument): string {

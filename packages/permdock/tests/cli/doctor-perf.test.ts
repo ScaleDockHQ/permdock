@@ -350,6 +350,45 @@ create index b on public.employees (user_id, id);
     });
   });
 
+  describe("PD105 on every hop of a via list", () => {
+    const config: PermDockConfig = {
+      rls: {
+        tables: {
+          invoice: {
+            table: "invoices",
+            via: [
+              { table: "customers", column: "site_id", key: "customer_id" },
+              { table: "sites", column: "branch_id" },
+            ],
+          },
+        },
+      },
+    };
+
+    it("flags each hop column with no leading index", () => {
+      const cwd = project({
+        "supabase/schemas/idx.sql": `
+create index on public.invoices (customer_id);
+create index on public.customers (site_id);
+`,
+      });
+      expect(targets(pd105(cwd, config, nodeFiles))).toStrictEqual([
+        "public.sites.branch_id",
+      ]);
+    });
+
+    it("passes when every hop column leads an index", () => {
+      const cwd = project({
+        "supabase/schemas/idx.sql": `
+create index on public.invoices (customer_id);
+create index on public.customers (site_id);
+create index on public.sites (branch_id);
+`,
+      });
+      expect(pd105(cwd, config, nodeFiles)).toStrictEqual([]);
+    });
+  });
+
   describe("PD106 text cast on an indexed key", () => {
     it("flags id::text compared in a policy or a function", () => {
       const cwd = project({

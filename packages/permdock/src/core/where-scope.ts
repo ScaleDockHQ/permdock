@@ -4,6 +4,7 @@ import type { ResourceNode } from "./permission-types.ts";
 import type { Scope } from "./scopes.ts";
 import type { SnapshotGrant } from "./snapshot-types.ts";
 import type { Membership, Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 
 import { bindConditionRefs } from "../conditions/bind.ts";
 import { sole } from "./compact.ts";
@@ -12,7 +13,7 @@ import { resourceRoleCondition } from "./grantee-conditions.ts";
 import { findScope, scopeChain, scopeIdOf } from "./scopes.ts";
 import {
   activeFor,
-  inTeam,
+  inWithin,
   isMembershipExpired,
   membershipField,
 } from "./tenancy.ts";
@@ -38,7 +39,7 @@ export type WhereScope = {
    */
   readonly fieldOf: (scope: string) => string | undefined;
   readonly tenant: string | undefined;
-  readonly team: string | undefined;
+  readonly within: Within | undefined;
   readonly now: number;
   readonly subject: Subject;
 };
@@ -59,7 +60,7 @@ function namedFilters(
 ): Condition[] | null {
   if (
     findScope(scope.scopes, membership.scope ?? "") === undefined ||
-    !inTeam(membership, scope.scopes, scope.team) ||
+    !inWithin(membership, scope.scopes, scope.within) ||
     !activeFor(membership, scope.scopes, scope.tenant) ||
     membership.scope === undefined
   ) {

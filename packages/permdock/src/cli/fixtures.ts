@@ -1,7 +1,12 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 
-import type { CustomRole, Membership, Subject } from "../index.ts";
+import type {
+  CustomRole,
+  Membership,
+  MemoryQualifierValues,
+  Subject,
+} from "../index.ts";
 
 import { isRecord } from "../core/compact.ts";
 import { anonymousSubject } from "../core/subject.ts";
@@ -15,6 +20,12 @@ export type RlsFixture = {
     readonly id: string;
     /** No token: the `anon` role in the database, no principal in process. */
     readonly anonymous?: true;
+    /**
+     * `'contact'`: a `kind: 'contact'` principal in process, whose memberships
+     * the database holds as `via: 'contact'`, so a fixture shows what
+     * `rls.contacts` and the in-process narrowing decide.
+     */
+    readonly kind?: "contact";
     readonly roles?: readonly string[];
     readonly tenant?: string;
     readonly memberships?: readonly Membership[];
@@ -29,6 +40,12 @@ export type RlsFixture = {
   readonly action: string;
   readonly expected?: "granted" | "denied";
   /**
+   * The purpose of use the read asserts: `context.purpose` in process, and
+   * `p_purpose` of `permdock_read_<resource>` for a resource that logs reads.
+   * Such a resource takes its first declared purpose when this is absent.
+   */
+  readonly purpose?: string;
+  /**
    * The outcome each `rls.verify.personas` entry must get for this row and
    * action; a persona left out is decided and printed, not asserted.
    */
@@ -39,6 +56,12 @@ export type FixtureFile = {
   readonly fixtures: readonly RlsFixture[];
   /** Tenant-defined roles the fixtures' memberships may hold. */
   readonly customRoles: readonly CustomRole[];
+  /**
+   * The known qualifier values the fixtures' custom roles may name, as
+   * `memoryQualifierSource` takes them; the database reads its `rls.qualifiers`
+   * tables instead.
+   */
+  readonly qualifiers?: MemoryQualifierValues;
 };
 
 export type FollowedRowFixture = Omit<
@@ -153,6 +176,15 @@ function asFixtures(
         `PermDock CLI: fixture ${index} personas must map persona names to granted or denied`,
       );
     }
+    const purpose = item["purpose"];
+    if (
+      purpose !== undefined &&
+      (typeof purpose !== "string" || purpose.length === 0)
+    ) {
+      throw configError(
+        `PermDock CLI: fixture ${index} purpose must be a non-empty string`,
+      );
+    }
     const claims = item["subject"]["claims"];
     if (claims !== undefined && !isRecord(claims)) {
       throw configError(
@@ -175,9 +207,23 @@ function asCustomRoles(value: unknown): readonly CustomRole[] {
   return value["customRoles"] as readonly CustomRole[];
 }
 
+function asQualifiers(value: unknown): MemoryQualifierValues | undefined {
+  if (!isRecord(value) || value["qualifiers"] === undefined) {
+    return undefined;
+  }
+  const qualifiers = value["qualifiers"];
+  if (!isRecord(qualifiers)) {
+    throw new TypeError(
+      "PermDock CLI: fixtures qualifiers must map each resource to its values",
+    );
+  }
+  // SAFETY: a record checked above; memoryQualifierSource keeps only string values.
+  return qualifiers as MemoryQualifierValues;
+}
+
 /**
  * A `.json` file or a module exporting `fixtures` (or default) and optionally
- * `customRoles`.
+ * `customRoles` and `qualifiers`.
  */
 export function loadFixtures(cwd: string, path: string): Promise<FixtureFile>;
 export function loadFixtures(
@@ -195,6 +241,7 @@ export async function loadFixtures(
 ): Promise<{
   readonly fixtures: readonly PowerSyncFixture[];
   readonly customRoles: readonly CustomRole[];
+  readonly qualifiers?: MemoryQualifierValues;
 }> {
   const abs = resolve(cwd, path);
   if (!existsSync(abs)) {
@@ -202,23 +249,43 @@ export async function loadFixtures(
   }
   if (abs.endsWith(".json")) {
     const parsed: unknown = readJsonFile(abs);
+    const qualifiers = asQualifiers(parsed);
     return {
       fixtures: asFixtures(parsed, followed),
       customRoles: asCustomRoles(parsed),
+      ...(qualifiers === undefined ? {} : { qualifiers }),
     };
   }
   const mod = await loadModule(abs);
+  const qualifiers = asQualifiers(mod);
   return {
     fixtures: asFixtures(pickNamed(mod, ["fixtures", "default"]), followed),
     customRoles: asCustomRoles(mod),
+    ...(qualifiers === undefined ? {} : { qualifiers }),
   };
+}
+
+/**
+ * The fixture subject's memberships as the database holds them: a contact's
+ * carry `via: 'contact'`, as `contactMemberships` sets in process.
+ */
+export function fixtureMemberships(
+  subject: RlsFixture["subject"],
+): readonly Membership[] {
+  const memberships = subject.memberships ?? [];
+  return subject.kind === "contact"
+    ? memberships.map((membership) => ({ ...membership, via: "contact" }))
+    : memberships;
 }
 
 /**
  * The fixture subject as a `Subject`: a principal with no actor and an empty
  * context.
  */
-export function fixtureSubject(fixture: RlsFixture["subject"]): Subject {
+export function fixtureSubject(
+  fixture: RlsFixture["subject"],
+  purpose?: string,
+): Subject {
   if (fixture.anonymous === true) {
     return anonymousSubject();
   }
@@ -227,11 +294,23 @@ export function fixtureSubject(fixture: RlsFixture["subject"]): Subject {
       id: fixture.id,
       roles: fixture.roles ?? [],
       ...(fixture.tenant === undefined ? {} : { tenant: fixture.tenant }),
-      memberships: fixture.memberships ?? [],
+      ...(fixture.kind === undefined ? {} : { kind: fixture.kind }),
+      memberships: fixtureMemberships(fixture),
       ...(fixture.claims === undefined ? {} : { claims: fixture.claims }),
     },
-    context: {},
+    context: purpose === undefined ? {} : { purpose: [purpose] },
   };
+}
+
+/**
+ * The purpose a fixture reads under: its own, or for a resource that logs reads
+ * the first purpose it declares.
+ */
+export function fixturePurpose(
+  fixture: RlsFixture,
+  audit: { readonly purposes: readonly string[] } | undefined,
+): string | undefined {
+  return fixture.purpose ?? audit?.purposes[0];
 }
 
 /**

@@ -117,7 +117,7 @@ describe("conditionFromAst comparisons", () => {
 
   it.each([
     ["1 = 1"],
-    ['"a" = now()'],
+    ['"a" = random()'],
     ['"a" = ("b" || \'x\')'],
     ['"a" = ("meta" ->> \'org\')'],
     ["\"a\" = ((select auth.uid()) ->> 'org')"],
@@ -870,5 +870,45 @@ describe("legacy parser shapes", () => {
     ]);
     nextParse({ unexpected: true });
     expect(await seedsFromSql("legacy")).toStrictEqual([]);
+  });
+});
+
+describe("clock conditions", () => {
+  it.each([
+    [
+      "starts_at > now() + interval '1 day'",
+      "gt",
+      { clock: "after", duration: "P1D" },
+    ],
+    [
+      "starts_at >= (now() + interval '24 hours')::timestamptz",
+      "gte",
+      { clock: "after", duration: "PT24H" },
+    ],
+    [
+      "created_at > now() - interval '30 days'",
+      "gt",
+      { clock: "before", duration: "P30D" },
+    ],
+    [
+      "created_at > (select now() - interval '1 year 2 mons')",
+      "gt",
+      { clock: "before", duration: "P1Y2M" },
+    ],
+    ["retain_until > now()", "gt", { clock: "now" }],
+    ["now() < retain_until", "gt", { clock: "now" }],
+    ["expires_at <= current_timestamp", "lte", { clock: "now" }],
+  ])("reads %s as a clock, not opaque", async (sql, operator, value) => {
+    const { mapped } = await condition(sql);
+    expect(mapped).toStrictEqual({
+      op: operator,
+      field: /[a-z_]+_(?:at|until)/u.exec(sql)?.[0],
+      value,
+    });
+  });
+
+  it("keeps an interval it cannot read opaque", async () => {
+    const { mapped } = await condition("starts_at > now() + interval '-1 day'");
+    expect(mapped).toMatchObject({ op: "opaque" });
   });
 });

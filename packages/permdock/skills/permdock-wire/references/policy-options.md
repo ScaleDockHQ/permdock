@@ -6,6 +6,7 @@ Owning pages: [policies](https://permdock.com/docs/concepts/policies), [decision
 
 A `limit: { count, per }` grant needs `limits: limits(memoryLimitStore())` (or `limits(store)` over the app's `LimitStore`) on `createPermDock`; without it the grant denies with `limit-unavailable`. `can` never consumes a unit: a mutation that spends one calls `decide` or `assert`.
 
+- `by` picks what the count belongs to: `'principal'` (default), `'actor'`, `'credential'`, `'bot'` (the key id of a verified Web Bot Auth signer) or `'client'` (`context.client`, set by the adapter's `context` hook from a verified server fact such as an IP prefix the server chooses, never a client-controlled header). A call without that fact denies with `limit-unavailable`.
 - `mode: 'soft'` keeps granting past the count with an `over-limit` obligation; `alertAt: 0.8` adds a `near-limit` warning.
 - A granted decision carries `quota: { remaining, resetsAt }`. An exhausted hard limit answers `429` with `Retry-After` and `RateLimit` headers; for the header format, defer to the `ratelimit-headers` spec skill (`npx skills add ScaleDockHQ/scaledock-skills --skill ratelimit-headers`).
 - Run `testLimitStore` from `permdock/testing` on a custom store.
@@ -21,6 +22,8 @@ On a resource whose rows are principals (an account, a profile), set `self: true
 ## Plan gates
 
 Gate a paid feature with `to: [roles.admin, plans.pro]` (an array is an intersection). A held role without the plan is denied with `not-entitled`; the API answers `403` `/not-entitled` with `plans`, and `describe(decision)` returns `kind: 'upgrade'` with the same `plans` for an upgrade link.
+
+On Supabase the database enforces the gate too: set `rls.plans` to `{ table, tenant, plan, expiresAt? }`, the app's table of the plans each tenant holds, and declare every name with `definePlans`; `permdock rls generate` then ANDs `tenants_with_plan('<name>')` into the grant. Without `rls.plans` a `plan()` grant fails generation, and doctor `PD164` flags a plan name `definePlans` does not declare.
 
 Localise `describe` with `messages`. `messages.reasons` is a record per denial reason or a function `(reason, decision) => string | undefined` that also sees the denied decision; `undefined` keeps the reason code.
 

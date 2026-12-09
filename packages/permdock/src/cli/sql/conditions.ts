@@ -3,6 +3,8 @@ import type { Condition, ConditionValue } from "../../index.ts";
 import type { RlsMembershipTable } from "../types.ts";
 import type { RlsSqlContext } from "./context.ts";
 
+import { isConditionClock } from "../../conditions/ast.ts";
+import { clockSql } from "../../conditions/clock.ts";
 import { scopeColumn, scopeMembershipTable } from "../../conditions/compile.ts";
 import { relatedSql } from "../../conditions/graph-sql.ts";
 import { isoInstant } from "../../conditions/instant.ts";
@@ -197,6 +199,17 @@ function sqlValue(
   if (value !== null && typeof value === "object" && "ref" in value) {
     return compileRef(value.ref, ctx, field);
   }
+  if (isConditionClock(value)) {
+    const sql = clockSql(value);
+    if (sql === undefined) {
+      throw configError("PermDock CLI: a clock duration does not parse");
+    }
+    // `now()` is stable within a statement, so this stays one InitPlan value.
+    // A `date` column meets the UTC day, as the in-memory clock does.
+    return field !== undefined && ctx.columnTypes?.[field] === "date"
+      ? `((${sql}) at time zone 'UTC')::date`
+      : sql;
+  }
   if (value !== null && typeof value === "object" && "date" in value) {
     // An explicit UTC instant, so the session TimeZone cannot shift it
     // away from what can() compares in memory.
@@ -312,10 +325,12 @@ function membershipSql(
     parts.push(`${held} = any(${textArrayLiteral(roles)})`);
     const via = memberVia(table);
     const single = sole(roles);
+    const grantSql =
+      ctx.permission === undefined ? undefined : quoteLiteral(ctx.permission);
     const kind =
       single === undefined
-        ? kindFilterSql(ctx, role.lookup, via)
-        : roleKindSql(ctx, single, via);
+        ? kindFilterSql(ctx, role.lookup, via, grantSql)
+        : roleKindSql(ctx, single, via, grantSql);
     if (kind !== undefined) {
       parts.push(kind);
     }

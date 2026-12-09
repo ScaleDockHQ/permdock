@@ -10,7 +10,9 @@ import type {
   RlsDialect,
   RlsMemberships,
   RlsMembershipTable,
+  RlsQualifierTable,
   RlsSuspension,
+  RlsTenantAuthentication,
 } from "../types.ts";
 import type { ResolvedVia } from "./tables.ts";
 
@@ -44,6 +46,19 @@ export type ResolvedSupportSessions =
       readonly endedAt: string;
       readonly expiresAt: string;
     };
+
+/**
+ * `rls.plans` resolved: the table quoted as written, plus the declared plan
+ * names.
+ */
+export type ResolvedRlsPlans = {
+  readonly table: string;
+  readonly tenant: string;
+  readonly plan: string;
+  readonly expiresAt?: string;
+  /** The plan keys the policy declares; any other name holds nothing. */
+  readonly declared: readonly string[];
+};
 
 export type RlsSqlContext = {
   readonly dialect: RlsDialect;
@@ -121,6 +136,11 @@ export type RlsSqlContext = {
   readonly actions?: RlsActions;
   /** Resources `rls.tables` marks `false`: every action compiles as `'none'`. */
   readonly tableless?: ReadonlySet<string>;
+  /**
+   * Resources that log reads (`resource(…, { audit })`): a `select` grant with
+   * `purpose` compiles, checking the purpose the read function sets.
+   */
+  readonly loggedReads?: ReadonlySet<string>;
   readonly inlineFunctions?: boolean;
   /**
    * Schema of `role_permissions` and the RLS helpers (`permdock_has`,
@@ -235,6 +255,12 @@ export type RlsSqlContext = {
      */
     readonly levelOrder?: readonly (readonly [string, string, number])[];
     /**
+     * Resources with a `qualifier`: stored allows of their instance permissions
+     * may carry a value (`custom_role_permissions.qualifier`, `key@value` as an
+     * entry), compiled to `<grant key>@<value>`.
+     */
+    readonly qualifiers?: readonly RlsQualifierPlan[];
+    /**
      * The sync triggers (`rls.customRoles.from.sync`) as SQL, built from the
      * legacy tables.
      */
@@ -279,6 +305,11 @@ export type RlsSqlContext = {
    */
   readonly ownership?: RlsOwnership;
   /**
+   * `rls.contacts`: a membership of the kind `via` keeps a write key only
+   * through a role whose `for` lists that kind, as a contact does in process.
+   */
+  readonly contacts?: RlsContacts;
+  /**
    * Scopes whose holder-count and transfer-only triggers
    * `rls.ownershipTriggers` leaves out; `'all'` for every scope.
    */
@@ -307,6 +338,8 @@ export type RlsSqlContext = {
    * resolves aliases).
    */
   readonly suspension?: RlsSuspension;
+  /** `rls.plans`, for `plan()` grantees and `tenants_with_plan`. */
+  readonly plans?: ResolvedRlsPlans;
   /**
    * The permission key of the grant being compiled, for the suspension `keep`
    * of its inline checks.
@@ -319,6 +352,8 @@ export type RlsSqlContext = {
   readonly roles?: GlobalRoles;
   /** Set when field views compile: grant keys also split by field set. */
   readonly fields?: "views" | "mask";
+  /** Set with `rls.fieldWrites`: write grants split by field set too. */
+  readonly fieldWrites?: true;
   /**
    * `rls.tables` entries with `via`, by resource: policies filter on the
    * parent's id through `via.helper`.
@@ -333,6 +368,18 @@ export type RlsSqlContext = {
     readonly tables?: Readonly<Record<string, string>>;
   };
   readonly candidates?: string;
+  /** `rls.tenantAuthentication`, validated. */
+  readonly tenantAuthentication?: RlsTenantAuthentication;
+  /**
+   * The `relation()` selectors the policy's `approval.excludes` names, as
+   * `permdock_approver_excluded` can read them in SQL: a resource and a
+   * relation read through `permitted_<resource>_ids`. A selector with `through`
+   * or `depth` is not listed, so the helper treats it as held.
+   */
+  readonly approvalExcludes?: readonly {
+    readonly resource: string;
+    readonly relation: string;
+  }[];
 };
 
 export type ApiKeysPlan = {
@@ -367,6 +414,14 @@ export type DelegatedKeys = {
   readonly clients: Readonly<Record<string, readonly string[]>>;
 };
 
+/** What `rls.contacts` narrows, as the SQL generator needs it. */
+export type RlsContacts = {
+  /** The membership kind (`via`) of a contact. */
+  readonly via: string;
+  /** The permission keys that write: those without a read-only hint. */
+  readonly writeKeys: readonly string[];
+};
+
 /** The policy's role ownership rules as the SQL generator needs them. */
 export type RlsOwnership = {
   /** Role name to the membership kinds (`via`) that may hold it. */
@@ -389,6 +444,15 @@ export type RlsOwnership = {
     readonly min: number;
     readonly max?: number;
     readonly transferOnly: boolean;
+  }[];
+  /**
+   * Pairs of roles of one scope (`exclusiveWith`, either direction) that one
+   * person may not hold together in one instance. `a` sorts before `b`.
+   */
+  readonly exclusive?: readonly {
+    readonly a: string;
+    readonly b: string;
+    readonly scope: string;
   }[];
 };
 
@@ -422,3 +486,14 @@ export function parseMembershipsFlag(
   };
   return { scopes: { tenant } };
 }
+
+/** One qualified resource, as the custom-role SQL compiles it. */
+export type RlsQualifierPlan = {
+  readonly resource: string;
+  /** The row field a value narrows on. */
+  readonly field: string;
+  /** The resource's instance permission keys, sorted. */
+  readonly permissions: readonly string[];
+  /** `rls.qualifiers.<resource>`. */
+  readonly values: RlsQualifierTable;
+};

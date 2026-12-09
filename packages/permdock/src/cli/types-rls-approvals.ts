@@ -1,3 +1,5 @@
+import type { RlsPermissionRef } from "./types-rls-surfaces.ts";
+
 /** Column names of the table `rls.approvals.tenantPolicies` writes. */
 export type RlsApprovalPolicyColumns = {
   readonly id?: string;
@@ -109,6 +111,13 @@ export type RlsApprovalDecider = {
    * count.
    */
   readonly resource?: string;
+  /**
+   * The permission this decider approves, such as
+   * `permissions.expense.approve`. A cover limited to `permissions` counts when
+   * it lists this key, as `approvalsHandler` counts it for a request of that
+   * permission; without it only covers for every permission count.
+   */
+  readonly permission?: RlsPermissionRef;
   /** Only rows whose column equals the value, or one of the values. */
   readonly match?: Readonly<Record<string, string | readonly string[]>>;
   /**
@@ -118,11 +127,17 @@ export type RlsApprovalDecider = {
    * Each row up the chain resolves to its user at the end; a row without one
    * decides nothing but passes the walk on. `requester` must be the object form
    * pointing at `table`.
+   *
+   * Deprecated: set `rls.approvals.managers.chain` instead, so every decider
+   * and row helper shares one walk. This keeps working; `permdock doctor`
+   * reports it as PD163. It is not tagged `@deprecated` because the generator
+   * itself still reads it.
    */
   readonly chain?: RlsApprovalDeciderChain;
   /**
-   * How many steps up `chain` the walk goes. Default 8, the depth of the
-   * user-edge walk; at most 32. Needs `chain`.
+   * How many steps up the chain the walk goes. Default 8, or the `depth` of
+   * `rls.approvals.managers.chain`; at most 32. Needs `chain` here or
+   * `rls.approvals.managers.chain`.
    */
   readonly depth?: number;
 };
@@ -193,9 +208,46 @@ export type RlsApprovalManagerRows = {
   readonly active?: RlsApprovalManagerActive;
 };
 
+/**
+ * `rls.approvals.managers.chain`: the self-referencing table every walk
+ * follows. A row without a user account, and a manager row that is inactive,
+ * pass the walk on and decide nothing; the managers above them still do, and so
+ * do their covers. The user helpers, the row helpers and every decider share
+ * this one walk, so they admit the same approvers.
+ */
+export type RlsApprovalManagerChain = {
+  /** `table` or `schema.table`. */
+  readonly table: string;
+  /** The row's own id column. Default `id`. */
+  readonly id?: string;
+  /** The column holding the id of the manager's row in the same table. */
+  readonly reportsTo: string;
+  /** The column holding the row's user id; null for a row without an account. */
+  readonly user: string;
+  /** The tenant column; required when the policy has a tenant scope. */
+  readonly tenant?: string;
+  readonly active?: RlsApprovalManagerActive;
+  /**
+   * How many steps up the walk goes for `permdock_request_approver_ids`, the
+   * row helpers and the deciders. Default 8; at most 32, the bound of
+   * `manager({ levels })`. A decider's own `depth` overrides it.
+   */
+  readonly depth?: number;
+};
+
+/**
+ * `rls.approvals.managers` as a chain of rows: the same helpers as the
+ * self-referencing form, with a requester or a manager without a user account
+ * passing the walk on instead of ending it.
+ */
+export type RlsApprovalManagerChained = {
+  readonly chain: RlsApprovalManagerChain;
+};
+
 export type RlsApprovalManagers =
   | RlsApprovalManagerEdges
-  | RlsApprovalManagerRows;
+  | RlsApprovalManagerRows
+  | RlsApprovalManagerChained;
 
 /**
  * `rls.approvals` on a table the app already has: the store functions keep each

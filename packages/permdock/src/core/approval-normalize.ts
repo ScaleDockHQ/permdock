@@ -1,5 +1,5 @@
 import type { Approver, ApproverInput } from "./approvers.ts";
-import type { GranteeInput } from "./grantee.ts";
+import type { GranteeInput, RelationGrantee } from "./grantee.ts";
 import type { ResourceNode } from "./permission-types.ts";
 import type {
   ApprovalEscalation,
@@ -111,6 +111,7 @@ export function normalizeApproval(
     assertDuration(approval.ttl, `approval.ttl on '${label}'`);
   }
   const escalation = normalizeEscalation(approval.escalation, label);
+  const excludes = normalizeExcludes(approval.excludes, label);
   const mode = approvalMode(approval.mode, label);
   const fallback = approvalFallback(approval.fallback, label);
   const combine = approval.combine ?? "any";
@@ -121,6 +122,7 @@ export function normalizeApproval(
       mode,
       fallback,
       staleOn: approval.staleOn,
+      excludes,
       ttl: approval.ttl,
       escalation,
     });
@@ -138,6 +140,7 @@ export function normalizeApproval(
     approval.staleOn === undefined &&
     approval.quorum === undefined &&
     approval.ttl === undefined &&
+    excludes === undefined &&
     escalation === undefined
   ) {
     return "human";
@@ -147,10 +150,36 @@ export function normalizeApproval(
     mode,
     fallback,
     staleOn: approval.staleOn,
+    excludes,
     quorum: approval.quorum,
     ttl: approval.ttl,
     escalation,
   });
+}
+
+function normalizeExcludes(
+  excludes: readonly RelationGrantee[] | undefined,
+  label: string,
+): readonly RelationGrantee[] | undefined {
+  if (excludes === undefined) {
+    return undefined;
+  }
+  if (!Array.isArray(excludes) || excludes.length === 0) {
+    throw new Error(
+      `PermDock: approval.excludes on '${label}' must be a list of relation() selectors`,
+    );
+  }
+  // SAFETY: Array.isArray does not narrow a readonly array; the list holds selectors.
+  const list = excludes as readonly RelationGrantee[];
+  for (const item of list) {
+    // SAFETY: a caller may pass any value at runtime; read kind defensively.
+    if ((item as { readonly kind?: unknown } | null)?.kind !== "relation") {
+      throw new Error(
+        `PermDock: approval.excludes on '${label}' takes relation() selectors only`,
+      );
+    }
+  }
+  return Object.freeze([...list]);
 }
 
 function assertQuorum(
@@ -310,11 +339,24 @@ export function assertApprovalRelations(
     if (approval === undefined || approval === "human") {
       continue;
     }
-    for (const item of approversOf(approval)) {
+    const selectors: readonly {
+      readonly item: Approver | RelationGrantee;
+      readonly what: string;
+    }[] = [
+      ...approversOf(approval).map((item) => ({
+        item,
+        what: "approver relation",
+      })),
+      ...(approval.excludes ?? []).map((item) => ({
+        item,
+        what: "excludes relation",
+      })),
+    ];
+    for (const { item, what } of selectors) {
       if (item.kind !== "relation") {
         continue;
       }
-      const label = `${grant.permission.key}: approver relation '${item.relation}'`;
+      const label = `${grant.permission.key}: ${what} '${item.relation}'`;
       if (item.at !== undefined) {
         throw new Error(
           `PermDock: ${label} sets at; an approver is decided at the time of approval`,

@@ -269,6 +269,32 @@ export function testApprovalStore(
     expect(resolved.resolvedBy).toBe("u_1");
   });
 
+  it("refuses the principal acting on behalf of a delegator, whatever the cover says", async () => {
+    // A requester who is also the delegate of an approver's cover is still the
+    // requester: the cover lends the delegator's rights, never the requester's
+    // own approval. A store that does not read `onBehalfOf` refuses them as the
+    // principal all the same.
+    await store.create({
+      ...sampleApproval("self-cover"),
+      approvers: { by: admin },
+    });
+    await expect(
+      Promise.resolve().then(() =>
+        store.resolve("self-cover", {
+          status: "approved",
+          by: { principal: { id: "u_1", roles: [] }, context: {} },
+          onBehalfOf: {
+            subject: approver,
+            delegation: "cover-1",
+            relations: [],
+            permissions: [],
+          },
+        }),
+      ),
+    ).rejects.toThrow(/principal/u);
+    expect((await store.get("self-cover"))?.status).toBe("pending");
+  });
+
   it("stays pending until the quorum is met and counts an approver once", async () => {
     await store.create({
       ...sampleApproval("quorum-token"),

@@ -10,7 +10,7 @@ import { resolveRelated } from "../relation-walk.ts";
 import { expandRoleNames } from "../role-loading.ts";
 import { isRowPair } from "../row-pair.ts";
 import { customRoleOwnerOf } from "../scopes.ts";
-import { inTeam, isMembershipExpired } from "../tenancy.ts";
+import { inWithin, isMembershipExpired } from "../tenancy.ts";
 import { PermDockValidationError } from "../validation-error.ts";
 import { validateBoundary } from "../validation.ts";
 
@@ -93,7 +93,7 @@ export function heldRoles(
   const matching = new Set<string>(global.roles);
   const denials: HeldRoles["denials"] = [];
   for (const membership of subject.principal?.memberships ?? []) {
-    if (!inTeam(membership, scopes, env.team)) {
+    if (!inWithin(membership, scopes, env.within)) {
       continue;
     }
     const expanded = expandRoleNames(
@@ -134,7 +134,7 @@ export function lacksActor(
       (membership) =>
         isSupportMembership(membership, actorVias) &&
         !isMembershipExpired(membership, now) &&
-        inTeam(membership, scopes, env.team),
+        inWithin(membership, scopes, env.within),
     )
   );
 }

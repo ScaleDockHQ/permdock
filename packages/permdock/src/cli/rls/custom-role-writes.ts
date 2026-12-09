@@ -10,7 +10,12 @@ import {
   permittedForHelper,
   permittedIdsHelper,
 } from "../sql/names.ts";
-import { qualified, quoteLiteral } from "../sql/quote.ts";
+import {
+  qualified,
+  quoteIdent,
+  quoteLiteral,
+  quoteQualified,
+} from "../sql/quote.ts";
 import { allowEntry, CUSTOM_ROLES, HELPERS, signedIn } from "../sql/shared.ts";
 import { subjectIdSql } from "../sql/subject.ts";
 import {
@@ -20,6 +25,7 @@ import {
   raiseSql,
   storedTenant,
 } from "./custom-roles.ts";
+import { QUALIFIER_PATTERN, qualifiedKeys } from "./qualifiers.ts";
 function callerFunctionsSql(
   ctx: RlsSqlContext,
   custom: NonNullable<RlsSqlContext["customRoles"]>,
@@ -153,7 +159,11 @@ begin
   with resolved as (
     select distinct rp.permission, k.key as grant_key
     from ${keys}(p_allow, p_deny, p_include, p_scope) k(key)
-    join ${rp} rp on rp.grant_key = k.key and rp.effect = 'allow'
+    join ${rp} rp on ${
+      qualifiedKeys(ctx).length === 0
+        ? "rp.grant_key = k.key"
+        : `(rp.grant_key = k.key or (strpos(k.key, '@') > 0 and rp.permission = any(${sqlTextArray(qualifiedKeys(ctx))}) and rp.grant_key = split_part(k.key, '@', 1)))`
+    } and rp.effect = 'allow'
   ),
   held as (
     select distinct rp.permission, rp.grant_key
@@ -234,6 +244,10 @@ export function customRoleWritesSql(
     return "";
   }
   const leveled = custom.levels === true;
+  const plans = custom.qualifiers ?? [];
+  const qualifying = plans.length > 0;
+  const qkeys = sqlTextArray(qualifiedKeys(ctx));
+  const split = leveled || qualifying;
   const tenantType = tenantTypeOf(ctx);
   const rp = qualified(ctx, "role_permissions");
   const ceiling = qualified(ctx, CUSTOM_ROLES.ceiling);
@@ -255,8 +269,36 @@ export function customRoleWritesSql(
   const scopes = sqlTextArray(ctx.scopes.map((scope) => scope.name));
   const roleName = (param: string): string =>
     `coalesce(${param}, '') = '' or ${param} = any(${sqlTextArray(custom.declared)})`;
-  const levelOf = leveled ? ", nullif(split_part(e, '@', 2), '')" : "";
-  const levelColumn = leveled ? ", level" : "";
+  const isQualified = `${current("split_part(e, '@', 1)")} = any(${qkeys})`;
+  const levelOf = leveled
+    ? qualifying
+      ? `, case when ${isQualified} then null else nullif(split_part(e, '@', 2), '') end`
+      : ", nullif(split_part(e, '@', 2), '')"
+    : "";
+  const qualifierOf = qualifying
+    ? `, case when ${isQualified} then nullif(split_part(e, '@', 2), '') end`
+    : "";
+  const levelColumn = `${leveled ? ", level" : ""}${qualifying ? ", qualifier" : ""}`;
+  const unknownValues = plans
+    .map((plan) => {
+      const tenant =
+        plan.values.tenant === undefined
+          ? ""
+          : ` and v.${quoteIdent(plan.values.tenant)}::text = p_tenant::text`;
+      return `  if exists (
+    select 1 from unnest(coalesce(p_allow, '{}'::text[])) e
+    where strpos(e, '@') > 0
+      and ${current("split_part(e, '@', 1)")} = any(${sqlTextArray(plan.permissions)})
+      and not exists (
+        select 1 from ${quoteQualified(plan.values.table)} v
+        where v.${quoteIdent(plan.values.column)}::text = split_part(e, '@', 2)${tenant}
+      )
+  ) then
+${raiseSql("    ", "22023", `'permdock: a ${plan.resource} grant names a qualifier with no row in rls.qualifiers.${plan.resource}'`, "unknown-qualifier")}
+  end if;
+`;
+    })
+    .join("");
   const sharedRole = qualified(ctx, CUSTOM_ROLES.shared);
   const taken = (
     param: string,
@@ -264,13 +306,13 @@ export function customRoleWritesSql(
 ${raiseSql("    ", "22023", `'permdock: ' || ${param} || ' is the name of a shared custom role'`, "name-taken")}
   end if;
 `;
-  const write = `${taken("p_role")}  delete from ${perms} c where ${match} and c.role = p_role;
+  const write = `${taken("p_role")}${unknownValues}  delete from ${perms} c where ${match} and c.role = p_role;
   delete from ${includes} c where ${match} and c.role = p_role;
   insert into ${perms} (tenant_id, scope, scope_id, role, permission, effect${levelColumn})
-  select distinct p_tenant, p_scope, p_scope_id, p_role, ${current(leveled ? "split_part(e, '@', 1)" : "e")}, 'allow'${levelOf}
+  select distinct p_tenant, p_scope, p_scope_id, p_role, ${current(split ? "split_part(e, '@', 1)" : "e")}, 'allow'${levelOf}${qualifierOf}
   from unnest(coalesce(p_allow, '{}'::text[])) e
   union
-  select distinct p_tenant, p_scope, p_scope_id, p_role, ${current("e")}, 'deny'${leveled ? ", null" : ""}
+  select distinct p_tenant, p_scope, p_scope_id, p_role, ${current("e")}, 'deny'${leveled ? ", null" : ""}${qualifying ? ", null" : ""}
   from unnest(coalesce(p_deny, '{}'::text[])) e;
   insert into ${includes} (tenant_id, scope, scope_id, role, include_role)
   select distinct p_tenant, p_scope, p_scope_id, p_role, e
@@ -370,7 +412,7 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_key text := ${current(leveled ? "split_part(p_entry, '@', 1)" : "p_entry")};
+  v_key text := ${current(split ? "split_part(p_entry, '@', 1)" : "p_entry")};
 begin
   if p_entry is null or not (v_key = any(${known})) then
     return 'unknown-permission';
@@ -381,6 +423,23 @@ begin
   ) then
     return 'outside-ceiling';
   end if;${
+    qualifying
+      ? `
+  if strpos(p_entry, '@') > 0 and v_key = any(${qkeys}) then
+    if split_part(p_entry, '@', 2) !~ ${quoteLiteral(QUALIFIER_PATTERN)} then
+      return 'unknown-qualifier';
+    end if;
+    return null;
+  end if;${
+    leveled
+      ? ""
+      : `
+  if strpos(p_entry, '@') > 0 then
+    return 'unknown-qualifier';
+  end if;`
+  }`
+      : ""
+  }${
     leveled
       ? `
   if strpos(p_entry, '@') > 0 and not exists (
@@ -411,7 +470,7 @@ declare
   v_problem text;
 begin
   foreach v_entry in array coalesce(p_allow, '{}'::text[]) loop
-    v_key := ${current(leveled ? "split_part(v_entry, '@', 1)" : "v_entry")};
+    v_key := ${current(split ? "split_part(v_entry, '@', 1)" : "v_entry")};
     v_problem := ${problem}(p_scope, v_entry);
     if v_problem = 'unknown-permission' then
 ${raiseSql("      ", "22023", `'permdock: ' || v_entry || ' is not a declared permission'`, "unknown-permission")}
@@ -423,6 +482,13 @@ ${raiseSql("      ", "22023", `'permdock: ' || v_key || ' is outside the ceiling
         ? `
     if v_problem = 'unknown-level' then
 ${raiseSql("      ", "22023", `'permdock: ' || v_entry || ' names a level the resource does not declare'`, "unknown-level")}
+    end if;`
+        : ""
+    }${
+      qualifying
+        ? `
+    if v_problem = 'unknown-qualifier' then
+${raiseSql("      ", "22023", `'permdock: ' || v_entry || ' names a qualifier its resource cannot take'`, "unknown-qualifier")}
     end if;`
         : ""
     }

@@ -665,6 +665,7 @@ const TERM_ORDER = [
   "membership",
   "requires",
   "portable",
+  "clock",
   "fields",
   "validity",
   "name",

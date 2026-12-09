@@ -266,10 +266,27 @@ Use it to pick a layout or a landing page (the staff app, the customer portal, t
 - The `permitted_<scope>_ids` helpers, and the `exists` check on a resource role's membership table, count a role with `for` only on rows whose `via` column (or claim entry) is listed; a table without a `via` column holds it for nothing.
 - A deferred constraint trigger per scope membership table, or on each table of the scope's `tableMembershipSource` / `junctionMembershipSource` membership sources, checks `min` and `max` at commit. A transfer done as two statements in one transaction passes; a commit that leaves an organization without an owner fails with SQLSTATE `23514` and hint `last-holder`.
 - Statement triggers over transition tables refuse a statement that changes a `transferOnly` role's holder count.
+- A deferred constraint trigger per scope membership table checks `exclusiveWith` at commit: a membership write that leaves one person with two exclusive roles in one instance fails with SQLSTATE `23514` and hint `conflicting-role`, as `checkRoleChange` answers. A write that swaps one role for the other inside one transaction passes. The check runs for the written row's person and instance, with the same expiry, suspension and `for` rules as the holder counts, so it holds for a direct membership write that never went through `decideRoleChange`. A scope whose memberships come from source tables (not one `rls.memberships` table) is checked by `decideRoleChange` only.
 - `permdock_can_assign(p_role, p_scope_id)` answers the `assigns` graph for the application's own policies on its membership tables. A global role that lists a global role in `assigns` assigns it with a null `p_scope_id`; no scoped role can.
 - With `rls.assignments`, a trigger on each membership table, on the global-roles table `rls.roles` and on an invitations table you list refuses a client write that assigns, changes or removes a role the caller may not assign there, by the `assigns` graph or, for a custom role, by what the caller may hand out. A global role is checked at no instance, so only a global role whose `assigns` lists it passes. `ownRole: 'refuse'` also refuses a client write to the caller's own row, as `decideRoleChange` does. Writes by the table owner, a `security definer` function or a backend role are trusted, and `permdock doctor` PD064 warns on a guarded table no migration puts the trigger on ([CLI](/docs/cli/rls#assignment-triggers)).
 
 `decideRoleChange` gives the user a reason before the write; the triggers catch the write that skipped it (a script, an admin console, a second code path).
+
+### Contacts in the database
+
+A `kind: 'contact'` principal is read-only unless a role lists `contact` in `for` ([contact principals](/docs/concepts/subject#contact-principals)). The database cannot see the principal kind, but it sees the `via` of each membership, and `for` already compiles through it, so a staff-only role is safe. What does not compile on its own is the read-only default for a role without `for`. `rls.contacts` adds it:
+
+```ts
+export default defineConfig({
+  rls: { contacts: { via: "contact" } }, // `via` defaults to 'contact'
+});
+```
+
+For a membership whose `via` is `'contact'` (the table's `via` column, the constant of a source, or the claim entry), the `permitted_<scope>_ids` helpers drop every write key whose role has no `for`, in `jwt` and `database` mode, with no principal-kind claim. A write key is any permission without a read-only hint (`meta.readOnly`, or the `read` and `list` actions). A role whose `for` lists `contact` keeps its writes, so a `signer` role with `for: ['contact']` lets a customer accept a quote while a `buyer` role without `for` lets the same customer read it. A custom role never counts for a contact membership, reads included, which is stricter than in process. The same rule applies to the membership `exists` check of a resource role. The membership source or table needs a `via` that carries the kind, or the rule never matches.
+
+Doctor PD165 reports a scoped role with write grants and no `for` in an app with contacts, with the fix "add `for: ['staff']` or `for: ['contact']`". `rls verify` takes `kind: 'contact'` on a fixture subject: it runs in process as a contact and puts the fixture's memberships in the database with `via: 'contact'`, so the two answers can be compared.
+
+In process a contact holds only `on` memberships; the database rule also narrows scope memberships whose `via` is `'contact'`, so a database-only contact (a row in a customer-contacts table) is narrowed the same way.
 
 ### Moving a transfer-only role
 

@@ -18,7 +18,12 @@ import {
   MANAGES_ROW,
   REQUEST_APPROVER_IDS,
 } from "../rls/approval-chain.ts";
-import { checkedManagers, isManagerRows } from "../rls/approval-managers.ts";
+import {
+  chainRows,
+  checkedManagers,
+  isManagerChained,
+  isManagerRows,
+} from "../rls/approval-managers.ts";
 import { MANAGED_USER_IDS } from "../rls/approval-sets.ts";
 import { charIndex, parseSqlFile, removeStatements } from "../sql/ast.ts";
 import { supabaseDir } from "../supabase-dir.ts";
@@ -138,7 +143,8 @@ function short(table: string): string {
   return table.split(".").at(-1)?.toLowerCase() ?? "";
 }
 
-function walkOf(managers: RlsApprovalManagers): Walk {
+function walkOf(given: RlsApprovalManagers): Walk {
+  const managers = isManagerChained(given) ? chainRows(given.chain) : given;
   if (isManagerRows(managers)) {
     return {
       table: short(managers.table),

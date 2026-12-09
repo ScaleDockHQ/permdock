@@ -123,6 +123,7 @@ export type PdpPermDock<V extends PolicyVocabulary = PolicyVocabulary> = Omit<
   | "simulate"
   | "tenant"
   | "team"
+  | "within"
   | "derive"
 > & {
   /** `permdock.derive` with the same providers: the result asks the PDP too. */
@@ -200,6 +201,7 @@ export type PdpPermDock<V extends PolicyVocabulary = PolicyVocabulary> = Omit<
   };
   readonly tenant: (id: string) => PdpPermDock<V>;
   readonly team: (id: string) => PdpPermDock<V>;
+  readonly within: (scope: string, id: string) => PdpPermDock<V>;
 };
 
 export type PdpFactory = <

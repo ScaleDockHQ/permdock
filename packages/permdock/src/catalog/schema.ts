@@ -70,6 +70,14 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
             },
           },
           disclosure: { const: "hide" },
+          audit: {
+            type: "object",
+            required: ["reads", "purposes"],
+            properties: {
+              reads: { const: "logged" },
+              purposes: { ...strings, minItems: 1 },
+            },
+          },
           self: { const: true },
           relations: { type: "object" },
           version: { type: "string" },
@@ -173,6 +181,7 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
           renamedFrom: strings,
           levels: strings,
           orderedLevels: { const: true },
+          qualifier: { type: "string" },
           hostable: { const: true },
           answers: strings,
           rowConditions: { type: "boolean" },
@@ -225,11 +234,14 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
             properties: {
               count: { type: "integer", minimum: 1 },
               per: seconds,
-              by: { enum: ["principal", "actor", "credential"] },
+              by: {
+                enum: ["principal", "actor", "credential", "bot", "client"],
+              },
               mode: { enum: ["hard", "soft"] },
             },
           },
           portable: { const: false },
+          clock: { const: true },
           meta: { type: "object" },
         },
       },

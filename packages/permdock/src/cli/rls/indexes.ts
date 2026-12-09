@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { Condition } from "../../conditions/ast.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
 
-import { isConditionRef } from "../../conditions/ast.ts";
+import { isConditionClock, isConditionRef } from "../../conditions/ast.ts";
 import { qualifySqlTable } from "../../core/sql.ts";
 import { scopeTable } from "../sql/names.ts";
 import { quoteIdent, quoteTable } from "../sql/quote.ts";
@@ -46,7 +46,18 @@ export function indexedFields(condition: Condition | undefined): string[] {
       return plainField(condition.field);
     case "eq":
     case "in":
-      return isConditionRef(condition.value) ? plainField(condition.field) : [];
+      return isConditionRef(condition.value) ||
+        isConditionClock(condition.value)
+        ? plainField(condition.field)
+        : [];
+    // A range against the clock: the index the `clock.after` window scans.
+    case "gt":
+    case "gte":
+    case "lt":
+    case "lte":
+      return isConditionClock(condition.value)
+        ? plainField(condition.field)
+        : [];
     case "sqlFunction":
       return condition.set === undefined
         ? []
@@ -55,10 +66,6 @@ export function indexedFields(condition: Condition | undefined): string[] {
     case "opaque":
     case "related":
     case "ne":
-    case "gt":
-    case "gte":
-    case "lt":
-    case "lte":
     case "contains":
     case "notIn":
     case "isNull":
@@ -100,6 +107,12 @@ export function indexTargets(
   };
   for (const { table, column } of rowColumns) {
     add(table, [column]);
+  }
+  // Each hop's helper filters its parent on `column`.
+  for (const via of Object.values(ctx.vias ?? {})) {
+    for (const hop of via.hops) {
+      add(hop.table, [hop.column]);
+    }
   }
   for (const scope of ctx.scopes) {
     const mapped = scopeTable(ctx, scope.name);

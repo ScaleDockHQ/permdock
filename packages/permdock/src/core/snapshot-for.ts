@@ -1,12 +1,14 @@
 import type { AuthEvent } from "./event-types.ts";
 import type { SnapshotInclude } from "./instance-snapshot.ts";
 import type { Policy, PolicyVocabulary } from "./policy-types.ts";
+import type { QualifierCheck } from "./qualifiers.ts";
 import type {
   ExpandedSnapshot,
   Snapshot,
   SnapshotTenants,
 } from "./snapshot-types.ts";
 import type { CustomRole, Membership, Principal, Subject } from "./subject.ts";
+import type { Within } from "./tenancy.ts";
 import type { Instant } from "./time.ts";
 
 import { compactWithBundle } from "./client-bundle.ts";
@@ -14,10 +16,11 @@ import { compact } from "./compact.ts";
 import { withoutCustomGrants } from "./custom-role-record.ts";
 import { freezeDeep } from "./freeze.ts";
 import { snapshotOf } from "./instance-snapshot.ts";
+import { markQualifiers } from "./qualifiers.ts";
 import { resolveSubject } from "./resolve-subject.ts";
-import { scopeList } from "./scopes.ts";
+import { resolveScope, scopeList } from "./scopes.ts";
 import { compactSnapshot } from "./snapshot-compact.ts";
-import { tenantsOf } from "./tenancy.ts";
+import { inWithin, tenantsOf } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
 import { nowSeconds } from "./time.ts";
 
@@ -35,10 +38,23 @@ export type SnapshotForOptions = {
    */
   readonly customRoles?: readonly CustomRole[];
   /**
+   * Which qualifier values of `customRoles` are known; without it every
+   * qualified grant is dropped as `unknown-qualifier`. Pass the same check to
+   * `customRoleRecord`.
+   */
+  readonly qualifiers?: QualifierCheck;
+  /**
    * Per tenant, the role names `CustomRoleSource.assignable` returns; narrows
    * `assignable`.
    */
   readonly assignable?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Keeps only the memberships inside one instance of a declared non-root
+   * scope, as `permdock.within(scope, id)` selects it: the snapshot is smaller
+   * and a client holds nothing outside it. A scope the policy does not declare
+   * keeps no membership. The client still selects with `within`.
+   */
+  readonly within?: { readonly scope: string; readonly id: string };
   /** Plans of the active tenant; replaces `principal.plans`. */
   readonly plans?: readonly string[];
   readonly include?: SnapshotInclude;
@@ -75,6 +91,32 @@ function withPlans(
   );
 }
 
+function withWithin(
+  policy: { readonly scopes: Policy["scopes"] },
+  subject: Subject,
+  selected: SnapshotForOptions["within"],
+): Subject {
+  if (selected === undefined || subject.principal === null) {
+    return subject;
+  }
+  const scopes = scopeList(policy.scopes);
+  const within: Within = {
+    scope: resolveScope(scopes, selected.scope) ?? selected.scope,
+    id: selected.id,
+  };
+  return freezeDeep(
+    compact<Subject>({
+      ...subject,
+      principal: compact<Principal>({
+        ...subject.principal,
+        memberships: (subject.principal.memberships ?? []).filter(
+          (membership) => inWithin(membership, scopes, within),
+        ),
+      }),
+    }),
+  );
+}
+
 /**
  * Builds the serializable access snapshot for a subject without a request, a
  * network call or a cache directive: call it inside the app's own `'use cache:
@@ -96,13 +138,24 @@ export function snapshotFor<
       `PermDock: snapshotFor() writes snapshot wire version 3 only, got v: ${String(version)}`,
     );
   }
-  const full = expandedSnapshotFor(policy, user, options);
   // SAFETY: the generics only type the caller's side; the records read the erased policy.
   const erased = policy as unknown as Policy;
+  const checked: SnapshotForOptions =
+    options.qualifiers === undefined || options.customRoles === undefined
+      ? options
+      : {
+          ...options,
+          customRoles: markQualifiers(
+            erased,
+            options.customRoles,
+            options.qualifiers,
+          ),
+        };
+  const full = expandedSnapshotFor(policy, user, checked);
   const { snapshot: expanded, custom } = withoutCustomGrants(
     erased,
     full,
-    options.customRoles ?? [],
+    checked.customRoles ?? [],
   );
   return options.omitStatic === true
     ? compactWithBundle(erased, expanded, custom)
@@ -139,7 +192,11 @@ export function expandedSnapshotFor<
       "PermDock: snapshotFor() needs synchronous subject and context mappers. Resolve async data first and pass it as a Subject, or use (await getPermDock(...)).snapshot().",
     );
   }
-  const subject = withPlans(resolved, options.plans);
+  const subject = withWithin(
+    policy,
+    withPlans(resolved, options.plans),
+    options.within,
+  );
   // SAFETY: the generic policy's scopes are the same runtime list as the erased Policy's.
   const tenants = new Set(
     tenantsOf(subject.principal, scopeList(policy.scopes as Policy["scopes"])),

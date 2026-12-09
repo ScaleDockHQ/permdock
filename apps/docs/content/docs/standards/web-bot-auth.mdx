@@ -17,6 +17,8 @@ Web Bot Auth is an IETF effort, presented at [IETF 126](https://datatracker.ietf
 
 PermDock's subject has two halves: `principal` (the human or service whose grants apply) and `actor` (the agent making the call). In MCP the actor comes from the OAuth `clientId`; in the AI SDK from the runtime context; in A2A from the calling agent's card. Plain HTTP has had no equivalent: a request from an agent looks like a request from a browser. Web Bot Auth fills that gap. When an HTTP adapter verifies a Web Bot Auth signature, the signer's identity becomes `actor`, and policies can distinguish "the user did this" from "an agent did this for the user" without changing the application's authentication. See [subject](/docs/concepts/subject) and [delegation](/docs/security/delegation).
 
+The verified key id is also what `limit: { by: 'bot' }` counts on, so each signer gets its own quota ([limits](/docs/concepts/policies#limits)); the signer still needs a delegation, or its calls are denied with `no-delegation` before any limit counts.
+
 Two things Web Bot Auth does not provide, and PermDock does not infer from it: the principal (that still comes from the session or bearer token) and delegated authority (that comes from scopes or `authorization_details`). A verified actor with no delegation is an actor with no authority.
 
 ## How PermDock uses it
