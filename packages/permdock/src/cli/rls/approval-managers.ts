@@ -51,6 +51,21 @@ export type ManagerEdges = {
   readonly tenant?: string;
 };
 
+/** Whether Postgres and the runtime know `zone` as an IANA time zone. */
+function timeZoneName(zone: unknown): zone is string {
+  if (!named(zone)) {
+    return false;
+  }
+  try {
+    return (
+      new Intl.DateTimeFormat("en", { timeZone: zone }).resolvedOptions()
+        .timeZone !== ""
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Validates an `active` filter; `at` names it in the error. */
 export function activeRows(
   active: unknown,
@@ -59,26 +74,45 @@ export function activeRows(
   if (active === undefined) {
     return undefined;
   }
+  const fields: ReadonlyMap<string, unknown> =
+    typeof active === "object" && active !== null && !Array.isArray(active)
+      ? new Map(
+          Object.entries(active).filter(([, field]) => field !== undefined),
+        )
+      : new Map();
+  const value = (key: string): unknown => fields.get(key);
+  const lists = fields.has("active") || fields.has("inactive");
   if (
-    typeof active !== "object" ||
-    active === null ||
-    !("status" in active && named(active.status)) ||
-    ("active" in active && !names(active.active)) ||
-    ("inactive" in active && !names(active.inactive)) ||
-    !("active" in active || "inactive" in active)
+    (fields.has("status") && !named(value("status"))) ||
+    (fields.has("active") && !names(value("active"))) ||
+    (fields.has("inactive") && !names(value("inactive"))) ||
+    fields.has("status") !== lists ||
+    (fields.has("endsOn") && !named(value("endsOn"))) ||
+    !(fields.has("status") || fields.has("endsOn"))
   ) {
     throw configError(
-      `PermDock CLI: ${at} needs { status } and a non-empty \`active\` or \`inactive\` list of status values`,
+      `PermDock CLI: ${at} needs { status } with a non-empty \`active\` or \`inactive\` list of status values, { endsOn } naming a date column, or both`,
     );
   }
+  if (
+    fields.has("timeZone") &&
+    (!fields.has("endsOn") || !timeZoneName(value("timeZone")))
+  ) {
+    throw configError(
+      `PermDock CLI: ${at}.timeZone must be an IANA time zone such as 'Europe/Amsterdam', and needs \`endsOn\``,
+    );
+  }
+  const status = value("status");
+  const listed = value("active");
+  const unlisted = value("inactive");
+  const endsOn = value("endsOn");
+  const timeZone = value("timeZone");
   return {
-    status: active.status,
-    ...("active" in active && names(active.active)
-      ? { active: active.active }
-      : {}),
-    ...("inactive" in active && names(active.inactive)
-      ? { inactive: active.inactive }
-      : {}),
+    ...(named(status) ? { status } : {}),
+    ...(names(listed) ? { active: listed } : {}),
+    ...(names(unlisted) ? { inactive: unlisted } : {}),
+    ...(named(endsOn) ? { endsOn } : {}),
+    ...(named(timeZone) ? { timeZone } : {}),
   };
 }
 
@@ -209,15 +243,29 @@ export function activeRowSql(
   if (active === undefined) {
     return "";
   }
-  const status = `${alias}.${quoteIdent(active.status)}`;
+  const status =
+    active.status === undefined
+      ? undefined
+      : `${alias}.${quoteIdent(active.status)}`;
+  const endsOn =
+    active.endsOn === undefined
+      ? undefined
+      : `${alias}.${quoteIdent(active.endsOn)}`;
   return [
-    ...(active.active === undefined
+    ...(status === undefined || active.active === undefined
       ? []
       : [`${status} in (${literalList(active.active)})`]),
-    ...(active.inactive === undefined
+    ...(status === undefined || active.inactive === undefined
       ? []
       : [
           `(${status} is null or ${status} not in (${literalList(active.inactive)}))`,
+        ]),
+    // The row counts through its last day, in the stated time zone, not the
+    // session's.
+    ...(endsOn === undefined
+      ? []
+      : [
+          `(${endsOn} is null or ${endsOn} >= (now() at time zone ${quoteLiteral(active.timeZone ?? "UTC")})::date)`,
         ]),
   ]
     .map((clause) => ` and ${clause}`)
