@@ -24,7 +24,7 @@ import { keptKeys } from "../../supabase/keep.ts";
 import { SUPABASE_MANIFEST_SCHEMA } from "../core/version.ts";
 import { API_KEY_ALLOWS, apiKeyFields } from "../rls/api-keys.ts";
 import { REQUEST_APPROVER_IDS } from "../rls/approval-chain.ts";
-import { MANAGES } from "../rls/approval-managers.ts";
+import { MANAGES, managersTenant } from "../rls/approval-managers.ts";
 import { APPROVER_REQUEST_IDS } from "../rls/approval-request-ids.ts";
 import { APPROVER_FOR_IDS, MANAGED_USER_IDS } from "../rls/approval-sets.ts";
 import { IS_APPROVER } from "../rls/approvals.ts";
@@ -309,7 +309,7 @@ function trustedHelpers(
           ),
           helperEntry(
             MANAGED_USER_IDS,
-            config.rls.approvals.managers.tenant === undefined
+            managersTenant(config.rls.approvals.managers) === undefined
               ? ""
               : `p_tenant ${tenantType}`,
             "setof uuid",
@@ -318,7 +318,7 @@ function trustedHelpers(
           helperEntry(
             REQUEST_APPROVER_IDS,
             `${
-              config.rls.approvals.managers.tenant === undefined
+              managersTenant(config.rls.approvals.managers) === undefined
                 ? "p_requester uuid"
                 : `p_requester uuid, p_tenant ${tenantType}`
             }${config.rls.approvals.delegations === true ? ", p_resource text" : ""}`,

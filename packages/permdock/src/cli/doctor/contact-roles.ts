@@ -36,7 +36,7 @@ export function contactRoleFindings(
       ? []
       : [
           {
-            code: "PD160",
+            code: "PD165",
             severity: "warning",
             message: `role ${binding.name} is held on a scope contacts hold and grants ${[...new Set(writes)].join(", ")} without a for, so a contact never gets these writes: they are dropped in process and, with rls.contacts, in the database`,
             fix: `add for: ['staff'] if only members hold ${binding.name}, or for: ['contact'] if contacts may write through it`,
@@ -45,8 +45,8 @@ export function contactRoleFindings(
   });
 }
 
-/** PD160: a scoped role with write grants and no `for`, in an app with contacts. */
-export async function pd160(
+/** PD165: a scoped role with write grants and no `for`, in an app with contacts. */
+export async function pd165(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   if (input.config.policy === undefined) {

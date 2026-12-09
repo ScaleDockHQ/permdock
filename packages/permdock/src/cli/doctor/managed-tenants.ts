@@ -417,7 +417,7 @@ const CLIENT_ROLES = new Set(["authenticated", "anon", "public"]);
  * role on the table of a resource that logs reads. Such a policy opens a read
  * path that `permdock_read_<resource>` never logs.
  */
-export async function pd160(
+export async function pd162(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   const policy = await policyOf(input);

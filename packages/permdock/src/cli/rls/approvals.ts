@@ -17,6 +17,7 @@ import {
   APPROVES,
   MANAGES_FOR,
   approvalManagersSql,
+  coverPermissionSql,
   checkedManagers,
 } from "./approval-managers.ts";
 import { approvalPoliciesSql } from "./approval-policies.ts";
@@ -442,6 +443,13 @@ export function approvalsSql(
           ctx,
           checkedManagers(managers, ctx),
           delegations === true,
+          Object.values(approvals.deciders ?? {}).some(
+            (decider: unknown) =>
+              typeof decider === "object" &&
+              decider !== null &&
+              "permission" in decider &&
+              decider.permission !== undefined,
+          ),
         )) +
     approvalDecidersSql(
       ctx,
@@ -460,6 +468,12 @@ export function approvalsSql(
  * The objects `rls.approvals.delegations` adds; `tableApprovalDelegationSource`
  * reads the table.
  */
+/**
+ * `permdock_is_approver` with the permission the caller decides, so a cover
+ * limited to `permissions` that lists it counts. Written with `delegations`.
+ */
+const IS_APPROVER_BY_PERMISSION = "permdock_is_approver_by_permission";
+
 const DELEGATIONS = {
   table: "approval_delegations",
   covers: "permdock_cover_approves",
@@ -484,6 +498,7 @@ export function approvalDelegationsSql(
   const table = qualified(ctx, DELEGATIONS.table);
   const fn = qualified(ctx, APPROVAL_STORE.isApprover);
   const covers = qualified(ctx, DELEGATIONS.covers);
+  const byPermission = qualified(ctx, IS_APPROVER_BY_PERMISSION);
   const user = ctx.dialect === "supabase" ? "uuid" : "text";
   const me = `${subjectIdSql(ctx)}::text`;
   // A column default may not hold a subquery.
@@ -613,8 +628,8 @@ end;
 $$;
 revoke execute on function ${covers}(${user}, jsonb, text, text) from public, anon, authenticated;
 
--- approvers with covers: the signed-in user, or a delegate inside an active cover of a delegator who is not the requester
-create or replace function ${fn}(p_approvers jsonb, p_tenant text, p_requester text, p_resource text)
+-- approvers with covers: the signed-in user, or a delegate inside an active cover of a delegator who is not the requester; a cover limited to permissions counts when it lists p_permission
+create or replace function ${byPermission}(p_approvers jsonb, p_tenant text, p_requester text, p_resource text, p_permission text)
 returns boolean
 language plpgsql
 stable
@@ -628,7 +643,7 @@ begin
   if ${managers ? `${qualified(ctx, APPROVES)}(p_approvers, p_tenant, p_requester)` : `${fn}(p_approvers, p_tenant)`} then
     return true;
   end if;
-  if coalesce(v_user, '') = '' or coalesce(p_requester, '') = '' then
+  if coalesce(v_user, '') = '' or coalesce(p_requester, '') = '' or v_user = p_requester then
     return false;
   end if;
   if p_tenant is not null and not (${member("p_tenant")}) then
@@ -643,7 +658,7 @@ begin
       and d."from" <= now()
       and now() < d."until"
       and (d.tenant is null or d.tenant = p_tenant)
-      and d.permissions is null
+      and ${coverPermissionSql("d", "p_permission")}
       and (d.resources is null or p_resource = any (d.resources))
   loop
     if ${covers}(v_delegator, p_approvers, p_tenant, p_requester) then
@@ -652,6 +667,19 @@ begin
   end loop;
   return false;
 end;
+$$;
+revoke execute on function ${byPermission}(jsonb, text, text, text, text) from public, anon;
+grant execute on function ${byPermission}(jsonb, text, text, text, text) to authenticated;
+
+-- approvers with covers: the four-argument check, which counts only covers that hold no permission list
+create or replace function ${fn}(p_approvers jsonb, p_tenant text, p_requester text, p_resource text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select ${byPermission}(p_approvers, p_tenant, p_requester, p_resource, null)
 $$;
 revoke execute on function ${fn}(jsonb, text, text, text) from public, anon;
 grant execute on function ${fn}(jsonb, text, text, text) to authenticated;

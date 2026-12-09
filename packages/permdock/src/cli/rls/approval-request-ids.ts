@@ -182,7 +182,7 @@ export function approverRequestIdsSql(
     end if;`;
   const covers = options.delegations
     ? `
-    if coalesce(v_request ->> 'requester', '') = '' then
+    if coalesce(v_request ->> 'requester', '') = '' or v_request ->> 'requester' = v_user then
       continue;
     end if;
     if v_covers is null then

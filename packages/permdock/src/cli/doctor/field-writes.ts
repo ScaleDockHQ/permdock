@@ -52,7 +52,7 @@ function restrictedColumns(
  * limit fields, but no migration or the RLS generator output creates its
  * `_permdock_field_writes` trigger, so a client may write any column there.
  */
-export async function pd160(
+export async function pd161(
   input: DoctorInput,
 ): Promise<readonly DoctorFinding[]> {
   const rls = input.config.rls;

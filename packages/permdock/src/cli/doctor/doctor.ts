@@ -15,7 +15,6 @@ import type {
 import type { IgnoredFinding } from "./baseline.ts";
 
 import { isRecord } from "../../core/compact.ts";
-import { scopeList } from "../../core/scopes.ts";
 import { supabaseTenantClaim } from "../../supabase/budget.ts";
 import { runCollect } from "../collect.ts";
 import { didYouMean } from "../core/args.ts";
@@ -29,14 +28,8 @@ import { pgConnector } from "../pg.ts";
 import { loadProject } from "../project/project.ts";
 import { runSkillsInstall } from "../skills.ts";
 import { withSqlMemo } from "../sql/memo.ts";
-import { withSchemaDefaults } from "../sql/schema-tables.ts";
 import { pd045, pd074, pd127, pd136 } from "../supabase-config.ts";
 import { attrsPlan } from "../supabase-hook/claims.ts";
-import {
-  hookOut,
-  supabaseHookManifest,
-} from "../supabase-hook/supabase-hook.ts";
-import { pd039 } from "../supabase-setup.ts";
 import { pd123 } from "./action-keys.ts";
 import { reported, settleBaseline } from "./baseline.ts";
 import { pd078, pd079, pd082, pd087, pd094, pd100 } from "./better-supabase.ts";
@@ -44,14 +37,16 @@ import { pd132, pd133 } from "./budgets.ts";
 import { pd141, pd142, pd143, pd144 } from "./cache-scopes.ts";
 import { pd002, pd003, pd004, pd067, pd070 } from "./catalog.ts";
 import { pd077 } from "./config-names.ts";
-import { pd160 } from "./contact-roles.ts";
+import { pd165 } from "./contact-roles.ts";
+
+import { pd163 } from "./decider-chain.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
 import { pd158 } from "./graphql.ts";
 import { eventsOf, pd085 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
-import { pd155, pd156, pd160 } from "./managed-tenants.ts";
+import { pd155, pd156, pd162 } from "./managed-tenants.ts";
 import { pd121InProject } from "./membership-facts.ts";
 import { pd157 } from "./membership-writes.ts";
 import { pd044, pd065 } from "./next.ts";
@@ -128,6 +123,7 @@ import {
 } from "./sql.ts";
 import { pd098, pd099 } from "./supabase-checklist.ts";
 import { pd113 } from "./supabase-jwt.ts";
+import { supabaseSetup } from "./supabase-setup-check.ts";
 import { pd145 } from "./suspended-in.ts";
 import { pd061 } from "./suspension.ts";
 import { pd128, pd137 } from "./table-reads.ts";
@@ -263,6 +259,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["supabase"],
     run: (project) => pd159(project.cwd, project.config, project.sources()),
   },
+  { code: "PD163", groups: ["rls", "supabase"], run: pd163 },
   {
     code: "PD005",
     groups: ["skills"],
@@ -342,7 +339,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD122", groups: ["rls"], run: pd122 },
   { code: "PD134", groups: ["rls"], run: pd134 },
   { code: "PD135", groups: ["rls"], run: pd135 },
-  { code: "PD160", groups: ["rls", "ownership"], run: pd160 },
+  { code: "PD165", groups: ["rls", "ownership"], run: pd165 },
   { code: "PD072", groups: ["rls"], run: pd072 },
   { code: "PD073", groups: ["rls", "ownership"], run: pd073 },
   { code: "PD075", groups: ["rls"], run: pd075 },
@@ -646,7 +643,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD137", groups: ["rls", "supabase"], run: pd137 },
   { code: "PD155", groups: ["rls", "supabase", "sql"], run: pd155 },
   { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
-  { code: "PD162", groups: ["rls", "supabase", "sql"], run: pd160 },
+  { code: "PD162", groups: ["rls", "supabase", "sql"], run: pd162 },
   {
     code: "PD125",
     groups: ["supabase", "sql"],
@@ -1042,30 +1039,4 @@ function markOf(severity: DoctorSeverity, style: Style): string {
       return unknown;
     }
   }
-}
-
-async function supabaseSetup(
-  input: Project,
-): Promise<readonly DoctorFinding[]> {
-  const policy = await input.policy();
-  if (policy === undefined) {
-    return [];
-  }
-  let manifest;
-  try {
-    manifest = supabaseHookManifest(
-      scopeList(policy.scopes),
-      await withSchemaDefaults(
-        input.cwd,
-        input.config,
-        policy,
-        input.schemaTables(),
-      ),
-      { out: hookOut(input.cwd, input.config) },
-      policy,
-    );
-  } catch {
-    return [];
-  }
-  return pd039({ cwd: input.cwd, config: input.config, manifest });
 }

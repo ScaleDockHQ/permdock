@@ -4,7 +4,7 @@ import type { DoctorFiles } from "../../src/cli/shared/doctor-types.ts";
 import type { PermDockConfig } from "../../src/cli/types.ts";
 import type { Policy } from "../../src/index.ts";
 
-import { pd160 } from "../../src/cli/doctor/managed-tenants.ts";
+import { pd162 } from "../../src/cli/doctor/managed-tenants.ts";
 import { buildContext } from "../../src/cli/rls/generate-context.ts";
 import {
   generateOptions,
@@ -189,7 +189,7 @@ create policy care_plans_staff on public.care_plans for all to authenticated usi
 create policy care_plans_insert on public.care_plans for insert to authenticated with check (true);
 create policy notes_read on public.note for select to authenticated using (true);
 `;
-    const findings = await pd160({
+    const findings = await pd162({
       cwd: "/repo",
       config,
       policy: () => Promise.resolve(policy),
@@ -201,7 +201,7 @@ create policy notes_read on public.note for select to authenticated using (true)
       ["PD162", "public.care_plans:care_plans_open"],
       ["PD162", "public.care_plans:care_plans_staff"],
     ]);
-    const dropped = await pd160({
+    const dropped = await pd162({
       cwd: "/repo",
       config,
       policy: () => Promise.resolve(policy),

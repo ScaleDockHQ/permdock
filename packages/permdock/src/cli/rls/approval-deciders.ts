@@ -3,6 +3,7 @@ import type {
   RlsApprovalDecider,
   RlsApprovalDeciderChain,
   RlsApprovalDeciderRequester,
+  RlsApprovalManagerChain,
   RlsApprovalManagerRows,
   RlsApprovalManagers,
 } from "../types.ts";
@@ -19,8 +20,19 @@ import {
   quoteQualified,
 } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
-import { REQUEST_APPROVER_IDS } from "./approval-chain.ts";
-import { activeRows, activeRowSql, managerEdges } from "./approval-managers.ts";
+import {
+  REQUEST_APPROVER_IDS,
+  REQUEST_APPROVER_IDS_BY_PERMISSION,
+} from "./approval-chain.ts";
+import {
+  DEFAULT_WALK_DEPTH,
+  activeRows,
+  activeRowSql,
+  coverPermissionSql,
+  isManagerChained,
+  managerEdges,
+  managersTenant,
+} from "./approval-managers.ts";
 
 /** `permdock_<name>_decides`: whether the caller decides request `p_id`. */
 function deciderName(name: string): string {
@@ -37,11 +49,11 @@ const TYPE = /^[a-z_][a-z0-9_]*(?: [a-z_][a-z0-9_]*)*$/u;
 /** 63 bytes, the identifier limit, minus `permdock__decides_many`. */
 const MAX_NAME = 41;
 /**
- * The deepest `chain` walk. A walk of 20 steps on a chain of 20 costs about
- * twice one of 8 (decision 0102); 32 keeps a mistyped depth from walking a
- * whole table.
+ * The deepest chain walk, the bound `manager({ levels })` shares. A walk of 20
+ * steps on a chain of 20 costs about twice one of 8 (decision 0102); 32 keeps a
+ * mistyped depth from walking a whole table.
  */
-const MAX_DECIDER_DEPTH = 32;
+const MAX_DECIDER_DEPTH = MAX_MANAGER_LEVELS;
 
 function named(value: unknown): value is string {
   return typeof value === "string" && value !== "";
@@ -168,11 +180,32 @@ function checkedChain(
   };
 }
 
+/** Validates `permission`: a permission reference, of which only `key` counts. */
+function checkedPermission(
+  name: string,
+  value: unknown,
+): RlsApprovalDecider["permission"] {
+  if (value === undefined) {
+    return undefined;
+  }
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("key" in value && named(value.key))
+  ) {
+    return fail(
+      name,
+      "has a `permission` that is not a permission reference: pass one from the app's definitions, such as permissions.expense.approve",
+    );
+  }
+  return { key: value.key };
+}
+
 /** Validates `depth`: a whole number from 1 to `MAX_DECIDER_DEPTH`. */
 function checkedDepth(
   name: string,
   value: unknown,
-  chain: RlsApprovalDeciderChain | undefined,
+  chain: boolean,
 ): number | undefined {
   if (value === undefined) {
     return undefined;
@@ -188,10 +221,10 @@ function checkedDepth(
       `has a \`depth\` that is not a whole number from 1 to ${String(MAX_DECIDER_DEPTH)}`,
     );
   }
-  if (chain === undefined) {
+  if (!chain) {
     return fail(
       name,
-      `sets \`depth\` without \`chain\`: the user-edge walk is permdock_request_approver_ids, which stops at ${String(MAX_MANAGER_LEVELS)} steps`,
+      `sets \`depth\` without \`chain\` (here or in rls.approvals.managers): the user-edge walk is permdock_request_approver_ids, which stops at ${String(DEFAULT_WALK_DEPTH)} steps`,
     );
   }
   return value;
@@ -202,6 +235,7 @@ function checkedDecider(
   name: string,
   value: unknown,
   edgeTenant: boolean,
+  managersChain: boolean,
 ): RlsApprovalDecider {
   if (!NAME.test(name) || name.length > MAX_NAME) {
     return fail(
@@ -259,7 +293,11 @@ function checkedDecider(
   const depth = checkedDepth(
     name,
     "depth" in value ? value.depth : undefined,
-    chain,
+    chain !== undefined || managersChain,
+  );
+  const permission = checkedPermission(
+    name,
+    "permission" in value ? value.permission : undefined,
   );
   return {
     table: value.table,
@@ -268,6 +306,7 @@ function checkedDecider(
     ...(idType === undefined ? {} : { idType }),
     ...(tenant === undefined ? {} : { tenant }),
     ...(resource === undefined ? {} : { resource }),
+    ...(permission === undefined ? {} : { permission }),
     ...(match === undefined ? {} : { match }),
     ...(chain === undefined ? {} : { chain }),
     ...(depth === undefined ? {} : { depth }),
@@ -335,14 +374,18 @@ export function approvalDecidersSql(
       "PermDock CLI: rls.approvals.deciders must map a name to { table, requester }",
     );
   }
-  const edges = managerEdges(managers);
   return Object.entries(deciders)
     .toSorted(([a], [b]) => a.localeCompare(b))
     .map(([name, value]) =>
       deciderSql(
         ctx,
         name,
-        checkedDecider(name, value, edges.tenant !== undefined),
+        checkedDecider(
+          name,
+          value,
+          managersTenant(managers) !== undefined,
+          isManagerChained(managers),
+        ),
         managers,
         delegations,
       ),
@@ -380,19 +423,38 @@ function deciderSql(
     rows.requester,
     ...(tenant === undefined ? [] : [tenant]),
     ...(delegations ? [`${resource}::text`] : []),
+    ...(delegations && decider.permission !== undefined
+      ? [quoteLiteral(decider.permission.key)]
+      : []),
   ].join(", ");
+  const approverIds = qualified(
+    ctx,
+    delegations && decider.permission !== undefined
+      ? REQUEST_APPROVER_IDS_BY_PERMISSION
+      : REQUEST_APPROVER_IDS,
+  );
   const single = qualified(ctx, deciderName(name));
   const many = qualified(ctx, deciderManyName(name));
-  if (decider.chain !== undefined) {
+  const permission =
+    decider.permission === undefined
+      ? undefined
+      : quoteLiteral(decider.permission.key);
+  const walked =
+    decider.chain ?? (isManagerChained(managers) ? managers.chain : undefined);
+  if (walked !== undefined) {
     return chainDeciderSql(ctx, {
       decider,
-      chain: decider.chain,
+      chain: walked,
       single,
       many,
       member,
       tenant,
       resource,
+      permission,
       delegations,
+      depth:
+        decider.depth ??
+        (isManagerChained(managers) ? managers.chain.depth : undefined),
     });
   }
   const sameTenant = (alias: string, other: string): string =>
@@ -413,7 +475,7 @@ function deciderSql(
       and d."until" > now()
       and d.delegator <> ${me}
       and ${coverTenant}
-      and d.permissions is null
+      and ${coverPermissionSql("d", permission)}
       and (d.resources is null or ${resource}::text = any (d.resources))`
     : "";
   return `
@@ -428,7 +490,7 @@ as $$
   select coalesce((
     select ${me} is not null
       and ${rows.requester} is distinct from ${me}
-      and ${me} in (select ${qualified(ctx, REQUEST_APPROVER_IDS)}(${approverArgs}))
+      and ${me} in (select ${approverIds}(${approverArgs}))
     from ${rows.from}
     where ${id} = p_id${rows.match}${member}
     limit 1
@@ -465,7 +527,7 @@ as $$
     select d.tenant, m.${edges.user}, d.depth + 1, d.path || m.${edges.user}
     from down d
     join ${edges.from} m on m.${edges.manager} = d.id${sameTenant("m", "d")}
-    where d.depth < ${String(MAX_MANAGER_LEVELS)}
+    where d.depth < ${String(DEFAULT_WALK_DEPTH)}
       and m.${edges.user} is not null
       and not (m.${edges.user} = any (d.path))
   )
@@ -496,13 +558,17 @@ function chainDeciderSql(
   ctx: RlsSqlContext,
   input: {
     readonly decider: RlsApprovalDecider;
-    readonly chain: RlsApprovalDeciderChain;
+    readonly chain: RlsApprovalDeciderChain | RlsApprovalManagerChain;
     readonly single: string;
     readonly many: string;
     readonly member: string;
     readonly tenant: string | undefined;
     readonly resource: string;
+    /** The permission key as an SQL literal, for a cover limited to permissions. */
+    readonly permission: string | undefined;
     readonly delegations: boolean;
+    /** The chain's own `depth`, which the decider's `depth` overrides. */
+    readonly depth: number | undefined;
   },
 ): string {
   const { decider, chain, single, many, member, tenant, resource } = input;
@@ -515,7 +581,7 @@ function chainDeciderSql(
   const cid = quoteIdent(chain.id ?? "id");
   const boss = quoteIdent(chain.reportsTo);
   const user = quoteIdent(chain.user);
-  const depth = String(decider.depth ?? MAX_MANAGER_LEVELS);
+  const depth = String(input.depth ?? DEFAULT_WALK_DEPTH);
   const sameTenant = (alias: string, other: string): string =>
     chain.tenant === undefined
       ? ""
@@ -528,6 +594,21 @@ function chainDeciderSql(
     ...(chain.active === undefined ? {} : { active: chain.active }),
   };
   const active = activeRowSql(rowsForm, "b");
+  // The requester's row: the row the request points at when it points at the
+  // chain table, else the rows of the requester's user in the request's tenant.
+  const requesterBy = decider.requester;
+  const byRow =
+    rows.row !== undefined &&
+    typeof requesterBy !== "string" &&
+    requesterBy.table === chain.table &&
+    (requesterBy.id ?? "id") === (chain.id ?? "id");
+  const startJoin = byRow
+    ? `join ${table} s on s.${cid} = r.start`
+    : `join ${table} s on s.${user} = r.requester${
+        chain.tenant === undefined || tenant === undefined
+          ? ""
+          : ` and s.${quoteIdent(chain.tenant)}::${tenantType} = r.tenant`
+      }`;
   const coverTenant =
     tenant === undefined
       ? "d.tenant is null"
@@ -541,7 +622,7 @@ function chainDeciderSql(
             and d."from" <= now()
             and d."until" > now()
             and ${coverTenant}
-            and d.permissions is null
+            and ${coverPermissionSql("d", input.permission)}
             and (d.resources is null or ${resource}::text = any (d.resources))
         )`
     : "";
@@ -555,7 +636,7 @@ security definer
 set search_path = ''
 as $$
   with recursive req (id, requester, start, tenant) as (
-    select ${id}, ${rows.requester}, ${rows.row ?? "null"}, ${tenant ?? `null::${tenantType}`}
+    select ${id}, ${rows.requester}, ${byRow ? (rows.row ?? "null") : "null"}, ${tenant ?? `null::${tenantType}`}
     from ${rows.from}
     where ${id} = any (p_ids)
       and ${me} is not null
@@ -564,7 +645,7 @@ as $$
   up (req, id, depth, path) as (
     select r.id, b.${cid}, 1, array[s.${cid}, b.${cid}]
     from req r
-    join ${table} s on s.${cid} = r.start
+    ${startJoin}
     join ${table} b on b.${cid} = s.${boss}${sameTenant("b", "s")}
     where b.${cid} <> s.${cid}
     union all

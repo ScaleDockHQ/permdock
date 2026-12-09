@@ -1,26 +1,41 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 import type {
+  RlsApprovalManagerChain,
   RlsApprovalManagerEdgeRows,
   RlsApprovalManagerEdges,
   RlsApprovalManagerRows,
   RlsApprovalManagers,
 } from "../types.ts";
 
-import { MAX_MANAGER_LEVELS } from "../../core/approvers.ts";
 import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
 import { qualified, quoteIdent, quoteQualified } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
 import {
+  CHAIN_MANAGERS,
+  DEFAULT_WALK_DEPTH,
   activeRowSql,
+  chainRows,
+  coverPermissionSql,
+  isManagerChained,
   isManagerRows,
   managerEdges,
+  quoteChain,
 } from "./approval-managers.ts";
+import { MANAGED_USER_IDS } from "./approval-sets.ts";
 
 /**
  * The users who may decide a request of `p_requester`; better-supabase reads it
  * as `approverFor`.
  */
 export const REQUEST_APPROVER_IDS = "permdock_request_approver_ids";
+
+/**
+ * `permdock_request_approver_ids` for one permission: a cover limited to
+ * `permissions` counts when it lists `p_permission`. Written with
+ * `delegations`.
+ */
+export const REQUEST_APPROVER_IDS_BY_PERMISSION =
+  "permdock_request_approver_ids_by_permission";
 
 export const MANAGES_ROW = "permdock_manages_row";
 export const MANAGED_ROW_IDS_IN = "permdock_managed_row_ids_in";
@@ -29,63 +44,78 @@ export const ACCESSIBLE_ROW_IDS = "permdock_accessible_row_ids";
 
 /**
  * `permdock_request_approver_ids(p_requester, p_tenant, p_resource)`: the
- * requester's managers up the chain, at most `MAX_MANAGER_LEVELS` steps, plus
- * each delegate inside an active cover of one of them for that tenant and
- * resource. The requester is never in the set. With a self-referencing manager
- * table the row helpers follow.
+ * requester's managers up the chain, at most `DEFAULT_WALK_DEPTH` steps (the
+ * chain form's `depth`), plus each delegate inside an active cover of one of
+ * them for that tenant and resource. The requester is never in the set. With
+ * `delegations`, `permdock_request_approver_ids_by_permission` also counts a
+ * cover limited to `permissions` that lists `p_permission`. With a
+ * self-referencing manager table the row helpers follow.
  */
 export function approvalChainSql(
   ctx: RlsSqlContext,
   managers: RlsApprovalManagers,
   delegations: boolean,
+  /** Write `permdock_request_approver_ids_by_permission`; needs `delegations`. */
+  byPermissionToo = false,
 ): string {
   const edges = managerEdges(managers);
+  const chained = isManagerChained(managers) ? managers.chain : undefined;
   const user = userTypeOf(ctx);
   const tenantType = tenantTypeOf(ctx);
   const fn = qualified(ctx, REQUEST_APPROVER_IDS);
+  const byPermission = qualified(ctx, REQUEST_APPROVER_IDS_BY_PERMISSION);
   const oldArgTypes =
     edges.tenant === undefined ? user : `${user}, ${tenantType}`;
   const argTypes = delegations ? `${oldArgTypes}, text` : oldArgTypes;
-  const args = `${
+  const requesterArgs =
     edges.tenant === undefined
       ? `p_requester ${user}`
-      : `p_requester ${user}, p_tenant ${tenantType}`
-  }${delegations ? ", p_resource text default null" : ""}`;
+      : `p_requester ${user}, p_tenant ${tenantType}`;
+  const args = `${requesterArgs}${delegations ? ", p_resource text default null" : ""}`;
   const edgeTenant = (alias: string): string =>
     edges.tenant === undefined
       ? ""
       : `\n      and ${alias}.${edges.tenant} = p_tenant`;
-  // A cover counts in the request's tenant and resource only, and never one
-  // limited to permissions; without p_resource only a cover for every resource.
-  const coverScope = `${
+  const depth = String(chained?.depth ?? DEFAULT_WALK_DEPTH);
+  const chainWalk = `${qualified(ctx, CHAIN_MANAGERS)}(p_requester${edges.tenant === undefined ? "" : ", p_tenant"}, ${depth})`;
+  // A cover counts in the request's tenant and resource only; a cover limited
+  // to permissions counts when it lists the permission the caller decides, and
+  // without p_resource only a cover for every resource counts.
+  const coverScope = (permission: string | undefined): string => `${
     edges.tenant === undefined
       ? "\n    and d.tenant is null"
       : "\n    and (d.tenant is null or d.tenant::text = p_tenant::text)"
   }
-    and d.permissions is null
+    and ${coverPermissionSql("d", permission)}
     and (d.resources is null or p_resource = any (d.resources))`;
-  const covers = delegations
-    ? `
+  const coversTable = qualified(ctx, "approval_delegations");
+  const body = (permission: string | undefined, covered: boolean): string => {
+    if (chained !== undefined) {
+      const covers = covered
+        ? `
   union
   select d.delegate
-  from ${qualified(ctx, "approval_delegations")} d
+  from ${chainWalk} c
+  join ${coversTable} d on d.delegator = c.manager_id
+  where d."from" <= now()
+    and d."until" > now()
+    and d.delegate <> p_requester${coverScope(permission)}`
+        : "";
+      return `
+  select c.manager_id from ${chainWalk} c${covers}
+`;
+    }
+    const covers = covered
+      ? `
+  union
+  select d.delegate
+  from ${coversTable} d
   join up u on u.id = d.delegator
   where d."from" <= now()
     and d."until" > now()
-    and d.delegate <> p_requester${coverScope}`
-    : "";
-  const chain = `
--- approval managers: who may decide a request of p_requester, the managers up the chain and their active covers
-${delegations ? `drop function if exists ${fn}(${oldArgTypes});\n` : ""}create or replace function ${fn}(${args})
-returns setof ${user}
-language sql
-stable
-security definer
-cost 1000
-rows 10
-parallel safe
-set search_path = ''
-as $$
+    and d.delegate <> p_requester${coverScope(permission)}`
+      : "";
+    return `
   with recursive up (id, depth, path) as (
     select m.${edges.manager}, 1, array[p_requester, m.${edges.manager}]
     from ${edges.from} m
@@ -95,17 +125,65 @@ as $$
     select m.${edges.manager}, u.depth + 1, u.path || m.${edges.manager}
     from up u
     join ${edges.from} m on m.${edges.user} = u.id
-    where u.depth < ${String(MAX_MANAGER_LEVELS)}
+    where u.depth < ${String(DEFAULT_WALK_DEPTH)}
       and m.${edges.manager} is not null
       and not (m.${edges.manager} = any (u.path))${edgeTenant("m")}
   )
   select id from up where id <> p_requester${covers}
-$$;
-revoke execute on function ${fn}(${argTypes}) from public, anon;
-grant execute on function ${fn}(${argTypes}) to authenticated;
 `;
+  };
+  const write = (
+    name: string,
+    list: string,
+    types: string,
+    text: string,
+    content: string,
+    before = "",
+  ): string => `
+-- approval managers: ${text}
+${before}create or replace function ${name}(${list})
+returns setof ${user}
+language sql
+stable
+security definer
+cost 1000
+rows 10
+parallel safe
+set search_path = ''
+as $$${content}$$;
+revoke execute on function ${name}(${types}) from public, anon;
+grant execute on function ${name}(${types}) to authenticated;
+`;
+  const chain = `${write(
+    fn,
+    args,
+    argTypes,
+    "who may decide a request of p_requester, the managers up the chain and their active covers",
+    body(undefined, delegations),
+    delegations ? `drop function if exists ${fn}(${oldArgTypes});\n` : "",
+  )}${
+    delegations && byPermissionToo
+      ? write(
+          byPermission,
+          `${requesterArgs}, p_resource text, p_permission text`,
+          `${oldArgTypes}, text, text`,
+          "who may decide a request of p_requester for p_permission, the managers up the chain and their active covers that hold no permission list or list it",
+          body("p_permission", true),
+        )
+      : ""
+  }`;
   if (isManagerRows(managers)) {
     return chain + rowHelpersSql(ctx, managers);
+  }
+  if (isManagerChained(managers)) {
+    return (
+      chain +
+      rowHelpersSql(ctx, chainRows(managers.chain), {
+        levels: managers.chain.depth ?? DEFAULT_WALK_DEPTH,
+        passInactive: true,
+      }) +
+      chainedManagedUserIdsSql(ctx, managers.chain)
+    );
   }
   return managers.rows === undefined
     ? chain
@@ -116,7 +194,7 @@ grant execute on function ${fn}(${argTypes}) to authenticated;
  * The row helpers of the edge form with `rows`: the same four helpers as the
  * self-referencing form, answering in ids of `rows.table`. A row is managed
  * when its user is below the caller in the edges of the row's tenant. The walks
- * keep each step's tenant, cap at `MAX_MANAGER_LEVELS` and never revisit a
+ * keep each step's tenant, cap at `DEFAULT_WALK_DEPTH` and never revisit a
  * user, so a cycle in the edges ends them. The caller's own rows are never
  * managed by the caller.
  */
@@ -132,7 +210,7 @@ function edgeRowHelpersSql(
   const tenant =
     rows.tenant === undefined ? undefined : quoteIdent(rows.tenant);
   const me = subjectIdSql(ctx);
-  const levels = String(MAX_MANAGER_LEVELS);
+  const levels = String(DEFAULT_WALK_DEPTH);
   const tenantType = tenantTypeOf(ctx);
   const manages = qualified(ctx, MANAGES_ROW);
   const within = qualified(ctx, MANAGED_ROW_IDS_IN);
@@ -279,6 +357,15 @@ grant execute on function ${accessible}(text) to authenticated;
 function rowHelpersSql(
   ctx: RlsSqlContext,
   managers: RlsApprovalManagerRows,
+  walk: {
+    readonly levels?: number;
+    /**
+     * An inactive row passes the walk on and is neither a manager nor, as the
+     * walk starts from the caller's active rows, a stop: the chain form, as the
+     * deciders walk it. Without it an inactive row ends the walk.
+     */
+    readonly passInactive?: boolean;
+  } = {},
 ): string {
   const table = quoteQualified(managers.table);
   const id = quoteIdent(managers.id);
@@ -287,7 +374,12 @@ function rowHelpersSql(
   const tenant =
     managers.tenant === undefined ? undefined : quoteIdent(managers.tenant);
   const me = subjectIdSql(ctx);
-  const levels = String(MAX_MANAGER_LEVELS);
+  const levels = String(walk.levels ?? DEFAULT_WALK_DEPTH);
+  const passInactive = walk.passInactive === true;
+  // On the way, an inactive row is passed on in the chain form and ends the
+  // walk otherwise; the caller's own rows must always be active.
+  const stepActive = (alias: string): string =>
+    passInactive ? "" : activeRowSql(managers, alias);
   const tenantType = tenantTypeOf(ctx);
   const manages = qualified(ctx, MANAGES_ROW);
   const within = qualified(ctx, MANAGED_ROW_IDS_IN);
@@ -299,7 +391,7 @@ function rowHelpersSql(
     select r.${id}, 1, array[r.${id}]
     from ${table} m
     join ${table} r on r.${boss} = m.${id}${tenant === undefined ? "" : ` and r.${tenant} = m.${tenant}`}
-    where m.${user} = ${me}${seed}${activeRowSql(managers, "m")}${activeRowSql(managers, "r")}
+    where m.${user} = ${me}${seed}${activeRowSql(managers, "m")}${stepActive("r")}
       and r.${user} is distinct from ${me}
     union all
     select r.${id}, d.depth + 1, d.path || r.${id}
@@ -307,7 +399,7 @@ function rowHelpersSql(
     join ${table} m on m.${id} = d.id
     join ${table} r on r.${boss} = m.${id}${tenant === undefined ? "" : ` and r.${tenant} = m.${tenant}`}
     where d.depth < ${levels}
-      and not (r.${id} = any (d.path))${activeRowSql(managers, "r")}
+      and not (r.${id} = any (d.path))${stepActive("r")}
       and r.${user} is distinct from ${me}
   )
   select id from down`;
@@ -334,19 +426,19 @@ as $$
     select b.${id}, 1, array[r.${id}, b.${id}]
     from ${table} r
     join ${table} b on b.${id} = r.${boss}
-    where r.${id} = p_row${activeRowSql(managers, "b")}
+    where r.${id} = p_row${stepActive("b")}
     union all
     select b.${id}, u.depth + 1, u.path || b.${id}
     from up u
     join ${table} m on m.${id} = u.id
     join ${table} b on b.${id} = m.${boss}
     where u.depth < ${levels}
-      and not (b.${id} = any (u.path))${activeRowSql(managers, "b")}
+      and not (b.${id} = any (u.path))${stepActive("b")}
   )
   select coalesce(
     exists (
       select 1 from up u join ${table} b on b.${id} = u.id
-      where b.${user} = ${me}
+      where b.${user} = ${me}${passInactive ? activeRowSql(managers, "b") : ""}
     )
       and not exists (select 1 from ${table} r where r.${id} = p_row and r.${user} = ${me}),
     false
@@ -402,5 +494,43 @@ as $$
 $$;
 revoke execute on function ${accessible}(text) from public, anon;
 grant execute on function ${accessible}(text) to authenticated;
+`;
+}
+
+/**
+ * `permdock_managed_user_ids` of the chain form: the users of the rows below
+ * the caller's rows, as `permdock_managed_row_ids_in` walks them through rows
+ * without an account. The caller is not in the set. Written after the row
+ * helpers, which it reads.
+ */
+function chainedManagedUserIdsSql(
+  ctx: RlsSqlContext,
+  chain: RlsApprovalManagerChain,
+): string {
+  const fn = qualified(ctx, MANAGED_USER_IDS);
+  const within = qualified(ctx, MANAGED_ROW_IDS_IN);
+  const type = userTypeOf(ctx);
+  const { table, id, user, tenant } = quoteChain(chain);
+  const argType = tenant === undefined ? "" : tenantTypeOf(ctx);
+  const argument = tenant === undefined ? "" : `p_tenant ${argType}`;
+  return `
+-- approval managers: users below the caller within p_tenant, through rows without an account; the caller is not in the set, so a self-decision stays refused
+create or replace function ${fn}(${argument})
+returns setof ${type}
+language sql
+stable
+security definer
+cost 1000
+rows 50
+parallel safe
+set search_path = ''
+as $$
+  select distinct r.${user}
+  from ${within}(${tenant === undefined ? "" : "p_tenant"}) w(id)
+  join ${table} r on r.${id} = w.id
+  where r.${user} is not null
+$$;
+revoke execute on function ${fn}(${argType}) from public, anon;
+grant execute on function ${fn}(${argType}) to authenticated;
 `;
 }

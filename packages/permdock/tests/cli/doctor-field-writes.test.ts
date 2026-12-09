@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { PermDockConfig } from "../../src/cli/types.ts";
 import type { Principal } from "../../src/core/subject.ts";
 
-import { pd160 } from "../../src/cli/doctor/field-writes.ts";
+import { pd161 } from "../../src/cli/doctor/field-writes.ts";
 import { allow, deny } from "../../src/core/grant-builders.ts";
 import { resource } from "../../src/core/permission-leaf.ts";
 import { definePermissions } from "../../src/core/permissions.ts";
@@ -48,7 +48,7 @@ describe("PD161", () => {
   });
 
   function project(migration: string | undefined, rls: PermDockConfig["rls"]) {
-    const cwd = mkdtempSync(join(tmpdir(), "permdock-pd160-"));
+    const cwd = mkdtempSync(join(tmpdir(), "permdock-pd161-"));
     dirs.push(cwd);
     if (migration !== undefined) {
       mkdirSync(join(cwd, "supabase/migrations"), { recursive: true });
@@ -65,7 +65,7 @@ describe("PD161", () => {
     `create trigger "_permdock_field_writes"\n  before update on ${table}\n  for each row execute function permdock.f();\n`;
 
   it("names a table whose write grants limit a column and has no trigger", async () => {
-    const findings = await pd160(project(undefined, { fieldWrites: true }));
+    const findings = await pd161(project(undefined, { fieldWrites: true }));
     expect(findings).toMatchObject([
       {
         code: "PD161",
@@ -79,10 +79,10 @@ describe("PD161", () => {
 
   it("stays quiet once a migration creates the trigger, or without the option", async () => {
     expect(
-      await pd160(
+      await pd161(
         project(trigger(`"public"."invoice"`), { fieldWrites: true }),
       ),
     ).toStrictEqual([]);
-    expect(await pd160(project(undefined, {}))).toStrictEqual([]);
+    expect(await pd161(project(undefined, {}))).toStrictEqual([]);
   });
 });

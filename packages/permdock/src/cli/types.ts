@@ -19,6 +19,8 @@ export type {
   RlsApprovalDecider,
   RlsApprovalDeciderChain,
   RlsApprovalDeciderRequester,
+  RlsApprovalManagerChain,
+  RlsApprovalManagerChained,
   RlsApprovalManagerEdgeRows,
   RlsApprovalManagerEdges,
   RlsApprovalManagerRows,

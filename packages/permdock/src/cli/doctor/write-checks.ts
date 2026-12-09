@@ -1,7 +1,7 @@
 import type { DoctorCheck } from "./doctor.ts";
 
 import { pd064 } from "./assignments.ts";
-import { pd160 } from "./field-writes.ts";
+import { pd161 } from "./field-writes.ts";
 
 /** The checks for the triggers that guard client writes. */
 export const WRITE_CHECKS: readonly DoctorCheck[] = [
@@ -15,6 +15,6 @@ export const WRITE_CHECKS: readonly DoctorCheck[] = [
     code: "PD161",
     groups: ["rls", "fields"],
     when: (config) => config.rls?.fieldWrites === true,
-    run: pd160,
+    run: pd161,
   },
 ];
