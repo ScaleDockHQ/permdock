@@ -1,10 +1,10 @@
 {
   "src": {
-    "instantiations": 376692,
+    "instantiations": 416798,
     "maxCheckSeconds": 3
   },
   "tests": {
-    "instantiations": 1392989,
+    "instantiations": 1525062,
     "maxCheckSeconds": 8
   }
 }
