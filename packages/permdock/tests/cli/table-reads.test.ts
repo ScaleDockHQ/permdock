@@ -536,15 +536,15 @@ create function public.note_total() returns numeric language sql stable as $$ se
         tenantArgument: 0,
       },
     });
-    expect(
-      authorizationProvider({ manifest, tenantIdSets: true }).permissionFilters,
-    ).toStrictEqual({
-      "permdock.permdock_organization_has_active": { keyArgument: 0 },
-      "permdock.permitted_organization_permission_keys_active": {
-        keyArgument: 0,
-      },
-      "permdock.permitted_organization_ids": { keyArgument: 0 },
+    // The id-set helper spans the caller's tenants, so it goes to
+    // tenantIdSets, which only BS213 reads, and never to permissionFilters.
+    const provider = authorizationProvider({ manifest, tenantFilters: true });
+    expect(provider.tenantIdSets).toStrictEqual({
+      "permdock.permitted_organization_ids": { args: "text", idType: "uuid" },
     });
+    expect(Object.keys(provider.permissionFilters ?? {})).not.toContain(
+      "permdock.permitted_organization_ids",
+    );
     writeFileSync(
       path,
       JSON.stringify({

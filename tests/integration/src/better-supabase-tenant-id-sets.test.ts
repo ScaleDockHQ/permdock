@@ -58,18 +58,21 @@ create policy open_insert on public.open for insert to authenticated with check 
 create policy open_update on public.open for update to authenticated using (true) with check (true);
 `;
 
-function config(tenantIdSets: boolean): string {
+/**
+ * A config over the provider as PermDock builds it, or with its `tenantIdSets`
+ * taken out, to show what the field does.
+ */
+function config(withIdSets: boolean): string {
   return `import { defineConfig } from "better-supabase/config";
 import { readFileSync } from "node:fs";
 import { authorizationProvider } from "permdock/better-supabase";
 
+const { tenantIdSets, ...rest } = authorizationProvider({
+  manifest: readFileSync(${JSON.stringify(MANIFEST)}, "utf8"),
+});
+
 export default defineConfig({
-  auth: {
-    authorization: authorizationProvider({
-      manifest: readFileSync(${JSON.stringify(MANIFEST)}, "utf8"),
-      tenantIdSets: ${String(tenantIdSets)},
-    }),
-  },
+  auth: { authorization: ${withIdSets ? "{ ...rest, tenantIdSets }" : "rest"} },
 });
 `;
 }
@@ -97,12 +100,12 @@ describe("BS213 over PermDock's tenant id-set helper", () => {
     await database?.stop();
   });
 
-  /** The tables BS213 reports with the provider built as `tenantIdSets` says. */
-  const reported = (tenantIdSets: boolean): readonly string[] => {
+  /** The tables BS213 reports, with or without the provider's `tenantIdSets`. */
+  const reported = (withIdSets: boolean): readonly string[] => {
     if (database === undefined) {
       throw new Error("PermDock: Postgres was not started");
     }
-    writeFileSync(join(dir, "better-supabase.config.ts"), config(tenantIdSets));
+    writeFileSync(join(dir, "better-supabase.config.ts"), config(withIdSets));
     const result = spawnSync(
       BIN,
       [
@@ -135,11 +138,11 @@ describe("BS213 over PermDock's tenant id-set helper", () => {
     );
   };
 
-  it("counts a tenant column the id-set helper pins once the provider lists it", () => {
+  it("counts a tenant column the id-set helper pins, from the provider's default tenantIdSets", () => {
     expect(reported(true)).toStrictEqual(["public.open"]);
   });
 
-  it("still reports both tables without tenantIdSets", () => {
+  it("reports both tables when tenantIdSets is taken out", () => {
     expect(reported(false)).toStrictEqual(["public.pinned", "public.open"]);
   });
 

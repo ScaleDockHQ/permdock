@@ -162,7 +162,7 @@ catalog:
   "@ai-sdk/otel": 1.0.184
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.103.0
+  better-supabase: 0.104.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.9.0
   supabase: 3.5.0
@@ -222,8 +222,8 @@ catalogs:
   peers:
     "@anthropic-ai/claude-agent-sdk": ">=0.2"
     # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor is the first
-    # release that accepts every field authorizationProvider emits (decision 0094); `better-supabase-floor` aliases it.
-    better-supabase: ">=0.100.0"
+    # release that accepts every field authorizationProvider emits (decisions 0094 and 0105); `better-supabase-floor` aliases it.
+    better-supabase: ">=0.104.0"
     chat: ">=4.45.0"
     "@modelcontextprotocol/server": ">=2"
     "@napi-rs/keyring": ">=1"
@@ -278,11 +278,11 @@ engineStrict: true
 minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
-# better-supabase 0.103.0 (published 2026-12-09 01:29 UTC) is taken before its release age (decision 0103):
-# PermDock's next release ships on it, and its organizations block now guards membership identity.
-# Drop that entry after 2026-12-10 01:29 UTC.
+# better-supabase 0.104.0 (published 2026-12-09 06:46 UTC) is taken before its release age (decision 0105):
+# PermDock's next release supplies its tenantIdSets and relies on its record type action keys.
+# Drop that entry after 2026-12-10 06:46 UTC.
 minimumReleaseAgeExclude:
-  - better-supabase@0.103.0
+  - better-supabase@0.104.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated

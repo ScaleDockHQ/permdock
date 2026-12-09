@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-08
+- Amended by: [0105](./0105-better-supabase-0-104-0-floor-pin-and-release-age.md) (the floor is 0.104.0, 2026-12-09)
 - Supersedes: the floor parts of [0080](./0080-better-supabase-0-87-0-floor-and-release-age.md), [0090](./0090-better-supabase-0-99-0-pin-and-release-age.md), [0092](./0092-better-supabase-0-100-0-pin-and-release-age.md) and [0093](./0093-better-supabase-0-101-0-pin-and-release-age.md)
 
 ## Context
