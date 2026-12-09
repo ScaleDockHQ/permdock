@@ -17,6 +17,7 @@ import type { Policy } from "./policy-types.ts";
 import type { PrincipalSource } from "./principal-source.ts";
 import type { RelationCache } from "./relations.ts";
 import type { CustomRole, Subject } from "./subject.ts";
+import type { TenantAuthenticationRules } from "./tenant-authentication.ts";
 
 import { compact } from "./compact.ts";
 import {
@@ -63,6 +64,8 @@ export type InstanceEnv = {
   readonly memberships?: MembershipSource;
   /** `ApprovalPolicySource` entries, loaded once with the instance. */
   readonly approvalPolicies?: LoadedApprovalPolicies;
+  /** Each tenant's authentication rule, read from `settings` once. */
+  readonly tenantAuthentication?: TenantAuthenticationRules;
   /** The source `decideFor` loads other principals from. */
   readonly principals?: PrincipalSource;
   /** Tenant settings `decideCredential` reads when a call passes none. */

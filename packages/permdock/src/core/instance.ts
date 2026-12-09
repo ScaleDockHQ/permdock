@@ -79,6 +79,7 @@ import {
   resolveActiveTenant,
   tenantsOf,
 } from "./tenancy.ts";
+import { ungatedSubject } from "./tenant-authentication.ts";
 import { subjectInTenant, whereFromGrants } from "./where-scope.ts";
 
 /**
@@ -103,6 +104,13 @@ export function buildInstance(
   const relationCache: RelationCache = envBase.relationCache ?? new Map();
   const shared = sharedFor(envBase.shared, customLookup);
   const held = heldSlot(teamShared(shared, team), subject);
+  // A snapshot lists no grants in a tenant whose authentication rule the subject misses.
+  const snapshotSubject = ungatedSubject(
+    subject,
+    envBase.tenantAuthentication,
+    scopeList(policy.scopes),
+    nowSeconds(),
+  );
   const childEnv: InstanceEnv = {
     ...envBase,
     relationCache,
@@ -161,6 +169,9 @@ export function buildInstance(
     ...(envBase.approvalPolicies === undefined
       ? {}
       : { approvalPolicies: envBase.approvalPolicies }),
+    ...(envBase.tenantAuthentication === undefined
+      ? {}
+      : { tenantAuthentication: envBase.tenantAuthentication }),
   });
 
   const decideImpl = (
@@ -568,7 +579,7 @@ export function buildInstance(
     snapshot: ((options?: SnapshotOptions): Snapshot | Promise<string> => {
       const expanded = snapshotOf(
         policy,
-        subject,
+        snapshotSubject,
         compact<Parameters<typeof snapshotOf>[2]>({
           customRoles: envBase.customRoles,
           customGrants,
@@ -653,7 +664,7 @@ export function buildInstance(
     grantedPermissions(
       options?: GrantedPermissionsOptions,
     ): readonly Permission[] {
-      grantedSnapshot ??= snapshotOf(policy, subject, {
+      grantedSnapshot ??= snapshotOf(policy, snapshotSubject, {
         customRoles: envBase.customRoles,
         customGrants,
         omitAssignable: true,
@@ -818,7 +829,7 @@ export function buildInstance(
     withExpandedView(instance, (key) =>
       snapshotOf(
         policy,
-        subject,
+        snapshotSubject,
         compact<Parameters<typeof snapshotOf>[2]>({
           customRoles: envBase.customRoles,
           customGrants,
