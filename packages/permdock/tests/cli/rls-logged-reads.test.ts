@@ -179,7 +179,7 @@ function memoryFiles(entries: Readonly<Record<string, string>>): DoctorFiles {
   };
 }
 
-describe("PD160: a select policy on a resource that logs reads", () => {
+describe("PD162: a select policy on a resource that logs reads", () => {
   const policy = policyWith([allow(permissions.care_plan.read)]);
 
   it("flags a client select policy a migration adds, and clears it when a later migration drops it", async () => {
@@ -198,8 +198,8 @@ create policy notes_read on public.note for select to authenticated using (true)
     expect(
       findings.map((finding) => [finding.code, finding.target]),
     ).toStrictEqual([
-      ["PD160", "public.care_plans:care_plans_open"],
-      ["PD160", "public.care_plans:care_plans_staff"],
+      ["PD162", "public.care_plans:care_plans_open"],
+      ["PD162", "public.care_plans:care_plans_staff"],
     ]);
     const dropped = await pd160({
       cwd: "/repo",

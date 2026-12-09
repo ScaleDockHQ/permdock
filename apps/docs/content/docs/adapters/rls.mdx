@@ -362,7 +362,7 @@ rls: {
 - **`review`**: holders of this permission key in a tenant read that tenant's rows through `permitted_<root>_ids_by_permission`; without scopes, holders read every row. Unset, no client role reads the table.
 - **`retain`**: writes `permdock_read_audit_prune()`, executable by the owner only, which deletes rows older than the interval. Schedule it with `pg_cron`: `select cron.schedule('permdock-read-audit', '17 3 * * *', 'select permdock.permdock_read_audit_prune()')`.
 
-`permdock rls verify --db-url-stdin` checks a fixture on a logged resource through the function: under the fixture's `purpose` (or the first declared one), the function must return the row exactly when `permitted_<resource>_rows` holds it and `can()` grants it in process, and a difference is a `read-parity` finding. `permdock doctor` PD160 fails for a `select` policy a migration adds on the table.
+`permdock rls verify --db-url-stdin` checks a fixture on a logged resource through the function: under the fixture's `purpose` (or the first declared one), the function must return the row exactly when `permitted_<resource>_rows` holds it and `can()` grants it in process, and a difference is a `read-parity` finding. `permdock doctor` PD162 fails for a `select` policy a migration adds on the table.
 
 ## Closure table
 

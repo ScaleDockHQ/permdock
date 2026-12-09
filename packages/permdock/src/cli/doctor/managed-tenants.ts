@@ -413,7 +413,7 @@ export async function pd156(
 const CLIENT_ROLES = new Set(["authenticated", "anon", "public"]);
 
 /**
- * PD160: a migration adds a permissive `select` (or `all`) policy for a client
+ * PD162: a migration adds a permissive `select` (or `all`) policy for a client
  * role on the table of a resource that logs reads. Such a policy opens a read
  * path that `permdock_read_<resource>` never logs.
  */
@@ -487,7 +487,7 @@ export async function pd160(
     }
   }
   return [...active.values()].map((hit) => ({
-    code: "PD160",
+    code: "PD162",
     severity: "error" as const,
     target: `${hit.table}:${hit.name}`,
     message: `policy ${hit.name} on ${hit.table} (${hit.file}:${String(hit.line)}) lets a client role select rows of ${hit.resource}, which logs reads: those reads never reach ${loggedReadFunction(hit.resource)} and leave no audit row`,
