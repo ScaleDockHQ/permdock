@@ -54,7 +54,7 @@ export async function pd123(
           severity: "warning",
           message:
             "the installed better-supabase has no listActions in better-supabase/sql, so PermDock cannot list the actions its blocks, record types, buckets and topics check",
-          fix: "install better-supabase 0.100.0 or later, PermDock's supported floor",
+          fix: "install better-supabase 0.104.0 or later, PermDock's supported floor",
         },
       ];
     }

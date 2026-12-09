@@ -195,7 +195,6 @@ const everyField = {
   widened: true,
   sharedFunctions: true,
   tenantFilters: true,
-  tenantIdSets: true,
   roleIn: true,
   portalSubjects: true,
   personas: "roles",
@@ -232,18 +231,19 @@ const sources = readdirSync(SOURCE)
   }));
 
 describe("better-supabase peer floor", () => {
-  it("declares a 0.100 floor and installs it as better-supabase-floor", () => {
-    expect(peerFloor()).toBe("0.100.0");
+  it("declares a 0.104 floor and installs it as better-supabase-floor", () => {
+    expect(peerFloor()).toBe("0.104.0");
     const floor: unknown = JSON.parse(
       readFileSync(path.join(floorRoot(), "package.json"), "utf8"),
     );
     expect(floor).toMatchObject({ version: peerFloor() });
   });
 
-  it("emits idsReaching and versions.bump, the fields that set the floor", () => {
+  it("emits tenantIdSets, the field that sets the floor", () => {
     const [, provider] = providers[0];
     expect(provider.functions).toHaveProperty("idsReaching");
     expect(provider.versions).toHaveProperty("bump");
+    expect(provider.tenantIdSets).toBeDefined();
   });
 
   it.each(["better-supabase-floor", "better-supabase"])(
