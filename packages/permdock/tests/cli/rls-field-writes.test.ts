@@ -39,14 +39,16 @@ function appCopy(rls?: Record<string, unknown>): string {
 
 async function generate(
   cwd: string,
+  flags: readonly string[] = [],
 ): Promise<{
   readonly code: number;
   readonly sql: string;
   readonly out: string;
 }> {
-  const result = await rlsGenerate(["--target", "sql", "--out", "rls.sql"], {
-    cwd,
-  });
+  const result = await rlsGenerate(
+    ["--target", "sql", "--out", "rls.sql", ...flags],
+    { cwd },
+  );
   let sql = "";
   try {
     sql = readFileSync(join(cwd, "rls.sql"), "utf8");
@@ -143,13 +145,40 @@ describe("rls.fieldWrites", () => {
     expect(on.sql).not.toContain("deny_invoice_update");
   });
 
+  it("turns the triggers on with --field-writes when the config leaves rls.fieldWrites unset", async () => {
+    const tables = { employee: "employees", invoice: "invoice" };
+    const off = await generate(appCopy({ tables }));
+    const on = await generate(appCopy({ tables }), ["--field-writes"]);
+    expect(off.code).toBe(0);
+    expect(on.code).toBe(0);
+    expect(off.sql).not.toContain("_permdock_field_writes");
+    expect(on.sql).toContain(
+      'create trigger "_permdock_field_writes"\n  before update on "public"."employees"',
+    );
+  });
+
   it("tells an insert a client value from the column default", async () => {
     const { sql } = await generate(appCopy());
     expect(sql).toContain(
       'create or replace function "permdock".permdock_column_default(p_table regclass, p_column text)',
     );
     expect(sql).toContain(
-      `(v_new -> 'docstatus') is distinct from "permdock".permdock_column_default(tg_relid, 'docstatus')`,
+      `"permdock".permdock_column_written(tg_relid, 'docstatus', v_new -> 'docstatus')`,
+    );
+    expect(sql).toContain(
+      "security definer\nset search_path = ''\nas $$\ndeclare\n  v_sequence text := pg_catalog.pg_get_serial_sequence(p_table::text, p_column);",
+    );
+  });
+
+  it("gives a refused insert a fresh default where a volatile default hides the client value", async () => {
+    const { sql } = await generate(appCopy());
+    const invoice = functionOf(sql, "permdock_invoice_field_writes");
+    expect(invoice).toContain(
+      `if (v_written -> 'docstatus') = 'null'::jsonb then
+          new := jsonb_populate_record(new, jsonb_build_object('docstatus', "permdock".permdock_column_default(tg_relid, 'docstatus')));`,
+    );
+    expect(invoice).toContain(
+      "v_column := case when (v_written ->> 'docstatus')::boolean then 'docstatus'",
     );
   });
 

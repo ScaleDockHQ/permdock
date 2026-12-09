@@ -2,7 +2,7 @@ import { allow, authenticated, definePolicy, deny, role } from "permdock";
 
 import { permissions } from "./permissions.ts";
 
-const { invoice, employee } = permissions;
+const { invoice, employee, note } = permissions;
 
 export const policy = definePolicy(permissions, {
   roles: [
@@ -34,6 +34,8 @@ export const policy = definePolicy(permissions, {
         allow(invoice.create, {
           fields: ["id", "orgId", "title", "amount", "lines"],
         }),
+        allow(note.read),
+        allow(note.create, { fields: ["orgId", "body"] }),
       ],
       { on: "tenant" },
     ),

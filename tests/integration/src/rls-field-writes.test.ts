@@ -83,6 +83,15 @@ insert into public.invoice values
   ('draft', 'acme', 0, 'Draft', 10, 'a', null),
   ('sent', 'acme', 1, 'Sent', 20, 'b', null),
   ('theirs', 'globex', 1, 'Theirs', 30, 'c', null);
+create table public.notes (
+  seq bigint generated always as identity primary key,
+  id uuid not null default gen_random_uuid(),
+  "orgId" text not null,
+  body text not null,
+  ticket serial not null,
+  "stampedAt" timestamptz not null default clock_timestamp()
+);
+grant usage on sequence public.notes_ticket_seq to authenticated;
 -- A block RPC that recomputes totals with owner rights, past RLS and the trigger.
 create function public.recompute_invoice(p_id text) returns void
 language sql security definer set search_path = ''
@@ -139,7 +148,7 @@ function configFor(shape: Shape): string {
       rls: {
         dialect: shape.dialect,
         scopeTypes: { tenant: "text" },
-        tables: { employee: "employees", invoice: "invoice" },
+        tables: { employee: "employees", invoice: "invoice", note: "notes" },
         fields: "views",
         revokeColumns: shape.revoke,
         fieldWrites: true,
@@ -513,6 +522,51 @@ describe("rls generate fieldWrites (supabase, neon, guc)", () => {
         code: "42501",
         column: "paymentReference",
       });
+    });
+
+    it("lets an insert keep the values an identity, a serial and volatile defaults fill in", async () => {
+      const ok = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes ("orgId", body) values ('acme', 'a'), ('acme', 'b') returning seq, ticket`,
+      );
+      expect(ok.code).toBeUndefined();
+      expect(ok.rowCount).toBe(2);
+    });
+
+    it("refuses a client value in a sequence column and replaces one a volatile default hides", async () => {
+      const ticket = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes ("orgId", body, ticket) values ('acme', 'a', 999)`,
+      );
+      expect(ticket).toMatchObject({
+        code: "42501",
+        hint: "field-not-writable",
+        column: "ticket",
+      });
+      const seq = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes (seq, "orgId", body) overriding system value values (999, 'acme', 'a')`,
+      );
+      expect(seq).toMatchObject({ code: "42501", column: "seq" });
+      const chosen = "00000000-0000-4000-8000-00000000abcd";
+      const id = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes (id, "orgId", body, "stampedAt") values ($1, 'acme', 'a', '2000-01-01T00:00:00Z') returning id, "stampedAt"`,
+        [chosen],
+      );
+      expect(id.code).toBeUndefined();
+      expect(id.rows[0]?.["id"]).not.toBe(chosen);
+      expect(
+        new Date(String(id.rows[0]?.["stampedAt"])).getUTCFullYear(),
+      ).not.toBe(2000);
     });
 
     it("leaves writes by the table owner alone", async () => {
