@@ -507,6 +507,11 @@ export type Grant = {
    */
   readonly level?: string;
   /**
+   * Set on a custom-role grant narrowed by a qualifier value
+   * (`CustomRoleGrant.qualifier`).
+   */
+  readonly qualifier?: string;
+  /**
    * The permission key the subject must also hold, through a role, on the row's
    * scope instance or globally.
    */
@@ -622,6 +627,11 @@ export type Policy<
   /** Resources declared with `orderedLevels: true`, sorted; absent when none. */
   readonly orderedLevels?: readonly string[];
   /**
+   * Resource name to its qualifier field (`resource(…, { qualifier })`); absent
+   * when none is declared.
+   */
+  readonly qualifiers?: PolicyQualifiers;
+  /**
    * Coarse OAuth scopes in declaration order; absent when the policy declares
    * none.
    */
@@ -683,6 +693,9 @@ export type BundleMemo = {
 export type GrantCondition<T, K extends PermissionKind> = K extends "collection"
   ? Omit<GrantOptions<T>, "where" | "fields"> | ClosureGrantFn<T>
   : GrantOptions<T> | ClosureGrantFn<T>;
+
+/** Resource name to the field its qualifier narrows on. */
+export type PolicyQualifiers = Readonly<Record<string, string>>;
 
 /** Resource name to level name to its normalised condition. */
 export type PolicyLevels = Readonly<

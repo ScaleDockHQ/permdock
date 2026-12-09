@@ -39,6 +39,7 @@ import type { Operation } from "./operations.ts";
 import type { Permission, ResourceNode, RowOf } from "./permission-types.ts";
 import type { Policy, PolicyVocabulary } from "./policy-types.ts";
 import type { PrincipalSource } from "./principal-source.ts";
+import type { QualifierSource } from "./qualifiers.ts";
 import type { Scope } from "./scopes.ts";
 import type { Snapshot, SnapshotTenants } from "./snapshot-types.ts";
 import type {
@@ -59,6 +60,7 @@ import { compact } from "./compact.ts";
 import { indexCustomRoles } from "./custom-roles.ts";
 import { buildInstance } from "./instance.ts";
 import { asMembershipSource } from "./memberships.ts";
+import { loadQualifiers } from "./qualifiers.ts";
 import { resolveSubject } from "./resolve-subject.ts";
 import {
   assignableNamesFor,
@@ -663,6 +665,12 @@ export type PermDockOptions = {
   };
   readonly customRoles?: CustomRoleSource | CustomRoleSourceFactory;
   /**
+   * The known values of qualified resources (`resource(…, { qualifier })`),
+   * such as the object types each tenant defined. A custom-role grant whose
+   * `qualifier` it does not know grants nothing (`unknown-qualifier`).
+   */
+  readonly qualifiers?: QualifierSource;
+  /**
    * Plans and seats from billing, merged into `principal.plans` for the active
    * tenant.
    */
@@ -737,6 +745,14 @@ function instantiate(
   );
   const assignable = assignableNamesFor(roleSource, roleOwners, auth);
   const approvals = options.approvalPolicies?.load(policy, tenants, auth);
+  const checked = (
+    loaded: readonly CustomRole[] | Promise<readonly CustomRole[]>,
+  ): readonly CustomRole[] | Promise<readonly CustomRole[]> =>
+    isThenable(loaded)
+      ? loaded.then((roles) =>
+          loadQualifiers(policy, roles, options.qualifiers, auth),
+        )
+      : loadQualifiers(policy, loaded, options.qualifiers, auth);
   const build = (
     roles: readonly CustomRole[],
     names: ReadonlyMap<string, readonly string[]> | undefined,
@@ -750,6 +766,13 @@ function instantiate(
         cause: `unknown-level: ${entry.role} grants ${entry.permission} at '${entry.level}', which its resource does not declare`,
       });
     }
+    for (const entry of customLookup.unknownQualifiers) {
+      auth.push({
+        reason: "schema",
+        source: "customRoles",
+        cause: `unknown-qualifier: ${entry.role} grants ${entry.permission} for '${entry.qualifier}', which is not a known qualifier`,
+      });
+    }
     return buildInstance(
       policy,
       subject,
@@ -761,6 +784,7 @@ function instantiate(
         limitCache: new Map<string, number>(),
         simulated: false,
         roleSource,
+        qualifierSource: options.qualifiers,
         assignable: names,
         queuedAuth: auth,
         queuedErrors: errors,
@@ -782,6 +806,7 @@ function instantiate(
               intent: options.intent,
               memberships: options.memberships,
               customRoles: options.customRoles,
+              qualifiers: options.qualifiers,
               entitlements: options.entitlements,
               limits: options.limits,
               policies: options.policies,
@@ -797,11 +822,15 @@ function instantiate(
     isThenable(assignable) ||
     isThenable(approvals)
   ) {
-    return Promise.all([customRoles, assignable, approvals]).then(
+    return Promise.all([checked(customRoles), assignable, approvals]).then(
       ([roles, names, loaded]) => build(roles, names, loaded),
     );
   }
-  return build(customRoles, assignable, approvals);
+  const roles = checked(customRoles);
+  if (isThenable(roles)) {
+    return roles.then((loaded) => build(loaded, assignable, approvals));
+  }
+  return build(roles, assignable, approvals);
 }
 
 function create<

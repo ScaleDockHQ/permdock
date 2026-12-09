@@ -9,6 +9,7 @@ import type {
   Policy,
   PolicyIndex,
   PolicyLevels,
+  PolicyQualifiers,
   PolicyVocabulary,
   RoleBinding,
   SeparationConflict,
@@ -134,6 +135,29 @@ function normalizeLevels(
     out[node.name] = levels;
   }
   return Object.keys(out).length === 0 ? undefined : freezeDeep(out);
+}
+
+function normalizeQualifiers(
+  resources: ReadonlyMap<string, ResourceNode>,
+): PolicyQualifiers | undefined {
+  const out: Record<string, string> = {};
+  for (const node of resources.values()) {
+    if (node.qualifier !== undefined) {
+      out[node.name] = node.qualifier.field;
+    }
+  }
+  return Object.keys(out).length === 0 ? undefined : Object.freeze(out);
+}
+
+/** The field `resource`'s qualifier narrows on, if it declares one. */
+export function qualifierField(
+  policy: Pick<Policy, "qualifiers">,
+  resource: string,
+): string | undefined {
+  const qualifiers = policy.qualifiers;
+  return qualifiers !== undefined && Object.hasOwn(qualifiers, resource)
+    ? qualifiers[resource]
+    : undefined;
 }
 
 /** Declared levels of `resource` with their conditions, in declaration order. */
@@ -304,11 +328,12 @@ export function definePolicy<
     .filter((node) => node.orderedLevels === true)
     .map((node) => node.name)
     .toSorted(byCodePoint);
+  const qualifiers = normalizeQualifiers(resources);
   const oauthScopes = normalizeOAuthScopes(options.oauthScopes, tree);
   const fingerprint = sha256Digest(
     oauthScopes.length === 0
-      ? canonicalPolicy(grants, delegations, levels, orderedLevels)
-      : `${canonicalPolicy(grants, delegations, levels, orderedLevels)}\noauthScopes:${canonicalJson(oauthScopes)}`,
+      ? canonicalPolicy(grants, delegations, levels, orderedLevels, qualifiers)
+      : `${canonicalPolicy(grants, delegations, levels, orderedLevels, qualifiers)}\noauthScopes:${canonicalJson(oauthScopes)}`,
   );
   const hostable = [
     ...new Set(
@@ -346,6 +371,7 @@ export function definePolicy<
     delegations: delegations.length === 0 ? undefined : delegations,
     levels,
     orderedLevels: orderedLevels.length === 0 ? undefined : orderedLevels,
+    qualifiers,
     oauthScopes: oauthScopes.length === 0 ? undefined : oauthScopes,
     index: indexPolicy(roles, grants, vocabulary),
   }) as Policy<TUser, TPrincipal, VocabularyFromInput<Input>, S>;

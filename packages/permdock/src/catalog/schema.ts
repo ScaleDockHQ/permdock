@@ -173,6 +173,7 @@ export const catalogSchema: CatalogSchemaNode = freezeDeep({
           renamedFrom: strings,
           levels: strings,
           orderedLevels: { const: true },
+          qualifier: { type: "string" },
           hostable: { const: true },
           answers: strings,
           rowConditions: { type: "boolean" },

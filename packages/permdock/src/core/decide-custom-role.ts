@@ -5,6 +5,7 @@ import type {
 } from "./custom-roles.ts";
 import type { Denial } from "./decision.ts";
 import type { InstanceHandle } from "./internals.ts";
+import type { QualifierCheck } from "./qualifiers.ts";
 import type { CustomRole } from "./subject.ts";
 
 import { isReadonlyArray, isRecord } from "./compact.ts";
@@ -57,6 +58,15 @@ function wellFormed(role: unknown): role is CustomRole {
   );
 }
 
+export type DecideCustomRoleOptions = {
+  /**
+   * Which qualifier values exist, such as the tenant's object types; without it
+   * a qualified grant is dropped as `unknown-qualifier` and the role is denied
+   * with `validation`.
+   */
+  readonly qualifiers?: QualifierCheck;
+};
+
 /** The own allows that name a level, as `key@level`. */
 function leveledAllows(
   role: CustomRole,
@@ -94,6 +104,7 @@ function leveledAllows(
 export function decideCustomRole(
   permdock: InstanceHandle,
   role: CustomRole,
+  options: DecideCustomRoleOptions = {},
 ): CustomRoleDecision {
   const name =
     isRecord(role) && typeof role.name === "string" ? role.name : null;
@@ -132,6 +143,9 @@ export function decideCustomRole(
   }
   const validation = validateCustomRole(policy, role, {
     shared: internals.env.customRoles.filter(isSharedCustomRole),
+    ...(options.qualifiers === undefined
+      ? {}
+      : { qualifiers: options.qualifiers }),
   });
   if (!validation.ok) {
     return denied("validation", { dropped: validation.dropped });

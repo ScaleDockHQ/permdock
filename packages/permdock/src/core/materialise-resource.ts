@@ -7,6 +7,7 @@ import type {
   ResourceLevel,
   ResourceLink,
   ResourceNode,
+  ResourceQualifier,
   ResourceRelation,
 } from "./permission-types.ts";
 
@@ -39,6 +40,42 @@ type BuildContext = {
   readonly former: ReadonlyMap<string, readonly string[]>;
   readonly x: PermissionsOptions<unknown, unknown>["x"];
 };
+
+/**
+ * The checked `qualifier` option: a field name on a resource with instance
+ * actions and no levels, since a stored entry carries one `@` suffix.
+ */
+function qualifierOf(
+  name: string,
+  option: unknown,
+  instanceActions: number,
+  levels: number,
+): ResourceQualifier | undefined {
+  if (option === undefined) {
+    return undefined;
+  }
+  const field =
+    option !== null && typeof option === "object" && "field" in option
+      ? option.field
+      : undefined;
+  if (typeof field !== "string" || field === "") {
+    throw new Error(
+      `PermDock: qualifier on '${name}' must be { field: string }`,
+    );
+  }
+  assertSafeKey(field, "qualifier field");
+  if (instanceActions === 0) {
+    throw new Error(
+      `PermDock: resource '${name}' declares a qualifier but no instance actions`,
+    );
+  }
+  if (levels > 0) {
+    throw new Error(
+      `PermDock: resource '${name}' declares both levels and a qualifier; a stored entry carries one of them`,
+    );
+  }
+  return Object.freeze({ field });
+}
 
 function materialiseResource(
   init: ResourceInit,
@@ -207,6 +244,12 @@ function materialiseResource(
       `PermDock: resource '${name}' sets orderedLevels with fewer than two levels`,
     );
   }
+  const qualifier = qualifierOf(
+    name,
+    init.options.qualifier,
+    instanceSet.size,
+    Object.keys(levels).length,
+  );
   const meta = resourceMetaFor(name, init.options.meta, build.x?.resource);
   const resourceNode: ResourceNode = Object.freeze({
     ...(meta === undefined ? {} : { meta }),
@@ -228,6 +271,7 @@ function materialiseResource(
     collectionActions: collectionSet,
     levels: Object.freeze(levels),
     ...(ordered === true ? { orderedLevels: true as const } : {}),
+    ...(qualifier === undefined ? {} : { qualifier }),
   });
   assertIncludes(resourceNode);
   registry.set(name, resourceNode);

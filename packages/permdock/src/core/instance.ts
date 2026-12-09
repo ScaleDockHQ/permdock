@@ -100,6 +100,7 @@ export function buildInstance(
     envBase.customLookup ?? indexCustomRoles(policy, envBase.customRoles);
   const customGrants = customLookup.grants;
   const unknownLevels = customLookup.unknownLevels;
+  const unknownQualifiers = customLookup.unknownQualifiers;
   const relationCache: RelationCache = envBase.relationCache ?? new Map();
   const shared = sharedFor(envBase.shared, customLookup);
   const held = heldSlot(teamShared(shared, team), subject);
@@ -192,7 +193,10 @@ export function buildInstance(
     const named = unknownLevels.filter(
       (entry) => entry.permission === permission.key,
     );
-    return named.length === 0
+    const qualified = unknownQualifiers.filter(
+      (entry) => entry.permission === permission.key,
+    );
+    return named.length === 0 && qualified.length === 0
       ? explained
       : {
           ...explained,
@@ -206,6 +210,13 @@ export function buildInstance(
                 effect: "allow",
                 why: "unknown-level",
                 level: entry.level,
+              })),
+              ...qualified.map((entry): TraceSkip => ({
+                role: entry.role,
+                permission: entry.permission,
+                effect: "allow",
+                why: "unknown-qualifier",
+                qualifier: entry.qualifier,
               })),
             ],
           },

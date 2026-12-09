@@ -156,6 +156,7 @@ export type TraceSkipReason =
   | "role"
   | "validity"
   | "unknown-level"
+  | "unknown-qualifier"
   | "break-glass-inactive";
 
 export type TraceSkip = {
@@ -168,6 +169,8 @@ export type TraceSkip = {
    * `unknown-level`.
    */
   readonly level?: string;
+  /** The qualifier value that was not known, for `unknown-qualifier`. */
+  readonly qualifier?: string;
 };
 
 /**

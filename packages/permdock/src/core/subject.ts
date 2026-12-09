@@ -103,6 +103,12 @@ export type CustomRoleGrant = {
    * allows only.
    */
   readonly level?: string;
+  /**
+   * A value of the resource's qualifier field (`resource(…, { qualifier })`),
+   * such as an object type: the grant reaches only rows whose field equals it.
+   * Allows only; checked against the `QualifierSource`.
+   */
+  readonly qualifier?: string;
 };
 
 type CustomRoleBody = {
