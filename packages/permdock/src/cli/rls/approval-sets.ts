@@ -36,7 +36,11 @@ export function approvalSetsSql(
   const me = subjectIdSql(ctx);
   const user = userTypeOf(ctx);
   const approvers = qualified(ctx, APPROVER_FOR_IDS);
-  const cover = (tenant: string, resource: string): string => `
+  const cover = (
+    tenant: string,
+    resource: string,
+    permission = "d.permissions is null",
+  ): string => `
   union
   select d.delegator
   from ${qualified(ctx, "approval_delegations")} d
@@ -45,7 +49,7 @@ export function approvalSetsSql(
     and d."until" > now()
     and d.delegator <> ${me}
     and ${tenant}
-    and d.permissions is null
+    and ${permission}
     and ${resource}`;
   const covers = options.delegations
     ? cover("d.tenant is null", "d.resources is null")
@@ -74,6 +78,27 @@ as $$
 $$;
 revoke execute on function ${approvers}(text, text) from public, anon;
 grant execute on function ${approvers}(text, text) to authenticated;
+
+-- approvers in a tenant, for a resource and a permission: as above, plus each delegator whose cover lists p_permission
+create or replace function ${approvers}(p_tenant text, p_resource text, p_permission text)
+returns setof ${user}
+language sql
+stable
+security definer
+cost 100
+rows 5
+parallel safe
+set search_path = ''
+as $$
+  select ${me}
+  where ${me} is not null${cover(
+    "(d.tenant is null or d.tenant::text = p_tenant)",
+    "(d.resources is null or p_resource = any (d.resources))",
+    "(d.permissions is null or p_permission = any (d.permissions))",
+  )}
+$$;
+revoke execute on function ${approvers}(text, text, text) from public, anon;
+grant execute on function ${approvers}(text, text, text) to authenticated;
 `
     : "";
   const managed =
