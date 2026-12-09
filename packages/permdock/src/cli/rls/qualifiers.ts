@@ -70,7 +70,7 @@ export function qualifiedAccessSql(
  * `p_allow` without the qualified entries (`<qualified key>@<value>`), which
  * the qualified arm of `permdock_custom_keys` resolves instead.
  */
-export function unqualifiedAllowSql(
+function unqualifiedAllowSql(
   ctx: RlsSqlContext,
   current: (expr: string) => string,
 ): string {
@@ -84,7 +84,7 @@ export function unqualifiedAllowSql(
  * key>@<value>`, and its ceiling denies as they are, unless an own deny removes
  * the permission or an include already grants it, as `resolveCustomRole` does.
  */
-export function qualifiedKeysArmSql(
+function qualifiedKeysArmSql(
   ctx: RlsSqlContext,
   current: (expr: string) => string,
 ): string {

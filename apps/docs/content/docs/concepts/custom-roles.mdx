@@ -1,6 +1,6 @@
 ---
 title: Custom roles
-description: Tenant-defined and shared roles composed from declared roles and single permissions, bounded by a ceiling of assignable declared roles; how grants inherit declared conditions, how levels narrow them, how denies subtract, what assignableRoles and assignablePermissions return, how snapshots carry the result, and a matrix-editor recipe.
+description: Tenant-defined and shared roles composed from declared roles and single permissions, bounded by a ceiling of assignable declared roles; how grants inherit declared conditions, how levels and qualifiers narrow them, how denies subtract, what assignableRoles and assignablePermissions return, how snapshots carry the result, and a matrix-editor recipe.
 ---
 
 A custom role is a role a tenant admin defines at runtime. It is data from a `CustomRoleSource`, never code, and it can only reach what the code already declared: every permission it grants is bounded by a **ceiling** built from the declared roles marked `assignable`.
@@ -14,7 +14,12 @@ type CustomRole = {
   team?: string; // input only: scope = the second scope, id = this team
   name: string; // unique within the tenant; a declared, then a shared role name wins
   includes?: string[]; // declared roles to start from
-  grants?: { permission: string; effect?: "allow" | "deny"; level?: string }[]; // declared permission keys
+  grants?: {
+    permission: string; // a declared permission key
+    effect?: "allow" | "deny";
+    level?: string; // a level the resource declares
+    qualifier?: string; // a value of the resource's qualifier field
+  }[];
   meta?: RoleMeta; // { title?, description?, audience?, x?, ... }
 };
 ```
@@ -92,7 +97,7 @@ const billingContact: CustomRole = {
 3. Remove every permission named by an own `deny`, whether it came from an include or an own allow.
 4. Re-target the result to the custom role: each grant keeps its permission, `where`, `check`, `approval`, `limit` and `fields`, and its grantee becomes the custom role in its scope. Other grantee items, such as a plan gate, stay.
 
-A custom-role grant never carries a condition or an approval of its own; a [level](#levels) picks one of the conditions the code declares. Where the permission exists on an included role, it inherits that role's condition; otherwise it inherits the condition of each assignable declared grant of that permission, OR-ed like any allows. An own allow of `post.update`, where `editor` allows it on the author's own posts and `admin` allows it on any post, therefore reaches any post, exactly as far as the ceiling does. To keep "own posts only", include `editor` instead, or pick a level.
+A custom-role grant never carries a condition or an approval of its own; a [level](#levels) picks one of the conditions the code declares, and a [qualifier](#qualifiers) narrows to one value of a field the code declares. Where the permission exists on an included role, it inherits that role's condition; otherwise it inherits the condition of each assignable declared grant of that permission, OR-ed like any allows. An own allow of `post.update`, where `editor` allows it on the author's own posts and `admin` allows it on any post, therefore reaches any post, exactly as far as the ceiling does. To keep "own posts only", include `editor` instead, or pick a level.
 
 Deny overrides allow inside the role: an own deny removes the permission even when an include or an own allow grants it, and the declared denies of the source roles keep applying (a `billing` deny on refunds above 1000 still denies them through a custom role that allows `invoice.refund`). An own deny subtracts from this custom role only. It is not a policy `deny`, so it does not take away a grant the member holds through another role. Deny the permission in code when it must win across roles.
 
@@ -153,26 +158,65 @@ const permissions = definePermissions({
 
 A subject that holds `job.update` at `team` may hand out `job.update` at `team` or `own`, and not at `all`; `assignableLevels(permissions.job.update)` answers `["own", "team"]`. Without `orderedLevels`, it answers `["team"]`.
 
+### Qualifiers
+
+A resource may declare a qualifier: the field that holds a data-defined record type, such as `objectType` on one generic table of tenant-defined objects. A custom-role grant then carries `qualifier: "<value>"`, which ANDs `<field> = <value>` into the ceiling grant it inherits, as a level ANDs its condition. The permission stays a code reference; only the narrowing value is data, so a tenant that defines a "horse" type gets its own access rules without a code change.
+
+```ts
+const permissions = definePermissions({
+  customRecord: resource({
+    id: "id",
+    actions: ["read", "update"],
+    relations: { org: { field: "orgId", memberOf: "tenant" } },
+    qualifier: { field: "objectType" },
+  }),
+});
+
+const horseKeeper: CustomRole = {
+  tenant: "o_acme",
+  name: "horse-keeper",
+  grants: [
+    { permission: "customRecord.read", qualifier: "horse" },
+    { permission: "customRecord.update", qualifier: "horse" },
+  ],
+};
+
+const permdock = await getPermDock(policy, user, {
+  customRoles: customRoleSource({ rolesFor: readRoles }),
+  qualifiers: { known: ({ tenant, values }) => objectTypesIn(tenant, values) },
+});
+```
+
+- The `qualifiers` option takes a `QualifierSource`: `known({ resource, tenant, values })` answers the values among `values` that exist, such as the object types the tenant defined. `getPermDock` asks once per resource and tenant for the values its custom roles name; a shared or platform role is asked with no tenant. `memoryQualifierSource({ customRecord: { o_acme: ["horse"] } })` is the in-process default, and `testQualifierSource` from `permdock/testing` checks an implementation ([extension interfaces](/docs/concepts/extension-interfaces#qualifiersource)).
+- A value the source does not return, a source that throws or rejects (`on('auth')` with `source-threw` and source `qualifiers`), or no `qualifiers` option at all drops the grant as `unknown-qualifier`: it reaches nothing. Only that grant goes. A deleted object type must not take away the role's other permissions, so an unknown value is not an unknown level, which removes the permission.
+- A qualifier on a resource that declares none, or on a collection action, is `unknown-qualifier` too, and removes the permission, as an unknown level does. A qualifier on a deny, or beside a level, is `condition-not-allowed`.
+- A value matches `^[A-Za-z0-9][A-Za-z0-9_.:-]{0,127}$`: a slug or an id, never `@`. Several allows of one permission with different qualifiers are OR-ed, and an allow without one reaches every value. An include that grants the permission wins over a qualified own allow, as it does over a leveled one.
+- A resource with a qualifier needs instance actions and declares no `levels`: a stored entry carries one `@` suffix. The instance reports a dropped value with reason `schema` and a cause starting `unknown-qualifier` on `on('auth')`, and `explain()` lists the grant in `trace.skipped` with `why: 'unknown-qualifier'` and the `qualifier`.
+- The pure helpers (`resolveCustomRole`, `validateCustomRole`, `parseCustomRoleEntry`, `decideCustomRole`, `snapshotFor`, `customRoleRecord`) take `qualifiers`, a `(resource, value, tenant) => boolean` check; without it every qualified grant is unknown, so a pure call never trusts a value it was not told about.
+- Handing out a qualified grant needs the permission unqualified, or `meta.manageRoles`. A subject that holds `customRecord.read` only at `horse` hands out nothing of `customRecord.read`: `assignablePermissions` leaves it out, so it cannot give `wedding` either.
+- `permdock catalog` lists the field as `qualifier` on each instance permission of the resource, and `permdock diff` reports a removed or changed qualifier as breaking (`qualifier-removed`).
+
 ### Dropped entries
 
 Nothing that fails resolution widens a role. `dropped` names each entry that was left out:
 
-| Reason                  | Meaning                                                                                                                                                                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `unknown-permission`    | The key is not a declared permission                                                                                                                                                                      |
-| `outside-ceiling`       | The permission is declared but no assignable declared role of the scope allows it                                                                                                                         |
-| `condition-not-allowed` | The entry carries a field other than `permission`, `effect` and `level` (a `where`, an `approval`, a `limit`), an unknown `effect`, or a `level` on a deny. The permission is still removed, as if denied |
-| `unknown-level`         | The `level` is not declared on the permission's resource, or the permission is a collection action. Reported with `level`; the permission is removed, as if denied                                        |
-| `unknown-role`          | An `includes` entry names no declared role; reported as `{ role, reason }`                                                                                                                                |
-| `name-taken`            | A tenant custom role uses the name of a shared role passed to `validateCustomRole` as `shared`; reported as `{ role, reason }` and the role resolves to nothing                                           |
+| Reason                  | Meaning                                                                                                                                                                                                                                                            |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `unknown-permission`    | The key is not a declared permission                                                                                                                                                                                                                               |
+| `outside-ceiling`       | The permission is declared but no assignable declared role of the scope allows it                                                                                                                                                                                  |
+| `condition-not-allowed` | The entry carries a field other than `permission`, `effect` and `level` (a `where`, an `approval`, a `limit`), an unknown `effect`, or a `level` on a deny. The permission is still removed, as if denied                                                          |
+| `unknown-level`         | The `level` is not declared on the permission's resource, or the permission is a collection action. Reported with `level`; the permission is removed, as if denied                                                                                                 |
+| `unknown-qualifier`     | The `qualifier` is not a value the `QualifierSource` knows, the source threw, or no source is configured: the grant reaches nothing. On a resource without a qualifier, or a collection action, the permission is removed, as if denied. Reported with `qualifier` |
+| `unknown-role`          | An `includes` entry names no declared role; reported as `{ role, reason }`                                                                                                                                                                                         |
+| `name-taken`            | A tenant custom role uses the name of a shared role passed to `validateCustomRole` as `shared`; reported as `{ role, reason }` and the role resolves to nothing                                                                                                    |
 
-A stored entry is `<permission>[@<level>]`. `parseCustomRoleEntry(policy, entry, { scope })` checks one entry the way the database does and answers `{ ok: true, permission, level? }` or `{ ok: false, cause }` with `unknown-permission`, `outside-ceiling` or `unknown-level`; the grammar of every stored grant key is in the [SQL helper contract](/docs/adapters/rls#sql-helper-contract). In `database` mode the backfill and the sync triggers drop an entry outside the ceiling and list it in one warning per legacy role, instead of refusing the whole role ([backfill](/docs/cli/rls#backfill-from-existing-tables)).
+A stored entry is `<permission>[@<level>]`, or `<permission>@<qualifier>` on a resource that declares a qualifier. `parseCustomRoleEntry(policy, entry, { scope, tenant?, qualifiers? })` checks one entry the way the database does and answers `{ ok: true, permission, level?, qualifier? }` or `{ ok: false, cause }` with `unknown-permission`, `outside-ceiling`, `unknown-level` or `unknown-qualifier`; the grammar of every stored grant key is in the [SQL helper contract](/docs/adapters/rls#sql-helper-contract). In `database` mode the backfill and the sync triggers drop an entry outside the ceiling and list it in one warning per legacy role, instead of refusing the whole role ([backfill](/docs/cli/rls#backfill-from-existing-tables)).
 
 `validateCustomRole(policy, role)` returns `{ ok, permissions, dropped, renamed }`, where `permissions` is the sorted list of keys the role allows after the ceiling. It checks the role against the policy alone; `decideCustomRole` adds the editor. `permdock doctor` PD023 runs it over the `customRoles` of the `doctor.memberships` fixture ([doctor](/docs/cli/doctor)).
 
 ### Saving a custom role
 
-`decideCustomRole(permdock, role)` decides whether the subject of `permdock` may save a tenant or platform custom role as written. Call it in the server action that saves one.
+`decideCustomRole(permdock, role, { qualifiers? })` decides whether the subject of `permdock` may save a tenant or platform custom role as written. Call it in the server action that saves one, and pass `qualifiers` when the role may name qualifier values: without it a qualified grant is dropped and the role is denied with `validation`.
 
 ```ts
 decideCustomRole(permdock, role);
@@ -224,6 +268,8 @@ Both answer for the active tenant unless `tenant` is passed, and both follow the
 
 Snapshots also carry `assignable`: one `{ tenant, roles, permissions, levels? }` entry per tenant in `tenants`, where `roles` are role names, `permissions` are permission leaves and `levels` maps a permission key to its assignable levels, trimmed by `include`. The snapshot-backed instance reads them for `assignableRoles()`, `assignablePermissions()` and `assignableLevels()`, and `useAssignablePermissions()` reads them on the client. The format stays Snapshot `v: 1` ([snapshots](/docs/concepts/snapshots), [wire formats](/docs/concepts/wire-formats)).
 
+A qualified grant is an ordinary grant whose `where` carries the field's equality, so a snapshot carries it with no new field and the client never sees the `QualifierSource`. `snapshotFor` and `customRoleRecord` take the same `qualifiers` check as the other pure helpers.
+
 For every custom role, `decide` on the server and `fromSnapshot(snapshot).decide` agree; the parity suite checks includes, own allows, inherited denies, own denies, dropped keys and team scope.
 
 `snapshotFor(policy, user, { customRoles, assignable? })` leaves custom-role grants out and lists the roles the user holds in `custom.held`, each with the digest of its record entry. `customRoleRecord(policy, customRoles, tenant)` writes the grants of one tenant's roles once; it is memoised per policy, role list and tenant. `fromSnapshot(snapshot, { customRoles: [record] })` merges the record. A role without a record, or with a record of another digest, grants nothing. A member with 1, 3 and 10 custom roles of one tenant (`tests/core/snapshot-custom-roles.test.ts`):
@@ -264,12 +310,13 @@ A token that holds a role the policy does not declare is checked against the ten
 - With `rls.customRoles.from.sync: 'trigger'`, a signed-in write to the application's own role tables passes the same caller checks before the copy changes, so a member who manages roles cannot add a permission they lack to any role, including one they hold ([keep the copy current](/docs/cli/rls#keep-the-copy-current)). A write path PermDock does not generate calls the stable `permdock_custom_role_guard` and `permdock_custom_role_beyond` from its own `security definer` trigger ([guard your own write path](/docs/cli/rls#guard-your-own-write-path)).
 - With `rls.customRoleWrites.roles.primaryKey`, `permdock_replace_custom_role_grants_by_id(role_id, permissions)` saves a role addressed by its row in the application's roles table: the row supplies the tenant, scope and name, the same caller checks apply, and `rls.customRoleWrites.audit` records the save. `permdock_trusted_role_permissions_by_id(role_ids)` returns the declared allow keys of those roles to the `rls.trustedReaders` roles ([by role id](/docs/cli/rls#by-role-id)).
 - With levels declared, the ceiling gains one grant key per level, `job.read@own`, whose policy branch ANDs the level's condition into the ceiling grant. A stored level the code does not declare removes the permission, as in-process.
+- With a qualified resource, `custom_role_permissions` gains a nullable `qualifier` column (allows only, checked against the value grammar) and its unique index becomes `custom_role_permissions_nnd_q_key`. An entry `customRecord.read@horse` compiles to the grant key `<ceiling grant key>@horse`, and `rls.qualifiers.<resource>` names the table of known values (`{ table, column, tenant? }`). `permitted_<resource>_qualifiers(p_grant)` lists the `(tenant_id, qualifier)` pairs the caller holds while the value is in that table, and the policy of each ceiling allow ORs `<tenant> = any(…) and <field> = any(…) and (<tenant>, <field>) in (…)`: InitPlans an index on `(<tenant>, <field>)` serves ([RLS](/docs/adapters/rls)). The save functions store the qualifier and refuse a value with no row with `unknown-qualifier`. This first cut compiles in `database` mode at the first scope: `generate` refuses a qualified resource in `jwt` mode, with `rls.customRoles.from` or with the by-id writers, and row helpers, PowerSync streams and team or platform custom roles reach no qualified row.
 - With `rls({ rbacScaffold: 'supabase' })`, `authorize(permission, tenant)` answers from custom roles too.
 - A membership table that stores a role id reads the key through the app's roles table (`role: { through: 'roles', on: { role_id: 'id' }, column: 'key' }`). Custom roles are then roles rows owned by a tenant, with a key unique within it; the tables above match that key and the membership's tenant, so two tenants may each define `dispatcher` ([RLS](/docs/cli/rls#role-checks-per-statement-helpers)).
 
 The parity suite runs `permdock rls verify --db-url-stdin` over every custom role, table and command in both modes, including a custom role that adds one permission and denies one.
 
-**Offline.** In `database` mode with membership sources, `permdock generate --only powersync` syncs a tenant custom role's rows per level, and the custom-role tables, to the device; `powerSyncSource` resolves them there ([PowerSync](/docs/cli/powersync#what-compiles)). A deny row does not remove synced rows; `can()` on the device applies it.
+**Offline.** In `database` mode with membership sources, `permdock generate --only powersync` syncs a tenant custom role's rows per level, and the custom-role tables, to the device; `powerSyncSource` resolves them there ([PowerSync](/docs/cli/powersync#what-compiles)). A deny row does not remove synced rows; `can()` on the device applies it. A qualified row syncs no data rows, and the device resolves its permission to nothing.
 
 ## Recipe: a permission matrix editor
 
@@ -326,3 +373,21 @@ export async function saveRole(input: unknown) {
 - For a shared role, also `assert` a global permission with `meta.manageRoles`; a tenant admin may hold `member.assignRole` but must not edit what every tenant sees.
 - Include a declared role (`includes`) when the admin wants its conditions, such as "own posts only"; toggle single permissions (`grants`) for everything else.
 - Offer `assignableLevels(leaf)` as a select per cell when the resource declares levels, and save the choice as `{ permission, level }`.
+
+## Recipe: custom objects and custom fields
+
+Tenant-defined record types live in one generic table, such as `custom_record (id, tenant_id, object_type, data)`, next to the table of the types each tenant defined. Declare one resource with a qualifier on the type column and let custom roles pick types.
+
+1. Declare `customRecord: resource({ actions: ["read", "update", "create"], qualifier: { field: "objectType" } })` and allow its actions on the assignable roles that may ever reach custom records. That is the ceiling; a qualifier only narrows it.
+2. Back a `QualifierSource` with the types table: `known({ resource, tenant, values })` selects the keys among `values` for that tenant. Pass it as `qualifiers` to `getPermDock`, and as a check to `decideCustomRole` in the role editor.
+3. Offer the tenant's types next to each `customRecord` permission in the role editor, and save `{ permission: "customRecord.read", qualifier: "horse" }`.
+4. With generated RLS, set `rls.qualifiers.customRecord` to the same types table and index the records on `(tenant_id, object_type)`.
+
+Custom field values work the same way: a `customFieldValue` resource qualified on `definitionId`, the field definitions table as the source, and a grant per definition, such as `{ permission: "customFieldValue.update", qualifier: "fd_7f3a" }`. A deleted definition or type stops matching on the next request, and the role keeps its other grants.
+
+## Why
+
+- **A qualifier is a value, never a key.** Data-defined permission keys (`customRecord.horse.read`) would make the ceiling unbounded and break the rule that permissions are code references. A qualifier keeps the permission and its ceiling in code and lets data pick one value of one reviewed field, so it can only narrow.
+- **A level per type was the alternative.** Levels are code: every new type would need a deploy. Stored `where` conditions were the other: they widen what review has to cover, where a qualifier adds one equality.
+- **An unknown value drops one grant.** A level is code, so an unknown level is a mistake and removes the permission. A qualifier value is data that can disappear (a type is deleted), and that must not take away the role's unrelated access. Either way nothing widens.
+- **Values are checked where the role resolves.** The source is read with the roles, per request, so a deleted type stops matching at once; the database checks the same table at query time.

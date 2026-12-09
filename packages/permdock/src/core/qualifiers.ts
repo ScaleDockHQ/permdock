@@ -122,10 +122,7 @@ function tenantOf(role: CustomRole): string | undefined {
  * instance permission of a resource that declares a qualifier, with a value in
  * the grammar.
  */
-export function qualifiedResource(
-  policy: Policy,
-  grant: unknown,
-): string | undefined {
+function qualifiedResource(policy: Policy, grant: unknown): string | undefined {
   if (grant === null || typeof grant !== "object") {
     return undefined;
   }
