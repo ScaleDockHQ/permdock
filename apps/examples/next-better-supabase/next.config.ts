@@ -29,6 +29,10 @@ const config: NextConfig = {
     // Read at `next build`; only the `test:e2e` build sets it.
     exposeTestingApiInProductionBuild:
       process.env["EXPOSE_TESTING_API"] === "1",
+    // Keeps a long `next dev` session small: collect unreachable work after a day
+    // and drop the compiled graph from memory after every cache snapshot.
+    turbopackGc: { rootTtlMs: 24 * 60 * 60 * 1000 },
+    turbopackMemoryEviction: "full",
   },
 };
 

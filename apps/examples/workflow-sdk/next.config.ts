@@ -5,6 +5,12 @@ import { withWorkflow } from "workflow/next";
 const config: NextConfig = {
   reactStrictMode: true,
   allowedDevOrigins: ["127.0.0.1"],
+  experimental: {
+    // Keeps a long `next dev` session small: collect unreachable work after a day
+    // and drop the compiled graph from memory after every cache snapshot.
+    turbopackGc: { rootTtlMs: 24 * 60 * 60 * 1000 },
+    turbopackMemoryEviction: "full",
+  },
 };
 
 export default withWorkflow(config);

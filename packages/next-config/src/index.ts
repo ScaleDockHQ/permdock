@@ -76,6 +76,15 @@ export function createNextConfig(options: CreateNextConfigOptions): NextConfig {
       // GitHub runners start without `.next/cache`, and the persistent cache has hung parallel builds there.
       turbopackFileSystemCacheForBuild: !githubActions,
       serverSourceMaps: !githubActions,
+      // CI builds are never deployed, so library source maps only cost time and memory there.
+      turbopackInputSourceMaps: !githubActions,
+      // Collects unreachable work from memory and the dev cache; roots age out after one day instead of three.
+      turbopackGc: { rootTtlMs: 24 * 60 * 60 * 1000 },
+      // Dev only: `auto` evicts under OS memory pressure alone, so a long session keeps its whole
+      // compiled graph. `full` drops it after every cache snapshot and reloads it from disk on demand.
+      turbopackMemoryEviction: "full",
+      // A new git worktree starts from the main checkout's Turbopack cache.
+      turbopackSeedCacheFromWorktree: true,
     },
     typescript: { ignoreBuildErrors: true },
   };
