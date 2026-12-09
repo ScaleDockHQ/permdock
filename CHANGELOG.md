@@ -2,6 +2,11 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.44.0 (2026-12-09)
+
+- An `operationPermissions` entry for a route that checks no permission may now leave out `oauthScopes`, written as `{}` or `{ operationId }`, and takes the scopes the `oauthScopes` option sets for its method. A map of such routes with `{ GET: ["api:read"], POST: ["api:write"], PUT: ["api:write"], PATCH: ["api:write"], DELETE: ["api:write"] }` lists scopes only on the operations that break the read and write rule. An entry whose method has no scopes in the option still throws, now naming the method. Maps that do not set the option behave as before.
+- `rls.approvals.deciders` entries take `chain`, which walks the requester's own row up a self-referencing manager column and resolves each row to its user only at the end, so a requester or a manager in the middle of the chain without a user account no longer ends the walk. `depth` sets how many steps the walk goes, 8 by default and at most 32. Deciders without `chain` generate the same SQL as before. The docs now say that a cover counts for a decider only when it is for the decider's resource and the request's tenant.
+
 ## 0.43.0 (2026-12-08)
 
 - A generated policies file now opens with its policy count, its tables and the grant keys its predicates check, and `permdock rls report` ends with each grant key and the roles of the policy that hold it (`data.keyHolders` with `--json`).
