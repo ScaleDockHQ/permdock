@@ -98,11 +98,6 @@ export default defineConfig({
   ],
   tooling: {
     doctor: {
-      // staff and quotes are read-only to clients: the API roles hold no write
-      // privilege on them, so a missing insert, update or delete policy denies nothing extra.
-      // BS243: the generated permdock.* helpers embed the compiled policy as a literal.
-      // BS601: `@chat-adapter/catalog` 4.42 and `@workflow/world` 5.0 are transitive and
-      // inside the release-age window of the ranges 0.53 asks for.
       // BS705: supabase:check runs permdock doctor before this, at its own threshold.
       // BS320: the sample does not install the sessions block's restrictive
       // session_active() policy. Table access is the PermDock policies.
@@ -113,18 +108,7 @@ export default defineConfig({
       // member_team_ids_of would make that function return no rows.
       // BS507: the sample has no outbox worker that builds an action registry.
       // BS647: the quote overview cache is in-process; the sample runs one instance.
-      ignore: [
-        "BS107",
-        "BS243",
-        "BS320",
-        "BS408",
-        "BS411",
-        "BS417",
-        "BS507",
-        "BS601",
-        "BS647",
-        "BS705",
-      ],
+      ignore: ["BS320", "BS408", "BS411", "BS417", "BS507", "BS647", "BS705"],
     },
   },
 });
