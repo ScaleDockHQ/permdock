@@ -18,7 +18,7 @@ export const CONTACT_WRITES = {
 } as const;
 
 /** The call a generated contact policy makes: one `InitPlan` per statement. */
-export function isContactCall(ctx: RlsSqlContext): string {
+function isContactCall(ctx: RlsSqlContext): string {
   return `(select ${qualified(ctx, CONTACT_WRITES.helper)}())`;
 }
 
