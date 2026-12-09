@@ -195,6 +195,7 @@ const everyField = {
   widened: true,
   sharedFunctions: true,
   tenantFilters: true,
+  tenantIdSets: true,
   roleIn: true,
   portalSubjects: true,
   personas: "roles",
