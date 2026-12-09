@@ -657,11 +657,14 @@ export function buildContext(
       Array.isArray(contactsSetting) ||
       !Object.entries(contactsSetting).every(
         ([key, value]) =>
-          key === "via" && typeof value === "string" && value !== "",
+          (key === "via" || key === "table" || key === "user") &&
+          typeof value === "string" &&
+          value !== "",
       ))
   ) {
     return {
-      refusal: "rls.contacts must be an object like { via: 'contact' }",
+      refusal:
+        "rls.contacts must be an object like { via: 'contact', table: 'portal_users', user: 'user_id' }",
     };
   }
   const contacts = contactPlan(policy, rls?.contacts);

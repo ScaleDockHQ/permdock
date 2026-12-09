@@ -41,6 +41,12 @@ export type RlsParitySubject = {
   readonly claims?: Readonly<Record<string, unknown>>;
   /** Acting party (for example a tenant-bound support session). */
   readonly actor?: Actor;
+  /**
+   * `'contact'`: a contact in memory, and the `principal_kind: 'contact'` claim
+   * (`<prefix>.principal_kind` under `guc`) that `rls.contacts.table` reads in
+   * `jwt` mode.
+   */
+  readonly kind?: "contact";
 };
 
 export type RlsParityFixture = {
@@ -164,6 +170,7 @@ function toSubject(input: RlsParitySubject): Subject {
       id: input.id,
       roles: input.roles ?? [],
       ...(input.tenant === undefined ? {} : { tenant: input.tenant }),
+      ...(input.kind === undefined ? {} : { kind: input.kind }),
       memberships: input.memberships ?? [],
       ...(input.claims === undefined ? {} : { claims: input.claims }),
     },
@@ -228,6 +235,7 @@ function subjectSettings(
       ...(subject.actor === undefined
         ? {}
         : { act: actorClaim(subject.actor) }),
+      ...(subject.kind === "contact" ? { principal_kind: "contact" } : {}),
     };
     return [setting("request.jwt.claims", JSON.stringify(claims))];
   }
@@ -244,6 +252,9 @@ function subjectSettings(
     setting(`${gucPrefix}.user_id`, subject.id),
     setting(`${gucPrefix}.${roleClaim}`, roles.join(",")),
     setting(`${gucPrefix}.memberships`, JSON.stringify(memberships)),
+    ...(subject.kind === "contact"
+      ? [setting(`${gucPrefix}.principal_kind`, "contact")]
+      : []),
   ];
   return subject.tenant === undefined
     ? settings

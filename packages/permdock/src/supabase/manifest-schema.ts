@@ -533,7 +533,7 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
     helperName: {
       type: "string",
       pattern:
-        "^(permdock_has(_for)?|permitted_[a-z][a-z0-9_]*_(ids|permission_keys)(_for)?|permitted_[a-z][a-z0-9_]*_users|member_[a-z][a-z0-9_]*_ids(_for|_of)?|managed_[a-z][a-z0-9_]*_(ids(_for)?|rows)|permdock_support_(live|tenant|kind|allows)|permdock_can_assign(_any|_custom_role)?(_for)?|permdock_api_key_allows|permdock_token_scope_allows|permdock_interactive_allows|permdock_actor_may_write|permdock_is_approver|permdock_manages|permdock_user_id|permdock_subject|permdock_approver_for_ids|permdock_approver_request_ids|permdock_managed_user_ids|permdock_request_approver_ids|permdock_bootstrap_permissions|permdock_role_in|tenants_with_plan|reachable_[a-z][a-z0-9_]*_ids_by_permission)$",
+        "^(permdock_has(_for)?|permitted_[a-z][a-z0-9_]*_(ids|permission_keys)(_for)?|permitted_[a-z][a-z0-9_]*_users|member_[a-z][a-z0-9_]*_ids(_for|_of)?|managed_[a-z][a-z0-9_]*_(ids(_for)?|rows)|permdock_support_(live|tenant|kind|allows)|permdock_can_assign(_any|_custom_role)?(_for)?|permdock_api_key_allows|permdock_token_scope_allows|permdock_interactive_allows|permdock_actor_may_write|permdock_is_contact|permdock_is_approver|permdock_manages|permdock_user_id|permdock_subject|permdock_approver_for_ids|permdock_approver_request_ids|permdock_managed_user_ids|permdock_request_approver_ids|permdock_bootstrap_permissions|permdock_role_in|tenants_with_plan|reachable_[a-z][a-z0-9_]*_ids_by_permission)$",
     },
     column: {
       type: "object",

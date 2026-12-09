@@ -28,6 +28,17 @@ export type RlsTarget = "sql" | "drizzle" | "prisma";
 export type RlsContactsOption = {
   /** The membership kind of a contact; `'contact'` when absent. */
   readonly via?: string;
+  /**
+   * The table whose rows name the users who are contacts, for apps whose
+   * contacts hold no membership rows. The Supabase hook writes the
+   * `principal_kind: 'contact'` claim for them, and every table and write
+   * command the generated policies allow gets a restrictive policy: a contact
+   * writes only through a read-only permission or a role whose `for` lists
+   * `contact`. `database` mode reads the table, `jwt` mode the claim.
+   */
+  readonly table?: string;
+  /** The column of `table` that holds the user id; `'user_id'` when absent. */
+  readonly user?: string;
 };
 
 export type RlsMembershipTable = {

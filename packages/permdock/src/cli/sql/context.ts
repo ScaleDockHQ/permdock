@@ -420,6 +420,10 @@ export type RlsContacts = {
   readonly via: string;
   /** The permission keys that write: those without a read-only hint. */
   readonly writeKeys: readonly string[];
+  /** The roles whose `for` lists `contact`: a contact may write through them. */
+  readonly roles: readonly string[];
+  /** `rls.contacts.table`: the users who are contacts, quoted as written. */
+  readonly principals?: { readonly table: string; readonly user: string };
 };
 
 /** The policy's role ownership rules as the SQL generator needs them. */

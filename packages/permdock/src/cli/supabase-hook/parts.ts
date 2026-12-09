@@ -58,6 +58,13 @@ export type Parts = {
    * schema>.tenants_with_plan`.
    */
   readonly plans: ResolvedHookPlans | undefined;
+  /**
+   * `rls.contacts.table`: a user with a row there gets the `principal_kind:
+   * 'contact'` claim.
+   */
+  readonly contacts:
+    | { readonly table: string; readonly user: string }
+    | undefined;
   /** `rls.suspension.scopes.<root>`: the active-row table of the tenants. */
   readonly tenants: RlsSuspendedScope | undefined;
   /**

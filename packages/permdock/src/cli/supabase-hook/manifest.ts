@@ -29,6 +29,7 @@ import { APPROVER_REQUEST_IDS } from "../rls/approval-request-ids.ts";
 import { APPROVER_FOR_IDS, MANAGED_USER_IDS } from "../rls/approval-sets.ts";
 import { IS_APPROVER } from "../rls/approvals.ts";
 import { guardedTables } from "../rls/assignments.ts";
+import { CONTACT_WRITES } from "../rls/contact-writes.ts";
 import {
   INTERACTIVE_ALLOWS,
   interactiveOnlyKeys,
@@ -276,6 +277,9 @@ function trustedHelpers(
     ...(readOnlyActorKinds(config.rls?.readOnlyActors) === undefined
       ? []
       : [helperEntry(ACTOR_MAY_WRITE, "", "boolean", client)]),
+    ...(config.rls?.contacts?.table === undefined
+      ? []
+      : [helperEntry(CONTACT_WRITES.helper, "", "boolean", client)]),
     ...(config.rls?.approvals === true ||
     typeof config.rls?.approvals === "object"
       ? [

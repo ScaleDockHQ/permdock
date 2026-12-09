@@ -60,6 +60,13 @@ export function versionSql(parts: Parts): string {
   if (parts.hook.teams !== undefined) {
     tables.push([parts.hook.teams.table, parts.hook.teams.user]);
   }
+  // A user who becomes or stops being a contact gets a new principal_kind claim.
+  if (
+    parts.contacts !== undefined &&
+    !tables.some(([name]) => name === parts.contacts?.table)
+  ) {
+    tables.push([parts.contacts.table, parts.contacts.user]);
+  }
   const triggers = tables
     .map(([name, user]) => {
       const target = quoteQualified(name);

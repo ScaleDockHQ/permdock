@@ -3,6 +3,7 @@ import type { RlsContacts } from "../sql/context.ts";
 import type { RlsContactsOption } from "../types-rls.ts";
 
 import { annotationsFor } from "../../core/permission-leaf.ts";
+import { qualifySqlTable } from "../../core/sql.ts";
 import { listPermissions } from "../../index.ts";
 
 /** The `via` a contact's membership carries, as `contactMemberships` sets it. */
@@ -25,5 +26,21 @@ export function contactPlan(
     .filter((leaf) => !annotationsFor(leaf).readOnlyHint)
     .map((leaf) => leaf.key)
     .toSorted();
-  return { via: option.via ?? CONTACT_VIA, writeKeys };
+  const roles = policy.roles
+    .filter((binding) => binding.for?.includes(CONTACT_VIA) === true)
+    .map((binding) => binding.name)
+    .toSorted();
+  return {
+    via: option.via ?? CONTACT_VIA,
+    writeKeys,
+    roles: [...new Set(roles)],
+    ...(option.table === undefined
+      ? {}
+      : {
+          principals: {
+            table: qualifySqlTable(option.table),
+            user: option.user ?? "user_id",
+          },
+        }),
+  };
 }

@@ -78,6 +78,11 @@ export type SupabasePermDockClaims<TenantClaim extends string = "tenant_id"> = {
   readonly authz_ver?: number;
   /** The custom-role version of the active tenant. */
   readonly custom_roles_ver?: number;
+  /**
+   * `contact` for a user `rls.contacts.table` lists; any other value reads as a
+   * user.
+   */
+  readonly principal_kind?: string;
 } & { readonly [K in TenantClaim]?: string };
 
 /**
@@ -136,6 +141,7 @@ const KNOWN: ReadonlySet<string> = new Set([
   "attrs",
   "authz_ver",
   CUSTOM_ROLES_VERSION_CLAIM,
+  "principal_kind",
   "client_id",
   "scope",
   "act",
@@ -320,6 +326,7 @@ function checkPermDockClaims(
     (value) => Number.isInteger(value),
     "an integer",
   );
+  optional(record, "principal_kind", path, issues, isString, "a string");
 }
 
 /**

@@ -1,5 +1,9 @@
 import type { Policy } from "../../index.ts";
-import type { CompiledGrants, CompiledPolicy } from "../sql/compile.ts";
+import type {
+  CompiledBranch,
+  CompiledGrants,
+  CompiledPolicy,
+} from "../sql/compile.ts";
 import type { SchemaWrite } from "../sql/schema-writes.ts";
 import type { RlsTable } from "../types.ts";
 import type { FieldView } from "./fields.ts";
@@ -19,6 +23,7 @@ import { compileGrants, loggedReadResources } from "../sql/compile.ts";
 import { scopeSources, scopeTable } from "../sql/names.ts";
 import { qualified } from "../sql/quote.ts";
 import { tableNames } from "../sql/tables.ts";
+import { contactWritePolicies } from "./contact-writes.ts";
 import { policySql } from "./emit.ts";
 import { fieldViews, rowBranches } from "./fields.ts";
 import { followPolicies } from "./follows.ts";
@@ -213,6 +218,20 @@ export function generatePolicies(
         "rls.helpersOnly needs rls({ target: 'sql' }) and no rls.revokeColumns: the table grants are hand-written, so revoke the restricted columns there",
     };
   }
+  if (
+    ctx.contacts?.principals !== undefined &&
+    ctx.authorize !== "database" &&
+    input.config.supabase?.hook === undefined
+  ) {
+    warnings.push(
+      "rls.contacts.table in jwt mode reads the principal_kind claim, which the token hook from supabase.hook writes; without supabase.hook, issue tokens with principal_kind: 'contact' for contacts or every contact writes as a user",
+    );
+  }
+  if (helpersOnly && ctx.contacts?.principals !== undefined) {
+    warnings.push(
+      `rls.contacts.table with --helpers-only writes no contact policies: add \`and not (select ${qualified(ctx, "permdock_is_contact")}())\`, or a role check for contacts, to each hand-written insert, update and delete policy a contact must not use`,
+    );
+  }
   const views =
     fieldsMode === undefined
       ? []
@@ -240,18 +259,17 @@ export function generatePolicies(
       branch.resource === undefined ||
       !logged.has(branch.resource),
   );
-  const assembled = assemblePolicies(
+  const policyBranches =
     fieldsMode === undefined && !options.fieldWrites
       ? tableBranches
       : rowBranches(tableBranches, {
           reads: fieldsMode !== undefined,
           writes: options.fieldWrites,
-        }),
-    {
-      perRole: input.policyPerRole === true || rls?.policyPerRole === true,
-      ...(policyName === undefined ? {} : { name: policyName }),
-    },
-  );
+        });
+  const assembled = assemblePolicies(policyBranches, {
+    perRole: input.policyPerRole === true || rls?.policyPerRole === true,
+    ...(policyName === undefined ? {} : { name: policyName }),
+  });
   const actorKinds = readOnlyActorKinds(rls?.readOnlyActors);
   const actorGuards =
     actorKinds === undefined || !helpersOnly
@@ -266,10 +284,14 @@ export function generatePolicies(
         );
   const withActors = (
     items: readonly CompiledPolicy[],
-  ): readonly CompiledPolicy[] =>
-    actorKinds === undefined
-      ? items
-      : [...items, ...readOnlyActorPolicies(items, actorMayWriteCall(ctx))];
+    guarded: readonly CompiledBranch[] = [],
+  ): readonly CompiledPolicy[] => [
+    ...items,
+    ...(actorKinds === undefined
+      ? []
+      : readOnlyActorPolicies(items, actorMayWriteCall(ctx))),
+    ...contactWritePolicies(ctx, items, guarded),
+  ];
   let tablePolicies: readonly CompiledPolicy[];
   try {
     tablePolicies = realtimeStoragePolicies(
@@ -296,8 +318,17 @@ export function generatePolicies(
     );
   }
   const servicePolicies =
-    tablePolicies.length === 0 || helpersOnly ? [] : withActors(tablePolicies);
-  const parentPolicies = helpersOnly ? [] : withActors(assembled);
+    tablePolicies.length === 0 || helpersOnly
+      ? []
+      : [
+          ...tablePolicies,
+          ...(actorKinds === undefined
+            ? []
+            : readOnlyActorPolicies(tablePolicies, actorMayWriteCall(ctx))),
+        ];
+  const parentPolicies = helpersOnly
+    ? []
+    : withActors(assembled, policyBranches);
   const childPolicies = helpersOnly
     ? []
     : withActors(followPolicies(ctx, policy, rls?.tables));

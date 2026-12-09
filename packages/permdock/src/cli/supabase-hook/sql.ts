@@ -16,6 +16,7 @@ import {
   supabaseTenantClaim,
 } from "../../supabase/sources.ts";
 import { configError } from "../core/errors.ts";
+import { CONTACT_WRITES } from "../rls/contact-writes.ts";
 import { authAdminRead, hookUri, resolveAuthorize } from "../rls/rbac.ts";
 import { beforeFirst } from "../shared/text.ts";
 import { activeRowSql, checkSuspension } from "../sql/active.ts";
@@ -385,7 +386,7 @@ declare
   in_active boolean := false;
   budget integer := ${String(parts.budget)};
   used integer := 0;${teamsConfig === undefined ? "" : "\n  team_ids jsonb := '[]'::jsonb;\n  team_truncated boolean := false;"}${parts.tenants === undefined && !parts.disabledIn ? "" : "\n  suspended jsonb;"}${typedUsers(parts)}${plan === undefined ? "" : "\n  attrs jsonb;"}${parts.extra.length === 0 ? "" : "\n  extra jsonb;"}${parts.version ? "\n  ver bigint;" : ""}${parts.refreshReuse ? "\n  fast boolean := false;" : ""}${parts.before.length === 0 ? "" : "\n  checked jsonb;"}
-begin${beforeSql(parts.before)}${suspended}${slim}
+begin${beforeSql(parts.before)}${contactSql(parts)}${suspended}${slim}
   claims := claims - 'attrs'${dropTeams}${dropCustom}${dropExtra}${dropIssued};
   active := ${parts.active.sql};${defaultTenantSql(parts, schemaName)}${attrs}
 ${oneQuery}${teams}${suspendedIn}
@@ -400,6 +401,24 @@ ${oneQuery}${teams}${suspendedIn}
   return jsonb_set(event, '{claims}', claims);
 end;
 $$;`;
+}
+
+/**
+ * `rls.contacts.table`: the `principal_kind` claim, written before any early
+ * return so a suspended contact or an OAuth client acting for one still carries
+ * it. A claim the incoming token holds is dropped first.
+ */
+function contactSql(parts: Parts): string {
+  const contacts = parts.contacts;
+  if (contacts === undefined) {
+    return "";
+  }
+  return `
+  -- rls.contacts.table: a contact gets principal_kind, which narrows its writes in RLS and in process
+  claims := claims - ${quoteLiteral(CONTACT_WRITES.claim)};
+  if exists (select 1 from ${quoteQualified(contacts.table)} c where c.${quoteIdent(contacts.user)}::text = uid::text) then
+    claims := jsonb_set(claims, ${quoteLiteral(`{${CONTACT_WRITES.claim}}`)}, to_jsonb(${quoteLiteral(CONTACT_WRITES.value)}::text));
+  end if;`;
 }
 
 /**
@@ -561,6 +580,12 @@ function readsSql(parts: Parts): string {
       reads.get(parts.users.table) ?? "status_users",
     );
   }
+  if (parts.contacts !== undefined) {
+    reads.set(
+      parts.contacts.table,
+      reads.get(parts.contacts.table) ?? "contacts",
+    );
+  }
   const schemas = new Set(
     [...reads.keys()]
       .map((name) => (name.includes(".") ? name.split(".")[0] : "public"))
@@ -685,6 +710,21 @@ function hookPlans(config: PermDockConfig): Parts["plans"] {
   };
 }
 
+/**
+ * `rls.contacts.table` for the hook, in both modes: in-process checks read the
+ * claim.
+ */
+function hookContacts(config: PermDockConfig): Parts["contacts"] {
+  const contacts = config.rls?.contacts;
+  if (contacts?.table === undefined) {
+    return undefined;
+  }
+  const user = contacts.user ?? "user_id";
+  quoteQualified(contacts.table);
+  quoteIdent(user);
+  return { table: contacts.table, user };
+}
+
 export function hookParts(
   scopes: readonly Scope[],
   config: PermDockConfig,
@@ -752,6 +792,7 @@ export function hookParts(
         : undefined,
     users: suspension?.users,
     plans: hookPlans(config),
+    contacts: hookContacts(config),
     tenants,
     disabledIn: sources.some(
       (source) =>
