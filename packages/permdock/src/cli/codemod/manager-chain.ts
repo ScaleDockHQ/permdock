@@ -184,7 +184,28 @@ function statusDiffers(lower: string, walk: Walk): string | undefined {
   ) {
     return "has no status filter, and rls.approvals.managers.active sets one";
   }
-  return undefined;
+  return endDiffers(lower, active);
+}
+
+const TODAY = /\bcurrent_date\b/u;
+
+/**
+ * The reason the walk's end date filter differs from `active.endsOn`, if it
+ * does.
+ */
+function endDiffers(
+  lower: string,
+  active: RlsApprovalManagerRows["active"],
+): string | undefined {
+  const endsOn = active?.endsOn?.toLowerCase();
+  if (endsOn === undefined) {
+    return TODAY.test(lower)
+      ? "compares a date with current_date, and rls.approvals.managers.active sets no endsOn"
+      : undefined;
+  }
+  return lower.includes(endsOn)
+    ? undefined
+    : `does not read ${endsOn}, which rls.approvals.managers.active.endsOn names`;
 }
 
 /**
@@ -375,11 +396,11 @@ function namesFunction(node: SqlNode, names: ReadonlySet<string>): boolean {
  * `permdock codemod manager-chain`: finds the hand-written functions in
  * `supabase/schemas` that walk `rls.approvals.managers`, matches each to a
  * generated helper by signature, rewrites every call site to the helper and
- * deletes the definition with its grants. A walk whose status filter differs
- * from `active` stays, and the report names the difference. With the edge form
- * it matches walks of the edge table; a walk answering in rows matches only
- * with `rows`, and a walk with its own status filter stays, because the edge
- * table decides who reports to whom.
+ * deletes the definition with its grants. A walk whose status or end date
+ * filter differs from `active` stays, and the report names the difference. With
+ * the edge form it matches walks of the edge table; a walk answering in rows
+ * matches only with `rows`, and a walk with its own status filter stays,
+ * because the edge table decides who reports to whom.
  */
 export async function runManagerChain(options: {
   readonly cwd: string;

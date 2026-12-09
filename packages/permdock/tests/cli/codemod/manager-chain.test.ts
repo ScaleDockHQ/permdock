@@ -177,6 +177,51 @@ describe("codemod manager-chain", () => {
     );
   });
 
+  it("keeps a walk that reads an end date active does not state, and the reverse", async () => {
+    const dated = WALK(
+      " and b.status <> 'ended' and (b.ends_on is null or b.ends_on >= current_date)",
+    );
+    const kept = async (sql: string, config?: string): Promise<unknown> => {
+      const result = await run(
+        ["codemod", "manager-chain", "--force", "--json"],
+        { cwd: project(sql, config) },
+      );
+      return JSON.parse(result.stdout).data.kept;
+    };
+    expect(await kept(dated)).toStrictEqual([
+      {
+        name: "app.manages_employee",
+        reason:
+          "compares a date with current_date, and rls.approvals.managers.active sets no endsOn",
+      },
+    ]);
+    const withEnd = `export default {
+  rls: {
+    approvals: {
+      managers: {
+        table: "public.employees",
+        id: "id",
+        reportsTo: "manager_employee_id",
+        user: "user_id",
+        tenant: "organization_id",
+        active: { status: "status", inactive: ["ended"], endsOn: "ends_on" },
+      },
+    },
+  },
+};
+`;
+    expect(await kept(dated, withEnd)).toStrictEqual([]);
+    expect(await kept(WALK(" and b.status <> 'ended'"), withEnd)).toStrictEqual(
+      [
+        {
+          name: "app.manages_employee",
+          reason:
+            "does not read ends_on, which rls.approvals.managers.active.endsOn names",
+        },
+      ],
+    );
+  });
+
   it("matches walks of an edge table, and row walks only with rows", async () => {
     const withRows = project(
       EDGE_WALKS,

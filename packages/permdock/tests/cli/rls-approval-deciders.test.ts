@@ -54,6 +54,17 @@ const deciders = {
 const GOLDEN_SHA256 =
   "7880db438e4ffd937e219cc4423bd0a6017bf752e6948ff7796a878c1e19199a";
 
+/** The SHA-256 of a `chain` decider without `active`, as 0.44.0 wrote it. */
+const CHAIN_SHA256 =
+  "e806334ad697700331f4ca558ee83177e114c603e158027fdb78ae754dc0d9e4";
+
+/**
+ * The SHA-256 of self-referencing managers with a status filter, as 0.44.0
+ * wrote it.
+ */
+const ROWS_SHA256 =
+  "72386393b67799111f1a899bccf56de9ac6b1dc519ab3f087e4c76661003a878";
+
 function generated(
   approvals: Record<string, unknown>,
   delegations = true,
@@ -261,7 +272,17 @@ describe("rls.approvals.deciders", () => {
     expect(await parsed(sql)).toBeGreaterThan(4);
   });
 
-  it("walks as deep as depth says and skips inactive managers", () => {
+  /** The set form's walk, and the check after it that picks the deciders. */
+  function walkAndCheck(sql: string): {
+    readonly walk: string;
+    readonly check: string;
+  } {
+    const start = sql.indexOf("up (req, id, depth, path) as (");
+    const end = sql.indexOf("select coalesce(array_agg(r.id), '{}')", start);
+    return { walk: sql.slice(start, end), check: sql.slice(end) };
+  }
+
+  it("walks as deep as depth says and passes an inactive manager on", () => {
     const sql = generated({
       managers: lines,
       deciders: {
@@ -272,8 +293,76 @@ describe("rls.approvals.deciders", () => {
         },
       },
     });
-    expect(sql).toContain("where u.depth < 20");
-    expect(sql).toContain(`(b."status" is null or b."status" not in ('left'))`);
+    const { walk, check } = walkAndCheck(sql);
+    const inactive = `(b."status" is null or b."status" not in ('left'))`;
+    expect(walk).toContain("where u.depth < 20");
+    expect(walk).not.toContain(inactive);
+    expect(check).toContain(`and b."user_id" is not null and ${inactive}`);
+    expect(check.indexOf(inactive)).toBeLessThan(
+      check.indexOf("approval_delegations"),
+    );
+  });
+
+  it("ends a manager the day after endsOn, in the stated time zone", async () => {
+    const chainOf = (active: Record<string, unknown>) =>
+      generated({
+        managers: lines,
+        deciders: { absence: { ...fromStaff, chain: { ...staff, active } } },
+      });
+    const utc = chainOf({ endsOn: "ends_on" });
+    expect(walkAndCheck(utc).check).toContain(
+      `and b."user_id" is not null and (b."ends_on" is null or b."ends_on" >= (now() at time zone 'UTC')::date)`,
+    );
+    expect(utc).not.toContain('b."status"');
+    const both = chainOf({
+      status: "status",
+      inactive: ["left"],
+      endsOn: "ends_on",
+      timeZone: "Europe/Amsterdam",
+    });
+    expect(walkAndCheck(both).check).toContain(
+      `and b."user_id" is not null and (b."status" is null or b."status" not in ('left')) and (b."ends_on" is null or b."ends_on" >= (now() at time zone 'Europe/Amsterdam')::date)`,
+    );
+    expect(await parsed(both)).toBeGreaterThan(1);
+  });
+
+  it("reads endsOn in every walk of the self-referencing managers", () => {
+    const sql = generated({
+      managers: {
+        ...staff,
+        id: "id",
+        active: { status: "status", inactive: ["left"], endsOn: "ends_on" },
+      },
+    });
+    for (const alias of ["e", "b", "m", "r"]) {
+      expect(sql).toContain(
+        `and (${alias}."ends_on" is null or ${alias}."ends_on" >= (now() at time zone 'UTC')::date)`,
+      );
+    }
+  });
+
+  it("keeps the output of a chain without active, and of managers with a status list, byte for byte", () => {
+    const hash = (sql: string): string =>
+      createHash("sha256").update(sql).digest("hex");
+    expect(
+      hash(
+        generated({
+          managers: lines,
+          deciders: { absence: { ...fromStaff, chain: staff, depth: 20 } },
+        }),
+      ),
+    ).toBe(CHAIN_SHA256);
+    expect(
+      hash(
+        generated({
+          managers: {
+            ...staff,
+            id: "id",
+            active: { status: "status", inactive: ["left"], active: ["on"] },
+          },
+        }),
+      ),
+    ).toBe(ROWS_SHA256);
   });
 
   it("leaves covers out of the chain walk without delegations", () => {
@@ -315,8 +404,26 @@ describe("rls.approvals.deciders", () => {
         /`depth` that is not a whole number from 1 to 32/u,
       );
     }
+    const active = (value: unknown) =>
+      one({ ...fromStaff, chain: { ...staff, active: value } });
+    for (const value of [
+      { status: "s" },
+      { inactive: ["left"] },
+      { status: "s", inactive: [] },
+      { endsOn: "" },
+      {},
+      "status",
+    ]) {
+      expect(active(value)).toThrow(
+        /deciders.absence.chain.active needs \{ status \}/u,
+      );
+    }
+    expect(active({ endsOn: "ends_on", timeZone: "Mars/Olympus" })).toThrow(
+      /chain.active.timeZone must be an IANA time zone/u,
+    );
     expect(
-      one({ ...fromStaff, chain: { ...staff, active: { status: "s" } } }),
-    ).toThrow(/deciders.absence.chain.active needs \{ status \}/u);
+      active({ status: "s", inactive: ["x"], timeZone: "Europe/Amsterdam" }),
+    ).toThrow(/needs `endsOn`/u);
+    expect(active({ endsOn: "ends_on", timeZone: "Asia/Tokyo" })).not.toThrow();
   });
 });
