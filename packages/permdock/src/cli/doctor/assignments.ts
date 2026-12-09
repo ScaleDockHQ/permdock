@@ -11,16 +11,22 @@ import { tableKey } from "../sql/deciding-columns.ts";
 import { group, sqlStatements } from "../sql/statements.ts";
 import { policyOf } from "./inputs.ts";
 
-const TRIGGER = new RegExp(
-  String.raw`^create\s+(?:or\s+replace\s+)?trigger\s+"?permdock_assignment"?\s[\s\S]*?\bon\s+((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)`,
-  "iu",
-);
+function triggerPattern(name: string): RegExp {
+  return new RegExp(
+    String.raw`^create\s+(?:or\s+replace\s+)?trigger\s+"?${name}"?\s[\s\S]*?\bon\s+((?:"[^"]+"|\w+)(?:\.(?:"[^"]+"|\w+))?)`,
+    "iu",
+  );
+}
 
 /**
- * The tables a `permdock_assignment` trigger is created on in the migrations
- * and the the RLS generator output.
+ * The tables a trigger called `name` is created on in the migrations and the
+ * RLS generator output.
  */
-function triggeredTables(input: DoctorInput): ReadonlySet<string> {
+export function triggeredTables(
+  input: DoctorInput,
+  name = "permdock_assignment",
+): ReadonlySet<string> {
+  const pattern = triggerPattern(name);
   const out = input.config.rls?.out ?? "rls.sql";
   const files = sqlFiles(input.cwd, [
     ...(input.config.doctor?.migrations ?? MIGRATION_DIRS),
@@ -29,7 +35,7 @@ function triggeredTables(input: DoctorInput): ReadonlySet<string> {
   const tables = new Set<string>();
   for (const file of files) {
     for (const statement of sqlStatements(filesOf(input).read(file))) {
-      const match = TRIGGER.exec(statement.text);
+      const match = pattern.exec(statement.text);
       if (match !== null) {
         tables.add(tableKey(group(match, 1)));
       }

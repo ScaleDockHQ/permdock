@@ -497,12 +497,13 @@ function signature(entry: Prepared, byFields: boolean): string {
  * `permission#n` when role grants carry different portable conditions (or
  * effects), one key per condition group; a group whose grants set `group` is
  * `permission#<group>` instead. With field views, grants that differ only in
- * `fields` get their own keys too, so a view can tell them apart. A level is
- * `<permission>@<level>` and is not crossed with a `#n` group.
+ * `fields` get their own keys too, so a view (or, with `fieldWrites`, a write
+ * trigger) can tell them apart. A level is `<permission>@<level>` and is not
+ * crossed with a `#n` group.
  */
 function assignKeys(
   entries: readonly Prepared[],
-  byFields: boolean,
+  byFields: (entry: Prepared) => boolean,
 ): Map<Prepared, string> {
   const groups = new Map<string, Map<string, Prepared[]>>();
   for (const entry of entries) {
@@ -511,7 +512,7 @@ function assignKeys(
     }
     const key = entry.item.grant.permission.key;
     const byCondition = groups.get(key) ?? new Map<string, Prepared[]>();
-    const sig = signature(entry, byFields);
+    const sig = signature(entry, byFields(entry));
     byCondition.set(sig, [...(byCondition.get(sig) ?? []), entry]);
     groups.set(key, byCondition);
   }
@@ -723,7 +724,13 @@ export function compileGrants(
     );
     return entry === undefined ? [] : [entry];
   });
-  const keys = assignKeys(entries, ctx.fields !== undefined);
+  const keys = assignKeys(
+    entries,
+    (entry) =>
+      ctx.fields !== undefined ||
+      (ctx.fieldWrites === true &&
+        (entry.command === "insert" || entry.command === "update")),
+  );
   entries.push(
     ...levelEntries(policy, ctx, keys, tables, warnings, skipClosures),
   );

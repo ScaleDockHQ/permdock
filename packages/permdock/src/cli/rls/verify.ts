@@ -7,6 +7,8 @@ import type { CliIo, PermDockConfig } from "../types.ts";
 import type { RlsFinding, VerifyIgnore } from "./verify-findings.ts";
 import type { InProcess } from "./verify-pgtap.ts";
 
+import { isRecord } from "../../core/compact.ts";
+import { scopeList } from "../../core/scopes.ts";
 import {
   findPermission,
   hasConditionOp,
@@ -19,6 +21,7 @@ import { fixtureRow, fixtureSubject, loadFixtures } from "../fixtures.ts";
 import { pgConnector } from "../pg.ts";
 import { loadPolicyAt } from "../project/load.ts";
 import { commandFor } from "../sql/compile.ts";
+import { writableColumns } from "./field-write-values.ts";
 import {
   expectedFields,
   fixtureKey,
@@ -75,6 +78,21 @@ function grantKind(
     return "sqlFunction";
   }
   return "portable";
+}
+
+/** The columns `newRow` changes, with their new values. */
+function changedColumns(
+  row: unknown,
+  newRow: unknown,
+): Readonly<Record<string, unknown>> {
+  if (!isRecord(row) || !isRecord(newRow)) {
+    return {};
+  }
+  return Object.fromEntries(
+    Object.entries(newRow).filter(
+      ([name, value]) => JSON.stringify(value) !== JSON.stringify(row[name]),
+    ),
+  );
 }
 
 export async function runRlsVerify(input: {
@@ -149,6 +167,7 @@ export async function runRlsVerify(input: {
   const notes: string[] = [];
   const inProcess: InProcess[] = [];
   const fieldsMode = input.config.rls?.fields !== undefined;
+  const fieldWrites = input.config.rls?.fieldWrites === true;
   for (const fixture of fixtures) {
     const permission = findPermission(policy.permissions, fixture.action);
     if (permission === undefined) {
@@ -173,11 +192,37 @@ export async function runRlsVerify(input: {
       fixtureSubject(fixture.subject),
       { customRoles: memoryCustomRoleSource(customRoles) },
     );
-    const granted = canFixture(
-      permdock,
-      permission,
-      fixtureRow(fixture, permission.kind),
-    );
+    const row = fixtureRow(fixture, permission.kind);
+    const rowGranted = canFixture(permdock, permission, row);
+    const updates =
+      fieldWrites &&
+      permission.kind === "instance" &&
+      isRecord(fixture.row) &&
+      commandFor(permission.action, input.config.rls?.actions) === "update";
+    const keys = new Set([
+      policy.resources.get(permission.resource)?.id ?? "id",
+      ...scopeList(policy.scopes).flatMap((scope) =>
+        scope.key === undefined ? [] : [scope.key],
+      ),
+    ]);
+    const changed = changedColumns(fixture.row, fixture.newRow);
+    // SAFETY: updates is only true when permission.kind === 'instance'.
+    const writable = (field: string): boolean =>
+      permdock.can(permission as Permission<string, unknown, "instance">, row, {
+        field,
+      });
+    const writes =
+      updates && isRecord(fixture.row)
+        ? writableColumns(fixture.row, keys, changed).map((item) => ({
+            ...item,
+            writable: writable(item.column),
+          }))
+        : undefined;
+    const granted =
+      rowGranted &&
+      Object.keys(changed).every(
+        (column) => keys.has(column) || !updates || writable(column),
+      );
     const outcome = granted ? "granted" : "denied";
     if (fixture.expected !== undefined && fixture.expected !== outcome) {
       mismatches.push(
@@ -213,6 +258,7 @@ export async function runRlsVerify(input: {
       granted,
       kind,
       ...(fields === undefined ? {} : { fields }),
+      ...(writes === undefined ? {} : { writes }),
     });
   }
   const matrix = accessMatrix(fixtures, inProcess);

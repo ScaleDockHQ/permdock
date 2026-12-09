@@ -741,6 +741,7 @@ export function buildContext(
                 },
         }),
     ...(options.fieldsMode === undefined ? {} : { fields: options.fieldsMode }),
+    ...(options.fieldWrites ? { fieldWrites: true as const } : {}),
     ...(vias === undefined ? {} : { vias }),
     ...(graph.size === 0 && inheritTargets(policy).length === 0
       ? {}

@@ -9,6 +9,7 @@ import type {
   Subject,
 } from "../index.ts";
 
+import { writableColumns } from "../cli/rls/field-write-values.ts";
 import { membershipsClaim } from "../core/custom-roles.ts";
 import { scopeList } from "../core/scopes.ts";
 import {
@@ -48,6 +49,11 @@ export type RlsParityFixture = {
   readonly permission: Permission;
   readonly row: Readonly<Record<string, unknown>>;
   readonly table: string;
+  /**
+   * With `fieldWrites`: the value to write to a column, in place of the one
+   * derived from the row (null, object and array columns have none).
+   */
+  readonly writeValues?: Readonly<Record<string, unknown>>;
 };
 
 export type RlsQueryResult = {
@@ -103,6 +109,26 @@ export type RlsParityOptions = {
    * which always passes through). A table with no view is read directly.
    */
   readonly fieldViews?: boolean;
+  /**
+   * With `rls.fieldWrites`: for each `update` fixture, try one update per
+   * column of the row (the key and the scope keys aside) and compare whether it
+   * went through with `can(permission, row, { field })`.
+   */
+  readonly fieldWrites?: boolean;
+};
+
+/**
+ * One column's write: what `can(..., { field })` says and what the database
+ * did.
+ */
+export type RlsWriteOutcome = {
+  readonly column: string;
+  readonly app: boolean;
+  /**
+   * `true` when the update changed the row, `false` when refused, else the
+   * error code.
+   */
+  readonly database: boolean | string;
 };
 
 /** Columns with a value in the view's row and in `pick`'s result, sorted. */
@@ -122,6 +148,8 @@ export type RlsParityCase = {
    * when the read failed.
    */
   readonly fields?: RlsFieldsOutcome;
+  /** The per-column update check, with `fieldWrites: true`. */
+  readonly writes?: readonly RlsWriteOutcome[];
   readonly ok: boolean;
 };
 
@@ -287,6 +315,39 @@ async function viewColumns(
   return base.code ?? valued(base.rows[0]);
 }
 
+/**
+ * Updates each column in a savepoint of its own, so a refusal or a change does
+ * not reach the next column.
+ */
+async function writeColumns(
+  query: RlsQueryFn,
+  table: string,
+  key: unknown,
+  columns: readonly { readonly column: string; readonly value: unknown }[],
+  appCan: (column: string) => boolean,
+): Promise<readonly RlsWriteOutcome[]> {
+  const id = quoteIdent("id");
+  const out: RlsWriteOutcome[] = [];
+  for (const { column, value } of columns) {
+    await query("savepoint permdock_write");
+    const result = await query(
+      `update ${quoteTable(table)} set ${quoteIdent(column)} = $2 where ${id} = $1 returning ${id}`,
+      [key, value],
+    );
+    await query("rollback to savepoint permdock_write");
+    const refused = result.code === undefined || result.code === "42501";
+    out.push({
+      column,
+      app: appCan(column),
+      database: refused
+        ? result.code === undefined &&
+          (result.rowCount ?? result.rows.length) > 0
+        : result.code,
+    });
+  }
+  return out;
+}
+
 function dbOutcome(result: RlsQueryResult): RlsDbOutcome {
   if (result.code === "42501") {
     return "rejected";
@@ -360,14 +421,20 @@ export async function testRlsParity<TUser>(
       )) {
         await options.query(item.sql, item.values);
       }
+      if (options.fieldWrites === true) {
+        await options.query("savepoint permdock_case");
+      }
       const result = await options.query(
         statementSql(
           fixture.permission.action,
           fixture.table,
-          options.fieldViews === true,
+          options.fieldViews === true || options.fieldWrites === true,
         ),
         [rowId(fixture.row)],
       );
+      if (options.fieldWrites === true && result.code !== undefined) {
+        await options.query("rollback to savepoint permdock_case");
+      }
       const database = dbOutcome(result);
       const agrees = granted
         ? database === "allowed"
@@ -407,6 +474,37 @@ export async function testRlsParity<TUser>(
           ),
         };
       }
+      let writes: readonly RlsWriteOutcome[] | undefined;
+      if (
+        options.fieldWrites === true &&
+        fixture.permission.kind === "instance" &&
+        defaultSqlCommand(fixture.permission.action) === "update"
+      ) {
+        const { resource } = fixture.permission;
+        const skip = new Set([
+          policy.resources.get(resource)?.id ?? "id",
+          ...scopes.flatMap((scope) =>
+            scope.key === undefined ? [] : [scope.key],
+          ),
+        ]);
+        const { permission } = fixture;
+        writes = await writeColumns(
+          options.query,
+          fixture.table,
+          rowId(fixture.row),
+          writableColumns(fixture.row, skip, fixture.writeValues),
+          // SAFETY: the if above checked fixture.permission.kind === 'instance'.
+          (field) =>
+            permdock.can(
+              permission as Permission<string, unknown, "instance">,
+              fixture.row,
+              { field },
+            ),
+        );
+      }
+      const writesOk =
+        writes === undefined ||
+        writes.every((item) => item.database === item.app);
       const fieldsOk =
         fields === undefined ||
         (typeof fields.database !== "string" &&
@@ -414,6 +512,7 @@ export async function testRlsParity<TUser>(
       const ok =
         agrees &&
         fieldsOk &&
+        writesOk &&
         (fromClient === undefined || fromClient === granted);
       return {
         name: fixture.name,
@@ -421,6 +520,7 @@ export async function testRlsParity<TUser>(
         database,
         ...(fromClient === undefined ? {} : { snapshot: fromClient }),
         ...(fields === undefined ? {} : { fields }),
+        ...(writes === undefined ? {} : { writes }),
         ok,
       };
     } finally {

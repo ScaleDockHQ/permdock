@@ -387,4 +387,13 @@ export type InProcess = {
   readonly kind: "opaque" | "sqlFunction" | "portable";
   /** With field views: the columns `pick` keeps that hold a value, plus the key. */
   readonly fields?: readonly string[];
+  /**
+   * With `rls.fieldWrites` on an update: each column of the row an update can
+   * try, `can(..., { field })` for it, and the value to write.
+   */
+  readonly writes?: readonly {
+    readonly column: string;
+    readonly writable: boolean;
+    readonly value: unknown;
+  }[];
 };

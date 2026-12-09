@@ -118,6 +118,50 @@ async function viewFields(
   return base.code ?? valuedColumns(base.rows[0]);
 }
 
+/**
+ * One update per column in a savepoint of its own; `can(..., { field })` must
+ * say whether it goes through.
+ */
+async function writeMismatches(
+  query: QueryFn,
+  fixture: RlsFixture,
+  table: string,
+  writes: NonNullable<InProcess["writes"]>,
+): Promise<readonly RlsFinding[]> {
+  const id = quoteIdent("id");
+  const found: RlsFinding[] = [];
+  for (const { column, writable, value } of writes) {
+    await query("savepoint permdock_write");
+    const result = await query(
+      `update ${quoteTable(table)} set ${quoteIdent(column)} = $2 where ${id} = $1 returning ${id}`,
+      [rowId(fixture.row), value],
+    );
+    await query("rollback to savepoint permdock_write");
+    const refused = result.code === undefined || result.code === "42501";
+    const went = result.code === undefined && (result.rowCount ?? 0) > 0;
+    if (!refused) {
+      found.push(
+        rlsFinding(
+          "field-mismatch",
+          fixture.action,
+          fixtureKey(fixture),
+          `${fixture.action} ${String(rowId(fixture.row))}: writing ${column} failed (${result.code ?? "unknown"}); name a value for it in newRow`,
+        ),
+      );
+    } else if (went !== writable) {
+      found.push(
+        rlsFinding(
+          "field-mismatch",
+          fixture.action,
+          fixtureKey(fixture),
+          `${fixture.action} ${String(rowId(fixture.row))}: can(..., { field: '${column}' }) is ${String(writable)}, the update ${went ? "went through" : "was refused"}`,
+        ),
+      );
+    }
+  }
+  return found;
+}
+
 type QueryFn = (
   sql: string,
   values?: readonly unknown[],
@@ -250,7 +294,12 @@ export async function verifyAgainstDatabase(input: {
         }
         await bindSubject(query, fixture, subject);
         const statement = statementFor(fixture, permission.action, table);
+        // A refused statement aborts the transaction; the per-column updates below need it alive.
+        await query("savepoint permdock_case");
         const result = await query(statement.sql, statement.values);
+        if (result.code !== undefined) {
+          await query("rollback to savepoint permdock_case");
+        }
         const count = result.rowCount ?? result.rows.length;
         const database =
           result.code === "42501"
@@ -272,6 +321,11 @@ export async function verifyAgainstDatabase(input: {
           );
         } else if (status.kind === "sqlFunction") {
           notes.push(`${fixture.action}: verified through twin`);
+        }
+        if (status.writes !== undefined) {
+          mismatches.push(
+            ...(await writeMismatches(query, fixture, table, status.writes)),
+          );
         }
         mismatches.push(
           ...(status.fields === undefined

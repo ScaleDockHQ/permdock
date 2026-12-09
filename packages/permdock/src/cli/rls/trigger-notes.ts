@@ -52,6 +52,9 @@ function reasonOf(name: string): string {
   ) {
     return "ownershipTriggers; set rls.ownershipTriggers.<scope>: false to skip";
   }
+  if (name === "_permdock_field_writes") {
+    return "rls.fieldWrites: a client write changes only the columns its write grants cover";
+  }
   if (name === "permdock_assignment") {
     return "assignments: a role assignment is checked against the caller's own roles";
   }
