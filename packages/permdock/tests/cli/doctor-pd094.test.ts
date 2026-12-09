@@ -1,11 +1,18 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { PermDockConfig } from "../../src/cli/types.ts";
+import type { DoctorFinding } from "../../src/cli/shared/doctor-types.ts";
+import type { PermDockConfig, ScanResult } from "../../src/cli/types.ts";
 
+import { buildCatalog } from "../../src/cli/catalog-doc.ts";
+import {
+  SUBJECT_REGISTRY_KEYS_FROM_PROVIDER,
+  atLeast,
+} from "../../src/cli/doctor/better-supabase-version.ts";
 import { pd094 } from "../../src/cli/doctor/better-supabase.ts";
+import { definePermissions, resource } from "../../src/index.ts";
 import { junctionMembershipSource } from "../../src/supabase/index.ts";
 import { policy } from "../fixtures/named-scopes.ts";
 
@@ -278,5 +285,112 @@ describe("PD094", () => {
     expect(
       await findings('{ blocks: { permissions: { activeTenant: "claim" } } }'),
     ).toStrictEqual([]);
+  });
+
+  describe("block keys the provider supplies", () => {
+    const scan: ScanResult = {
+      roots: [],
+      definitionFiles: {},
+      usages: {},
+      unknown: [],
+      dynamic: [],
+      roleNames: [],
+      planNames: [],
+      allowKeys: [],
+      snapshots: [],
+      unparsed: [],
+    };
+    const catalog = JSON.stringify(
+      buildCatalog(
+        definePermissions({
+          quote: resource({
+            actions: { share: { answers: ["blocks.share-links.create"] } },
+          }),
+          record: resource({
+            actions: { relate: { answers: ["blocks.relations.create"] } },
+          }),
+        }),
+        scan,
+        "2026-12-09T00:00:00Z",
+      ),
+    );
+    const body = `{
+  blocks: {
+    "share-links": { permissions: { create: "quote.share" } },
+    relations: { permissions: { create: "record.relate" } },
+  },
+}`;
+
+    async function keyFindings(
+      version: string,
+    ): Promise<readonly DoctorFinding[]> {
+      const cwd = mkdtempSync(join(tmpdir(), "permdock-pd094-keys-"));
+      dirs.push(cwd);
+      writeFileSync(join(cwd, "package.json"), "{}\n");
+      const dir = join(cwd, "node_modules", "better-supabase");
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: "better-supabase", version }),
+      );
+      writeFileSync(join(cwd, "permissions.catalog.json"), catalog);
+      writeFileSync(
+        join(cwd, "better-supabase.config.ts"),
+        `export default ${body};\n`,
+      );
+      return pd094({
+        cwd,
+        config: permdock,
+        policy: () => Promise.resolve(policy),
+      });
+    }
+
+    const shape = (found: readonly DoctorFinding[]) =>
+      found.map((finding) => `${finding.severity} ${finding.target ?? ""}`);
+
+    it("tells an app on 0.103.0 or later to remove a repeated key", async () => {
+      expect(shape(await keyFindings("0.103.0"))).toContain(
+        "error blocks.share-links.permissions.create",
+      );
+      expect(shape(await keyFindings("0.104.2"))).toContain(
+        "error blocks.share-links.permissions.create",
+      );
+    });
+
+    it("keeps a repeated key before 0.103.0, where removing it changes the SQL", async () => {
+      for (const version of ["0.102.0", "0.103.0-next.1"]) {
+        const found = await keyFindings(version);
+        expect(shape(found)).toContain(
+          "info blocks.share-links.permissions.create",
+        );
+        expect(
+          found.find(
+            (finding) =>
+              finding.target === "blocks.share-links.permissions.create",
+          )?.fix,
+        ).toBe(
+          "keep blocks.share-links.permissions.create; it can go from better-supabase 0.103.0 on",
+        );
+      }
+    });
+
+    it("keeps a subject registry block's key until the release that reads actionKeys for it", async () => {
+      const found = await keyFindings("0.103.0");
+      const relation = found.find(
+        (finding) => finding.target === "blocks.relations.permissions.create",
+      );
+      if (SUBJECT_REGISTRY_KEYS_FROM_PROVIDER === undefined) {
+        expect(relation?.severity).toBe("info");
+        expect(relation?.fix).toBe(
+          "keep blocks.relations.permissions.create; it can go from the better-supabase release whose subject registry reads the provider's actionKeys for relations on",
+        );
+      } else {
+        expect(relation?.severity).toBe(
+          atLeast("0.103.0", SUBJECT_REGISTRY_KEYS_FROM_PROVIDER)
+            ? "error"
+            : "info",
+        );
+      }
+    });
   });
 });

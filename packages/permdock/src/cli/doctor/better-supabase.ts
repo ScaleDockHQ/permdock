@@ -34,6 +34,13 @@ import {
   supabaseHookManifest,
 } from "../supabase-hook/emit/hook-sql.ts";
 import { activeSource } from "../supabase-hook/memberships.ts";
+import {
+  BLOCK_KEYS_FROM_PROVIDER,
+  SUBJECT_REGISTRY_BLOCKS,
+  SUBJECT_REGISTRY_KEYS_FROM_PROVIDER,
+  atLeast,
+  installedBetterSupabase,
+} from "./better-supabase-version.ts";
 import { policyOf } from "./inputs.ts";
 
 function lookupOf(
@@ -488,6 +495,17 @@ function restated(
   ) {
     names.push("blocks.impersonation.options.claimsHook");
   }
+  return names;
+}
+
+/** A `blocks.<block>.permissions.<action>` entry equal to the provider's key. */
+type RestatedKey = { readonly block: string; readonly action: string };
+
+function restatedKeys(
+  config: Record<string, unknown>,
+  provider: Provider | undefined,
+): readonly RestatedKey[] {
+  const keys: RestatedKey[] = [];
   const blocks = at(config, "blocks");
   for (const [block, entry] of Object.entries(isRecord(blocks) ? blocks : {})) {
     const permissions = at(entry, "permissions");
@@ -500,11 +518,50 @@ function restated(
         supplied !== undefined &&
         key === supplied
       ) {
-        names.push(`blocks.${block}.permissions.${action}`);
+        keys.push({ block, action });
       }
     }
   }
-  return names;
+  return keys;
+}
+
+/**
+ * A repeated block key: an error to remove once the installed better-supabase
+ * reads the provider's key for that block, else a note to keep it, with the
+ * release from which it can go.
+ */
+function restatedKeyFinding(
+  { block, action }: RestatedKey,
+  installed: string | undefined,
+): DoctorFinding {
+  const name = `blocks.${block}.permissions.${action}`;
+  const registry = SUBJECT_REGISTRY_BLOCKS.has(block);
+  const from = registry
+    ? SUBJECT_REGISTRY_KEYS_FROM_PROVIDER
+    : BLOCK_KEYS_FROM_PROVIDER;
+  if (from !== undefined && atLeast(installed, from)) {
+    return {
+      code: "PD094",
+      severity: "error",
+      target: name,
+      message: `better-supabase config sets ${name}, which the provider supplies`,
+      fix: `delete ${name} from the better-supabase config`,
+    };
+  }
+  const release =
+    from === undefined
+      ? `the better-supabase release whose subject registry reads the provider's actionKeys for ${block}`
+      : `better-supabase ${from}`;
+  const reads = registry
+    ? `the ${block} block's subject registry`
+    : "some of this block's functions";
+  return {
+    code: "PD094",
+    severity: "info",
+    target: name,
+    message: `better-supabase config sets ${name} to the key the provider supplies, but with better-supabase ${installed ?? "(not installed)"} ${reads} read the key from the config only, so removing it changes the key they check`,
+    fix: `keep ${name}; it can go from ${release} on`,
+  };
 }
 
 /**
@@ -548,6 +605,9 @@ export async function pd094(
   }
   const provider = await providerOf(input);
   const names = restated(config, provider);
+  const keys = restatedKeys(config, provider);
+  const installed =
+    keys.length === 0 ? undefined : installedBetterSupabase(input.cwd);
   return [
     ...names.map((name) => ({
       code: "PD094",
@@ -556,6 +616,7 @@ export async function pd094(
       message: `better-supabase config sets ${name}, which the provider supplies`,
       fix: `delete ${name} from the better-supabase config`,
     })),
+    ...keys.map((key) => restatedKeyFinding(key, installed)),
     ...suspensionForms(config, provider),
   ];
 }
