@@ -413,8 +413,34 @@ Odoo and SAP Business One both cap a discount per user and route the excess to a
 - `can(permission, row, { field: 'title' })` checks one key: an allow or deny matches when it has no list or its list includes the field. Deny still overrides allow per field, and a field-only deny does not deny the row.
 - `permdock.pick(permission, row)` returns the own keys the subject may read; a denied row yields an empty object. Redact with `pick` after `filter`.
 - Collection grants take no `fields`, and there are no `*` or `**` patterns.
+- A `lookup` action is a read that shows a key and a label and nothing else ([lookup](#lookup-for-pickers)).
 
 `fields` is plain JSON on the grant and in the snapshot, so a client can redact without asking the server. `where` stays row-level, and so does generated RLS by default. `rls.fields: 'views'` makes the RLS generator add a `security_invoker` view `<table>_visible` whose restricted columns are `case when <permitted> then col end`, the database form of `pick`; `rls.revokeColumns: true` also closes those columns on the table itself, so a client that skips the view cannot read them, and `rls.fields: 'mask'` adds a `<table>_mask(row)` function for `security definer` SQL that reads the table past both ([field security](/docs/adapters/rls#field-security)). `rls.fieldWrites: true` enforces the same `fields` on writes with a `before` trigger that refuses a changed column `can(permission, row, { field })` would refuse, so `deny(update, { where: { docstatus: 1 }, fields: ['amount'] })` makes `amount` read-only on submitted rows ([field writes](/docs/adapters/rls#field-writes)). Postgres column privileges were rejected for this: they belong to a database role, not to a row or a tenant, so they cannot say that finance reads `amount` only in its own organization. A permission per field (`post.read.title`) was rejected because it multiplies catalog and RLS keys and `post.read` would stop meaning the row; CASL-style globs were rejected because they are string keys that can grant fields nobody listed, when the schema already names them.
+
+### Lookup for pickers
+
+A customer picker in a task form needs each customer's id and name, not the finance columns. Granting `read` for that shows the whole row, and `fields` on a `read` grant makes the role read the row at all. `lookup` is an action of its own: declare it beside `read`, and grant it with `fields` listing the key and the label.
+
+```ts
+const permissions = definePermissions({
+  customer: resource(Customer, {
+    id: "id",
+    actions: ["read", "lookup"],
+    collection: ["list"],
+  }),
+});
+
+role(
+  "planner",
+  [allow(permissions.customer.lookup, { fields: ["id", "orgId", "name"] })],
+  { on: "tenant" },
+);
+```
+
+- A role that holds `lookup` and not `read` is `denied` the read, and the reverse. `permdock.pick(permissions.customer.lookup, row)` returns the listed fields, and `can(permission, row, { field })` answers per field, as for any `fields` grant.
+- `lookup` is read-only: `readOnlyHint` is `true` by default, so a `readOnly` actor, a read-only support session, a `{ preset: 'read' }` credential and a contact reach it without a `for` list.
+- A `lookup` grant should list `fields`. Without a list it shows every field, which is a `read` under another name; `rls generate` warns.
+- In Postgres, a `lookup` grant adds no table policy. `rls generate` writes a `<table>_lookup` view with the listed columns instead ([lookup views](/docs/adapters/rls#lookup-views)).
 
 ## definePolicy options
 

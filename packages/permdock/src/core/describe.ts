@@ -43,6 +43,7 @@ const DELEGATION_REASONS: ReadonlySet<string> = new Set([
   "not-delegated",
   "no-delegation",
   "agent-tool-not-delegated",
+  "not-in-configuration",
 ]);
 
 function labelGrantee(grantee: Grantee): string {

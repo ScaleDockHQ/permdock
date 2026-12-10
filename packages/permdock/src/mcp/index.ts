@@ -21,6 +21,7 @@ export type { HiddenField, MarkedRow } from "../agent/hidden-fields.ts";
 export type {
   GuardedMcpServer,
   McpAuthInfo,
+  McpConfiguration,
   McpErrorContext,
   McpOnError,
   McpOperationTool,

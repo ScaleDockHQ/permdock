@@ -266,7 +266,8 @@ function subjectSettings(
  * base table whose restricted columns are revoked does not reject it.
  */
 function statementSql(action: string, table: string, keyOnly: boolean): string {
-  const quoted = quoteTable(table);
+  // A lookup grant reaches rows through `<table>_lookup`, never the table.
+  const quoted = quoteTable(action === "lookup" ? `${table}_lookup` : table);
   const id = quoteIdent("id");
   const back = keyOnly ? id : "*";
   const command = defaultSqlCommand(action) ?? "select";

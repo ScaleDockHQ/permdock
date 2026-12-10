@@ -543,6 +543,31 @@ create trigger "_permdock_field_writes"
 
 `rls verify` (with `rls.fieldWrites`) and `testRlsParity({ fieldWrites: true })` try one update per column of each `update` fixture's row, the key and the scope keys aside, and compare whether it went through with `can(permission, row, { field })`. Each update runs in a savepoint, so a refusal or a change never reaches the next column. `tests/integration/src/rls-field-writes.test.ts` runs the matrix on the three dialects with and without `rls.revokeColumns`.
 
+## Lookup views
+
+A `lookup` grant (`allow(permissions.customer.lookup, { fields: ['id', 'name'] })`) lets a role show a record in a picker without reading it. It never becomes a policy on the table, so a role that holds only `lookup` selects nothing from the table. `rls generate` writes one view per table with lookup grants, whatever `rls.fields` says:
+
+```sql
+create or replace view "public"."customers_lookup" with (security_barrier = true) as
+select
+  "id",
+  case when (<permitted>) then "orgId" end as "orgId",
+  case when (<permitted>) then "name" end as "name"
+from "public"."customers"
+where (<a lookup allow reaches the row and no lookup deny matches>);
+comment on view "public"."customers_lookup" is 'permdock:field-companion lookup of customers';
+revoke all on table "public"."customers_lookup" from anon, authenticated, public;
+grant select on table "public"."customers_lookup" to authenticated;
+```
+
+- **Columns** are the key and the union of the `fields` the lookup allows list, each masked by the lookup grants that cover it, with the same `can(permission, row, { field })` terms as the field views. A column no lookup allow lists is not in the view.
+- **Rows** are the rows a lookup allow reaches whose condition holds, minus those a lookup deny matches. The view runs as its owner, like the `_visible_fields` companion, so the owner needs to see the rows (the table owner without `FORCE ROW LEVEL SECURITY`, or a `BYPASSRLS` role) and the comment carries the marker doctor PD022 reads. `security_barrier` stops a caller's predicate from running before the filter.
+- **Grant keys** split by field set, so each helper call in the view names the roles it covers (`customer.lookup#1`).
+- **An allow without `fields`** lists every column, which makes the view a second read path. The generator warns and, since it needs the resource schema's JSON Schema to list them, refuses without one.
+- `rls verify` and `testRlsParity` read a `lookup` fixture back from `<table>_lookup`, not from the table.
+
+Clients read the picker through the view: `supabase.from('customers_lookup').select('id, name').ilike('name', 'ad%')`.
+
 ## Request lifecycle
 
 `generate`:
@@ -666,6 +691,7 @@ Each preset takes the builder first and returns an array of policies, one per co
 
 ## Why
 
+- **`lookup` is an action, not a `read` with `fields`.** A `read` allow that lists `fields` still grants the row: `can(read, row)` is `true`, the table policy lets the role select the row, and only a view or a revoked column hides the rest. For a picker that is the wrong default, because forgetting the view exposes the whole record. As its own action, `lookup` compiles to no table policy, so the safe state is the closed one, and the only way to the data is the narrow view. SAP S/4HANA draws the same line with its value help access category, which shows a key and text without read access to the record. The view runs as its owner rather than as the caller because the caller has no `select` on the table, which is the point.
 - **A logged resource has one read path, and it is a function.** NEN 7513 asks for a log entry per record read, with actor, record, time and purpose. A `select` policy cannot write: a policy runs inside a read-only query and Postgres has no select trigger. So a logged resource drops its select policy and reads through a `security definer` function that checks the same compiled allows and denies as `permitted_<resource>_rows` and inserts the audit rows in the same statement. The function reads the grants through the row helper rather than restating them, so `rls verify` compares the two directly. Purpose is a transaction-local setting that only the function sets, which is what makes a purpose-bound grant portable here and nowhere else: outside the function the setting is empty and the branch never applies. The audit table is append-only through a trigger, because a `service_role` or owner connection bypasses RLS and could otherwise rewrite the log.
 - **Generated SQL keeps the evaluator's semantics, wildcards included.** A `contains` value that reaches `LIKE` unescaped turns `%` and `_` into wildcards, so the database admits rows `can` refuses. Escaping in SQL rather than in the value covers claim references too, where the value is only known at query time.
 - **A membership check keeps the row column outside its subquery.** Inside `exists (select 1 from members m where m.org_id = org_id)`, Postgres resolves the bare `org_id` to the membership table first, because the innermost `from` wins. Membership tables usually share the row's column names (`org_id`, `project_id`, `id`), so that comparison read `m.org_id = m.org_id` and admitted every row to anyone with one membership. `org_id in (select m.org_id from members m where …)` leaves the row column where only the policy's table can answer it, and needs no table name, so the same SQL works in a policy, a row helper and a field view. The suspension check takes the same form, wrapped in `coalesce(…, false)` so a null id stays suspended.

@@ -34,7 +34,7 @@ export const policy = definePolicy(permissions, {
 });
 ```
 
-The session reaches the intersection of three sets: what the user holds, what the delegation names, and, for a read-only session, the permissions whose `readOnlyHint` is true (`meta.readOnly`, else a `read` or `list` action).
+The session reaches the intersection of three sets: what the user holds, what the delegation names, and, for a read-only session, the permissions whose `readOnlyHint` is true (`meta.readOnly`, else a `read`, `list` or `lookup` action).
 
 | Session                       | `quotes.read`           | `quotes.update`         | `staff.list` |
 | ----------------------------- | ----------------------- | ----------------------- | ------------ |
