@@ -95,6 +95,67 @@ export function memoryQualifierSource(
   });
 }
 
+function isRecordValue(
+  value: unknown,
+): value is Readonly<Record<string, unknown>> {
+  return value !== null && typeof value === "object";
+}
+
+/**
+ * `role` with its `leading` qualifier written onto each own allow it reaches:
+ * an instance permission of a resource whose qualifier field is the leading
+ * `field`. The leading value overrides a qualifier the grant names, so no grant
+ * of the role reaches past it. A `leading` that is not a `{ field, value }`
+ * pair in the qualifier grammar leaves the role granting nothing of its own. A
+ * role without `leading`, and one already carrying it on every reachable allow,
+ * is returned as is, so caches keyed by role identity and the checked marks
+ * stay.
+ */
+export function expandLeading(policy: Policy, role: CustomRole): CustomRole {
+  // SAFETY: a stored role may carry any value here; each field is checked below.
+  const leading: unknown = (role as { readonly leading?: unknown }).leading;
+  if (leading === undefined) {
+    return role;
+  }
+  if (
+    !isRecordValue(leading) ||
+    typeof leading["field"] !== "string" ||
+    leading["field"] === "" ||
+    typeof leading["value"] !== "string" ||
+    !QUALIFIER_VALUE.test(leading["value"])
+  ) {
+    return Object.freeze({ ...role, grants: [] });
+  }
+  const field = leading["field"];
+  const value = leading["value"];
+  let changed = false;
+  const own: readonly CustomRoleGrant[] = Array.isArray(role.grants)
+    ? role.grants
+    : [];
+  const grants = own.map((grant): CustomRoleGrant => {
+    // SAFETY: a stored grant may be any value; the fields read below are checked.
+    const entry = grant as unknown;
+    if (!isRecordValue(entry) || (entry["effect"] ?? "allow") !== "allow") {
+      return grant;
+    }
+    const key = entry["permission"];
+    const leaf =
+      typeof key === "string"
+        ? findPermission(policy.permissions, key)
+        : undefined;
+    if (
+      leaf?.kind !== "instance" ||
+      qualifierField(policy, leaf.resource) !== field ||
+      entry["qualifier"] === value
+    ) {
+      return grant;
+    }
+    changed = true;
+    return Object.freeze({ ...grant, qualifier: value });
+  });
+  return changed ? Object.freeze({ ...role, grants }) : role;
+}
+
 const KNOWN: unique symbol = Symbol("permdock.qualifier-known");
 
 type CheckedGrant = CustomRoleGrant & { readonly [KNOWN]?: true };
@@ -165,7 +226,8 @@ export function markQualifiers(
   if (check === undefined || policy.qualifiers === undefined) {
     return roles;
   }
-  return roles.map((role) => {
+  return roles.map((original) => {
+    const role = expandLeading(policy, original);
     if (!hasQualified(policy, role)) {
       return role;
     }
@@ -208,12 +270,12 @@ export function loadQualifiers(
   }
   const asked = new Map<string, QualifierQuery>();
   const values = new Map<string, Set<string>>();
-  for (const role of roles) {
-    if (
-      role === null ||
-      typeof role !== "object" ||
-      !hasQualified(policy, role)
-    ) {
+  for (const original of roles) {
+    if (original === null || typeof original !== "object") {
+      continue;
+    }
+    const role = expandLeading(policy, original);
+    if (!hasQualified(policy, role)) {
       continue;
     }
     const tenant = tenantOf(role);
