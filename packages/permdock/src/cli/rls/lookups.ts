@@ -9,7 +9,7 @@ import { FIELD_VIEWS, maskSql, schemaColumns, viewName } from "./fields.ts";
 import { orSql } from "./policies.ts";
 
 /** Names of the lookup objects. Part of the SQL contract. */
-export const LOOKUP_VIEWS = {
+const LOOKUP_VIEWS = {
   /** `<table>_lookup`: the view a picker reads, a key and a label. */
   view: "_lookup",
 } as const;
