@@ -29,6 +29,16 @@ export const Note = z.object({
   stampedAt: z.string(),
 });
 
+// number draws from a sequence the column does not own and code from an
+// allocator that writes a row: neither default may run twice.
+export const Voucher = z.object({
+  id: z.string(),
+  orgId: z.string(),
+  body: z.string(),
+  number: z.number().int(),
+  code: z.string(),
+});
+
 export const permissions = definePermissions({
   invoice: resource(Invoice, {
     actions: ["read", "update", "create"],
@@ -38,6 +48,10 @@ export const permissions = definePermissions({
   note: resource(Note, {
     actions: ["read", "create"],
     collection: ["list"],
+    relations: { org: { field: "orgId", memberOf: "tenant" } },
+  }),
+  voucher: resource(Voucher, {
+    actions: ["create"],
     relations: { org: { field: "orgId", memberOf: "tenant" } },
   }),
   employee: resource(Employee, {

@@ -29,6 +29,8 @@ export const FIELD_WRITES = {
   writtenOf: "permdock_column_written",
   /** The session's current value of a column's identity or serial sequence. */
   sequenceOf: "permdock_column_sequence_value",
+  /** Whether a column's default may run again without side effects. */
+  rerunOf: "permdock_column_default_rerunnable",
   /** The SQLSTATE hint of the refusal. */
   hint: "field-not-writable",
 } as const;
@@ -328,23 +330,116 @@ create trigger ${quoteIdent(FIELD_WRITES.trigger)}
 }
 
 /**
- * `permdock_column_default(p_table, p_column)`: the column's default as jsonb
- * (null with none), evaluated now. `permdock_column_written(p_table, p_column,
- * p_value)`: whether an insert supplied `p_value`. A Postgres `before` trigger
- * sees the row after defaults are filled in, so it compares: an identity or
- * owned serial column with the session's current value of its sequence (exact,
- * no value consumed), any other column with a fresh evaluation of its default.
- * When a second evaluation differs from the first the default is volatile and
- * the answer is null. `permdock_column_sequence_value` reads that current value
- * as the definer: an identity sequence needs no client grant to fill a row,
- * while `currval` needs one, and `currval` only returns a value this session
- * drew.
+ * Volatile built-ins that read the clock or draw a random value and change
+ * nothing, so a default made of them may run again. Every other volatile
+ * function (`nextval`, an allocator that inserts a row) is never re-run.
+ */
+export const RERUNNABLE_VOLATILE = [
+  "clock_timestamp",
+  "gen_random_uuid",
+  "now",
+  "random",
+  "random_normal",
+  "statement_timestamp",
+  "timeofday",
+  "transaction_timestamp",
+  "uuidv4",
+  "uuidv7",
+] as const;
+
+/** The `uuid-ossp` generators: volatile, side-effect free, in any schema. */
+export const RERUNNABLE_UUID_OSSP = [
+  "uuid_generate_v1",
+  "uuid_generate_v1mc",
+  "uuid_generate_v4",
+] as const;
+
+/**
+ * The insert helpers. A Postgres `before` trigger sees the row after defaults
+ * are filled in, so `permdock_column_written(p_table, p_column, p_value)` tells
+ * a client value from a default:
+ *
+ * - An identity or owned serial column is compared with the session's current
+ *   value of its sequence, which `permdock_column_sequence_value` reads as the
+ *   definer (an identity sequence needs no client grant to fill a row, while
+ *   `currval` needs one). Nothing is drawn.
+ * - A default is evaluated again (`permdock_column_default`) only when
+ *   `permdock_column_default_rerunnable` finds that every function it calls is
+ *   immutable or stable, one of {@link RERUNNABLE_VOLATILE} in `pg_catalog`, or
+ *   a `uuid-ossp` generator ({@link RERUNNABLE_UUID_OSSP}): the function oids
+ *   come from the stored expression tree (`pg_attrdef.adbin`), and their
+ *   volatility from `pg_proc`. A value equal to a fresh evaluation is the
+ *   default; when a second evaluation differs from the first the answer is
+ *   null, and the trigger replaces the value with a fresh default.
+ * - Any other default (`nextval` of a sequence the column does not own, a
+ *   volatile function of the application) is never run again: a non-null value
+ *   counts as written. Doctor PD166 reports such a column.
+ *
+ * All four answer null outside a trigger, and the sequence reader only inside
+ * the field-writes trigger of the table it is asked about, so an RPC call
+ * learns nothing.
  */
 function defaultLookupSql(ctx: RlsSqlContext): string {
   const fn = qualified(ctx, FIELD_WRITES.defaultOf);
   const writtenFn = qualified(ctx, FIELD_WRITES.writtenOf);
   const sequenceFn = qualified(ctx, FIELD_WRITES.sequenceOf);
-  return `create or replace function ${fn}(p_table regclass, p_column text)
+  const rerunFn = qualified(ctx, FIELD_WRITES.rerunOf);
+  const rerunnable = RERUNNABLE_VOLATILE.map(quoteLiteral).join(", ");
+  const ossp = RERUNNABLE_UUID_OSSP.map(quoteLiteral).join(", ");
+  return `create or replace function ${rerunFn}(p_table regclass, p_column text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  -- The function oids of the stored default expression: calls, operators and
+  -- their implementations. A node that hides a call (a sub-select, an
+  -- aggregate, an I/O or domain coercion, a row comparison) is never re-run.
+  with d as (
+    select d.adbin::text as tree
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+    join pg_catalog.pg_type t on t.oid = a.atttypid
+    where a.attrelid = p_table and a.attname = p_column and not a.attisdropped
+      and t.typtype <> 'd'
+  ),
+  fns as (
+    select m.hit[1]::oid as fn
+    from d
+    cross join lateral pg_catalog.regexp_matches(d.tree, ':(?:funcid|opfuncid|hashfuncid|negfuncid) ([0-9]+)', 'g') m(hit)
+    union all
+    select o.oprcode::oid
+    from d
+    cross join lateral pg_catalog.regexp_matches(d.tree, ':opno ([0-9]+)', 'g') m(hit)
+    join pg_catalog.pg_operator o on o.oid = m.hit[1]::oid
+  )
+  select coalesce((
+    select d.tree !~ '[{](SUBLINK|SUBPLAN|ALTERNATIVESUBPLAN|AGGREF|WINDOWFUNC|ROWCOMPARE|COERCEVIAIO|ARRAYCOERCEEXPR|COERCETODOMAIN|NEXTVALUEEXPR)'
+      and not exists (
+        select 1
+        from fns f
+        left join pg_catalog.pg_proc p on p.oid = f.fn
+        where f.fn <> 0
+          and (p.oid is null or not (
+            p.provolatile in ('i', 's')
+            or (p.pronamespace = 'pg_catalog'::regnamespace and p.proname = any (array[${rerunnable}]))
+            or (p.proname = any (array[${ossp}]) and exists (
+              select 1
+              from pg_catalog.pg_depend e
+              join pg_catalog.pg_extension x on x.oid = e.refobjid
+              where e.classid = 'pg_catalog.pg_proc'::regclass and e.objid = p.oid
+                and e.deptype = 'e' and x.extname = 'uuid-ossp'
+            ))
+          ))
+      )
+    from d
+  ), false)
+$$;
+revoke execute on function ${rerunFn}(regclass, text) from public;
+grant execute on function ${rerunFn}(regclass, text) to anon, authenticated;
+
+create or replace function ${fn}(p_table regclass, p_column text)
 returns jsonb
 language plpgsql
 volatile
@@ -356,6 +451,9 @@ declare
   v_type text;
   v_value jsonb;
 begin
+  if pg_catalog.pg_trigger_depth() = 0 or not ${rerunFn}(p_table, p_column) then
+    return null;
+  end if;
   select pg_catalog.pg_get_expr(d.adbin, d.adrelid), pg_catalog.format_type(a.atttypid, a.atttypmod)
     into v_expr, v_type
   from pg_catalog.pg_attribute a
@@ -379,8 +477,17 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_sequence text := pg_catalog.pg_get_serial_sequence(p_table::text, p_column);
+  v_sequence text;
 begin
+  -- Only inside the field-writes trigger of p_table: called any other way it
+  -- would read currval of a sequence the caller holds no grant on.
+  if pg_catalog.pg_trigger_depth() = 0 or not exists (
+    select 1 from pg_catalog.pg_trigger t
+    where t.tgrelid = p_table and t.tgname = ${quoteLiteral(FIELD_WRITES.trigger)} and t.tgenabled <> 'D'
+  ) then
+    return null;
+  end if;
+  v_sequence := pg_catalog.pg_get_serial_sequence(p_table::text, p_column);
   if v_sequence is null then
     return null;
   end if;
@@ -403,11 +510,19 @@ declare
   v_first jsonb;
   v_second jsonb;
 begin
+  if pg_catalog.pg_trigger_depth() = 0 then
+    return null;
+  end if;
   if p_value is null or p_value = 'null'::jsonb then
     return false;
   end if;
   if pg_catalog.pg_get_serial_sequence(p_table::text, p_column) is not null then
     return p_value is distinct from pg_catalog.to_jsonb(${sequenceFn}(p_table, p_column));
+  end if;
+  -- A default that could change something when run again is never run: the
+  -- value counts as the client's.
+  if not ${rerunFn}(p_table, p_column) then
+    return true;
   end if;
   v_first := ${fn}(p_table, p_column);
   if v_first is null then

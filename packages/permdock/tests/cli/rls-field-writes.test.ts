@@ -165,8 +165,29 @@ describe("rls.fieldWrites", () => {
     expect(sql).toContain(
       `"permdock".permdock_column_written(tg_relid, 'docstatus', v_new -> 'docstatus')`,
     );
+    // The definer reader answers only inside the table's own field-writes trigger.
     expect(sql).toContain(
-      "security definer\nset search_path = ''\nas $$\ndeclare\n  v_sequence text := pg_catalog.pg_get_serial_sequence(p_table::text, p_column);",
+      `security definer
+set search_path = ''
+as $$
+declare
+  v_sequence text;
+begin
+  -- Only inside the field-writes trigger of p_table: called any other way it
+  -- would read currval of a sequence the caller holds no grant on.
+  if pg_catalog.pg_trigger_depth() = 0 or not exists (
+    select 1 from pg_catalog.pg_trigger t
+    where t.tgrelid = p_table and t.tgname = '_permdock_field_writes' and t.tgenabled <> 'D'
+  ) then`,
+    );
+    // A default is run again only when every call in it is safe to repeat.
+    expect(sql).toContain(
+      `  if not "permdock".permdock_column_default_rerunnable(p_table, p_column) then
+    return true;
+  end if;`,
+    );
+    expect(sql).toContain(
+      "p.provolatile in ('i', 's')\n            or (p.pronamespace = 'pg_catalog'::regnamespace and p.proname = any (array['clock_timestamp', 'gen_random_uuid', 'now', 'random', 'random_normal', 'statement_timestamp', 'timeofday', 'transaction_timestamp', 'uuidv4', 'uuidv7']))",
     );
   });
 
