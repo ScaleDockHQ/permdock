@@ -73,6 +73,7 @@ export type AdapterId = OpenUnion<
  */
 export type MembershipVia = OpenUnion<
   | "direct"
+  | "advisor"
   | "contact"
   | "credential"
   | "elevated"

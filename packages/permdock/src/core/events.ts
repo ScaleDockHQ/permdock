@@ -249,7 +249,9 @@ export function finish(
           ? subject.context["reason"]
           : undefined,
       audit:
-        resource?.audit !== undefined &&
+        (resource?.audit !== undefined ||
+          (membership?.via !== undefined &&
+            policy.index.advisorKinds.has(membership.via))) &&
         decision.outcome === "granted" &&
         resourceId !== undefined
           ? ("read" as const)
