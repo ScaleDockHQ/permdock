@@ -317,7 +317,13 @@ export function outputFiles(plan: {
         });
         break;
       case "hook": {
-        const hook = supabaseHookSql(plan.scopes, input.config, {}, label);
+        const hook = supabaseHookSql(
+          plan.scopes,
+          input.config,
+          {},
+          label,
+          input.cwd,
+        );
         const rel = at(part, hook.manifest.hook.schema);
         const aside =
           pgDelta !== undefined && underSchemaDir(rel, pgDelta.schemaDir)
