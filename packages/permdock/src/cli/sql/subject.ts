@@ -26,7 +26,10 @@ export function kindFilterSql(
   const kinds = Object.entries(ctx.ownership?.kinds ?? {}).toSorted(
     ([a], [b]) => byCodePoint(a, b),
   );
-  const fallback = contactArmSql(ctx, viaExpr, grantSql);
+  const fallback = bothSql(
+    contactArmSql(ctx, viaExpr, grantSql),
+    openKindSql(ctx, viaExpr),
+  );
   if (kinds.length === 0) {
     return fallback === "true" ? undefined : fallback;
   }
@@ -73,23 +76,116 @@ function contactArmSql(
 }
 
 /**
- * The filter that keeps custom roles off a contact membership: a custom role
- * has no `for`, and in process a contact never uses a grant from one.
- * `undefined` without `rls.contacts`, or for a membership that is never a
- * contact's.
+ * The filter that keeps custom roles off a contact or an advisor membership: a
+ * custom role has no `for`, and in process neither kind uses a grant from one.
+ * `undefined` when no such kind applies to the membership.
  */
 export function contactCustomSql(
   ctx: RlsSqlContext,
   viaExpr: MemberVia,
 ): string | undefined {
   const contacts = ctx.contacts;
+  const open = openKindSql(ctx, viaExpr);
   if (contacts === undefined) {
-    return undefined;
+    return open === "true" ? undefined : open;
+  }
+  const notContact =
+    typeof viaExpr === "string"
+      ? `coalesce(${viaExpr}, '') <> ${quoteLiteral(contacts.via)}`
+      : viaExpr.value === contacts.via
+        ? "false"
+        : "true";
+  const both = bothSql(notContact, open);
+  return both === "true" ? undefined : both;
+}
+
+/**
+ * Whether a membership is of no advisor kind (`rls` `ownership.closed`): a role
+ * that is not an advisor role of that kind, and every custom role, counts only
+ * then. `true` when the policy declares no advisor access.
+ */
+function openKindSql(ctx: RlsSqlContext, viaExpr: MemberVia): string {
+  const closed = ctx.ownership?.closed ?? [];
+  if (closed.length === 0) {
+    return "true";
   }
   if (typeof viaExpr !== "string") {
-    return viaExpr.value === contacts.via ? "false" : undefined;
+    return closed.includes(viaExpr.value ?? "") ? "false" : "true";
   }
-  return `coalesce(${viaExpr}, '') <> ${quoteLiteral(contacts.via)}`;
+  return `coalesce(${viaExpr}, '') <> all(array[${closed.map(quoteLiteral).join(", ")}]::text[])`;
+}
+
+/**
+ * An advisor membership holds nothing without an expiry: `hasExpiry` is the SQL
+ * that is true when the row carries one. `undefined` when the policy declares
+ * no advisor access or the kind is a constant outside it.
+ */
+function advisorExpirySql(
+  ctx: RlsSqlContext,
+  viaExpr: MemberVia,
+  hasExpiry: string | undefined,
+): string | undefined {
+  const open = openKindSql(ctx, viaExpr);
+  if (open === "true") {
+    return undefined;
+  }
+  if (hasExpiry === undefined) {
+    return open;
+  }
+  return open === "false" ? hasExpiry : `(${hasExpiry} or ${open})`;
+}
+
+/** The advisor expiry rule on a membership table row, as filter lines. */
+export function advisorExpiryLines(
+  ctx: RlsSqlContext,
+  viaExpr: MemberVia,
+  expiresColumn: string | undefined,
+  indent: string,
+): string[] {
+  const sql = advisorExpirySql(
+    ctx,
+    viaExpr,
+    expiresColumn === undefined
+      ? undefined
+      : `m.${quoteIdent(expiresColumn)} is not null`,
+  );
+  return sql === undefined ? [] : [`${indent}and ${sql}`];
+}
+
+/** The advisor expiry rule on a membership claim `m`, as filter lines. */
+export function advisorClaimExpiryLines(
+  ctx: RlsSqlContext,
+  indent: string,
+): string[] {
+  const sql = advisorExpirySql(
+    ctx,
+    "m ->> 'via'",
+    "jsonb_typeof(m -> 'expires_at') = 'number'",
+  );
+  return sql === undefined ? [] : [`${indent}and ${sql}`];
+}
+
+/**
+ * Several membership sources project no expiry, so an advisor membership read
+ * through them could never prove it ends: refuse instead of granting.
+ */
+export function assertAdvisorSources(ctx: RlsSqlContext): void {
+  if ((ctx.ownership?.closed ?? []).length > 0) {
+    throw configError(
+      "PermDock CLI: advisorAccess needs one membership table or the memberships claim; rls.memberships.sources does not carry the expiry an advisor membership needs",
+    );
+  }
+}
+
+/** Two filters joined with `and`, folding the constants `true` and `false`. */
+function bothSql(a: string, b: string): string {
+  if (a === "false" || b === "false") {
+    return "false";
+  }
+  if (a === "true") {
+    return b;
+  }
+  return b === "true" ? a : `(${a}) and (${b})`;
 }
 
 /**
@@ -104,7 +200,10 @@ export function roleKindSql(
 ): string | undefined {
   const allowed = ctx.ownership?.kinds[role];
   if (allowed === undefined) {
-    const fallback = contactArmSql(ctx, viaExpr, grantSql);
+    const fallback = bothSql(
+      contactArmSql(ctx, viaExpr, grantSql),
+      openKindSql(ctx, viaExpr),
+    );
     return fallback === "true" ? undefined : fallback;
   }
   if (typeof viaExpr !== "string") {

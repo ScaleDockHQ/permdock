@@ -30,6 +30,26 @@ function mayHoldVia(
   return kinds === undefined || (via !== undefined && kinds.includes(via));
 }
 
+/**
+ * Whether a membership of an advisor kind may hold `name`: only an advisor role
+ * of that kind, and only while the membership carries `expiresAt`. `true` for a
+ * membership of any other kind.
+ */
+function advisorKindAllows(
+  policy: Policy,
+  name: string,
+  membership: Membership,
+): boolean {
+  const via = membership.via;
+  if (via === undefined || !policy.index.advisorKinds.has(via)) {
+    return true;
+  }
+  return (
+    membership.expiresAt !== undefined &&
+    bindingOf(policy, name)?.advisor?.kind === via
+  );
+}
+
 function sameList(a: readonly string[], b: readonly string[]): boolean {
   return a.length === b.length && a.every((item, index) => item === b[index]);
 }
@@ -53,9 +73,10 @@ function mayHoldManaged(
 
 /**
  * Drops every role a membership's kind may not hold (fail-closed: a missing
- * `via` is no kind) and every non-assignable role on an identity-provider
- * membership. Global roles have no kind, so a role with `for` held globally is
- * dropped too.
+ * `via` is no kind), every non-assignable role on an identity-provider
+ * membership, and on an advisor membership every role but the advisor roles of
+ * its kind, and all of them without `expiresAt`. Global roles have no kind, so
+ * a role with `for` held globally is dropped too.
  */
 export function applyRoleKinds(
   policy: Policy,
@@ -66,7 +87,11 @@ export function applyRoleKinds(
   readonly memberships: readonly Membership[];
 } {
   const kinds = policy.roles.some((binding) => binding.for !== undefined);
-  if (!kinds && !memberships.some(isExternallyManaged)) {
+  if (
+    !kinds &&
+    !memberships.some(isExternallyManaged) &&
+    policy.index.advisorKinds.size === 0
+  ) {
     return { roles, memberships };
   }
   const kept = kinds
@@ -76,7 +101,8 @@ export function applyRoleKinds(
     const allowed = membership.roles.filter(
       (name) =>
         mayHoldVia(policy, name, membership.via) &&
-        mayHoldManaged(policy, name, membership),
+        mayHoldManaged(policy, name, membership) &&
+        advisorKindAllows(policy, name, membership),
     );
     return sameList(allowed, membership.roles)
       ? membership

@@ -1,0 +1,132 @@
+---
+title: Advisor access
+description: Advisor access lets a person of one organization, such as an accountant of an accounting firm, work inside a client organization through a delegated, scoped and expiring membership. The membership kind holds only the advisor roles, every allow is clipped to a field ceiling, and the tenant invites and revokes.
+---
+
+An accounting firm works inside the books of its clients, and each client decides what the firm may see and for how long. `advisorAccess` declares that relationship. The advisor is a principal of the firm (organization A) who holds a membership of the advisor kind in the client (organization B). That membership is the only way in, and it is narrower than any staff membership:
+
+| Rule          | What PermDock enforces                                                                                                |
+| ------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Scoped        | A membership of the advisor kind holds the advisor roles of that kind and nothing else: no staff role, no custom role |
+| Expiring      | It holds nothing without `expiresAt`, and an invitation may run for at most `maxDuration` seconds                     |
+| Field ceiling | Every allow of an advisor role on a resource listed in `fields` is clipped to those fields, after role merging        |
+| Forbidden     | `forbid` compiles to deny grants scoped to the kind, so a grant to everyone cannot reach them for an advisor          |
+| Delegated     | The firm is an instance of the root scope or of a managing scope, and only its members may accept                     |
+| Attributed    | The membership records the inviter (`grantedBy`), the firm (`member.group`) and the reason                            |
+| Logged        | A granted decision on a row under an advisor membership carries `audit: "read"` on its decision event                 |
+
+## Declaring advisor access
+
+```ts
+import { advisorAccess, allow, definePolicy, role } from "permdock";
+
+export const policy = definePolicy(permissions, {
+  scopes: { organization: { key: "org_id" } },
+  roles: [
+    role("owner", ownerGrants, {
+      on: "organization",
+      for: ["staff"],
+      assigns: ["accountant"],
+    }),
+    advisorAccess({
+      role: "accountant",
+      on: "organization",
+      kind: "accountant",
+      from: "organization",
+      maxDuration: 31_536_000,
+      grants: [
+        allow(permissions.invoice.read),
+        allow(permissions.bill.approve),
+        allow(permissions.document.upload),
+      ],
+      fields: { invoice: ["number", "issuedOn", "total", "vat", "status"] },
+      forbid: [
+        permissions.employee,
+        permissions.customerNote,
+        permissions.priceList,
+      ],
+    }),
+  ],
+  subject: (user) => user,
+});
+```
+
+<auto-type-table
+  cwd
+  path="../../packages/permdock/src/core/policy-types.ts"
+  name="AdvisorAccessOptions"
+/>
+
+- **`on`** must be the root scope: an advisor works in a whole client tenant.
+- **`from`** names the scope of the firm. Use the root scope when firms are tenants themselves (an accounting firm on the same product) and a [managing scope](/docs/concepts/scopes#managing-scopes) when they are partners outside the tenant tree. A firm of the root scope cannot be its own client.
+- **`kind`** defaults to `advisor`. Several `advisorAccess` roles may share a kind (a read-only reviewer and a bookkeeper), and they must name the same `from`.
+- **Who invites** is the `assigns` of the client's roles, as for any role change ([ownership](/docs/concepts/ownership)).
+
+`definePolicy` throws on a role that is not on the root scope, a `from` that is neither the root nor a managing scope, a `fields` entry for an undeclared resource, two firms for one kind, a role that is not an advisor role but lists the advisor kind in `for`, and a top-level grant whose grantee is an advisor role. The last two would sit outside the ceiling.
+
+## The field ceiling
+
+`fields` lists, by resource name, the most an advisor may see of that resource. An allow without `fields` gets the ceiling; an allow with `fields` keeps the fields it shares with the ceiling, and none at all when it shares none. Deny grants are not clipped, so a field-level deny still applies. The clipping happens in `definePolicy` on the grants themselves, after role bindings of one name are merged, so a second `role("accountant", …)` is clipped too. `can`, `pick`, `where`, snapshots, the client bundle and the RLS field views ([field security](/docs/adapters/rls#field-security)) read the clipped grants and agree.
+
+## Invite, join and revoke
+
+PermDock stores nothing. The client decides the invitation and the application keeps it:
+
+```ts
+import { decideAdvisorInvitation } from "permdock";
+
+const decision = await decideAdvisorInvitation(ownerPermdock, {
+  id: clientId,
+  firm: firmId,
+  invitee: { email: "anna@firm.example" },
+  roles: ["accountant"],
+  expiresAt: Math.floor(Date.now() / 1000) + 90 * 86_400,
+  reason: "Year-end close 2026",
+});
+```
+
+- The roles must be advisor roles of one kind. An undeclared role denies with `unknown-role`, any other role with `not-allowed-for-membership`.
+- `expiresAt` is NumericDate seconds, after now and at most the shortest `maxDuration` of the roles away; anything else denies with `validation` and `detail.expiresAt`.
+- The rest is [`decideInvitation`](/docs/concepts/ownership): the inviter's `assigns`, `max`, `exclusiveWith` and the tenant's `memberships` settings.
+
+The advisor accepts with their own instance:
+
+```ts
+import { decideAdvisorJoin } from "permdock";
+
+const joined = await decideAdvisorJoin(advisorPermdock, { invitation });
+if (joined.outcome === "granted") {
+  await db.insert(memberships).values(joined.membership);
+}
+```
+
+The joiner must hold a live membership in the firm the invitation names, read from their own verified memberships and never from the request (`no-membership` otherwise). A lapsed invitation denies with `expired-membership`. A granted answer carries the membership to write:
+
+```ts
+{ scope: "organization", id: clientId, roles: ["accountant"], via: "accountant",
+  expiresAt, grantedBy: "u_owner", member: { group: firmId }, reason }
+```
+
+To revoke, the client decides `decideRoleChange({ kind: "revoke", … })` and deletes the row, and the application bumps the revocation counter so issued tokens refresh. In `database` mode the next statement no longer sees the row. Assigning a role that is not an advisor role of the kind to an advisor membership denies with `not-allowed-for-membership`. Record the lifecycle with `accessEvent({ operation: "started" | "revoked" | "ended", via: "accountant", member: { group: firmId }, … })` ([elevated access](/docs/concepts/elevated-access#support-access-with-tenant-consent)).
+
+`advisorTenants(permdock)` lists the client tenants the subject works in as an advisor, with the firm, roles and expiry of each live membership. A firm's overview across its clients starts there. It lists and never decides.
+
+## In the database
+
+The RLS generator reads the advisor kinds from the policy. Every `permitted_<scope>_ids` helper and the assignment triggers keep a role without `for`, and every custom role, off a membership of an advisor kind, the same `else` arm that keeps write keys off contacts ([RLS](/docs/adapters/rls)). An advisor membership row also needs an expiry:
+
+```sql
+and (m."expires_at" is not null or coalesce(m."via"::text, '') <> all(array['accountant']::text[]))
+```
+
+A membership table without an `expiresAt` column grants an advisor membership nothing. The claims mode checks `expires_at` in the `memberships` claim the same way. `rls.memberships.sources` projects no expiry, so generation refuses advisor access there.
+
+Reads are logged per record in the database only for a resource that declares `audit: { reads: "logged" }` ([logged reads](/docs/concepts/elevated-access#logged-reads)). In process, every granted decision on a row under an advisor membership carries `audit: "read"`, the advisor kind as `via` and the membership with its firm on the decision event, so a sink records the acting advisor and the firm.
+
+## Why
+
+An accountant who signs in as a member of each client is indistinguishable from the client's staff: a tenant admin can hand them any role, nothing ends their access, and nothing in the audit trail names their firm. Making the membership kind itself the boundary, as `for` already does for contacts and partners, means a mis-provisioned row fails closed in process, in snapshots and in SQL at once, because all three drop roles by kind. Closing the kind in both directions, so that advisor roles need the kind and the kind holds only advisor roles, is what makes the advisor roles a ceiling rather than a default.
+
+The field ceiling is applied to the grants at definition time instead of at evaluation time. A ceiling evaluated per decision would need a second field rule in every compiler (the in-memory evaluator, the snapshot evaluator, the ORM compilers and the RLS views) and could drift between them. Clipped grants are ordinary grants, so every target that already honours `fields` honours the ceiling.
+
+Expiry is a resolution rule, not only an invitation rule, because the membership row is written by the application and can be edited later. A row without `expiresAt` grants nothing anywhere, so standing advisor access cannot exist by accident. The firm is checked at join time from the joiner's own memberships, never from the invitation or the request ([authentication is upstream](/docs/security/threat-model)). Leaving the firm does not end an advisor membership by itself: the application ends the advisor memberships whose `member.group` is that firm when the firm membership ends.

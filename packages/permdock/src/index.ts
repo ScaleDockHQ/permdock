@@ -517,7 +517,22 @@ export type {
   SupportAccessOptions,
   SupportConsent,
   ValidateMode,
+  AdvisorAccessOptions,
+  AdvisorSpec,
 } from "./core/policy-types.ts";
+export {
+  advisorAccess,
+  advisorTenants,
+  decideAdvisorInvitation,
+  decideAdvisorJoin,
+} from "./core/advisor-access.ts";
+export type {
+  AdvisorInvitation,
+  AdvisorInvitationDecision,
+  AdvisorInvitationRequest,
+  AdvisorJoinRequest,
+  AdvisorTenant,
+} from "./core/advisor-access.ts";
 export { activate, breakGlass, supportAccess } from "./core/elevated.ts";
 export type { ActivateInput } from "./core/elevated.ts";
 export {

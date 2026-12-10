@@ -304,6 +304,60 @@ export type SupportSpec = {
   readonly group: string;
 };
 
+/**
+ * Advisor access: an accountant, auditor or lawyer of one organization (the
+ * firm) working inside a client organization through a delegated, expiring
+ * membership of a kind only advisor roles may use.
+ */
+export type AdvisorAccessOptions<S extends string = string> = {
+  /** The role an advisor membership holds. */
+  readonly role: string;
+  /**
+   * What the role grants: the most an advisor membership reaches. Allows are
+   * clipped to `fields`.
+   */
+  readonly grants: readonly (
+    | Omit<Grant, "role" | "scope">
+    | readonly Omit<Grant, "role" | "scope">[]
+  )[];
+  /** The client scope: the root scope, `tenant` by default. */
+  readonly on?: S;
+  /**
+   * The membership kind (`via`) of advisor memberships, `advisor` by default. A
+   * membership of this kind holds advisor roles of this kind and nothing else,
+   * and holds nothing without `expiresAt`.
+   */
+  readonly kind?: string;
+  /**
+   * The scope the advisor's firm is an instance of: the root scope (a firm that
+   * is itself a tenant) or a managing scope.
+   */
+  readonly from: string;
+  /** The longest an advisor invitation may run, in seconds. */
+  readonly maxDuration: number;
+  /**
+   * The field ceiling, by resource name: every allow of the role on a listed
+   * resource is clipped to these fields, so no grant of the role reaches a
+   * field outside the list.
+   */
+  readonly fields?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Permissions an advisor never reaches, compiled to deny grants scoped to the
+   * advisor kind.
+   */
+  readonly forbid?: readonly (Permission | PermissionTree)[];
+  readonly meta?: RoleMeta;
+};
+
+export type AdvisorSpec = {
+  readonly role: string;
+  readonly kind: string;
+  /** The declared scope name of the firm. */
+  readonly from: string;
+  readonly maxDuration: number;
+  readonly fields?: Readonly<Record<string, readonly string[]>>;
+};
+
 export type GrantOptions<T = Record<string, unknown>> = {
   readonly to?: GranteeInput;
   readonly where?: WhereShorthand<T> | Condition;
@@ -569,6 +623,8 @@ export type RoleBinding<S extends string = string> = {
    * membership.
    */
   readonly support?: SupportSpec;
+  /** Advisor access: the kind, firm scope and ceiling of an advisor role. */
+  readonly advisor?: AdvisorSpec;
 };
 
 export type ValidateMode = "boundary" | "always" | "never";
@@ -681,6 +737,8 @@ export type PolicyIndex = {
   readonly supports: readonly SupportSpec[];
   /** The `via` of each support membership that demands an actor. */
   readonly actorVias: ReadonlySet<string>;
+  /** The membership kinds of advisor access: only advisor roles count on them. */
+  readonly advisorKinds: ReadonlySet<string>;
   /** The grants `grantList` returns, by permission key, in the same order. */
   readonly grantsByKey: ReadonlyMap<string, readonly Grant[]>;
   /** What custom-role resolution shares: ceilings and grants by role. */

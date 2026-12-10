@@ -21,6 +21,10 @@ import type { RoleTree } from "./vocabulary.ts";
 
 import { normalizeWhere } from "../conditions/index.ts";
 import {
+  assertAdvisorGrantees,
+  withAdvisorCeilings,
+} from "./advisor-ceiling.ts";
+import {
   assertApprovalRelations,
   assertApprovalVersions,
 } from "./approval-normalize.ts";
@@ -100,6 +104,11 @@ export function indexPolicy(
     supports,
     actorVias: new Set(
       supports.filter((spec) => spec.actorRequired).map((spec) => spec.role),
+    ),
+    advisorKinds: new Set(
+      roles.flatMap((binding) =>
+        binding.advisor === undefined ? [] : [binding.advisor.kind],
+      ),
     ),
     grantsByKey: byKey,
     resolve: buildResolveIndex(roles, listed, vocabulary),
@@ -245,6 +254,7 @@ function mergeBindings(items: readonly RoleBinding[]): {
           meta: existing.meta ?? item.meta,
           activation: existing.activation ?? item.activation,
           support: existing.support ?? item.support,
+          advisor: existing.advisor ?? item.advisor,
         }),
       ),
     );
@@ -286,7 +296,7 @@ export function definePolicy<
     }
   }
   const grantSchema = options.x?.grant;
-  const { roles, rolesByName } = mergeBindings(
+  const merged = mergeBindings(
     (options.roles ?? []).map((binding) => {
       const rescoped = rescopeBinding(binding, scopes);
       const grants = rescoped.grants.map((grant) =>
@@ -297,6 +307,15 @@ export function definePolicy<
         : freezeDeep({ ...rescoped, grants });
     }),
   );
+  const roles = withAdvisorCeilings(
+    merged.roles,
+    scopes,
+    new Set(resources.keys()),
+  );
+  const rolesByName =
+    roles === merged.roles
+      ? merged.rolesByName
+      : new Map(roles.map((binding) => [binding.name, binding]));
   const declared = new Set(roles.map((item) => item.name));
   for (const leaf of listRoles(vocabulary.roles)) {
     declared.add(leaf.key);
@@ -314,6 +333,7 @@ export function definePolicy<
   const fromGrants = flattenGrants(options.grants ?? [])
     .map(completeGrant)
     .map((grant) => withGrantSchema(rescopeGrant(grant, scopes), grantSchema));
+  assertAdvisorGrantees(fromGrants, roles);
   const grants = [...fromBindings, ...fromGrants];
   assertScopeKeys(grants, scopes, resources);
   assertApprovalVersions(grants, resources);
