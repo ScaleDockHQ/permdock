@@ -50,6 +50,22 @@ const actor: JsonSchemaNode = {
   properties: { id, kind: text },
   additionalProperties: false,
 };
+/** A decision's actor also names the run's requester and responder (PD-12). */
+const decisionActor: JsonSchemaNode = {
+  type: "object",
+  required: ["id", "kind"],
+  properties: {
+    id,
+    kind: text,
+    run: {
+      type: "object",
+      required: ["requestedBy"],
+      properties: { requestedBy: id, continuedBy: id },
+      additionalProperties: false,
+    },
+  },
+  additionalProperties: false,
+};
 const risk: JsonSchemaNode = { enum: ["low", "medium", "high", "critical"] };
 const credentialKind: JsonSchemaNode = { enum: ["user", "service", "feed"] };
 const appData: JsonSchemaNode = {
@@ -114,7 +130,7 @@ export const DECISION_EVENT_SCHEMA: JsonSchemaNode = family(
             properties: { id, roles: strings, tenant: text },
             additionalProperties: false,
           },
-          actor,
+          actor: decisionActor,
           delegation: {
             type: "object",
             properties: {

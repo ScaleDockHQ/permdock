@@ -11,7 +11,6 @@ import { sole } from "../../core/compact.ts";
 import { leveled } from "../../core/custom-roles.ts";
 import { requiresStandIn } from "../../core/delegation.ts";
 import { coveredLevels, levelNames, policyLevels } from "../../core/policy.ts";
-import { defaultSqlCommand } from "../../core/sql.ts";
 import { scopeField } from "../../core/tenancy.ts";
 import {
   formerKeys,
@@ -32,6 +31,7 @@ import { qualifiedAccessSql, qualifierPlanOf } from "../rls/qualifiers.ts";
 import { tokenScopeAllowsCall } from "../rls/token-scopes.ts";
 import { andSql, validitySql, wrapSql } from "./clauses.ts";
 import { arrayColumnsOf, columnTypesOf } from "./columns.ts";
+import { LOOKUP_ACTION, commandFor } from "./commands.ts";
 import {
   compileConditionSql,
   contextRefs,
@@ -47,6 +47,7 @@ import {
 } from "./subject.ts";
 
 export type { SqlCommand };
+export { commandFor, inferredCommand } from "./commands.ts";
 
 /**
  * One grant (or one grant-key group) on one table and command, before policies
@@ -93,6 +94,12 @@ export type CompiledPolicy = {
 
 export type CompiledGrants = {
   readonly branches: readonly CompiledBranch[];
+  /**
+   * Branches of `lookup` grants, compiled as reads for the `<table>_lookup`
+   * view only: they never reach a table policy, so a lookup grant shows no
+   * column its `fields` leave out.
+   */
+  readonly lookupBranches: readonly CompiledBranch[];
   /**
    * With `rowActions`: branches of actions with no SQL command, compiled as
    * reads for `permitted_<resource>_rows` only.
@@ -195,62 +202,6 @@ function levelReachOf(
   return out.toSorted(([a, x], [b, y]) =>
     a === b ? (x < y ? -1 : 1) : a < b ? -1 : 1,
   );
-}
-
-/**
- * The first word of a camelCase, snake_case or kebab-case compound that infers
- * a command: `updateStatus`, `list_archived`, `markPaid`, `pause_run`. `mark`,
- * `pause` and `resume` infer only with a suffix. Any other verb needs an
- * `rls.actions` entry.
- */
-const VERB_PREFIX =
-  /^(read|list|get|create|duplicate|update|delete|remove|approve|reject|cancel|send|withdraw|confirm|fulfill|receive|reimburse|writeOff|mark|pause|resume)(?=[A-Z0-9_-])/u;
-
-/**
- * The SQL command a compound action name implies through its default-verb
- * prefix, or `undefined` for an exact verb, a configured action or any other
- * name.
- */
-export function inferredCommand(
-  action: string,
-  actions?: RlsActions,
-): SqlCommand | undefined {
-  if (
-    (actions !== undefined && Object.hasOwn(actions, action)) ||
-    defaultSqlCommand(action) !== undefined
-  ) {
-    return undefined;
-  }
-  const verb = VERB_PREFIX.exec(action)?.[1];
-  return verb === undefined ? undefined : prefixCommand(verb);
-}
-
-function prefixCommand(verb: string): SqlCommand | undefined {
-  switch (verb) {
-    case "mark":
-    case "pause":
-    case "resume":
-      return "update";
-    default:
-      return defaultSqlCommand(verb);
-  }
-}
-
-/**
- * The SQL command `action` compiles to: `rls.actions` first, then a default
- * verb, then a compound whose prefix is one ({@link inferredCommand}). Any
- * other verb is `undefined`, as `'none'` is: no policy, and its grants are
- * still seeded.
- */
-export function commandFor(
-  action: string,
-  actions?: RlsActions,
-): SqlCommand | undefined {
-  if (actions !== undefined && Object.hasOwn(actions, action)) {
-    const configured = actions[action];
-    return configured === "none" ? undefined : configured;
-  }
-  return defaultSqlCommand(action) ?? inferredCommand(action, actions);
 }
 
 export function tableFor(
@@ -449,7 +400,10 @@ function prepare(
       );
       return undefined;
     }
-    if (item.access.kind !== "role" && rowActions) {
+    if (
+      item.access.kind !== "role" &&
+      (rowActions || grant.permission.action === LOOKUP_ACTION)
+    ) {
       return {
         item,
         command: "none",
@@ -781,6 +735,7 @@ export function compileGrants(
     entries,
     (entry) =>
       ctx.fields !== undefined ||
+      entry.item.grant.permission.action === LOOKUP_ACTION ||
       (ctx.fieldWrites === true &&
         (entry.command === "insert" || entry.command === "update")),
   );
@@ -819,6 +774,7 @@ export function compileGrants(
   }
   const branches: CompiledBranch[] = [];
   const actionBranches: CompiledBranch[] = [];
+  const lookupBranches: CompiledBranch[] = [];
   const rowColumns = new Map<
     string,
     { resource: string; table: string; column: string }
@@ -859,7 +815,7 @@ export function compileGrants(
         rows.set(`${row.role}\u0000${row.grantKey}\u0000${row.scope}`, row);
       }
       if (
-        !rowActions ||
+        (!rowActions && grant.permission.action !== LOOKUP_ACTION) ||
         ctx.tableless?.has(grant.permission.resource) === true
       ) {
         continue;
@@ -867,7 +823,12 @@ export function compileGrants(
     }
     const actionOnly = entry.command === "none";
     const command = actionOnly ? "select" : entry.command;
-    const target = actionOnly ? actionBranches : branches;
+    const lookup = actionOnly && grant.permission.action === LOOKUP_ACTION;
+    const target = lookup
+      ? lookupBranches
+      : actionOnly
+        ? actionBranches
+        : branches;
     const rowCtx = {
       ...contextFor(item.grant.permission.resource),
       permission: grant.permission.key,
@@ -1073,7 +1034,11 @@ export function compileGrants(
   }
   return {
     branches: ensureSelectCoverage(branches, warnings),
-    actionBranches,
+    actionBranches:
+      rowActions && lookupBranches.length > 0
+        ? [...actionBranches, ...lookupBranches]
+        : actionBranches,
+    lookupBranches,
     rolePermissions: withAliasRows(policy, [...rows.values()]),
     conditionedKeys,
     rowColumns: [...rowColumns.values()],

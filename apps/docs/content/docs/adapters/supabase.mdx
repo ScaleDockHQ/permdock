@@ -835,7 +835,7 @@ definePolicy(permissions, {
 });
 ```
 
-A support session with `read_only: true` reaches only the delegated permissions whose `readOnlyHint` is true (`meta.readOnly`, else a `read` or `list` action); any other permission denies with `not-delegated`, on the server and in the snapshot alike. The principal stays the user, so this is not PermDock's [`supportAccess`](/docs/concepts/elevated-access#support-access-with-tenant-consent), where the vendor is the principal; a support actor does satisfy `actorRequired` there.
+A support session with `read_only: true` reaches only the delegated permissions whose `readOnlyHint` is true (`meta.readOnly`, else a `read`, `list` or `lookup` action); any other permission denies with `not-delegated`, on the server and in the snapshot alike. The principal stays the user, so this is not PermDock's [`supportAccess`](/docs/concepts/elevated-access#support-access-with-tenant-consent), where the vendor is the principal; a support actor does satisfy `actorRequired` there.
 
 List and revoke sessions through the Supabase Auth API (`auth.admin.listUserSessions`, `auth.admin.signOut` / revoke). PermDock does not own a device list UI. Revocation reaches PermDock when the project emits Back-Channel Logout or a CAEP `session-revoked` SET into [`permdock/ssf`](/docs/adapters/ssf), joined on `subject.session` (`session_id`). With `approvals` set on the SSF factory, pending approval requests for that session are cancelled.
 

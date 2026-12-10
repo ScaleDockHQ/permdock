@@ -85,6 +85,21 @@
             },
             "kind": {
               "type": "string"
+            },
+            "run": {
+              "type": "object",
+              "required": ["requestedBy"],
+              "properties": {
+                "requestedBy": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "continuedBy": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "additionalProperties": false
             }
           },
           "additionalProperties": false

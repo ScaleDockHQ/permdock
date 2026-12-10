@@ -222,6 +222,11 @@ export function protectServer(
   server: McpServer,
   enforcement?: McpProcedureEnforcement,
 ): GuardedMcpServer | ProcedureMcpServer {
+  if (enforcement !== undefined && checks.options.configuration !== undefined) {
+    throw new TypeError(
+      "permdock/mcp: the configuration option needs the guard to decide; with enforce: 'procedure' the procedure does.",
+    );
+  }
   const tools = new Map<string, Access | null>();
   const toolScopes = new Map<string, readonly [string, ...string[]]>();
   const prompts = new Map<string, Permission>();

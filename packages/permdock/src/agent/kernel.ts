@@ -3,7 +3,13 @@ import type { DecideOptions, PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Report } from "../core/request-context.ts";
-import type { Delegation, Principal, Subject } from "../core/subject.ts";
+import type {
+  Actor,
+  AgentRun,
+  Delegation,
+  Principal,
+  Subject,
+} from "../core/subject.ts";
 import type { Boundary } from "../core/validation.ts";
 import type { AgentRecord } from "./agent-source.ts";
 import type {
@@ -18,6 +24,7 @@ import type {
 
 import { resumeDecision, storedApprovalToken } from "../approvals/helpers.ts";
 import { actorFrom, tenantScope } from "../core/adapter-context.ts";
+import { agentRunOf, runPrincipal } from "../core/agent-run.ts";
 import { withApp } from "../core/app.ts";
 import { resolveOrNull } from "../core/build-instance.ts";
 import { compact } from "../core/compact.ts";
@@ -28,7 +35,12 @@ import {
 } from "../core/request-context.ts";
 import { resourceRef } from "../core/resource-ref.ts";
 import { isSubject } from "../core/subject.ts";
-import { agentDelegation, loadAgent, NO_DELEGATION } from "./agent-source.ts";
+import {
+  agentDelegation,
+  loadAgent,
+  mayRunAgent,
+  NO_DELEGATION,
+} from "./agent-source.ts";
 import { refusalText } from "./denied-text.ts";
 import { modelReason, thrownReason, unmappedReason } from "./reason.ts";
 import { eligiblePreview, stepUpFor } from "./step-up.ts";
@@ -63,6 +75,45 @@ async function untrustedFrom<TContext>(
   } catch {
     return true;
   }
+}
+
+/** `actor` carrying `run`; an actor's own `run` is never kept. */
+function actorWithRun(
+  actor: Actor | undefined,
+  run: AgentRun | undefined,
+): Actor | undefined {
+  if (actor === undefined) {
+    return undefined;
+  }
+  const { run: _own, ...rest } = actor;
+  return run === undefined ? rest : { ...rest, run };
+}
+
+/** `subject` whose actor carries `run`, or no run when `run` is `undefined`. */
+function withRun(subject: Subject, run: AgentRun | undefined): Subject {
+  const actor = actorWithRun(subject.actor, run);
+  return actor === undefined ? subject : { ...subject, actor };
+}
+
+/**
+ * The adapter's `run` option for one context: the run, `undefined` for none, or
+ * `null` for a throw, a rejection or a malformed answer, which denies.
+ */
+async function runFrom<TContext>(
+  option: (
+    context: TContext,
+  ) => AgentRun | undefined | Promise<AgentRun | undefined>,
+  context: TContext,
+  errors: unknown[],
+): Promise<AgentRun | null | undefined> {
+  let answer: unknown;
+  try {
+    answer = await option(context);
+  } catch (error) {
+    errors.push(error);
+    return null;
+  }
+  return answer === undefined ? undefined : (agentRunOf(answer) ?? null);
 }
 
 /** `subject` with `delegation` in place of its own; `undefined` removes it. */
@@ -200,39 +251,72 @@ export function createAgentKernel<
       const whole = isSubject(user) ? user : undefined;
       const acting = whole?.actor ?? actor;
       const agents = acting === undefined ? undefined : options.agents;
+      const runOption = acting === undefined ? undefined : options.run;
       const build = (
         under: Delegation | undefined,
         forced: boolean,
+        run?: AgentRun,
       ): ReturnType<typeof buildReportingInstance<TUser, Principal, V>> =>
         buildReportingInstance({
           policy,
           user:
             forced && whole !== undefined
-              ? underDelegation(whole, under)
+              ? withRun(underDelegation(whole, under), run)
               : user,
           sources: options,
-          scope: { tenant, actor, delegation: under, context: requestValues },
+          scope: {
+            tenant,
+            actor:
+              forced && whole?.actor === undefined
+                ? actorWithRun(actor, run)
+                : actor,
+            delegation: under,
+            context: requestValues,
+          },
           errors,
           wrap: typedWrap,
         });
-      if (agents === undefined || acting === undefined) {
+      if (
+        acting === undefined ||
+        (agents === undefined && runOption === undefined)
+      ) {
         const { permdock, report: reportTo } = await build(delegation, false);
         reporters.set(permdock, reportTo);
         return permdock;
       }
-      const record = await loadAgent(agents, acting.id, tenant, errors);
-      let made = await build(
-        agentDelegation(record, whole?.delegation ?? delegation),
-        true,
-      );
-      const owned =
-        record?.status === "active" &&
-        record.owner === made.permdock.subject.principal?.id;
-      if (record?.status === "active" && !owned) {
+      // `null`: the option is set and answered nothing usable, which denies.
+      const run =
+        runOption === undefined
+          ? undefined
+          : await runFrom(runOption, context, errors);
+      const record =
+        agents === undefined
+          ? undefined
+          : await loadAgent(agents, acting.id, tenant, errors);
+      const own = whole?.delegation ?? delegation;
+      const under = record === undefined ? own : agentDelegation(record, own);
+      let made = await build(under, true, run ?? undefined);
+      const principal = made.permdock.subject.principal?.id;
+      const runAllowed =
+        run === undefined ||
+        (run !== null &&
+          runPrincipal(run) === principal &&
+          (record === undefined ||
+            (mayRunAgent(record, run.requestedBy) &&
+              (run.continuedBy === undefined ||
+                mayRunAgent(record, run.continuedBy)))));
+      const recordAllowed =
+        record === undefined || mayRunAgent(record, principal);
+      if (!(runAllowed && recordAllowed) && under !== NO_DELEGATION) {
         made = await build(NO_DELEGATION, true);
       }
       reporters.set(made.permdock, made.report);
-      if (owned) {
+      if (
+        runAllowed &&
+        recordAllowed &&
+        record !== undefined &&
+        record !== null
+      ) {
         agentRecords.set(made.permdock, record);
       }
       return made.permdock;

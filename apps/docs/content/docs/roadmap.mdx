@@ -61,4 +61,4 @@ Specifications PermDock follows without code, including GNAP, carry a build, nam
 
 This is the single list of open design questions for the whole docs site. Pages do not carry their own; a question is removed from here when its decision is written into the owning page's Why section.
 
-None at the moment. Every question raised before 0.1.0 is decided in the Why section of the page that owns it.
+- Advisor reads in the database. A read by an [advisor](/docs/concepts/advisor-access) is logged per record only on a resource that declares `audit: { reads: "logged" }`, which closes direct `select` for every caller. Should advisor kinds get their own logged read path, so a client's audit log lists every advisor read while its staff keep direct reads?

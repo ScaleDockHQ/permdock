@@ -12,9 +12,16 @@ export type {
 export { subjectFromMcp } from "./subject.ts";
 export type { McpSubjectOptions } from "./subject.ts";
 export type { DeniedTextEvent, DeniedText } from "../agent/denied-text.ts";
+export {
+  HIDDEN_FIELD,
+  isHiddenField,
+  markHiddenFields,
+} from "../agent/hidden-fields.ts";
+export type { HiddenField, MarkedRow } from "../agent/hidden-fields.ts";
 export type {
   GuardedMcpServer,
   McpAuthInfo,
+  McpConfiguration,
   McpErrorContext,
   McpOnError,
   McpOperationTool,

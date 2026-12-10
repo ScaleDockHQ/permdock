@@ -6,15 +6,27 @@ import { freezeCopy } from "../core/freeze.ts";
 import { ownRecord } from "../core/paths.ts";
 
 /**
+ * Where an agent is in its life: `'active'` runs, `'suspended'` is paused and
+ * may come back, `'archived'` is final. Anything but `'active'` denies every
+ * decision.
+ */
+export type AgentStatus = "active" | "suspended" | "archived";
+
+/**
  * What the application knows about one of its agents: who it acts for, whether
  * it may run, and the most it may be delegated.
  */
 export type AgentRecord = {
   readonly id: string;
-  /** The id of the principal the agent acts for; no other principal may run it. */
+  /** The id of the principal the agent acts for. */
   readonly owner: string;
+  /**
+   * The ids of the principals besides `owner` who may start or continue a run
+   * of this agent: its access list. Anyone else is denied every decision.
+   */
+  readonly principals?: readonly string[];
   /** Anything but `'active'` denies every decision of the agent. */
-  readonly status: "active" | "suspended";
+  readonly status: AgentStatus;
   /**
    * The delegation template: the most a run of this agent is delegated. A run's
    * own delegation is cut down to it with `attenuate`; a run without one gets
@@ -42,6 +54,16 @@ export type AgentSource = {
 
 function nonEmpty(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
+}
+
+const STATUSES: ReadonlySet<unknown> = new Set<AgentStatus>([
+  "active",
+  "suspended",
+  "archived",
+]);
+
+function idList(value: unknown): value is readonly string[] {
+  return Array.isArray(value) && value.every((item: unknown) => nonEmpty(item));
 }
 
 function stringList(value: unknown): value is readonly string[] {
@@ -76,14 +98,15 @@ function recordWithId(found: unknown, id: string): AgentRecord | null {
     !nonEmpty(id) ||
     record["id"] !== id ||
     !nonEmpty(record["owner"]) ||
-    (record["status"] !== "active" && record["status"] !== "suspended") ||
+    !STATUSES.has(record["status"]) ||
+    (record["principals"] !== undefined && !idList(record["principals"])) ||
     (record["delegation"] !== undefined &&
       !delegationShaped(record["delegation"])) ||
     (record["models"] !== undefined && !stringList(record["models"]))
   ) {
     return null;
   }
-  // SAFETY: an object whose own id, owner, status, delegation and models were each checked above.
+  // SAFETY: an object whose own id, owner, principals, status, delegation and models were each checked above.
   return found as AgentRecord;
 }
 
@@ -111,6 +134,26 @@ export async function loadAgent(
     errors?.push(error);
     return null;
   }
+}
+
+/**
+ * Whether `principalId` may start or continue a run of the agent: the record is
+ * active and the id is its `owner` or on its `principals` list. For an app that
+ * lists, shows or assigns an agent's runs; the agent adapters apply the same
+ * rule to every decision.
+ */
+export function mayRunAgent(
+  record: AgentRecord | null | undefined,
+  principalId: string | null | undefined,
+): boolean {
+  if (record?.status !== "active" || !nonEmpty(principalId)) {
+    return false;
+  }
+  return (
+    record.owner === principalId ||
+    (Array.isArray(record.principals) &&
+      record.principals.includes(principalId))
+  );
 }
 
 /**
@@ -151,7 +194,7 @@ export function memoryAgentSource(input: {
   for (const agent of input.agents) {
     if (recordWithId(agent, agent.id) === null || byId.has(agent.id)) {
       throw new TypeError(
-        "PermDock: memoryAgentSource needs a unique id, an owner and a status of 'active' or 'suspended' per agent",
+        "PermDock: memoryAgentSource needs a unique id, an owner and a status of 'active', 'suspended' or 'archived' per agent",
       );
     }
     byId.set(agent.id, agent);

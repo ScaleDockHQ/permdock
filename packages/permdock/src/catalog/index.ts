@@ -9,6 +9,12 @@ export type {
 } from "./hosted-options.ts";
 export type { CatalogDriftInput } from "./drift.ts";
 export { resourceSchemaFromJson } from "./json-schema-validator.ts";
+export { diffCatalogRoles } from "./role-diff.ts";
+export type {
+  RoleCatalogChange,
+  RoleCatalogDiff,
+  RolePermissionChange,
+} from "./role-diff.ts";
 export { operationFindings } from "./operation-findings.ts";
 export { parseCatalog, rowConditionKeys } from "./parse.ts";
 export type { ParseCatalogOptions } from "./parse.ts";

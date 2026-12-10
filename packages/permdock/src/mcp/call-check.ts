@@ -21,6 +21,12 @@ import {
 import { decideAll } from "../server/decide-set.ts";
 import { bearerChallenge } from "../server/problem.ts";
 import {
+  configurationDenial,
+  configurationRefuses,
+  editsOf,
+  resolveConfiguration,
+} from "./configuration.ts";
+import {
   approvalTokenOf,
   contextOf,
   isSessionToken,
@@ -55,6 +61,7 @@ export type McpChecks = {
     | "tenant"
     | "unscopedTokens"
     | "operations"
+    | "configuration"
   >;
   /** Every scope that reaches one of the policy's permissions. */
   readonly policyScopes: ReadonlySet<string>;
@@ -293,6 +300,23 @@ async function decided(
   if (refused !== undefined) {
     return { ok: false, refusal: refused };
   }
+  if (tool !== undefined) {
+    const resolved = await resolveConfiguration(
+      checks.options.configuration,
+      authInfo,
+      checks.onError,
+    );
+    if (configurationRefuses(resolved, tool, [permission])) {
+      const decision = configurationDenial(resolved, tool, permission);
+      return {
+        ok: false,
+        refusal: {
+          ...deniedRefusal(decision, permission, undefined),
+          decision,
+        },
+      };
+    }
+  }
   const binding = compact<ToolBinding>({
     permission,
     data: load === undefined ? undefined : (): unknown => load(),
@@ -478,6 +502,13 @@ export async function visible(
   if (guarded.length === 0) {
     return shown;
   }
+  const configured = tools
+    ? await resolveConfiguration(
+        checks.options.configuration,
+        authInfo,
+        checks.onError,
+      )
+    : undefined;
   let permdock: PermDock;
   try {
     permdock = await checks.kernel.instance(compact({ authInfo }));
@@ -499,7 +530,12 @@ export async function visible(
     const usable = (permission: Permission): boolean =>
       permdock.mayUse(permission);
     if (
-      (!tools || actorMayCallTool(permdock.subject.actor, entry.key)) &&
+      (!tools ||
+        (actorMayCallTool(permdock.subject.actor, entry.key) &&
+          !(
+            configured !== undefined &&
+            configurationRefuses(configured, entry.key, editsOf(entry.access))
+          ))) &&
       (entry.access.anyOf
         ? entry.access.permissions.some(usable)
         : entry.access.permissions.every(usable))

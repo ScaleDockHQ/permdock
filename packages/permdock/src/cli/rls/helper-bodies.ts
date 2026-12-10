@@ -31,6 +31,9 @@ import { CUSTOM_ROLES, HELPERS, rootName, signedIn } from "../sql/shared.ts";
 import {
   globalKindFilterSql,
   keyTenantSql,
+  advisorClaimExpiryLines,
+  advisorExpiryLines,
+  assertAdvisorSources,
   contactCustomSql,
   kindFilterSql,
   memberVia,
@@ -293,6 +296,9 @@ function tableFilters(
     const expires = memberColumn(table.expiresAt);
     filters.push(`    and (${expires} is null or ${expires} > now())`);
   }
+  filters.push(
+    ...advisorExpiryLines(ctx, memberVia(table), table.expiresAt, "    "),
+  );
   filters.push(
     ...activeMembershipSql(
       ctx,
@@ -600,6 +606,7 @@ function claimDeclaredBody(
       when 'number' then (m ->> 'expires_at')::numeric > extract(epoch from now())
       else true
     end`,
+    ...advisorClaimExpiryLines(ctx, "    "),
     ...claimKeptLines(ctx, "    ", grantPermissionSql(grant)),
     ...instances.filters.map((part) => `    and ${part}`),
   ];
@@ -632,6 +639,7 @@ function claimBody(ctx: RlsSqlContext, scope: string, type: string): string {
       when 'number' then (m ->> 'expires_at')::numeric > extract(epoch from now())
       else true
     end${[
+      ...advisorClaimExpiryLines(ctx, "    "),
       ...claimKeptLines(ctx, "    ", grantPermissionSql(grant)),
       ...userActive(ctx, "    "),
       ...instancesActive(
@@ -1039,6 +1047,7 @@ export function sourceFilters(
 }
 
 function sourcesBody(ctx: RlsSqlContext, scope: string, type: string): Body {
+  assertAdvisorSources(ctx);
   const root = rootName(ctx);
   const tenant = sourceIdOf(scope)(root);
   const narrow = narrowsTo(ctx, scope)

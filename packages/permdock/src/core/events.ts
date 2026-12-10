@@ -9,10 +9,11 @@ import type { DecideOptions } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Policy } from "./policy-types.ts";
 import type { RelationReader } from "./relations.ts";
-import type { CustomRole, Membership, Subject } from "./subject.ts";
+import type { Actor, CustomRole, Membership, Subject } from "./subject.ts";
 import type { Within } from "./tenancy.ts";
 import type { TenantAuthenticationRules } from "./tenant-authentication.ts";
 
+import { agentRunOf } from "./agent-run.ts";
 import { readAppData } from "./app-data.ts";
 import { compact } from "./compact.ts";
 import { eventInstant } from "./event-time.ts";
@@ -125,6 +126,16 @@ function credentialRef(
  * `context.supportSession` counts only next to the `support` actor
  * `subjectFromSupportSession` sets.
  */
+type EventActor = NonNullable<DecisionEvent["subject"]["actor"]>;
+
+/** The actor's id and kind, with its agent run when the run is well formed. */
+function actorRef(actor: Actor): EventActor {
+  const run = agentRunOf(actor.run);
+  return run === undefined
+    ? { id: actor.id, kind: actor.kind }
+    : { id: actor.id, kind: actor.kind, run };
+}
+
 function supportSessionRef(
   subject: Subject,
 ): DecisionEvent["subject"]["supportSession"] {
@@ -196,9 +207,7 @@ export function finish(
                 tenant: subject.principal.tenant,
               }),
         actor:
-          subject.actor === undefined
-            ? undefined
-            : { id: subject.actor.id, kind: subject.actor.kind },
+          subject.actor === undefined ? undefined : actorRef(subject.actor),
         delegation: toWireDelegation(subject.delegation),
         credential: credentialRef(subject),
         supportSession: supportSessionRef(subject),
@@ -249,7 +258,9 @@ export function finish(
           ? subject.context["reason"]
           : undefined,
       audit:
-        resource?.audit !== undefined &&
+        (resource?.audit !== undefined ||
+          (membership?.via !== undefined &&
+            policy.index.advisorKinds.has(membership.via))) &&
         decision.outcome === "granted" &&
         resourceId !== undefined
           ? ("read" as const)

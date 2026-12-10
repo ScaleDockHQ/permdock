@@ -737,6 +737,16 @@ function decideRoleChangeWith(
             Array.from(conflictsWith(policy, include)),
           ),
         );
+  const via = target.via;
+  if (
+    kind !== "revoke" &&
+    via !== undefined &&
+    policy.index.advisorKinds.has(via) &&
+    (custom !== undefined || binding?.advisor?.kind !== via)
+  ) {
+    deny("not-allowed-for-membership", { via, for: binding?.for ?? null });
+    return done(by);
+  }
   const checked = checkRoleChange(
     compact<RoleRules>({
       ...(binding === undefined ? {} : rulesOf(binding)),

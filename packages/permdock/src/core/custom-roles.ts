@@ -21,6 +21,7 @@ import {
 import {
   QUALIFIER_VALUE,
   isKnownQualifier,
+  expandLeading,
   markQualifiers,
 } from "./qualifiers.ts";
 import { soleRole } from "./resolve-index.ts";
@@ -329,10 +330,11 @@ export function resolveCustomRole(
   input: CustomRole,
   options: ResolveCustomRoleOptions = {},
 ): ResolvedCustomRole {
+  const expanded = expandLeading(policy, input);
   const role =
     options.qualifiers === undefined
-      ? input
-      : (markQualifiers(policy, [input], options.qualifiers)[0] ?? input);
+      ? expanded
+      : (markQualifiers(policy, [expanded], options.qualifiers)[0] ?? expanded);
   const scope = customRoleScope(role, scopeList(policy.scopes));
   if (scope === undefined) {
     return freezeDeep({ grants: [], dropped: [], renamed: [] });
@@ -984,7 +986,8 @@ export function isCustomRoleName(
  * The compact JWT form of custom roles for the `memberships[].grants` claim RLS
  * reads in `jwt` mode: role name to entries, where `key` allows, `-key` denies
  * and `@role` includes. Put a team custom role on its team membership. Pass
- * `policy` to write keys stored under a former name as the current key.
+ * `policy` to write keys stored under a former name as the current key; a role
+ * with a `leading` qualifier needs it, and claims nothing without it.
  */
 export function customRoleClaim(
   roles: readonly CustomRole[],
@@ -993,10 +996,18 @@ export function customRoleClaim(
   const keyOf = (raw: string): string =>
     policy === undefined ? raw : (currentKey(policy, raw) ?? raw);
   const claim: Record<string, string[]> = {};
-  for (const role of roles) {
-    if (!wellFormed(role) || isForbiddenKey(role.name)) {
+  for (const original of roles) {
+    if (!wellFormed(original) || isForbiddenKey(original.name)) {
       continue;
     }
+    if (original.leading !== undefined && policy === undefined) {
+      // Without the policy the leading qualifier cannot be written onto its grants,
+      // and an unqualified claim would reach every value.
+      claim[original.name] = [];
+      continue;
+    }
+    const role =
+      policy === undefined ? original : expandLeading(policy, original);
     const entries = claim[role.name] ?? [];
     const includes: readonly string[] = Array.isArray(role.includes)
       ? role.includes
@@ -1029,12 +1040,14 @@ export function customRoleClaim(
 
 /**
  * The `memberships` claim RLS reads in `jwt` mode: each membership canonical,
- * with the custom roles it holds as the compact `grants` map.
+ * with the custom roles it holds as the compact `grants` map. Pass `policy` for
+ * roles with a `leading` qualifier; without it they claim nothing.
  */
 export function membershipsClaim(
   memberships: readonly Membership[],
   customRoles: readonly CustomRole[],
   scopes: readonly Scope[],
+  policy?: Policy,
 ): readonly Readonly<Record<string, unknown>>[] {
   const claim: Readonly<Record<string, unknown>>[] = [];
   const effective = effectiveCustomRoles(customRoles);
@@ -1045,7 +1058,9 @@ export function membershipsClaim(
     claim.push(
       held.length === 0
         ? membership
-        : Object.assign({}, membership, { grants: customRoleClaim(held) }),
+        : Object.assign({}, membership, {
+            grants: customRoleClaim(held, policy),
+          }),
     );
   }
   return claim;

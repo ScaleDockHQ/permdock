@@ -110,6 +110,7 @@ function isLocalShortCircuit(decision: Decision): boolean {
       case "not-delegated":
       case "no-delegation":
       case "agent-tool-not-delegated":
+      case "not-in-configuration":
       case "condition":
       case "deny":
       case "closure-error":

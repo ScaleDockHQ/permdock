@@ -308,6 +308,19 @@ export type {
 } from "./core/decide-plan.ts";
 export { emptySnapshot, fromSnapshot } from "./core/from-snapshot.ts";
 export { clientBundle } from "./core/client-bundle.ts";
+export {
+  RELATIONSHIPS,
+  relationshipGrants,
+  relationshipLevels,
+} from "./core/relationship-levels.ts";
+export type {
+  RecordAccess,
+  Relationship,
+  RelationshipBinding,
+  RelationshipGrantsInput,
+  RelationshipLevels,
+  RelationshipLevelsInput,
+} from "./core/relationship-levels.ts";
 export { customRoleRecord } from "./core/custom-role-record.ts";
 export { readSnapshot } from "./core/snapshot-compact.ts";
 export { localSnapshotManifest } from "./core/local-manifest.ts";
@@ -342,7 +355,7 @@ export type {
   CustomRoleDecision,
   DecideCustomRoleOptions,
 } from "./core/decide-custom-role.ts";
-export { memoryQualifierSource } from "./core/qualifiers.ts";
+export { expandLeading, memoryQualifierSource } from "./core/qualifiers.ts";
 export type {
   MemoryQualifierValues,
   QualifierCheck,
@@ -517,7 +530,22 @@ export type {
   SupportAccessOptions,
   SupportConsent,
   ValidateMode,
+  AdvisorAccessOptions,
+  AdvisorSpec,
 } from "./core/policy-types.ts";
+export {
+  advisorAccess,
+  advisorTenants,
+  decideAdvisorInvitation,
+  decideAdvisorJoin,
+} from "./core/advisor-access.ts";
+export type {
+  AdvisorInvitation,
+  AdvisorInvitationDecision,
+  AdvisorInvitationRequest,
+  AdvisorJoinRequest,
+  AdvisorTenant,
+} from "./core/advisor-access.ts";
 export { activate, breakGlass, supportAccess } from "./core/elevated.ts";
 export type { ActivateInput } from "./core/elevated.ts";
 export {
@@ -702,6 +730,7 @@ export type { OcsfAuthorizeSession, OcsfUserManagement } from "./core/ocsf.ts";
 export type { ActorKind, AdapterId, MembershipVia } from "./core/open-union.ts";
 export type {
   Actor,
+  AgentRun,
   Assurance,
   AuthorizationDetail,
   Binding,
@@ -709,6 +738,7 @@ export type {
   CustomRoleGrant,
   Delegation,
   GnapAccess,
+  LeadingQualifier,
   Membership,
   Principal,
   SharedCustomRole,

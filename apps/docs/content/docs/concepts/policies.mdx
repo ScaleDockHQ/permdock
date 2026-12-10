@@ -132,6 +132,7 @@ Merging is a concatenation of grant arrays; the evaluation rules below make orde
 | `(data, ctx) => boolean`                                              | Closure: runtime only, branded non-portable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `{ ..., approval: 'human' }` or `{ ..., approval: { by, distinct } }` | Grant is valid but the decision is `approval-required`. `'human'` lets any authenticated person other than the actor and the principal approve. `{ by }` names eligible approvers with the same grantee selectors as `to`. `distinct` defaults to `true`; `mode: "confirm"` lets the principal approve their own request (doctor PD024 lists each one). `staleOn: 'resource-change'` binds the approval to the row's `version` field, so it no longer applies once the row changes ([approval security](/docs/security/approvals#approvals-that-go-stale)) |
 | `{ ..., limit: { count, per, by?, mode?, alertAt? } }`                | Quota grant: non-portable, needs a `LimitStore`. `by` counts per `'principal'` (default), `'actor'`, `'credential'`, `'bot'` or `'client'`. `mode: 'hard'` (default) denies past `count`; `mode: 'soft'` grants with an `over-limit` obligation; `alertAt` adds a `near-limit` obligation                                                                                                                                                                                                                                                                  |
+| `{ ..., cap: { field, max, above? } }`                                | A numeric limit on a written field: the grant covers writes whose `field` is at most `max`, checked on the row the write produces. With `above` (an approval option such as `'human'`), a second grant covers writes over `max` and returns `approval-required` ([caps](#caps)). Updates and creates only                                                                                                                                                                                                                                                  |
 | `{ ..., fields: ['title', 'body'] }`                                  | Schema-aware field list: keys of the resource type; omitted means every field; empty never matches                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `{ ..., validFrom, validUntil }`                                      | When the grant applies, as RFC 3339 strings or `Instant`s; `validFrom` inclusive, `validUntil` exclusive. Either bound alone is allowed ([validity](#validity))                                                                                                                                                                                                                                                                                                                                                                                            |
 | `{ ..., requires: permissions.file.read }`                            | An allow on an instance action counts only on rows whose scope instance (or the whole app) is one where the subject also holds that permission through a role grant without a row condition, minus a deny of it there; a list requires each of them ([requires](#requires))                                                                                                                                                                                                                                                                                |
@@ -380,6 +381,30 @@ Quotas in SaaS plans are often soft: the customer keeps working past the include
 
 A denial's `alternatives` peek rather than consume because they are advice, not a call: a client that is refused `report.delete` would otherwise spend its `report.export` quota just by asking.
 
+## Caps
+
+`cap: { field, max, above? }` limits a number a write sets, such as the discount a sales role may give. It is sugar for two ordinary grants that `allow` returns together, so nothing new reaches the snapshot, the catalog or generated RLS:
+
+```ts
+role(roles.sales, [
+  allow(permissions.quote.update, {
+    where: { status: "draft" },
+    cap: { field: "discountPercent", max: 10, above: "human" },
+  }),
+]);
+// one grant with check discountPercent <= 10, and one with check discountPercent > 10
+// and approval: "human"
+```
+
+- The comparison is a `check`, so it reads the row the write produces. Lowering an over-limit value is within the cap, and a write that leaves the field out is granted by neither grant. A `where` still reads the current row, and an update's implicit `check` from a `where` is kept next to the cap.
+- Without `above`, a write over `max` simply has no grant and is denied with `condition`. With `above`, it is `approval-required` under the approval named there, and `cap` refuses a second `approval` on the same call.
+- `cap` is for actions that write: a `read` or `list` action throws, and so does `deny`. `max` must be a finite number and `field` a non-empty name.
+- Both grants are portable, so the in-process decision and generated RLS agree (the approval grant is as portable as any `approval` grant). Give each role its own `max` by declaring the role; a custom role cannot set one yet.
+
+### Why
+
+Odoo and SAP Business One both cap a discount per user and route the excess to a manager. PermDock already expressed that as two grants with opposite checks, but the pair is easy to write with a gap or an overlap at the limit, and an `update` that moves from `where` to `check` silently loses its next-row condition. One option keeps the boundary in one place (`<=` and `>` partition every number), keeps the grants plain data, and avoids a runtime hook that SQL could not mirror. A separate numeric `limit` was rejected: `limit` already means a quota counted per window by a store, which is non-portable.
+
 ## Field-level grants
 
 `allow` and `deny` accept `fields`, a list of keys of the resource's schema output, so `allow(permissions.post.read, { fields: ['title', 'body'] })` is a type error when `title` is not on the schema. An omitted list means every field. An empty list never matches, and forbidden keys (`__proto__`, `constructor`, `prototype`) are dropped; if that empties the list, the grant never matches.
@@ -388,8 +413,34 @@ A denial's `alternatives` peek rather than consume because they are advice, not 
 - `can(permission, row, { field: 'title' })` checks one key: an allow or deny matches when it has no list or its list includes the field. Deny still overrides allow per field, and a field-only deny does not deny the row.
 - `permdock.pick(permission, row)` returns the own keys the subject may read; a denied row yields an empty object. Redact with `pick` after `filter`.
 - Collection grants take no `fields`, and there are no `*` or `**` patterns.
+- A `lookup` action is a read that shows a key and a label and nothing else ([lookup](#lookup-for-pickers)).
 
 `fields` is plain JSON on the grant and in the snapshot, so a client can redact without asking the server. `where` stays row-level, and so does generated RLS by default. `rls.fields: 'views'` makes the RLS generator add a `security_invoker` view `<table>_visible` whose restricted columns are `case when <permitted> then col end`, the database form of `pick`; `rls.revokeColumns: true` also closes those columns on the table itself, so a client that skips the view cannot read them, and `rls.fields: 'mask'` adds a `<table>_mask(row)` function for `security definer` SQL that reads the table past both ([field security](/docs/adapters/rls#field-security)). `rls.fieldWrites: true` enforces the same `fields` on writes with a `before` trigger that refuses a changed column `can(permission, row, { field })` would refuse, so `deny(update, { where: { docstatus: 1 }, fields: ['amount'] })` makes `amount` read-only on submitted rows ([field writes](/docs/adapters/rls#field-writes)). Postgres column privileges were rejected for this: they belong to a database role, not to a row or a tenant, so they cannot say that finance reads `amount` only in its own organization. A permission per field (`post.read.title`) was rejected because it multiplies catalog and RLS keys and `post.read` would stop meaning the row; CASL-style globs were rejected because they are string keys that can grant fields nobody listed, when the schema already names them.
+
+### Lookup for pickers
+
+A customer picker in a task form needs each customer's id and name, not the finance columns. Granting `read` for that shows the whole row, and `fields` on a `read` grant makes the role read the row at all. `lookup` is an action of its own: declare it beside `read`, and grant it with `fields` listing the key and the label.
+
+```ts
+const permissions = definePermissions({
+  customer: resource(Customer, {
+    id: "id",
+    actions: ["read", "lookup"],
+    collection: ["list"],
+  }),
+});
+
+role(
+  "planner",
+  [allow(permissions.customer.lookup, { fields: ["id", "orgId", "name"] })],
+  { on: "tenant" },
+);
+```
+
+- A role that holds `lookup` and not `read` is `denied` the read, and the reverse. `permdock.pick(permissions.customer.lookup, row)` returns the listed fields, and `can(permission, row, { field })` answers per field, as for any `fields` grant.
+- `lookup` is read-only: `readOnlyHint` is `true` by default, so a `readOnly` actor, a read-only support session, a `{ preset: 'read' }` credential and a contact reach it without a `for` list.
+- A `lookup` grant should list `fields`. Without a list it shows every field, which is a `read` under another name; `rls generate` warns.
+- In Postgres, a `lookup` grant adds no table policy. `rls generate` writes a `<table>_lookup` view with the listed columns instead ([lookup views](/docs/adapters/rls#lookup-views)).
 
 ## definePolicy options
 

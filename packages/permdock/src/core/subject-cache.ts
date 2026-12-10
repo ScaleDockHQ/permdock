@@ -1,4 +1,9 @@
-import type { CustomRole, CustomRoleGrant, Membership } from "./subject.ts";
+import type {
+  CustomRole,
+  CustomRoleGrant,
+  LeadingQualifier,
+  Membership,
+} from "./subject.ts";
 import type { Instant } from "./time.ts";
 import type { VersionCache } from "./version-cache.ts";
 
@@ -121,6 +126,10 @@ function customRoleOf(value: unknown): CustomRole | undefined {
     name: value["name"],
     grants,
     ...(includes.length === 0 ? {} : { includes }),
+    // SAFETY: kept as read, so a malformed leading qualifier still fails closed when the role resolves.
+    ...(value["leading"] === undefined
+      ? {}
+      : { leading: value["leading"] as LeadingQualifier }),
   };
   if (value["scope"] === "global") {
     return value["tenant"] === undefined && value["shared"] === undefined

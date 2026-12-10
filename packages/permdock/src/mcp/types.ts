@@ -318,6 +318,30 @@ export type McpErrorContext = {
  */
 export type McpOnError = (error: unknown, context: McpErrorContext) => void;
 
+/**
+ * A named set of tools a connection may use, an admin's attenuation of the
+ * caller's own grants (Business Central's MCP configuration is the model). A
+ * tool outside it is hidden from `tools/list` and denied `not-in-configuration`
+ * before any permission is decided; a tool inside it still needs the caller's
+ * grant, so a configuration never widens access.
+ */
+export type McpConfiguration = {
+  /** The configuration's name, carried on the denial's `detail`. */
+  readonly name: string;
+  /**
+   * The tool names the connection may use: the names of registered tools and,
+   * for `call_operation`, the keys of the `operations` option.
+   */
+  readonly tools: readonly string[];
+  /**
+   * `true` lets the connection use a listed tool whose permission is not
+   * read-only (`meta.readOnly`, else the `read`, `list` and `lookup` actions).
+   * Without it a listed write is denied `not-in-configuration`, the master
+   * switch for edit tools.
+   */
+  readonly editTools?: boolean;
+};
+
 export type McpPermDockOptions<TUser = unknown> = InstanceOptions & {
   /**
    * Receives the verified auth info, or `{}` on a transport without one
@@ -344,6 +368,16 @@ export type McpPermDockOptions<TUser = unknown> = InstanceOptions & {
   readonly delegation?: (
     authInfo: McpAuthInfo,
   ) => Delegation | undefined | Promise<Delegation | undefined>;
+  /**
+   * The configuration that limits this connection, read from the verified
+   * `authInfo` (an OAuth client id, an `extra` claim), never from tool
+   * arguments. `undefined` applies none. A function that throws, or answers
+   * anything but `undefined` or a `McpConfiguration`, denies every guarded
+   * tool. It applies to guarded tools only, not to `enforce: 'procedure'`.
+   */
+  readonly configuration?: (
+    authInfo: McpAuthInfo,
+  ) => McpConfiguration | undefined | Promise<McpConfiguration | undefined>;
   /**
    * Names for OAuth client ids (`ClientNames`): the actor gets `client` set to
    * the name of `authInfo.clientId`, which a policy delegation matches with

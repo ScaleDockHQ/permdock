@@ -472,7 +472,8 @@ A reader always shows the id next to the name, because two principals can share 
 type AgentRecord = {
   id: string;
   owner: string; // the principal the agent acts for
-  status: "active" | "suspended";
+  principals?: readonly string[]; // the access list: who else may start or continue a run
+  status: "active" | "suspended" | "archived"; // archived is final
   delegation?: Delegation; // the most a run is delegated
   models?: readonly string[]; // the model ids the agent may call
 };
@@ -485,7 +486,7 @@ interface AgentSource {
 }
 ```
 
-The agent adapters take one as `agents` and read it for the run's actor on every instance they build ([agent identity](/docs/concepts/agents#agent-identity)). The reader fails closed: `null`, a throw, a rejection, a record with another id and a malformed record are no agent, and an agent that is unknown, not `'active'` or owned by another principal is denied every decision with `no-delegation`. `memoryAgentSource({ agents })` from `permdock/agent` is the in-process default; each answer is a frozen copy.
+The agent adapters take one as `agents` and read it for the run's actor on every instance they build ([agent identity](/docs/concepts/agents#agent-identity)). The reader fails closed: `null`, a throw, a rejection, a record with another id and a malformed record are no agent, and an agent that is unknown, not `'active'`, or neither owned by the principal nor listing it in `principals` is denied every decision with `no-delegation`. A malformed `principals` list makes the record malformed. `memoryAgentSource({ agents })` from `permdock/agent` is the in-process default; each answer is a frozen copy.
 
 ### CredentialVerifier and SettingsSource
 

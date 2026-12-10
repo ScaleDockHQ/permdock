@@ -246,7 +246,18 @@ export type DecisionEvent = {
       readonly roles: readonly string[];
       readonly tenant?: string;
     } | null;
-    readonly actor?: { readonly id: string; readonly kind: string };
+    readonly actor?: {
+      readonly id: string;
+      readonly kind: string;
+      /**
+       * The agent run the decision belongs to: who started it and who continued
+       * it after an intervention (`AgentRun`).
+       */
+      readonly run?: {
+        readonly requestedBy: string;
+        readonly continuedBy?: string;
+      };
+    };
     /**
      * OAuth `scope` and RFC 9396 `authorization_details`, as every wire form
      * carries a delegation.

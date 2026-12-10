@@ -6,7 +6,7 @@ import type { PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { PolicyVocabulary } from "../core/policy-types.ts";
 import type { RequestContext } from "../core/request-context.ts";
-import type { Delegation, Subject } from "../core/subject.ts";
+import type { AgentRun, Delegation, Subject } from "../core/subject.ts";
 import type { Boundary } from "../core/validation.ts";
 import type { PermDockWrap } from "../core/wrap.ts";
 import type { OtelWrap } from "../otel/types.ts";
@@ -63,6 +63,18 @@ export type AgentAdapterOptions<TContext, TUser = unknown> = InstanceOptions & {
    * model gate.
    */
   readonly agents?: AgentSource;
+  /**
+   * Who started the run and who continued it after an intervention, read from
+   * the application's own run state on every instance, never from model output.
+   * The subject must be `continuedBy` when it is set and `requestedBy`
+   * otherwise, and with `agents` both must be allowed to run the agent;
+   * anything else, a throw or a malformed run denies every decision. Decision
+   * events then carry the pair as `subject.actor.run`. Ignored for a run
+   * without an actor.
+   */
+  readonly run?: (
+    context: TContext,
+  ) => AgentRun | undefined | Promise<AgentRun | undefined>;
   readonly tenant?:
     | string
     | ((context: TContext) => string | undefined | Promise<string | undefined>);
@@ -113,6 +125,10 @@ export type AgentKernelOptions<TContext, TUser = unknown> = InstanceOptions & {
   ) => Delegation | undefined | Promise<Delegation | undefined>;
   /** Looked up for the run's actor on every instance; see `AgentSource`. */
   readonly agents?: AgentSource;
+  /** The run's requester and responder; see `AgentAdapterOptions.run`. */
+  readonly run?: (
+    context: TContext,
+  ) => AgentRun | undefined | Promise<AgentRun | undefined>;
   readonly tenant?:
     | string
     | ((context: TContext) => string | undefined | Promise<string | undefined>);

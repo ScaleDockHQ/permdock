@@ -431,6 +431,11 @@ export type RlsOwnership = {
   /** Role name to the membership kinds (`via`) that may hold it. */
   readonly kinds: Readonly<Record<string, readonly string[]>>;
   /**
+   * The advisor kinds: a membership of one holds only the roles whose `for`
+   * lists it, and nothing without `expires_at`.
+   */
+  readonly closed?: readonly string[];
+  /**
    * Who assigns what: the assigner's scope (or `global`) is the target role's
    * scope or an ancestor of it. `at` is the target role's own scope, or
    * `global` for a global role, which only a global assigner may assign.
