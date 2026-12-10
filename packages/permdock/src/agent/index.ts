@@ -9,6 +9,12 @@ export type {
   OperationVerdict,
 } from "./create.ts";
 export type { DeniedText, DeniedTextEvent } from "./denied-text.ts";
+export {
+  HIDDEN_FIELD,
+  isHiddenField,
+  markHiddenFields,
+} from "./hidden-fields.ts";
+export type { HiddenField, MarkedRow } from "./hidden-fields.ts";
 export { agentMemoryKey } from "./memory-key.ts";
 export type {
   OperationDescription,
