@@ -17,6 +17,7 @@ const REASONS: Readonly<Record<DenialReason, string>> = {
   "not-delegated": "Not delegated to this agent",
   "no-delegation": "The agent has no delegation",
   "agent-tool-not-delegated": "This tool is not delegated to the agent",
+  "not-in-configuration": "This tool is not in the connection's configuration",
   "insufficient-user-authentication": "Verify your identity again",
   "not-entitled": "Your plan does not include this",
   purpose: "The stated purpose does not allow this",

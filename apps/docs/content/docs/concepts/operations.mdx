@@ -91,12 +91,13 @@ const plan = await decidePlan(permdock, operations, [
 
 Each step is decided as `permdock.simulate` decides: no limit is consumed, no approval request is created, and a server instance emits one `simulate` event for the plan. The row comes from the operation's `data` and is validated against the resource schema as tool arguments are. Approval policies see the operation's name and meta, so a step a `risk` policy gates answers `approval-required`.
 
-| Step                                                                | Decision                                         |
-| ------------------------------------------------------------------- | ------------------------------------------------ |
-| A name `operations` does not list                                   | `denied`, reason `undocumented`                  |
-| An agent actor whose `tools` list leaves the operation out          | `denied`, reason `agent-tool-not-delegated`      |
-| A `data` loader that throws, or an instance operation without a row | `denied`, reason `validation`                    |
-| Anything else                                                       | What `decide` would answer, without side effects |
+| Step                                                                | Decision                                                                                      |
+| ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| A name `operations` does not list                                   | `denied`, reason `undocumented`                                                               |
+| An agent actor whose `tools` list leaves the operation out          | `denied`, reason `agent-tool-not-delegated`                                                   |
+| An MCP connection whose `configuration` leaves the operation out    | `denied`, reason `not-in-configuration` (`permdock/mcp` only; `decidePlan` has no connection) |
+| A `data` loader that throws, or an instance operation without a row | `denied`, reason `validation`                                                                 |
+| Anything else                                                       | What `decide` would answer, without side effects                                              |
 
 `decidePlan(permdock, operations, calls, { untrusted: true })` decides every step as a call from a run that has read [outside content](/docs/concepts/agents#outside-content), so an approval policy with `untrusted: true` answers the plan as it will answer the calls. Only `true` counts. An agent adapter reads its `untrusted` option on the calls it decides, not on a plan, so pass the same run state here.
 

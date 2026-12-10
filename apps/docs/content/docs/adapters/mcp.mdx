@@ -44,6 +44,7 @@ guarded.registerTool(
 - `subject` receives the SDK `AuthInfo` and returns the principal (or `null` for anonymous). `subjectFromMcp(authInfo, { claims, groupRoles, schema, delegation, actorKind })` is the ready-made mapper when the verifier puts token claims on `authInfo.extra`; it returns the anonymous subject for missing or malformed material and never throws. The adapter fills `actor` with `{ id: authInfo.clientId, kind: actorKind }` and `delegation` with `authInfo.scopes` and, when present, RFC 9396 `authorization_details`, so a decision is the principal's grants intersected with what the client was delegated.
 - `actorKind` (default `'mcp-client'`) is the `kind` of that actor; pass the same value to `subjectFromMcp`. `permdock/supabase`, `permdock/jwt` and `permdock/a2a` give an OAuth client `kind: 'oauth-client'`, so a server whose tools call the same app with the caller's token sets `actorKind: 'oauth-client'`: one `deny(..., { to: actor('oauth-client') })` or one policy delegation then covers the token on every surface, instead of one per kind. A kind that is not a non-empty string throws a `TypeError` from `createPermDock` and makes `subjectFromMcp` return the anonymous subject.
 - `clients` (a `ClientNames`, on `createPermDock` and `subjectFromMcp`) names client ids: the actor gets `client` set to the name of `authInfo.clientId`, which a policy delegation matches with `to: { kind, client }` ([policy delegations](/docs/security/delegation#policy-delegations)). A CIMD URL or a dynamically registered id maps through the function form.
+- `configuration(authInfo)` returns the `McpConfiguration` `{ name, tools, editTools? }` that limits this connection, or `undefined` for none ([configurations](#configurations)).
 - `requireAuthInfo: true` refuses every guarded call that arrives without `authInfo` (an HTTP server behind bearer middleware). Without it a call with no `authInfo`, such as a stdio server run by the local user, skips the scope check and is decided on `subject` alone.
 - `unscopedTokens` (`'deny'` by default) decides what a token carrying none of the policy's scopes may do ([session tokens without scopes](#session-tokens-without-scopes)).
 - `resource` is this server's RFC 8707 resource identifier (the URL clients call). A token whose `authInfo.resource` is absent or names another server is refused with `invalid_token` and sees an empty tool list. The comparison is on the parsed URL, so `https://MCP.example.com/mcp` matches `https://mcp.example.com/mcp`.
@@ -132,6 +133,30 @@ guarded.registerOperationTools({
 - `call_operation` validates `input` against the operation's `inputSchema` first; invalid input is an error result that names the failing paths and runs no loader. It then runs the handler behind the same guard as a tool registered with `operation`: scope challenge, the agent actor's `tools` list by operation name, `decide` on the loaded row, approvals and elicitation.
 - An approval is bound to the operation name and its input, so an approval for one `call_operation` call never resumes another.
 - `registerOperationTools` throws a `TypeError` without the `operations` option, for a key `operations` does not list, for an entry without a `handler`, and with `enforce: 'procedure'`, where no guard decides.
+
+### Configurations
+
+A configuration is a named, admin-chosen list of the tools one connection may use, such as "Front desk assistant" or "Accountant read-only". It is an attenuation of the caller's own grants, the same shape as an `agent` actor's `tools` list, resolved per connection from the verified `authInfo` (an OAuth client id, an `extra` claim), never from tool arguments:
+
+```ts
+const { protectServer } = createPermDock(policy, {
+  subject: (authInfo) => userFrom(authInfo),
+  operations,
+  configuration: async (authInfo) => {
+    const row = await configurations.forClient(authInfo.clientId);
+    return row === null
+      ? undefined
+      : { name: row.name, tools: row.tools, editTools: row.editTools };
+  },
+});
+```
+
+- `tools` names registered tools and, for `call_operation`, keys of `operations`. A guarded tool outside the list is left out of `tools/list` and of `search_operations`, and a call to it is denied `not-in-configuration` with `detail: { configuration: name }`, before the data loader and the decision run. A public tool (`permission: null`), such as the discovery tools, is not affected.
+- `editTools` is the master switch for writes. Without `editTools: true`, a listed tool whose permission is not read-only (`meta.readOnly`, else a `read`, `list` or `lookup` action) is denied `not-in-configuration` with `detail: { configuration: name, editTools: false }`, and is hidden from the list.
+- A configuration only narrows. A tool inside it still needs the caller's grant, the token's scope and any approval, so the effective access is the configuration met with what the caller holds. A tool the caller cannot use stays refused for its own reason.
+- `undefined` applies no configuration. A function that throws, or answers a value that is not `{ name, tools, editTools? }`, denies every guarded tool with `not-in-configuration` (and reports to `onError`), because a lookup that failed must not widen access.
+- It applies to guarded tools only. With `enforce: 'procedure'` no guard decides, so `protectServer` throws a `TypeError` when `configuration` is set.
+- PermDock stores no configuration. The app keeps its rows (name, tools, whether writes are unblocked, which client or key uses it) and answers from them; the list of validations (a write tool without its read tool, an unknown tool name) is the app's, because it knows its own operations.
 
 ### Session tokens without scopes
 
@@ -512,6 +537,7 @@ This is a recipe, not a package: PermDock composes with the bridge through the e
 - **`input_required` only with somewhere to send the user.** MRTR lets a client retry at once when the result has no `inputRequests`, so an approval answered with a bare `requestState` would spin until the client's round limit. The adapter returns `input_required` only when it has a URL for a human (`approval.at`, `stepUp.at`) and the client declared URL elicitation; otherwise the structured refusal lets the model tell the user. The request state is the approval token, which already binds principal, actor, permission, resource and arguments, so a tampered value can only fail to match; a server that verifies request state passes its codec as `requestState`.
 - **Re-check at completion, opt-in.** A call that runs for minutes can outlive the grant that allowed it: a role is removed, a membership expires, the row changes owner. For those tools the adapter decides again before handing the result to the model and fails closed. It is opt-in because a second `data` load doubles the cost of every short call, and it is `longRunning` on the tool rather than tied to MCP tasks because SDK 2.x carries the task wire types but no task runtime; a tool that runs long today is an ordinary call that takes long. When the SDK ships task handlers, the same re-check runs before the task result is stored.
 - **A view inherits its tool's permission.** An MCP Apps view exists to render one tool's result, so a second permission on it would only drift from the tool's. Inheriting keeps the view and the tool shown to the same callers, and an unlinked view denies because nothing says who may see it.
+- **A configuration is a ceiling the connection cannot raise.** Business Central lets an admin curate which API objects an MCP connection may call and whether edit tools are unblocked. The same need exists here for a reviewer or a client's own agent that should see fewer tools than their user could. The configuration sits beside the actor's `tools` list rather than inside the policy, because it is per connection and tenant-editable data, not a standing statement about a role. It has its own denial reason, `not-in-configuration`, so an admin reading an audit trail can tell "this connection is configured without it" from "the user lacks the grant" and from "the token did not delegate it". It fails closed because a configuration that cannot be read is no reason to serve the full tool list.
 - **Delegation chains stay in the token layer.** The adapter reads `authInfo` only. Verifying an RFC 8693 `act` chain, and deciding how many hops are acceptable, belongs to the verifier that produced `authInfo` ([`permdock/jwt`](/docs/adapters/jwt) with `act` handling, or the SDK's bearer middleware). Doing it twice would let the two disagree about the same token.
 
 ## Related standards

@@ -22,6 +22,7 @@ export type DenialReason =
   | "not-delegated"
   | "no-delegation"
   | "agent-tool-not-delegated"
+  | "not-in-configuration"
   | "insufficient-user-authentication"
   | "not-entitled"
   | "purpose"
@@ -69,6 +70,15 @@ export type DenialDetails = {
   readonly "inactive-grant": WireValidity;
   /** The matching deny's declared `name`. */
   readonly deny: { readonly name?: string };
+  /**
+   * The MCP configuration that left the tool out: its name, and `editTools:
+   * false` when the tool is listed but writes and the configuration does not
+   * unblock edit tools.
+   */
+  readonly "not-in-configuration": {
+    readonly configuration: string;
+    readonly editTools?: false;
+  };
 };
 
 /**

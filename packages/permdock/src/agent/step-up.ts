@@ -36,6 +36,7 @@ const FINAL: ReadonlySet<DenialReason> = new Set<DenialReason>([
   "not-delegated",
   "no-delegation",
   "agent-tool-not-delegated",
+  "not-in-configuration",
   "approval",
   "stale-approval",
 ]);
