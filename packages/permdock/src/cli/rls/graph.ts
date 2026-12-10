@@ -1,4 +1,9 @@
-import type { RelatedHop, RestrictedAncestors } from "../../conditions/ast.ts";
+import type {
+  Condition,
+  RelatedCondition,
+  RelatedHop,
+  RestrictedAncestors,
+} from "../../conditions/ast.ts";
 import type { Policy, ResourceNode } from "../../index.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
 
@@ -80,6 +85,20 @@ type PlanEntry = {
   restrictedAncestors?: RestrictedAncestors;
 };
 
+/** Every `related` node inside a condition tree. */
+function relatedIn(condition: Condition): readonly RelatedCondition[] {
+  if (condition.op === "related") {
+    return [condition];
+  }
+  if (condition.op === "and" || condition.op === "or") {
+    return condition.conditions.flatMap((item) => relatedIn(item));
+  }
+  if (condition.op === "not") {
+    return relatedIn(condition.condition);
+  }
+  return [];
+}
+
 /**
  * Every `related` condition the policy's grants compile to, with the resource
  * graph they need, groups included.
@@ -135,6 +154,22 @@ export function graphPlan(policy: Policy): GraphPlan {
     entry.closure = Math.max(entry.closure ?? 0, above.depth);
     entry.restrictedAncestors = above;
   };
+  const addRelated = (condition: RelatedCondition): void => {
+    const node = policy.resources.get(condition.resource);
+    if (node === undefined) {
+      return;
+    }
+    addRelation(node, condition.relation);
+    const entry = entryFor(node);
+    if (condition.at !== undefined) {
+      entry.timed.add(condition.relation);
+    }
+    if (condition.depth > 0 && isSelfParented(node)) {
+      entry.closure = Math.max(entry.closure ?? 0, condition.depth);
+    }
+    addLinks(condition.hops ?? []);
+    addAbove(condition.restrictedAncestors);
+  };
   for (const grant of policy.grants) {
     const row = policy.resources.get(grant.permission.resource);
     // approval.excludes reads a plain relation through permitted_<resource>_ids.
@@ -159,23 +194,18 @@ export function graphPlan(policy: Policy): GraphPlan {
       const condition = relationCondition(item, row, scopes, {
         resources: policy.resources,
       });
-      if (condition?.op !== "related") {
-        continue;
+      if (condition?.op === "related") {
+        addRelated(condition);
       }
-      const node = policy.resources.get(condition.resource);
-      if (node === undefined) {
-        continue;
+    }
+  }
+  // A level (`resource(…, { levels })`) may read the graph too, through a
+  // `related` condition such as `relationshipLevels`' manager chain.
+  for (const levels of Object.values(policy.levels ?? {})) {
+    for (const condition of Object.values(levels)) {
+      for (const related of relatedIn(condition)) {
+        addRelated(related);
       }
-      addRelation(node, condition.relation);
-      const entry = entryFor(node);
-      if (condition.at !== undefined) {
-        entry.timed.add(condition.relation);
-      }
-      if (condition.depth > 0 && isSelfParented(node)) {
-        entry.closure = Math.max(entry.closure ?? 0, condition.depth);
-      }
-      addLinks(condition.hops ?? []);
-      addAbove(condition.restrictedAncestors);
     }
   }
   return plan;
