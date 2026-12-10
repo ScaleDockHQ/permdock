@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { AdvisorInvitation } from "../../src/core/advisor-access.ts";
 import type { DecisionEvent } from "../../src/core/event-types.ts";
 import type { PermDock } from "../../src/core/permdock.ts";
+import type { RoleBinding } from "../../src/core/policy-types.ts";
 import type { Membership, Principal } from "../../src/core/subject.ts";
 
 import {
@@ -207,7 +208,7 @@ describe("the field ceiling", () => {
 describe("declaring advisor access", () => {
   const define =
     (
-      roles: Parameters<typeof definePolicy>[1]["roles"],
+      roles: readonly RoleBinding<Extract<keyof typeof scopes, string>>[],
       grants: Parameters<typeof definePolicy>[1]["grants"] = [],
     ) =>
     () =>

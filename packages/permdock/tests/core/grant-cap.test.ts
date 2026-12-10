@@ -172,7 +172,10 @@ describe("grant cap", () => {
       }),
     ).toThrow(/cap on 'quote.update'/u);
     expect(() =>
-      allow(permissions.quote.update, { cap: { field: "", max: 1 } }),
+      allow(permissions.quote.update, {
+        // SAFETY: an empty field name is the malformed input under test.
+        cap: { field: "" as "discount", max: 1 },
+      }),
     ).toThrow(/cap on 'quote.update'/u);
     expect(() =>
       allow(permissions.quote.read, { cap: { field: "discount", max: 1 } }),
