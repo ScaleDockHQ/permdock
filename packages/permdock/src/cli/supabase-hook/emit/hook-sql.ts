@@ -36,6 +36,7 @@ import {
   withoutHook,
 } from "../manifest.ts";
 import {
+  configBlock,
   configToml,
   grantsSql,
   hookParts,
@@ -137,13 +138,16 @@ export function supabaseDatabaseManifest(
 
 /**
  * The hook migration. With `grantsOut`, the statements `supabase db diff` drops
- * are left out of `sql` and returned in `grants` for that file.
+ * are left out of `sql` and returned in `grants` for that file. With `cwd`, the
+ * header shows the config block in the format of the project's Supabase config
+ * file (`config.json`, `config.jsonc` or `config.toml`); without it, TOML.
  */
 export function supabaseHookSql(
   scopes: readonly Scope[],
   config: PermDockConfig,
   overrides: HookOverrides = {},
   grantsOut?: string,
+  cwd?: string,
 ): {
   readonly sql: string;
   readonly grants: string;
@@ -151,15 +155,22 @@ export function supabaseHookSql(
 } {
   const parts = hookParts(scopes, config, overrides);
   const manifest = draftManifestOf(parts, defaultOut(config), config);
-  const toml = configToml(parts.schema, parts.jwtExpiry)
+  const block =
+    cwd === undefined
+      ? {
+          file: "supabase/config.toml",
+          text: configToml(parts.schema, parts.jwtExpiry),
+        }
+      : configBlock(cwd, parts.schema, parts.jwtExpiry);
+  const configLines = block.text
     .split("\n")
     .map((line) => (line === "" ? "--" : `--   ${line}`))
     .join("\n");
   const sql = [
     `${hookMarker(manifest)}
 -- custom_access_token_hook(jsonb): memberships go active ${parts.root} first and stop at the budget
--- supabase/config.toml:
-${toml}${grantsOut === undefined ? "" : `\n-- what supabase db diff drops from this part is in ${grantsOut}`}`,
+-- ${block.file}:
+${configLines}${grantsOut === undefined ? "" : `\n-- what supabase db diff drops from this part is in ${grantsOut}`}`,
     schemaSql(parts),
     attrsGuardSql(parts.attrs, parts.schema),
     globalRolesSql(parts),

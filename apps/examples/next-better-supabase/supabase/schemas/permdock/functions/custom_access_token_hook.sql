@@ -1,12 +1,17 @@
 -- permdock:hook v1 schema=permdock tenant=tenant_id budget=384 claims=user_role,roles,memberships,memberships_truncated,suspended_in,tenant_id,authz_ver,datetime_preferences,features
 -- custom_access_token_hook(jsonb): memberships go active organization first and stop at the budget
--- supabase/config.toml:
---   [auth]
---   jwt_expiry = 900
---
---   [auth.hook.custom_access_token]
---   enabled = true
---   uri = "pg-functions://postgres/permdock/custom_access_token_hook"
+-- supabase/config.jsonc:
+--   {
+--     "auth": {
+--       "jwt_expiry": 900,
+--       "hook": {
+--         "custom_access_token": {
+--           "enabled": true,
+--           "uri": "pg-functions://postgres/permdock/custom_access_token_hook"
+--         }
+--       }
+--     }
+--   }
 
 create schema if not exists "permdock";
 revoke all on schema "permdock" from public;

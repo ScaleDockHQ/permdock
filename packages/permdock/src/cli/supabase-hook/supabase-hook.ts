@@ -431,6 +431,7 @@ export async function runSupabase(input: {
     input.config,
     overrides,
     grantsLabel(input.grantsOut),
+    input.cwd,
   );
   const { grants, manifest } = generated;
   const outRel =
