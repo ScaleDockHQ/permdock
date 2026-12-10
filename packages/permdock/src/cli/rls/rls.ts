@@ -80,6 +80,8 @@ export type RlsRunInput = {
   readonly capabilities: boolean;
   readonly fields: string | undefined;
   readonly revokeColumns: boolean;
+  /** `--field-writes`: `rls.fieldWrites: true` for this run. */
+  readonly fieldWrites?: boolean;
   readonly tree: boolean;
   readonly introspect: boolean;
   /** `verify --shadow`: an empty database's URL, or `stack`. */
@@ -470,7 +472,25 @@ async function shadow(
   });
 }
 
-export async function runRls(input: RlsRunInput): Promise<CommandResult> {
+/**
+ * `--field-writes` sets `rls.fieldWrites` for the run, so generate, verify and
+ * migrate read one setting.
+ */
+function withFlags(input: RlsRunInput): RlsRunInput {
+  if (input.fieldWrites !== true || input.config.rls?.fieldWrites === true) {
+    return input;
+  }
+  return {
+    ...input,
+    config: {
+      ...input.config,
+      rls: { ...input.config.rls, fieldWrites: true },
+    },
+  };
+}
+
+export async function runRls(given: RlsRunInput): Promise<CommandResult> {
+  const input = withFlags(given);
   const action = input.rest[0];
   if (action === undefined || action === "help") {
     return { code: 2, output: RLS_HELP };

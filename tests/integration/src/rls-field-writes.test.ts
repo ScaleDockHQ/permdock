@@ -83,6 +83,45 @@ insert into public.invoice values
   ('draft', 'acme', 0, 'Draft', 10, 'a', null),
   ('sent', 'acme', 1, 'Sent', 20, 'b', null),
   ('theirs', 'globex', 1, 'Theirs', 30, 'c', null);
+create table public.notes (
+  seq bigint generated always as identity primary key,
+  id uuid not null default gen_random_uuid(),
+  "orgId" text not null,
+  body text not null,
+  ticket serial not null,
+  "stampedAt" timestamptz not null default clock_timestamp()
+);
+grant usage on sequence public.notes_ticket_seq to authenticated;
+-- Defaults that must never run twice: a sequence the column does not own, and
+-- an allocator that draws a number and records it.
+create sequence public.voucher_numbers;
+select setval('public.voucher_numbers', 100);
+create sequence public.allocation_numbers;
+select setval('public.allocation_numbers', 500);
+grant usage on sequence public.voucher_numbers to authenticated;
+create table public.allocations (n bigint not null);
+create function public.allocate_code() returns text
+language plpgsql volatile security definer set search_path = ''
+as $$
+declare
+  v bigint := nextval('public.allocation_numbers');
+begin
+  insert into public.allocations values (v);
+  return 'A-' || v;
+end;
+$$;
+grant execute on function public.allocate_code() to authenticated;
+create table public.vouchers (
+  id text primary key,
+  "orgId" text not null,
+  body text not null,
+  number bigint not null default nextval('public.voucher_numbers'),
+  code text not null default public.allocate_code()
+);
+-- A table the field-writes trigger does not guard, with a serial the client draws.
+create table public.counters (n serial primary key);
+grant insert on public.counters to authenticated, anon;
+grant usage on sequence public.counters_n_seq to authenticated, anon;
 -- A block RPC that recomputes totals with owner rights, past RLS and the trigger.
 create function public.recompute_invoice(p_id text) returns void
 language sql security definer set search_path = ''
@@ -139,7 +178,12 @@ function configFor(shape: Shape): string {
       rls: {
         dialect: shape.dialect,
         scopeTypes: { tenant: "text" },
-        tables: { employee: "employees", invoice: "invoice" },
+        tables: {
+          employee: "employees",
+          invoice: "invoice",
+          note: "notes",
+          voucher: "vouchers",
+        },
         fields: "views",
         revokeColumns: shape.revoke,
         fieldWrites: true,
@@ -513,6 +557,181 @@ describe("rls generate fieldWrites (supabase, neon, guc)", () => {
         code: "42501",
         column: "paymentReference",
       });
+    });
+
+    it("lets an insert keep the values an identity, a serial and volatile defaults fill in", async () => {
+      const ok = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes ("orgId", body) values ('acme', 'a'), ('acme', 'b') returning seq, ticket`,
+      );
+      expect(ok.code).toBeUndefined();
+      expect(ok.rowCount).toBe(2);
+    });
+
+    it("refuses a client value in a sequence column and replaces one a volatile default hides", async () => {
+      const ticket = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes ("orgId", body, ticket) values ('acme', 'a', 999)`,
+      );
+      expect(ticket).toMatchObject({
+        code: "42501",
+        hint: "field-not-writable",
+        column: "ticket",
+      });
+      const seq = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes (seq, "orgId", body) overriding system value values (999, 'acme', 'a')`,
+      );
+      expect(seq).toMatchObject({ code: "42501", column: "seq" });
+      const chosen = "00000000-0000-4000-8000-00000000abcd";
+      const id = await as(
+        clientOf(shape),
+        shape,
+        "clerk",
+        `insert into notes (id, "orgId", body, "stampedAt") values ($1, 'acme', 'a', '2000-01-01T00:00:00Z') returning id, "stampedAt"`,
+        [chosen],
+      );
+      expect(id.code).toBeUndefined();
+      expect(id.rows[0]?.["id"]).not.toBe(chosen);
+      expect(
+        new Date(String(id.rows[0]?.["stampedAt"])).getUTCFullYear(),
+      ).not.toBe(2000);
+    });
+
+    it("never runs again a default that draws from a sequence or writes a row", async () => {
+      const positions = async (): Promise<readonly [number, number]> => {
+        const admin = new Client({
+          connectionString: databaseUri(db?.uri ?? "", shapeName(shape)),
+        });
+        await admin.connect();
+        try {
+          const { rows } = await admin.query<{ v: string; a: string }>(
+            "select (select last_value from public.voucher_numbers) as v, (select last_value from public.allocation_numbers) as a",
+          );
+          return [Number(rows[0]?.v), Number(rows[0]?.a)];
+        } finally {
+          await admin.end();
+        }
+      };
+      const insert = `insert into vouchers (id, "orgId", body) values ('v-1', 'acme', 'a')`;
+      // The owner may write every column: the defaults run once, as Postgres runs them.
+      const [v0, a0] = await positions();
+      const owner = await as(clientOf(shape), shape, "owner", insert);
+      expect(owner.code).toBeUndefined();
+      expect(owner.rowCount).toBe(1);
+      expect(await positions()).toStrictEqual([v0 + 1, a0 + 1]);
+      // A clerk may not write number or code. Their defaults cannot be told from
+      // a client value without running them again, so the value counts as
+      // written and the insert is refused, still with one draw each.
+      const clerk = await as(clientOf(shape), shape, "clerk", insert);
+      expect(clerk).toMatchObject({
+        code: "42501",
+        hint: "field-not-writable",
+      });
+      expect(["number", "code"]).toContain(clerk.column);
+      expect(await positions()).toStrictEqual([v0 + 2, a0 + 2]);
+      // A value the owner sends skips the sequence default and draws nothing more.
+      const sent = await as(
+        clientOf(shape),
+        shape,
+        "owner",
+        `insert into vouchers (id, "orgId", body, number) values ('v-2', 'acme', 'a', 7)`,
+      );
+      expect(sent.code).toBeUndefined();
+      expect(await positions()).toStrictEqual([v0 + 2, a0 + 3]);
+    });
+
+    it("re-runs only defaults made of immutable, stable or listed clock and random calls", async () => {
+      const { rows } = await clientOf(shape).query<{
+        col: string;
+        ok: boolean;
+      }>(
+        `select t.col, permdock.permdock_column_default_rerunnable(t.tab::regclass, t.col) as ok
+         from (values ('public.notes', 'id'), ('public.notes', 'stampedAt'), ('public.invoice', 'docstatus'),
+           ('public.invoice', 'title'), ('public.vouchers', 'number'), ('public.vouchers', 'code')) t(tab, col)`,
+      );
+      expect(
+        Object.fromEntries(rows.map((row) => [row.col, row.ok])),
+      ).toStrictEqual({
+        id: true,
+        stampedAt: true,
+        docstatus: true,
+        title: false,
+        number: false,
+        code: false,
+      });
+    });
+
+    it("answers null from the insert helpers outside the field-writes trigger", async () => {
+      const client = clientOf(shape);
+      const call = async (
+        role: "authenticated" | "anon",
+        table: string,
+        column: string,
+      ): Promise<unknown> => {
+        await client.query("begin");
+        try {
+          await client.query(`set local role ${role}`);
+          await client.query(`insert into public.counters default values`);
+          const { rows } = await client.query<{
+            sequence: unknown;
+            fresh: unknown;
+            written: unknown;
+          }>(
+            `select permdock.permdock_column_sequence_value($1::regclass, $2) as sequence,
+               permdock.permdock_column_default($1::regclass, $2) as fresh,
+               permdock.permdock_column_written($1::regclass, $2, '1'::jsonb) as written`,
+            [table, column],
+          );
+          return rows[0];
+        } finally {
+          await client.query("rollback");
+        }
+      };
+      const nothing = { sequence: null, fresh: null, written: null };
+      // anon holds no usage on the helper schema here, as no anon policy needs it.
+      await expect(call("anon", "public.counters", "n")).rejects.toMatchObject({
+        code: "42501",
+      });
+      // With usage on the schema, anon still learns nothing.
+      const admin = new Client({
+        connectionString: databaseUri(db?.uri ?? "", shapeName(shape)),
+      });
+      await admin.connect();
+      try {
+        await admin.query("begin");
+        // Neon's anonymous role is anonymous; the helpers grant to it there.
+        const anonymous = shape.dialect === "neon" ? "anonymous" : "anon";
+        await admin.query(`grant usage on schema permdock to ${anonymous}`);
+        await admin.query(`grant insert on public.counters to ${anonymous}`);
+        await admin.query(
+          `grant usage on sequence public.counters_n_seq to ${anonymous}`,
+        );
+        await admin.query(`set local role ${anonymous}`);
+        await admin.query("insert into public.counters default values");
+        const { rows } = await admin.query(
+          `select permdock.permdock_column_sequence_value('public.counters', 'n') as sequence,
+             permdock.permdock_column_default('public.counters', 'n') as fresh,
+             permdock.permdock_column_written('public.counters', 'n', '1'::jsonb) as written`,
+        );
+        expect(rows[0]).toStrictEqual(nothing);
+      } finally {
+        await admin.query("rollback");
+        await admin.end();
+      }
+      // counters is not guarded, and the session just drew from its sequence.
+      expect(await call("authenticated", "public.counters", "n")).toStrictEqual(
+        nothing,
+      );
+      expect(
+        await call("authenticated", "public.notes", "ticket"),
+      ).toStrictEqual(nothing);
     });
 
     it("leaves writes by the table owner alone", async () => {

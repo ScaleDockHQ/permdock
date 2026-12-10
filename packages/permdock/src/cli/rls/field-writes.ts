@@ -25,6 +25,12 @@ export const FIELD_WRITES = {
   function: "field_writes",
   /** The shared default lookup an insert check uses. */
   defaultOf: "permdock_column_default",
+  /** Whether an insert supplied a column: true, false or null (cannot tell). */
+  writtenOf: "permdock_column_written",
+  /** The session's current value of a column's identity or serial sequence. */
+  sequenceOf: "permdock_column_sequence_value",
+  /** Whether a column's default may run again without side effects. */
+  rerunOf: "permdock_column_default_rerunnable",
   /** The SQLSTATE hint of the refusal. */
   hint: "field-not-writable",
 } as const;
@@ -148,13 +154,52 @@ function changed(column: string): string {
 }
 
 /**
- * Whether an insert supplies the column: a value that is not null and not the
- * column's own default, so a column the client left out never trips the check.
+ * Whether an insert supplied the column, from the status `v_written` holds:
+ * unknown (a volatile default) counts, so the mask runs.
  */
-function written(ctx: RlsSqlContext, column: string): string {
-  const key = quoteLiteral(column);
+function written(column: string): string {
+  return `coalesce((v_written ->> ${quoteLiteral(column)})::boolean, true)`;
+}
+
+/**
+ * The insert statuses of the restricted columns, one call each: true when the
+ * client sent the value, false when the database filled it in, null when a
+ * volatile default (`gen_random_uuid()`) makes the two look alike.
+ */
+function writtenSql(
+  ctx: RlsSqlContext,
+  columns: readonly FieldWriteColumn[],
+): string {
+  const fn = qualified(ctx, FIELD_WRITES.writtenOf);
+  const names = [...new Set(columns.map((column) => column.name))];
+  return `    v_written := jsonb_build_object(${names
+    .map((name) => {
+      const key = quoteLiteral(name);
+      return `${key}, ${fn}(tg_relid, ${key}, v_new -> ${key})`;
+    })
+    .join(", ")});
+`;
+}
+
+/**
+ * A refused insert keeps no client value in a column whose status is unknown:
+ * the column gets a fresh evaluation of its default instead, so the stored
+ * value is one the database chose.
+ */
+function resetSql(
+  ctx: RlsSqlContext,
+  group: readonly FieldWriteColumn[],
+): string {
   const fn = qualified(ctx, FIELD_WRITES.defaultOf);
-  return `(v_new -> ${key}) is not null and (v_new -> ${key}) <> 'null'::jsonb and (v_new -> ${key}) is distinct from ${fn}(tg_relid, ${key})`;
+  return group
+    .map((column) => {
+      const key = quoteLiteral(column.name);
+      return `
+        if (v_written -> ${key}) = 'null'::jsonb then
+          new := jsonb_populate_record(new, jsonb_build_object(${key}, ${fn}(tg_relid, ${key})));
+        end if;`;
+    })
+    .join("");
 }
 
 /**
@@ -177,23 +222,29 @@ function groupSql(
   group: readonly FieldWriteColumn[],
   command: Command,
 ): string {
-  const row = command === "insert" ? "new" : "old";
-  const touched =
-    command === "insert"
-      ? (column: string): string => written(ctx, column)
-      : changed;
+  const insert = command === "insert";
+  const row = insert ? "new" : "old";
+  const touched = insert ? written : changed;
   const list = group.map((column) => column.name);
   const any = list.map((name) => `(${touched(name)})`).join("\n       or ");
+  const refused = (name: string): string =>
+    insert ? `(v_written ->> ${quoteLiteral(name)})::boolean` : changed(name);
   const first = list
-    .map((name) => `when ${touched(name)} then ${quoteLiteral(name)}`)
+    .map((name) => `when ${refused(name)} then ${quoteLiteral(name)}`)
     .join("\n          ");
   const mask = group[0]?.mask ?? "false";
-  const refuse = `v_column := case ${first} end;
-      raise exception using
+  const raise = `raise exception using
         errcode = '42501',
         hint = ${quoteLiteral(FIELD_WRITES.hint)},
         column = v_column,
         message = ${quoteLiteral(`permdock: ${guard.table}.`)} || v_column || ' is not writable';`;
+  const refuse = insert
+    ? `v_column := case ${first} end;
+      if v_column is not null then
+        ${raise}
+      end if;${resetSql(ctx, group)}`
+    : `v_column := case ${first} end;
+      ${raise}`;
   if (mask === "false") {
     return `    if ${any} then
       ${refuse}
@@ -238,7 +289,7 @@ export function fieldWritesSql(
       columns(command).length === 0
         ? ""
         : `  if tg_op = '${command.toUpperCase()}' then
-${command === "update" ? "    v_old := to_jsonb(old);\n" : ""}${groups(
+${command === "update" ? "    v_old := to_jsonb(old);\n" : writtenSql(ctx, columns(command))}${groups(
             columns(command),
           )
             .map((group) => groupSql(ctx, guard, group, command))
@@ -258,6 +309,7 @@ as $$
 declare
   v_new jsonb := to_jsonb(new);
   v_old jsonb;
+  v_written jsonb;
   v_ok boolean;
   v_column text;
 begin
@@ -278,13 +330,116 @@ create trigger ${quoteIdent(FIELD_WRITES.trigger)}
 }
 
 /**
- * `permdock_column_default(p_table, p_column)`: the column's default as jsonb
- * (null with none), so an insert check tells a value the client sent from one
- * the database filled in.
+ * Volatile built-ins that read the clock or draw a random value and change
+ * nothing, so a default made of them may run again. Every other volatile
+ * function (`nextval`, an allocator that inserts a row) is never re-run.
+ */
+export const RERUNNABLE_VOLATILE = [
+  "clock_timestamp",
+  "gen_random_uuid",
+  "now",
+  "random",
+  "random_normal",
+  "statement_timestamp",
+  "timeofday",
+  "transaction_timestamp",
+  "uuidv4",
+  "uuidv7",
+] as const;
+
+/** The `uuid-ossp` generators: volatile, side-effect free, in any schema. */
+export const RERUNNABLE_UUID_OSSP = [
+  "uuid_generate_v1",
+  "uuid_generate_v1mc",
+  "uuid_generate_v4",
+] as const;
+
+/**
+ * The insert helpers. A Postgres `before` trigger sees the row after defaults
+ * are filled in, so `permdock_column_written(p_table, p_column, p_value)` tells
+ * a client value from a default:
+ *
+ * - An identity or owned serial column is compared with the session's current
+ *   value of its sequence, which `permdock_column_sequence_value` reads as the
+ *   definer (an identity sequence needs no client grant to fill a row, while
+ *   `currval` needs one). Nothing is drawn.
+ * - A default is evaluated again (`permdock_column_default`) only when
+ *   `permdock_column_default_rerunnable` finds that every function it calls is
+ *   immutable or stable, one of {@link RERUNNABLE_VOLATILE} in `pg_catalog`, or
+ *   a `uuid-ossp` generator ({@link RERUNNABLE_UUID_OSSP}): the function oids
+ *   come from the stored expression tree (`pg_attrdef.adbin`), and their
+ *   volatility from `pg_proc`. A value equal to a fresh evaluation is the
+ *   default; when a second evaluation differs from the first the answer is
+ *   null, and the trigger replaces the value with a fresh default.
+ * - Any other default (`nextval` of a sequence the column does not own, a
+ *   volatile function of the application) is never run again: a non-null value
+ *   counts as written. Doctor PD166 reports such a column.
+ *
+ * All four answer null outside a trigger, and the sequence reader only inside
+ * the field-writes trigger of the table it is asked about, so an RPC call
+ * learns nothing.
  */
 function defaultLookupSql(ctx: RlsSqlContext): string {
   const fn = qualified(ctx, FIELD_WRITES.defaultOf);
-  return `create or replace function ${fn}(p_table regclass, p_column text)
+  const writtenFn = qualified(ctx, FIELD_WRITES.writtenOf);
+  const sequenceFn = qualified(ctx, FIELD_WRITES.sequenceOf);
+  const rerunFn = qualified(ctx, FIELD_WRITES.rerunOf);
+  const rerunnable = RERUNNABLE_VOLATILE.map(quoteLiteral).join(", ");
+  const ossp = RERUNNABLE_UUID_OSSP.map(quoteLiteral).join(", ");
+  return `create or replace function ${rerunFn}(p_table regclass, p_column text)
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  -- The function oids of the stored default expression: calls, operators and
+  -- their implementations. A node that hides a call (a sub-select, an
+  -- aggregate, an I/O or domain coercion, a row comparison) is never re-run.
+  with d as (
+    select d.adbin::text as tree
+    from pg_catalog.pg_attribute a
+    join pg_catalog.pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+    join pg_catalog.pg_type t on t.oid = a.atttypid
+    where a.attrelid = p_table and a.attname = p_column and not a.attisdropped
+      and t.typtype <> 'd'
+  ),
+  fns as (
+    select m.hit[1]::oid as fn
+    from d
+    cross join lateral pg_catalog.regexp_matches(d.tree, ':(?:funcid|opfuncid|hashfuncid|negfuncid) ([0-9]+)', 'g') m(hit)
+    union all
+    select o.oprcode::oid
+    from d
+    cross join lateral pg_catalog.regexp_matches(d.tree, ':opno ([0-9]+)', 'g') m(hit)
+    join pg_catalog.pg_operator o on o.oid = m.hit[1]::oid
+  )
+  select coalesce((
+    select d.tree !~ '[{](SUBLINK|SUBPLAN|ALTERNATIVESUBPLAN|AGGREF|WINDOWFUNC|ROWCOMPARE|COERCEVIAIO|ARRAYCOERCEEXPR|COERCETODOMAIN|NEXTVALUEEXPR)'
+      and not exists (
+        select 1
+        from fns f
+        left join pg_catalog.pg_proc p on p.oid = f.fn
+        where f.fn <> 0
+          and (p.oid is null or not (
+            p.provolatile in ('i', 's')
+            or (p.pronamespace = 'pg_catalog'::regnamespace and p.proname = any (array[${rerunnable}]))
+            or (p.proname = any (array[${ossp}]) and exists (
+              select 1
+              from pg_catalog.pg_depend e
+              join pg_catalog.pg_extension x on x.oid = e.refobjid
+              where e.classid = 'pg_catalog.pg_proc'::regclass and e.objid = p.oid
+                and e.deptype = 'e' and x.extname = 'uuid-ossp'
+            ))
+          ))
+      )
+    from d
+  ), false)
+$$;
+revoke execute on function ${rerunFn}(regclass, text) from public;
+grant execute on function ${rerunFn}(regclass, text) to anon, authenticated;
+
+create or replace function ${fn}(p_table regclass, p_column text)
 returns jsonb
 language plpgsql
 volatile
@@ -296,6 +451,9 @@ declare
   v_type text;
   v_value jsonb;
 begin
+  if pg_catalog.pg_trigger_depth() = 0 or not ${rerunFn}(p_table, p_column) then
+    return null;
+  end if;
   select pg_catalog.pg_get_expr(d.adbin, d.adrelid), pg_catalog.format_type(a.atttypid, a.atttypmod)
     into v_expr, v_type
   from pg_catalog.pg_attribute a
@@ -309,5 +467,77 @@ begin
 end;
 $$;
 revoke execute on function ${fn}(regclass, text) from public;
-grant execute on function ${fn}(regclass, text) to anon, authenticated;`;
+grant execute on function ${fn}(regclass, text) to anon, authenticated;
+
+create or replace function ${sequenceFn}(p_table regclass, p_column text)
+returns bigint
+language plpgsql
+volatile
+security definer
+set search_path = ''
+as $$
+declare
+  v_sequence text;
+begin
+  -- Only inside the field-writes trigger of p_table: called any other way it
+  -- would read currval of a sequence the caller holds no grant on.
+  if pg_catalog.pg_trigger_depth() = 0 or not exists (
+    select 1 from pg_catalog.pg_trigger t
+    where t.tgrelid = p_table and t.tgname = ${quoteLiteral(FIELD_WRITES.trigger)} and t.tgenabled <> 'D'
+  ) then
+    return null;
+  end if;
+  v_sequence := pg_catalog.pg_get_serial_sequence(p_table::text, p_column);
+  if v_sequence is null then
+    return null;
+  end if;
+  return pg_catalog.currval(v_sequence::regclass);
+exception when object_not_in_prerequisite_state then
+  return null;
+end;
+$$;
+revoke execute on function ${sequenceFn}(regclass, text) from public;
+grant execute on function ${sequenceFn}(regclass, text) to anon, authenticated;
+
+create or replace function ${writtenFn}(p_table regclass, p_column text, p_value jsonb)
+returns boolean
+language plpgsql
+volatile
+security invoker
+set search_path = ''
+as $$
+declare
+  v_first jsonb;
+  v_second jsonb;
+begin
+  if pg_catalog.pg_trigger_depth() = 0 then
+    return null;
+  end if;
+  if p_value is null or p_value = 'null'::jsonb then
+    return false;
+  end if;
+  if pg_catalog.pg_get_serial_sequence(p_table::text, p_column) is not null then
+    return p_value is distinct from pg_catalog.to_jsonb(${sequenceFn}(p_table, p_column));
+  end if;
+  -- A default that could change something when run again is never run: the
+  -- value counts as the client's.
+  if not ${rerunFn}(p_table, p_column) then
+    return true;
+  end if;
+  v_first := ${fn}(p_table, p_column);
+  if v_first is null then
+    return true;
+  end if;
+  if v_first = p_value then
+    return false;
+  end if;
+  v_second := ${fn}(p_table, p_column);
+  if v_second is distinct from v_first then
+    return null;
+  end if;
+  return true;
+end;
+$$;
+revoke execute on function ${writtenFn}(regclass, text, jsonb) from public;
+grant execute on function ${writtenFn}(regclass, text, jsonb) to anon, authenticated;`;
 }

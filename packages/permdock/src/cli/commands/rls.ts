@@ -111,6 +111,11 @@ const shapeFlags = {
     type: "boolean",
     description: "Revoke restricted columns on the table",
   },
+  "field-writes": {
+    type: "boolean",
+    description:
+      "Refuse client writes to columns the write grants' fields leave out",
+  },
   "helpers-only": {
     type: "boolean",
     description: "Write the helpers and keep the policies hand-written",
@@ -156,6 +161,7 @@ const SHAPE_DEFAULTS: ShapeValues = {
   capabilities: false,
   fields: undefined,
   "revoke-columns": false,
+  "field-writes": false,
   "helpers-only": false,
   shims: false,
   schemas: undefined,
@@ -203,6 +209,7 @@ async function rlsInput(
     capabilities: shape.capabilities,
     fields: shape.fields,
     revokeColumns: shape["revoke-columns"],
+    fieldWrites: shape["field-writes"],
     tree: false,
     introspect: false,
     split: undefined,

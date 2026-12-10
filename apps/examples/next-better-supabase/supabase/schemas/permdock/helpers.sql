@@ -4348,6 +4348,33 @@ $$;
 revoke execute on function "permdock".permdock_approver_for_ids(text, text) from public, anon;
 grant execute on function "permdock".permdock_approver_for_ids(text, text) to authenticated;
 
+-- approvers in a tenant, for a resource and a permission: as above, plus each delegator whose cover lists p_permission
+create or replace function "permdock".permdock_approver_for_ids(p_tenant text, p_resource text, p_permission text)
+returns setof uuid
+language sql
+stable
+security definer
+cost 100
+rows 5
+parallel safe
+set search_path = ''
+as $$
+  select (select "permdock".permdock_user_id())
+  where (select "permdock".permdock_user_id()) is not null
+  union
+  select d.delegator
+  from "permdock".approval_delegations d
+  where d.delegate = (select "permdock".permdock_user_id())
+    and d."from" <= now()
+    and d."until" > now()
+    and d.delegator <> (select "permdock".permdock_user_id())
+    and (d.tenant is null or d.tenant::text = p_tenant)
+    and (d.permissions is null or p_permission = any (d.permissions))
+    and (d.resources is null or p_resource = any (d.resources))
+$$;
+revoke execute on function "permdock".permdock_approver_for_ids(text, text, text) from public, anon;
+grant execute on function "permdock".permdock_approver_for_ids(text, text, text) to authenticated;
+
 -- approvers as a set: permdock_is_approver over the facts permdock_approver_request_ids read once; only it calls this
 create or replace function "permdock".permdock_approver_matches(p_approvers jsonb, p_tenant text, p_requester text, p_user text, p_facts jsonb)
 returns boolean
@@ -4434,6 +4461,7 @@ begin
       'within', r.within,
       'requester', r.requester,
       'resource', r.resource,
+      'permission', r.permission,
       'approvers', case when p_current then
         jsonb_build_object(
           'kind', 'any-of',
@@ -4463,6 +4491,7 @@ begin
       case when k.listed then case when strpos(e ->> 'kind', '.') > 1 then split_part(e ->> 'kind', '.', 1) else e ->> 'kind' end else split_part(e ->> 'kind', '.', 1) end as resource,
       case when k.listed then p_kinds -> (e ->> 'kind') end as approvers,
       e -> 'approvers' as current,
+      case when jsonb_typeof(e -> 'permission') = 'string' then e ->> 'permission' end as permission,
       k.listed
     from jsonb_array_elements(p_requests) e,
       lateral (select coalesce(jsonb_typeof(p_kinds) = 'object' and e ->> 'kind' <> '' and p_kinds ? (e ->> 'kind'), false) as listed) k
@@ -4499,14 +4528,13 @@ begin
       continue;
     end if;
     if v_covers is null then
-      select coalesce(jsonb_agg(jsonb_build_object('delegator', d.delegator, 'within', d.tenant, 'resources', d.resources)), '[]'::jsonb)
+      select coalesce(jsonb_agg(jsonb_build_object('delegator', d.delegator, 'within', d.tenant, 'resources', d.resources, 'permissions', d.permissions)), '[]'::jsonb)
       into v_covers
       from "permdock".approval_delegations d
       where d.delegate = v_user::uuid
         and d.delegator::text <> v_user
         and d."from" <= now()
-        and now() < d."until"
-        and d.permissions is null;
+        and now() < d."until";
     end if;
     if jsonb_array_length(v_covers) = 0 then
       continue;
@@ -4525,6 +4553,7 @@ begin
       where c ->> 'delegator' <> v_request ->> 'requester'
         and (c ->> 'within' is null or c ->> 'within' = v_request ->> 'within')
         and (c ->> 'resources' is null or c -> 'resources' ? (v_request ->> 'resource'))
+        and (jsonb_typeof(c -> 'permissions') is distinct from 'array' or c -> 'permissions' ? coalesce(v_request ->> 'permission', ''))
     loop
       -- Each delegator's facts are read once, over the requests a cover of theirs reaches.
       if v_cover_facts is null then
@@ -4538,6 +4567,7 @@ begin
             and c ->> 'delegator' <> r ->> 'requester'
             and (c ->> 'within' is null or c ->> 'within' = r ->> 'within')
             and (c ->> 'resources' is null or c -> 'resources' ? (r ->> 'resource'))
+            and (jsonb_typeof(c -> 'permissions') is distinct from 'array' or c -> 'permissions' ? coalesce(r ->> 'permission', ''))
             and (r ->> 'within' is null or r ->> 'within' = any (v_member))
         ),
         cover_leaves as (

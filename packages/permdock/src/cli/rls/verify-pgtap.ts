@@ -204,6 +204,9 @@ export function subjectSettings(
       [`${subject.gucPrefix}.user_id`, fixture.subject.id],
       [`${subject.gucPrefix}.${subject.roleClaim}`, roles.join(",")],
       [`${subject.gucPrefix}.memberships`, JSON.stringify(memberships)],
+      ...(fixture.subject.kind === "contact"
+        ? [[`${subject.gucPrefix}.principal_kind`, "contact"] as const]
+        : []),
     ];
     if (fixture.subject.tenant !== undefined) {
       settings.push([
@@ -220,6 +223,9 @@ export function subjectSettings(
     [subject.roleClaim]: roles.length === 1 ? roles[0] : roles,
     [subject.tenantClaim]: fixture.subject.tenant,
     memberships,
+    ...(fixture.subject.kind === "contact"
+      ? { principal_kind: "contact" }
+      : {}),
   };
   return [["request.jwt.claims", JSON.stringify(claims)]];
 }

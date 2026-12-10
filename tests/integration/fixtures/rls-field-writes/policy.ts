@@ -2,13 +2,16 @@ import { allow, authenticated, definePolicy, deny, role } from "permdock";
 
 import { permissions } from "./permissions.ts";
 
-const { invoice, employee } = permissions;
+const { invoice, employee, note, voucher } = permissions;
 
 export const policy = definePolicy(permissions, {
   roles: [
     role(
       "owner",
-      [allow([invoice.read, invoice.update, employee.read, employee.update])],
+      [
+        allow([invoice.read, invoice.update, employee.read, employee.update]),
+        allow(voucher.create),
+      ],
       { on: "tenant" },
     ),
     // Drafts take every column; a submitted invoice is read-only for every role.
@@ -34,6 +37,9 @@ export const policy = definePolicy(permissions, {
         allow(invoice.create, {
           fields: ["id", "orgId", "title", "amount", "lines"],
         }),
+        allow(note.read),
+        allow(note.create, { fields: ["orgId", "body"] }),
+        allow(voucher.create, { fields: ["id", "orgId", "body"] }),
       ],
       { on: "tenant" },
     ),

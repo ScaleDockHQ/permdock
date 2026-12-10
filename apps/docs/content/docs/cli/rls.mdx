@@ -63,6 +63,7 @@ Other configurations, each named by the keys it sets:
 | `--tenant-type`      | `rls({ tenantType })`                  | Postgres type of the tenant column                                   |
 | `--custom-roles`     | `rls.customRoles`                      | The custom role tables and helpers                                   |
 | `--capabilities`     | `rls.capabilities`                     | The link capability helpers                                          |
+| `--field-writes`     | `rls.fieldWrites`                      | The field-write triggers, for this run                               |
 | `--shims`            | `rls.shims`                            | Wrap each `rls.migrate` helper under its earlier name                |
 | `--schemas`          | `rls({ schemas })`, `supabase.schemas` | Schema workflow; default `pg-delta`                                  |
 

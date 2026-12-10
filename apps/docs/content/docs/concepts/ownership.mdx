@@ -288,6 +288,23 @@ Doctor PD165 reports a scoped role with write grants and no `for` in an app with
 
 In process a contact holds only `on` memberships; the database rule also narrows scope memberships whose `via` is `'contact'`, so a database-only contact (a row in a customer-contacts table) is narrowed the same way.
 
+#### Contacts without membership rows
+
+A portal contact often holds no membership row: it reaches its own rows through `authenticated()` or a relation grant, which the helpers never narrow. `rls.contacts.table` names the table that lists the users who are contacts:
+
+```ts
+export default defineConfig({
+  rls: { contacts: { table: "portal_users", user: "user_id" } }, // `user` defaults to 'user_id'
+});
+```
+
+- **Claim.** The Supabase hook writes `principal_kind: 'contact'` for a user with a row there, in both modes, before any early return, so a suspended contact and an OAuth client acting for one carry it too. `subjectFromSupabase` maps the claim to `kind: 'contact'`, so `can()` reads the same token as the database. A change to the table bumps `authz_ver`.
+- **Policies.** Every table and write command the generated policies grant to `authenticated` gets a restrictive policy `<table>_<command>_contacts`: a contact passes only where an allow it may use in process holds, one for a read-only permission or from a role whose `for` lists `contact`. A table with no such allow, a `follows` child table among them, refuses every contact write. Reads are never touched.
+- **Helper.** The policies call `<schema>.permdock_is_contact()` once per statement. `database` mode reads the table with owner rights, so clients need no grant on it. `jwt` mode reads the claim (`<prefix>.principal_kind` under `guc`), so a token issued before the user became a contact, or before the hook wrote the claim, still writes until it is refreshed; a `fresh` check sees the `authz_ver` bump at once.
+- **Limits.** `realtime.messages` and `storage.objects` policies get no contact guard. With `--helpers-only` no policy is written: `generate` warns, and each hand-written write policy a contact must not use adds `and not (select permdock.permdock_is_contact())`.
+
+`rls verify` puts a `kind: 'contact'` fixture subject in the table in `database` mode and adds the claim in `jwt` mode; `testRlsParity` takes `kind: 'contact'` on a subject and sets the claim. `tests/integration/src/rls-contact-writes.test.ts` runs both modes against Postgres.
+
 ### Moving a transfer-only role
 
 The transfer-only trigger looks at each statement, so write a transfer in one of two shapes, both inside one transaction:

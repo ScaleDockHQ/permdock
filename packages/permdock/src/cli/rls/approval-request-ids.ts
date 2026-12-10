@@ -30,18 +30,29 @@ const APPROVER_MATCHES = "permdock_approver_matches";
 const MAX_APPROVER_REQUESTS = 5000;
 
 /**
+ * A cover `cover` (an element of `v_covers`) reaches the request `request`: a
+ * cover for every permission, or one that lists the request's `permission`.
+ */
+function coversPermission(cover: string, request: string): string {
+  return `(jsonb_typeof(${cover} -> 'permissions') is distinct from 'array' or ${cover} -> 'permissions' ? coalesce(${request} ->> 'permission', ''))`;
+}
+
+/**
  * `permdock_approver_request_ids(p_requests jsonb, p_kinds jsonb, p_current
  * boolean default false)`: the `id` of every element of `p_requests` (`{ id,
- * kind, tenant, requester, approvers }`, the placeholders of better-supabase's
- * `isApprover`) whose request the signed-in user may approve. `p_kinds` maps a
- * kind to its approvers, and `p_current` passes each element's `approvers`, as
- * the provider's `approvers` and `requestApprovers` options do. An element
- * answers as `permdock_is_approver` does for it, but the caller's `holder()`,
- * manager and cover facts, and each cover's delegator's facts, are read once
- * per call, not once per request. A policy or a set query calls it
- * uncorrelated, so Postgres runs it once per statement. More than
- * `MAX_APPROVER_REQUESTS` elements raise `54000`, and a `p_kinds` entry under
- * the empty kind matches nothing.
+ * kind, tenant, requester, approvers, permission? }`, the placeholders of
+ * better-supabase's `isApprover`) whose request the signed-in user may approve.
+ * A cover limited to permissions counts for an element whose `permission` it
+ * lists, as `permdock_is_approver_by_permission` decides; an element without
+ * one takes only covers for every permission. `p_kinds` maps a kind to its
+ * approvers, and `p_current` passes each element's `approvers`, as the
+ * provider's `approvers` and `requestApprovers` options do. An element answers
+ * as `permdock_is_approver` does for it, but the caller's `holder()`, manager
+ * and cover facts, and each cover's delegator's facts, are read once per call,
+ * not once per request. A policy or a set query calls it uncorrelated, so
+ * Postgres runs it once per statement. More than `MAX_APPROVER_REQUESTS`
+ * elements raise `54000`, and a `p_kinds` entry under the empty kind matches
+ * nothing.
  */
 export function approverRequestIdsSql(
   ctx: RlsSqlContext,
@@ -186,14 +197,13 @@ export function approverRequestIdsSql(
       continue;
     end if;
     if v_covers is null then
-      select coalesce(jsonb_agg(jsonb_build_object('delegator', d.delegator, 'within', d.tenant, 'resources', d.resources)), '[]'::jsonb)
+      select coalesce(jsonb_agg(jsonb_build_object('delegator', d.delegator, 'within', d.tenant, 'resources', d.resources, 'permissions', d.permissions)), '[]'::jsonb)
       into v_covers
       from ${qualified(ctx, "approval_delegations")} d
       where d.delegate = v_user::${user}
         and d.delegator::text <> v_user
         and d."from" <= now()
-        and now() < d."until"
-        and d.permissions is null;
+        and now() < d."until";
     end if;
     if jsonb_array_length(v_covers) = 0 then
       continue;
@@ -205,6 +215,7 @@ ${member}
       where c ->> 'delegator' <> v_request ->> 'requester'
         and (c ->> 'within' is null or c ->> 'within' = v_request ->> 'within')
         and (c ->> 'resources' is null or c -> 'resources' ? (v_request ->> 'resource'))
+        and ${coversPermission("c", "v_request")}
     loop
       -- Each delegator's facts are read once, over the requests a cover of theirs reaches.
       if v_cover_facts is null then${loadMember}
@@ -215,6 +226,7 @@ ${member}
             and c ->> 'delegator' <> r ->> 'requester'
             and (c ->> 'within' is null or c ->> 'within' = r ->> 'within')
             and (c ->> 'resources' is null or c -> 'resources' ? (r ->> 'resource'))
+            and ${coversPermission("c", "r")}
             and ${memberOnly}
         ),
         cover_leaves as (
@@ -324,6 +336,7 @@ begin
       'within', r.within,
       'requester', r.requester,
       'resource', r.resource,
+      'permission', r.permission,
       'approvers', ${approvers}
     )), '[]'::jsonb)
   into v_requests
@@ -334,6 +347,7 @@ begin
       case when k.listed then ${resource} else split_part(e ->> 'kind', '.', 1) end as resource,
       case when k.listed then p_kinds -> (e ->> 'kind') end as approvers,
       e -> 'approvers' as current,
+      case when jsonb_typeof(e -> 'permission') = 'string' then e ->> 'permission' end as permission,
       k.listed
     from jsonb_array_elements(p_requests) e,
       lateral (select coalesce(${listed}, false) as listed) k

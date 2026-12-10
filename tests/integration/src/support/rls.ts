@@ -20,6 +20,7 @@ const BOOLEAN_FLAGS = new Set([
   "custom-roles",
   "capabilities",
   "revoke-columns",
+  "field-writes",
   "helpers-only",
   "shims",
 ]);

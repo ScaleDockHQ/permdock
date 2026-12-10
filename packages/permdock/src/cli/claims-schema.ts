@@ -105,6 +105,11 @@ export const PERMDOCK_CLAIMS_SCHEMA: Readonly<Record<string, unknown>> = {
           description: "The principal's authorization version.",
           type: "integer",
         },
+        principal_kind: {
+          description:
+            "contact for a user rls.contacts.table lists, absent otherwise; any other value reads as a user. A contact writes only through a read-only permission or a role whose for lists contact.",
+          type: "string",
+        },
       },
     },
     membership: {

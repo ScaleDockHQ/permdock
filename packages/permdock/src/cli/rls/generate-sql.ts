@@ -37,6 +37,7 @@ import { approvalsSql } from "./approvals.ts";
 import { assignmentSql } from "./assignments.ts";
 import { backfillSql } from "./backfill.ts";
 import { breakGlassEntries, breakGlassSql } from "./break-glass.ts";
+import { isContactSql } from "./contact-writes.ts";
 import {
   defaultOut,
   dialectRoles,
@@ -433,6 +434,7 @@ function preambleSql(
       : undefined,
     nonEmptyOr(permissionHoldersSql(ctx), undefined),
     actorKinds === undefined ? undefined : actorMayWriteSql(ctx, actorKinds),
+    nonEmptyOr(isContactSql(ctx), undefined),
     usesLiveSession ? sessionLiveHelperSql(ctx) : undefined,
     usesAssurance && ctx.tenantAuthentication === undefined
       ? assuranceHelperSql(ctx)

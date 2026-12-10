@@ -338,6 +338,66 @@ describe("approval covers and manager walks through one chain of rows", () => {
     expect(await isApprover(USERS.SELF, approvers, emp)).toBe(true);
   });
 
+  it("honours a cover's permissions in the approver sets when the request names the permission", async () => {
+    const requests = (permission?: string): string =>
+      JSON.stringify([
+        {
+          id: "r1",
+          kind: "leave",
+          tenant: O1,
+          requester: USERS.EMP,
+          ...(permission === undefined ? {} : { permission }),
+        },
+      ]);
+    const kinds = JSON.stringify({ leave: { kind: "manager", levels: 2 } });
+    const ids = async (who: string, permission?: string): Promise<string[]> =>
+      (
+        await as<{ id: string }>(
+          who,
+          "select permdock.permdock_approver_request_ids($1::jsonb, $2::jsonb) as id",
+          [requests(permission), kinds],
+        )
+      ).map((one) => one.id);
+    expect(await ids(USERS.BEN)).toStrictEqual(["r1"]);
+    expect(await ids(USERS.ALL_COVER)).toStrictEqual(["r1"]);
+    // A cover limited to a permission counts only for a request that names it.
+    expect(await ids(USERS.EXPENSE_COVER)).toStrictEqual([]);
+    expect(await ids(USERS.EXPENSE_COVER, "expense.approve")).toStrictEqual([
+      "r1",
+    ]);
+    expect(await ids(USERS.EXPENSE_COVER, "timeOff.approve")).toStrictEqual([]);
+    expect(await ids(USERS.LEAVE_COVER, "timeOff.approve")).toStrictEqual([
+      "r1",
+    ]);
+    expect(await ids(USERS.ENDED_COVER, "expense.approve")).toStrictEqual([]);
+
+    const delegators = async (
+      who: string,
+      permission: string,
+    ): Promise<string[]> =>
+      (
+        await as<{ id: string }>(
+          who,
+          "select permdock.permdock_approver_for_ids($1, $2, $3) as id",
+          [O1, "leave", permission],
+        )
+      )
+        .map((one) => one.id)
+        .toSorted();
+    expect(
+      await delegators(USERS.EXPENSE_COVER, "expense.approve"),
+    ).toStrictEqual([USERS.BEN, USERS.EXPENSE_COVER].toSorted());
+    expect(
+      await delegators(USERS.EXPENSE_COVER, "timeOff.approve"),
+    ).toStrictEqual([USERS.EXPENSE_COVER]);
+    const plain = await as<{ id: string }>(
+      USERS.EXPENSE_COVER,
+      "select permdock.permdock_approver_for_ids($1, $2) as id",
+      [O1, "leave"],
+    );
+    expect(plain.map((one) => one.id)).toStrictEqual([USERS.EXPENSE_COVER]);
+  });
+
   it("knows every user the vectors name", () => {
     expect(user(1)).toBe(USERS.ANNA);
     expect(new Set(Object.values(USERS)).size).toBe(USER_NAMES.length);

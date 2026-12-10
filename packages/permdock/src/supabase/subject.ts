@@ -502,7 +502,8 @@ function mapClaims(
   const plans = plansFor(claims, options.claims?.plans, tenant);
   const principal = compact<SupabasePrincipal>({
     id,
-    kind: "user",
+    // The hook writes principal_kind for rls.contacts.table; a contact only narrows what a user holds.
+    kind: claims["principal_kind"] === "contact" ? "contact" : "user",
     roles: asRoles(
       claimAt(claims, roleClaim),
       options.declared,

@@ -154,5 +154,13 @@ export function fixtureMembershipSql(
     }
     lines.push(...rows);
   }
+  const contacts = config.rls?.contacts;
+  if (fixture.subject.kind === "contact" && contacts?.table !== undefined) {
+    lines.push(
+      insert(contacts.table, [
+        [contacts.user ?? "user_id", fixture.subject.id],
+      ]),
+    );
+  }
   return lines;
 }

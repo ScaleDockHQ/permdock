@@ -51,27 +51,27 @@ const deciders = {
 };
 
 /**
- * The SHA-256 of the deciders above. Recorded when `MAX_MANAGER_LEVELS` rose to
- * 32 and `permdock_is_approver` began to call
- * `permdock_is_approver_by_permission`; the decider functions themselves are as
- * written before `chain` existed.
+ * The SHA-256 of the deciders above. Re-recorded when
+ * `permdock_approver_request_ids` began to read a request's `permission` and
+ * `permdock_approver_for_ids` gained its `p_permission` form; the decider
+ * functions themselves are as written before `chain` existed.
  */
 const GOLDEN_SHA256 =
-  "59843589fa4c887f55afea632fd43a8fe93dc5218da0b7994407b52e3dcf2533";
+  "653ea4b259887b186489c2ab542d8fba6c5c465c17f03ff99b45a9d87fb85f40";
 
 /**
  * The SHA-256 of a `chain` decider without `active`. Re-recorded with the
  * golden above; the `chain` decider's own functions are as 0.44.0 wrote them.
  */
 const CHAIN_SHA256 =
-  "62eb3819c92cad3da2a4f34156e49cdea347d59abc96e4da8eda93ca06abab7e";
+  "d8016cee8088823147dd671a60a86e1d7c8f9f65012d245248cb7e4c1a791d58";
 
 /**
  * The SHA-256 of self-referencing managers with a status filter, re-recorded
  * with the goldens above; its row helpers are as 0.44.0 wrote it.
  */
 const ROWS_SHA256 =
-  "bb4552e0108ea424a213359124bfe8526a3844975920da536ba9dee1148198ff";
+  "6ec4a6a87997d94509115bce38ba673b3b4470529570ac3a4afcb166a4bcb0f8";
 
 function generated(
   approvals: Record<string, unknown>,
