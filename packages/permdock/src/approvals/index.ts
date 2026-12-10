@@ -88,6 +88,16 @@ export {
   pageApprovals,
 } from "./page.ts";
 export type { ApprovalCursorPosition } from "./page.ts";
+export { explainApprovalPolicy } from "./explain-policy.ts";
+export type {
+  ApprovalBand,
+  ApprovalPolicyExplanation,
+  ApprovalPolicyFinding,
+  ApproverResolver,
+  ExplainApprovalPolicyInput,
+  ExplainedApprover,
+  ExplainedStage,
+} from "./explain-policy.ts";
 export { approverPermissions } from "./permissions.ts";
 export { approverRelations } from "./relations.ts";
 export type { ApproverDirectory } from "./directory.ts";

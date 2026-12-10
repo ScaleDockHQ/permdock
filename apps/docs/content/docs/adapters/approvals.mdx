@@ -286,6 +286,24 @@ const permdock = await getPermDock(policy, user, {
 - `permdock_approval_policies_for` answers the enabled bodies of the given tenants and every floor, floors first. Only the owner executes it, so `query` runs on the server connection.
 - Tenant policies tighten through the same rules as any entry above: their stages are added after the code's, `authorize` wins over `confirm`, `confirm` needs every part to set it, and the shortest `ttl` wins. Check a body with `validateApprovalPolicy` before saving it; an invalid row denies every call an allow would grant until it is fixed.
 
+## Explaining an approval policy
+
+`explainApprovalPolicy({ policy, permission, tenant?, entries?, resolver? })` from `permdock/approvals` reads the approvals a permission can require and answers who could grant them, without a request. It returns `{ permission, tenant?, bands, findings }`. A band is one code grant with an `approval`, or one data entry for the tenant: its `where` and `check` conditions, `combine`, `mode`, and one stage per approver group with the approvers named (`user`, `permission`, `role`, `manager`, `relation`), the `quorum` and any `escalation`. An amount band is a band whose condition reads the amount, so a policy with a limit at 1,000 and another at 10,000 lists two bands.
+
+```ts
+const explanation = await explainApprovalPolicy({
+  policy,
+  permission: permissions.bill.pay,
+  tenant: "acme",
+  resolver: {
+    holders: (permission) => directory.holdersOf(permission, "acme"),
+    roleHolders: (role) => directory.membersOf(role, "acme"),
+  },
+});
+```
+
+With a `resolver`, each stage lists `eligible`, the sorted principal ids the policy can name. `holders` answers for `holder(permission)`, `roleHolders` for a `role` grantee, and `user(id)` needs nothing. A `manager()` or `relation()` approver depends on the requester or the row, so the stage reports `complete: false` and `eligible` is only the part that resolves. `findings` lists a band stage that resolves completely and has no eligible approver (`no-eligible-approver`) or fewer than its quorum (`quorum-unreachable`): a request in that band could never be approved. The function reads and never writes.
+
 ## Request lifecycle
 
 1. An adapter calls `decide`; the outcome is `approval-required` with a deterministic `token`.
@@ -727,6 +745,8 @@ The signature stores `by` as the delegate, `onBehalfOf` as the delegator's princ
 - **One hop, and a closed window.** Following a delegate's own delegations would let a chain of covers approve as someone none of them was asked to cover. The handler never looks up the delegator's delegations. `until` is required so a cover someone forgot to end does not stay valid.
 - **Keyset pages with an opaque cursor.** An inbox or an access review over a busy environment can hold thousands of requests, and an unbounded `list` makes every store load all of them. Offsets skip or repeat rows while `expire` and new asks change the set; ordering by `(createdAt, token)` and resuming after the last pair is stable under both, and every database the recipes target can index it. The cursor stays opaque so a store may encode its own position (the Cloud uses its own), and an unreadable one ends the listing instead of restarting it, so a tampered cursor can never loop a client.
 - **No approval without a session.** An emailed or chat link carries only the token and opens an authenticated page that calls `approvalsHandler`; the approver is whoever that page authenticated. A signed link that approves on its own would make possession of an email the approver's identity, bypass `approvers`, `mode` and tenant membership, and turn every forwarded message or link-preview bot into an approver. The Chat SDK recipe below is the same rule: the platform's signature-verified user is mapped to an application subject, never read from the message.
+- **Bands, not a table of amounts.** Approval conditions are ordinary row and input conditions, so PermDock has no notion of an amount limit to tabulate. `explainApprovalPolicy` returns each requirement with its own condition and lets the caller present the amount bands it recognises, rather than guess a numeric order from conditions that can read any field.
+- **Unknown stays unknown.** A manager or a relation is decided per request, so a stage that names one never reports a finding. A false "nobody can approve" would send an administrator hunting for a gap the request-time check does not have, while a missed dead end is still caught when a request stalls.
 
 ## Example app
 

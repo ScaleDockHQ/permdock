@@ -70,6 +70,10 @@ breaking (5)
 
 With `--json`, `data` is `{ a, b, permissions, levels, scopes, roles, grants?, delegations?, operations, impact?, breaking }`: `permissions` has `added`, `removed` and `renamed` (`{ from, to }`); `levels` has `added` and `removed` as `{ permission, level }` for permissions on both sides, printed as `key@level`; `a` and `b` carry each input's path and catalog `fingerprint`; `grants.added` and `grants.removed` are catalog grant entries, `grants.changed` pairs `before` and `after` with the list of `changes`; `delegations` has the same three lists over the catalog's `delegations` section and is present whenever `grants` is; `operations` lists the `operation-*` [catalog findings](/docs/concepts/wire-formats#decision-event) from `operationFindings`, empty when neither input has `operations`; `impact` rows are `{ action, subject, tenant?, before, after }`; `breaking` entries are `{ kind, permission?, role?, detail }`.
 
+## Per-role changes
+
+`permdock diff` reports grants as a whole. To review what a release did to each role, `diffCatalogRoles(before, after)` from `permdock/catalog` takes two parsed catalogs and returns `{ roles, grantsCompared }`. Each entry names a role and its `status` (`added`, `removed` or `changed`), the `CatalogRole` fields that differ in `attributes` (`assignable`, `max`, `for`), and `permissions`: one `{ permission, kind }` per permission with `kind` `gained`, `lost`, `changed` (the allow stays but its condition, fields, approval, scope or window differ), `denied` or `undenied`. A permission `after` renamed through `renamedFrom` is compared under its new key, so a rename is neither a loss nor a gain. A catalog built without the policy has no `grants`; `grantsCompared` is then `false` and only role fields are compared. The function is pure, so an application can store the result when it ships and offer each custom role copied from a changed role an add or skip choice.
+
 ## Exit codes
 
 | Code | Meaning                                                                                                                                |
@@ -89,6 +93,8 @@ What each command may change; [side effects](/docs/cli#side-effects) explains ea
 ## Why
 
 Every other command reads one policy; a review needs two. The catalog already is the policy's JSON twin that CI commits, and reviewers were reading its diff by hand, so the command compares catalogs rather than inventing a second format, and the catalog gained `grants` and `delegations` sections so that the diff could see conditions, approvals, validity and standing delegations instead of only keys and role names. Breaking is defined structurally rather than by evaluation because a diff must run with no subjects, rows or stores on a build machine; the conservative rule ("a changed condition may have narrowed") errs toward holding the pull request, and `--impact` with the project's own fixtures gives the exact answer when the structure alone is ambiguous. The fixture format is the one `rls verify` already uses so a team writes its subjects and rows once. The command never evaluates a real subject, like the rest of the CLI ([CLI](/docs/cli)).
+
+The per-role diff is a function over the same two catalogs, not a second command. The catalog has no per-role section, so it reads each role's grants and leaves the `--json` document that CI already parses unchanged.
 
 ## Related
 

@@ -158,6 +158,56 @@ const permissions = definePermissions({
 
 A subject that holds `job.update` at `team` may hand out `job.update` at `team` or `own`, and not at `all`; `assignableLevels(permissions.job.update)` answers `["own", "team"]`. Without `orderedLevels`, it answers `["team"]`.
 
+### Relationship levels
+
+An app that restricts records by how the owner relates to the viewer (the same manager, a report, a team, a branch) can build its levels with `relationshipLevels`. It declares `own`, one level per relationship you bind (`peer`, `manager`, `subordinate`, `team`, `department`, `branch`, `company`) and `unowned`:
+
+```ts
+import { relationshipGrants, relationshipLevels } from "permdock";
+
+const rules = relationshipLevels({
+  owner: "ownerId",
+  relationships: {
+    manager: { claim: "manager_ids" },
+    subordinate: {
+      resource: "employee",
+      relation: "manager",
+      link: "ownerEmployee",
+      field: "ownerEmployeeId",
+      depth: 8,
+    },
+    team: { scope: "team", field: "teamId" },
+    company: true,
+  },
+});
+
+const permissions = definePermissions({
+  employee: resource({
+    id: "id",
+    actions: ["read"],
+    parent: { field: "managerId", resource: "employee" },
+    relations: { manager: { principal: "managerId" } },
+  }),
+  doc: resource({
+    id: "id",
+    actions: ["read", "update"],
+    links: {
+      ownerEmployee: { field: "ownerEmployeeId", resource: "employee" },
+    },
+    levels: rules.levels,
+  }),
+});
+
+const grants = relationshipGrants({
+  levels: rules,
+  read: [permissions.doc.read],
+  write: [permissions.doc.update],
+  access: { subordinate: "full", team: "read" }, // an omitted level is none
+});
+```
+
+Each binding is a portable condition. `{ scope, field }` is a scope membership (the team SQL). `{ claim }` matches the row's owner against a claim array such as `manager_ids` that the token carries. `{ resource, relation, link, field, depth }` is the manager chain, the same `related` walk `relation(…, { through: [link], depth })` makes, compiled to the closure table. `company: true` adds no condition. `relationshipGrants` turns an access table of `none`, `read` or `full` into custom-role grants: `read` gives the `read` permissions at that level, `full` adds the `write` ones, and a name that is not `own` or a declared relationship throws. The `unowned` level (`unowned: false` omits it) is granted at the widest access in the table, so a record with no owner stays reachable, as in SAP Business One. In-process decisions and the generated policies (`rls.customRoles: true`) read the same conditions, and `permdock rls` adds the closure table for a `subordinate` binding as it does for a grant.
+
 ### Qualifiers
 
 A resource may declare a qualifier: the field that holds a data-defined record type, such as `objectType` on one generic table of tenant-defined objects. A custom-role grant then carries `qualifier: "<value>"`, which ANDs `<field> = <value>` into the ceiling grant it inherits, as a level ANDs its condition. The permission stays a code reference; only the narrowing value is data, so a tenant that defines a "horse" type gets its own access rules without a code change.
@@ -417,3 +467,5 @@ Custom field values work the same way: a `customFieldValue` resource qualified o
 - **A role-level value is a default for the grant-level one, not a second mechanism.** SAP calls it a leading restriction: set the company code once and every restriction type that uses the field follows. PermDock expands it into the per-grant qualifier that already has a source check, a snapshot form, a claim entry and an RLS key, so there is one path to test and one place a value can be wrong. A new role-level condition type would have needed its own SQL.
 - **It overrides instead of conflicting.** A grant that names another value inside a role led by one value could only be an escape or a mistake; taking the leading value keeps the role inside it without a new refusal.
 - **It names the field, not the resource.** Invoices, quotes and bills each declare the same `legalEntity` field, so one value covers all of them and a branch value can ride alongside in another role.
+- **Relationship levels are levels, not a second rule system.** A record rule that lives beside `levels` would need its own evaluator, its own snapshot field and its own SQL. Building the levels from a relationship vocabulary reuses the review rule that a stored role only picks a condition the code declared, the leveled grant keys, and one evaluator in process and in Postgres. `none`, `read` and `full` are not new states either: `none` is the absence of a grant and the split between `read` and `full` is which permissions the helper lists.
+- **Peer and manager come from claims.** The manager chain walks down from a viewer to the records of reports with a closure table. Walking up to the viewer's own manager, or sideways to peers, would need a second closure direction and a self-join the generated SQL does not have, so those two bind to claim arrays the identity provider or the access token hook writes. The claims stay small for a person with one manager and a handful of peers, and the same array is read in process and in RLS.
