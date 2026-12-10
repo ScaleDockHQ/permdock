@@ -103,6 +103,7 @@ Run `pnpm exec portless list` and reuse a route. The Portless proxy is shared: n
 
 ## Hard rules
 
+- After editing a `supabase/config.jsonc`, run `supabase config validate`. Pass `--yes`, or `--remote` on a write, only with the user's approval.
 - Never discard uncommitted work you did not make.
 - Read the installed docs (`node_modules/next/dist/docs`, `turbo/docs`, the package README) before configuring them.
 - Never lower `minimumReleaseAge`. Pin versions from `pnpm view` at run time.
