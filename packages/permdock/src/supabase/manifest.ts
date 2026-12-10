@@ -405,6 +405,24 @@ export type SupabaseManifestRls = {
     readonly function: string;
   };
   /**
+   * `rls.fieldWrites`: the tables whose `permdock_<table>_field_writes` trigger
+   * refuses a change to a column the caller may not write, with those columns.
+   * Absent when no trigger is written.
+   */
+  readonly fieldWrites?: readonly SupabaseManifestFieldWrite[];
+  /**
+   * `rls.fields`: the tables clients read through a `<table>_visible` view that
+   * masks the columns the caller may not read. Absent when no view is written.
+   */
+  readonly fieldViews?: readonly SupabaseManifestFieldView[];
+  /**
+   * Resources that declare `audit: { reads: 'logged' }`: no client role may
+   * select their table, and `permdock_read_<resource>(p_permission, p_ids,
+   * p_purpose)` is the read path that logs one row per record. Absent when no
+   * resource logs reads.
+   */
+  readonly loggedReads?: readonly SupabaseManifestLoggedRead[];
+  /**
    * Whether every holder of a table's select permissions in a tenant reads the
    * same rows, read from the select policies the schema files, migrations and
    * `rls.out` leave defined; empty when they create no table.
@@ -445,6 +463,34 @@ export type SupabaseManifestSharedFunction = {
   /** The `tenant` tables the function reads, as `schema.table`. */
   readonly tables: readonly string[];
   /** The keys the select policies of those tables check. */
+  readonly permissions: readonly string[];
+};
+
+/** One entry of `rls.fieldWrites`. */
+export type SupabaseManifestFieldWrite = {
+  /** `schema.table`. */
+  readonly table: string;
+  /** The columns the trigger checks, sorted. */
+  readonly columns: readonly string[];
+};
+
+/** One entry of `rls.fieldViews`. */
+export type SupabaseManifestFieldView = {
+  /** `schema.table`. */
+  readonly table: string;
+  /** `schema.view`: the `security_invoker` view clients read the table through. */
+  readonly view: string;
+};
+
+/** One entry of `rls.loggedReads`. */
+export type SupabaseManifestLoggedRead = {
+  /** `schema.table`. */
+  readonly table: string;
+  /** The resource that declares `audit: { reads: 'logged' }`. */
+  readonly resource: string;
+  /** `schema.name` of `permdock_read_<resource>`. */
+  readonly function: string;
+  /** The resource's permission keys whose action reads (`select`), sorted. */
   readonly permissions: readonly string[];
 };
 

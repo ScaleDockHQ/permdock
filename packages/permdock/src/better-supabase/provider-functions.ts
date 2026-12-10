@@ -49,6 +49,7 @@ type Template = Exclude<
   | "roleIn"
   | "roleOn"
   | "idsReaching"
+  | "tenantsWithPlan"
   | RowTemplate
 >;
 
@@ -455,6 +456,25 @@ export function providerFunctions(
   const canIn = listed("idsWith", tenantScope)
     ? `{tenant} = any(array(select ${schema}.${sqlIdent(`permitted_${tenantScope}_ids_by_permission`)}({permission})))`
     : undefined;
+  // `tenants_with_plan(p_plan)` answers root-scope ids, the tenants plans are held in.
+  const plans = rls.plans;
+  const tenantsWithPlan =
+    plans === undefined || !rootTenant
+      ? undefined
+      : `${schema}.${sqlIdent(plans.function)}({plan})`;
+  if (plans !== undefined) {
+    if (rootTenant) {
+      requires.push({
+        function: `${schema}.${sqlIdent(plans.function)}`,
+        args: "text",
+        role: "authenticated",
+      });
+    } else {
+      problems.push(
+        `rls.plans holds plans on the root scope, and the tenant scope is ${tenantScope}: tenantsWithPlan is left out, so better-supabase refuses plan= tags.`,
+      );
+    }
+  }
   const reachable = rootTenant
     ? helpers.get(REACHABLE.replace("{scope}", tenantScope))
     : undefined;
@@ -554,6 +574,7 @@ export function providerFunctions(
     ...(managedUsers === undefined ? {} : { managedUsers }),
     ...(approverFor === undefined ? {} : { approverFor }),
     ...(roleIn === undefined ? {} : { roleIn }),
+    ...(tenantsWithPlan === undefined ? {} : { tenantsWithPlan }),
   };
   return { functions, requires, canAssign: listed("canAssign", tenantScope) };
 }

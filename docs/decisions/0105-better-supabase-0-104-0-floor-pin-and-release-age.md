@@ -1,6 +1,6 @@
 # 0105. better-supabase 0.104.0 is the peer floor and the catalog pin, and skips the release age
 
-- Status: accepted
+- Status: superseded by 0107
 - Date: 2026-12-09
 - Supersedes: [0103](./0103-better-supabase-0-103-0-pin-and-release-age.md)
 - Amended by: [0106](./0106-better-supabase-0-105-0-pin-and-release-age.md) (the catalog pin is 0.105.0, 2026-12-09)
