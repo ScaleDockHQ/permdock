@@ -39,6 +39,32 @@ allow(permissions.payout.release, {
 
 `definePolicy` refuses a `quorum` below 1 or a `ttl` or `after` that is not a duration.
 
+### A threshold from a setting
+
+When the limit is a setting each organization chooses, such as the discount above which a manager must approve, compare the row with a [`context`](/docs/concepts/conditions#subject-references) reference instead of a constant. The policy's `context` function loads the setting once per request, and two grants split the range:
+
+```ts
+const policy = definePolicy(permissions, {
+  grants: [
+    allow(permissions.quote.approve, {
+      to: roles.sales,
+      where: { discount: { lte: context.discountLimit } },
+    }),
+    allow(permissions.quote.approve, {
+      to: roles.sales,
+      where: { discount: { gt: context.discountLimit } },
+      approval: { by: roles.manager },
+    }),
+  ],
+  subject: (user: User) => user,
+  context: async (user: User) => ({
+    discountLimit: await settings.discountLimit(user.organizationId),
+  }),
+});
+```
+
+A quote at or below the limit is `granted`; above it the decision is `approval-required` and a manager other than the requester approves. A missing setting makes both comparisons false, so the action is denied rather than allowed without approval.
+
 ### Stages
 
 `mode` orders several approver sets. `'any'` (the default) is the single `by` set above. `'all'` and `'sequential'` take `stages`, each with its own `by` and `quorum`; `by` and `quorum` are then refused at the top level.

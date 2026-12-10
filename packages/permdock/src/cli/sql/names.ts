@@ -54,6 +54,14 @@ export function graphHelper(resource: string): string {
 }
 
 /**
+ * The helper returning the ids of `resource` whose relation window covered a
+ * given instant: `permitted_<snake_case resource>_ids_at`.
+ */
+export function graphAtHelper(resource: string): string {
+  return `${graphHelper(resource)}_at`;
+}
+
+/**
  * `permdock_read_<resource>`: the logged read path of a resource that declares
  * `audit: { reads: 'logged' }`.
  */

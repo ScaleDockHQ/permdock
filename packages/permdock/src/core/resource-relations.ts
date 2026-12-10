@@ -195,7 +195,12 @@ export function normaliseRelation(
         `PermDock: ${label} has an unsafe edge table '${spec.edge}'`,
       );
     }
-    for (const column of [spec.object, spec.subject, spec.expiresAt]) {
+    for (const column of [
+      spec.object,
+      spec.subject,
+      spec.startsAt,
+      spec.expiresAt,
+    ]) {
       if (column !== undefined) {
         assertSafeKey(column, "edge column");
       }
@@ -204,6 +209,7 @@ export function normaliseRelation(
       edge: spec.edge,
       ...(spec.object === undefined ? {} : { object: spec.object }),
       ...(spec.subject === undefined ? {} : { subject: spec.subject }),
+      ...(spec.startsAt === undefined ? {} : { startsAt: spec.startsAt }),
       ...(spec.expiresAt === undefined ? {} : { expiresAt: spec.expiresAt }),
       ...(spec.match === undefined
         ? {}

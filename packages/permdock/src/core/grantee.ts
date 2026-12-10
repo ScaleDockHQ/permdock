@@ -5,6 +5,7 @@ import type { Plan, Role } from "./vocabulary.ts";
 
 import { compact } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
+import { assertSafeKey } from "./paths.ts";
 import {
   isPermission as isPermissionLeaf,
   listPermissions,
@@ -35,6 +36,11 @@ export type RelationGrantee = {
    * `DEFAULT_RELATION_DEPTH` for `'parent'` and `0` for links.
    */
   readonly depth?: number;
+  /**
+   * A timestamp field of the checked row: the relation counts when the holder's
+   * window covered that instant, not the decision's clock.
+   */
+  readonly at?: string;
 };
 
 export const DEFAULT_RELATION_DEPTH = 16;
@@ -114,6 +120,7 @@ export function relation(
   options?: {
     readonly through?: "parent" | readonly string[];
     readonly depth?: number;
+    readonly at?: string;
   },
 ): RelationGrantee {
   const leaves = listPermissions(resource);
@@ -157,6 +164,18 @@ export function relation(
       );
     }
   }
+  const at = options?.at;
+  if (at !== undefined) {
+    if (typeof at !== "string" || at === "") {
+      throw new TypeError("PermDock: relation() at names a row field");
+    }
+    assertSafeKey(at, "relation at");
+    if (through === undefined) {
+      throw new Error(
+        "PermDock: relation() at needs through: 'parent' or a link list; compare the row's own columns with where",
+      );
+    }
+  }
   // SAFETY: every link was checked to be a non-empty string other than 'parent' above.
   return freezeDeep(
     compact<RelationGrantee>({
@@ -168,6 +187,7 @@ export function relation(
           ? through
           : [...(through as readonly string[])],
       depth,
+      at,
     }),
   );
 }

@@ -23,12 +23,12 @@ export const permissions = definePermissions({
 });
 ```
 
-| Relation   | Declared as                                                | Held when                                                                                |
-| ---------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Field      | `owner: 'ownerId'`                                         | the row's field is the principal's id                                                    |
-| Edge table | `{ edge, object?, subject?, expiresAt?, match?, groups? }` | a row of `edge` links the object and the principal, and has not expired                  |
-| Principal  | `{ principal, period? }`                                   | the row's column is the principal's id, inside `period` (a manager, an account delegate) |
-| Implied    | `{ includes: ['editor'] }`                                 | the principal holds a listed relation                                                    |
+| Relation   | Declared as                                                           | Held when                                                                                |
+| ---------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Field      | `owner: 'ownerId'`                                                    | the row's field is the principal's id                                                    |
+| Edge table | `{ edge, object?, subject?, startsAt?, expiresAt?, match?, groups? }` | a row of `edge` links the object and the principal, has started and has not expired      |
+| Principal  | `{ principal, period? }`                                              | the row's column is the principal's id, inside `period` (a manager, an account delegate) |
+| Implied    | `{ includes: ['editor'] }`                                            | the principal holds a listed relation                                                    |
 
 `groups` lets an edge row name a team or another group: `{ column: 'kind', resources: { team: 'member' } }` when one column names the kind, or `{ resources: { team: { relation: 'member', subject: 'team_id' } } }` when the share table keeps each subject kind in its own typed column.
 
@@ -45,7 +45,7 @@ grants: [
 ],
 ```
 
-Add `requires: permissions.file.read` to a graph grant to count a share only where the user also holds that permission through a role in the row's organization; a list (`requires: [permissions.file.read, permissions.file.download]`) requires each. `to: inherit(permissions.drive.read, { through: ['drive'] })` grants on a row wherever the subject may read the drive its `drive` link points to, by any grant of `drive.read`; the source needs `row`, and the RLS generator writes the target's `permitted_<resource>_rows`. `depth` defaults to 16 and is at most 32. An array in `to:` is an intersection, so "owner or viewer" is two `allow` grants. Prefer `relation()` over `where: { authorId: principal.id }` when the resource declares the relation.
+Add `requires: permissions.file.read` to a graph grant to count a share only where the user also holds that permission through a role in the row's organization; a list (`requires: [permissions.file.read, permissions.file.download]`) requires each. `to: inherit(permissions.drive.read, { through: ['drive'] })` grants on a row wherever the subject may read the drive its `drive` link points to, by any grant of `drive.read`; the source needs `row`, and the RLS generator writes the target's `permitted_<resource>_rows`. `depth` defaults to 16 and is at most 32. `relation(permissions.asset, 'owner', { through: ['asset'], at: 'createdAt' })` counts an owner only when the edge's `startsAt` / `expiresAt` window (or a principal `period`) covered the row's `createdAt`, for history such as work orders opened during one ownership; it is allow-only and server-only, and RLS calls `permitted_<resource>_ids_at(relation, at)`. An array in `to:` is an intersection, so "owner or viewer" is two `allow` grants. Prefer `relation()` over `where: { authorId: principal.id }` when the resource declares the relation.
 
 ## Load
 

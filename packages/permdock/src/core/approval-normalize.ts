@@ -357,6 +357,11 @@ export function assertApprovalRelations(
         continue;
       }
       const label = `${grant.permission.key}: ${what} '${item.relation}'`;
+      if (item.at !== undefined) {
+        throw new Error(
+          `PermDock: ${label} sets at; an approver is decided at the time of approval`,
+        );
+      }
       if (grant.permission.kind !== "instance") {
         throw new Error(
           `PermDock: ${label} needs an instance action; a collection action has no row to read it on`,

@@ -133,6 +133,12 @@ export type RelatedCondition = {
   readonly restricted?: string;
   readonly restrictedAncestors?: RestrictedAncestors;
   readonly passRestricted?: true;
+  /**
+   * The row's timestamp field: the relation counts when the holder's window (an
+   * edge's `startsAt` / `expiresAt`, a principal relation's `period`) covered
+   * that instant, instead of the decision's clock.
+   */
+  readonly at?: string;
 };
 
 export type RestrictedAncestors = {

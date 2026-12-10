@@ -13,7 +13,13 @@ import {
 } from "./grantee-conditions.ts";
 import { flattenGrantee } from "./grantee.ts";
 import { listPermissions } from "./permission-registry.ts";
-import { isFieldRelation, isSelfParented } from "./resource-relations.ts";
+import {
+  expandRelation,
+  isEdgeRelation,
+  isFieldRelation,
+  isPrincipalRelation,
+  isSelfParented,
+} from "./resource-relations.ts";
 import { isTemporalField, resourceJsonSchema } from "./resource-schema.ts";
 import { resolveScope } from "./scopes.ts";
 import { memberOfFields, relatesTo, scopeField } from "./tenancy.ts";
@@ -60,6 +66,9 @@ export function assertRelationGrants(
           `PermDock: ${label} is a memberOf relation; through walks the object graph, not scopes`,
         );
       }
+      if (item.at !== undefined) {
+        assertTimedRelation(grant, item, label, target);
+      }
       const row = resources.get(grant.permission.resource);
       if (Array.isArray(item.through)) {
         if (relationHops(item, row, resources) === undefined) {
@@ -86,6 +95,36 @@ export function assertRelationGrants(
         );
       }
     }
+  }
+}
+
+/**
+ * `relation(..., { at })` compares a row instant with a holder's window, so the
+ * relation must have one. A deny is refused: a row whose instant is missing
+ * matches no window, and a deny that silently stops applying is fail-open.
+ */
+function assertTimedRelation(
+  grant: Grant,
+  item: { readonly relation: string },
+  label: string,
+  target: ResourceNode,
+): void {
+  if (grant.effect === "deny") {
+    throw new Error(
+      `PermDock: ${label}: at is for allows; a deny with at would stop applying to rows without the field`,
+    );
+  }
+  const windowed = expandRelation(target, item.relation).some((name) => {
+    const spec = target.relations[name];
+    if (isEdgeRelation(spec)) {
+      return spec.startsAt !== undefined || spec.expiresAt !== undefined;
+    }
+    return isPrincipalRelation(spec) && spec.period !== undefined;
+  });
+  if (!windowed) {
+    throw new Error(
+      `PermDock: ${label}: at needs a window on ${target.name}: an edge startsAt or expiresAt, or a principal period`,
+    );
   }
 }
 
