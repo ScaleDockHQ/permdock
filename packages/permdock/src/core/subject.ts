@@ -118,10 +118,27 @@ export type CustomRoleGrant = {
   readonly qualifier?: string;
 };
 
+/** A role-level qualifier bound to the named field resources declare. */
+export type LeadingQualifier = {
+  /** The `qualifier.field` of the resources it narrows. */
+  readonly field: string;
+  /** The qualifier value every such own allow takes. */
+  readonly value: string;
+};
+
 type CustomRoleBody = {
   readonly name: string;
   readonly includes?: readonly string[];
   readonly grants?: readonly CustomRoleGrant[];
+  /**
+   * A leading qualifier: the role's own allows on every resource whose
+   * `qualifier.field` is `field` take `value` as their qualifier, so the legal
+   * entity or branch is set once for the role. It overrides a qualifier a grant
+   * names, never reaches the grants of `includes`, and is checked against the
+   * `QualifierSource` like any qualifier. A malformed one leaves the role
+   * granting nothing of its own.
+   */
+  readonly leading?: LeadingQualifier;
   /**
    * Display text and app data, carried onto the role leaf `assignableRoles()`
    * returns. `x` is checked by the role tree's `defineRoles(…, { x })` schema;

@@ -358,12 +358,36 @@ export type AdvisorSpec = {
   readonly fields?: Readonly<Record<string, readonly string[]>>;
 };
 
+/**
+ * A numeric limit on a written field, checked on the row the write produces: a
+ * write is granted while `field` is at most `max`. Above it the write is not
+ * granted, or, with `above`, waits for the approval it names.
+ */
+export type GrantCap<T = Record<string, unknown>> = {
+  /** The row field the limit reads, such as `discountPercent`. */
+  readonly field: unknown extends T ? string : keyof T & string;
+  /** The largest value the grant lets through; a finite number. */
+  readonly max: number;
+  /**
+   * What a write above `max` needs. Absent: nothing, the write is not granted
+   * by this grant.
+   */
+  readonly above?: ApprovalOption;
+};
+
 export type GrantOptions<T = Record<string, unknown>> = {
   readonly to?: GranteeInput;
   readonly where?: WhereShorthand<T> | Condition;
   readonly check?: WhereShorthand<T> | Condition;
   readonly approval?: ApprovalOption;
   readonly limit?: GrantLimit;
+  /**
+   * A numeric limit on a written field with an optional approval above it; see
+   * `GrantCap`. Allows on actions that write only. `allow` returns the grant
+   * for the writes within the limit and, with `above`, a second one for the
+   * writes above it.
+   */
+  readonly cap?: GrantCap<T>;
   readonly reason?: string;
   readonly fields?: readonly (unknown extends T ? string : keyof T & string)[];
   /**

@@ -342,7 +342,7 @@ export type {
   CustomRoleDecision,
   DecideCustomRoleOptions,
 } from "./core/decide-custom-role.ts";
-export { memoryQualifierSource } from "./core/qualifiers.ts";
+export { expandLeading, memoryQualifierSource } from "./core/qualifiers.ts";
 export type {
   MemoryQualifierValues,
   QualifierCheck,
@@ -725,6 +725,7 @@ export type {
   CustomRoleGrant,
   Delegation,
   GnapAccess,
+  LeadingQualifier,
   Membership,
   Principal,
   SharedCustomRole,

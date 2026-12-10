@@ -1,3 +1,4 @@
+import type { Condition } from "../conditions/index.ts";
 import type { AppDataSchema } from "./app-data.ts";
 import type { AppObligation } from "./decision.ts";
 import type { Grantee } from "./grantee.ts";
@@ -246,6 +247,69 @@ function requiredKey(
   return Object.freeze([...new Set(list.map((leaf) => leaf.key))]);
 }
 
+const READ_ACTIONS: ReadonlySet<string> = new Set(["read", "list"]);
+
+function andCheck(base: Condition | undefined, next: Condition): Condition {
+  return base === undefined ? next : { op: "and", conditions: [base, next] };
+}
+
+/**
+ * The grants a `cap` stands for: the writes within `max`, and with `above` the
+ * writes over it under that approval. Both are ordinary grants whose `check` is
+ * a portable comparison on the row the write produces, so generated RLS and the
+ * in-process decision agree, and a `where` still reads the current row.
+ */
+function capGrants(
+  permission: Permission,
+  options: GrantOptions,
+  cap: NonNullable<GrantOptions["cap"]>,
+): Omit<Grant, "role" | "scope">[] {
+  const key = permission.key;
+  if (
+    cap === null ||
+    typeof cap !== "object" ||
+    typeof cap.field !== "string" ||
+    cap.field === "" ||
+    typeof cap.max !== "number" ||
+    !Number.isFinite(cap.max)
+  ) {
+    throw new TypeError(
+      `PermDock: cap on '${key}' needs a field name and a finite number max`,
+    );
+  }
+  if (READ_ACTIONS.has(permission.action)) {
+    throw new Error(
+      `PermDock: cap on '${key}' limits a written field; a ${permission.action} action writes nothing`,
+    );
+  }
+  // An update checks the next row against `where` when it has no `check`; keep that
+  // once the cap takes the `check` slot.
+  const inputCheck =
+    options.check ??
+    (permission.action === "update" ? options.where : undefined);
+  const base =
+    inputCheck === undefined ? undefined : normalizeWhere(inputCheck);
+  const { cap: _cap, ...rest } = options;
+  const within = makeGrant(permission, "allow", {
+    ...rest,
+    check: andCheck(base, { op: "lte", field: cap.field, value: cap.max }),
+  });
+  if (cap.above === undefined) {
+    return [within];
+  }
+  if (options.approval !== undefined) {
+    throw new Error(
+      `PermDock: cap on '${key}' sets the approval above the limit with 'above'; drop 'approval'`,
+    );
+  }
+  const above = makeGrant(permission, "allow", {
+    ...rest,
+    approval: cap.above,
+    check: andCheck(base, { op: "gt", field: cap.field, value: cap.max }),
+  });
+  return [within, above];
+}
+
 export function allow<T, K extends PermissionKind = PermissionKind>(
   permission: Permission<string, T, K> | readonly Permission<string, T, K>[],
   condition?: GrantCondition<T, K>,
@@ -267,12 +331,11 @@ export function allow(
 ): Omit<Grant, "role" | "scope"> | Omit<Grant, "role" | "scope">[] {
   const permissions = flattenPermissions(permission);
   // SAFETY: T and K only type the caller's closure and where input; makeGrant takes the erased form.
-  const grants = permissions.map((leaf) =>
-    makeGrant(
-      leaf,
-      "allow",
-      condition as GrantOptions | ClosureGrantFn | undefined,
-    ),
+  const input = condition as GrantOptions | ClosureGrantFn | undefined;
+  const grants = permissions.flatMap((leaf) =>
+    isClosure(input) || input?.cap === undefined
+      ? [makeGrant(leaf, "allow", input)]
+      : capGrants(leaf, input, input.cap),
   );
   return sole(grants) ?? grants;
 }
@@ -296,6 +359,13 @@ export function deny(
   condition?: unknown,
 ): Omit<Grant, "role" | "scope"> | Omit<Grant, "role" | "scope">[] {
   const permissions = flattenPermissions(permission);
+  if (
+    typeof condition === "object" &&
+    condition !== null &&
+    "cap" in condition
+  ) {
+    throw new Error("PermDock: cap is allowed on an allow only");
+  }
   // SAFETY: T and K only type the caller's closure and where input; makeGrant takes the erased form.
   const grants = permissions.map((leaf) =>
     makeGrant(
