@@ -10,6 +10,7 @@ import { policyRowConditionKeys } from "../../src/core/row-conditions.ts";
 import {
   allow,
   anyone,
+  authenticated,
   catalogFingerprint,
   definePermissions,
   definePolicy,
@@ -176,6 +177,24 @@ describe("catalog rowConditions", () => {
   it("marks every permission true without a policy, since the conditions are unknown", () => {
     const catalog = buildCatalog(rows, scan, "2026-09-29T00:00:00Z");
     expect(catalog.permissions[0]?.rowConditions).toBe(true);
+  });
+
+  it("leaves a key complete when its only condition is a field-scoped deny", () => {
+    const fielded = definePolicy(rows, {
+      roles: [role("member", [allow(rows.doc.update)])],
+      grants: [
+        deny(rows.doc.update, {
+          fields: ["title"],
+          to: authenticated(),
+          where: { locked: true },
+        }),
+        deny(rows.doc.share, { to: authenticated(), where: { locked: true } }),
+      ],
+      subject: () => null,
+    });
+    expect(policyRowConditionKeys(fielded)).toStrictEqual(
+      new Set(["doc.share"]),
+    );
   });
 
   it("flags a grant whose grantee list includes a plan", () => {
