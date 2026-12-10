@@ -132,6 +132,7 @@ Merging is a concatenation of grant arrays; the evaluation rules below make orde
 | `(data, ctx) => boolean`                                              | Closure: runtime only, branded non-portable                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `{ ..., approval: 'human' }` or `{ ..., approval: { by, distinct } }` | Grant is valid but the decision is `approval-required`. `'human'` lets any authenticated person other than the actor and the principal approve. `{ by }` names eligible approvers with the same grantee selectors as `to`. `distinct` defaults to `true`; `mode: "confirm"` lets the principal approve their own request (doctor PD024 lists each one). `staleOn: 'resource-change'` binds the approval to the row's `version` field, so it no longer applies once the row changes ([approval security](/docs/security/approvals#approvals-that-go-stale)) |
 | `{ ..., limit: { count, per, by?, mode?, alertAt? } }`                | Quota grant: non-portable, needs a `LimitStore`. `by` counts per `'principal'` (default), `'actor'`, `'credential'`, `'bot'` or `'client'`. `mode: 'hard'` (default) denies past `count`; `mode: 'soft'` grants with an `over-limit` obligation; `alertAt` adds a `near-limit` obligation                                                                                                                                                                                                                                                                  |
+| `{ ..., cap: { field, max, above? } }`                                | A numeric limit on a written field: the grant covers writes whose `field` is at most `max`, checked on the row the write produces. With `above` (an approval option such as `'human'`), a second grant covers writes over `max` and returns `approval-required` ([caps](#caps)). Updates and creates only                                                                                                                                                                                                                                                  |
 | `{ ..., fields: ['title', 'body'] }`                                  | Schema-aware field list: keys of the resource type; omitted means every field; empty never matches                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `{ ..., validFrom, validUntil }`                                      | When the grant applies, as RFC 3339 strings or `Instant`s; `validFrom` inclusive, `validUntil` exclusive. Either bound alone is allowed ([validity](#validity))                                                                                                                                                                                                                                                                                                                                                                                            |
 | `{ ..., requires: permissions.file.read }`                            | An allow on an instance action counts only on rows whose scope instance (or the whole app) is one where the subject also holds that permission through a role grant without a row condition, minus a deny of it there; a list requires each of them ([requires](#requires))                                                                                                                                                                                                                                                                                |
@@ -379,6 +380,30 @@ allow(permissions.availability.read, {
 Quotas in SaaS plans are often soft: the customer keeps working past the included amount and pays for the overage, or gets a warning first. Modelling that as a second allow without a limit would grant silently, and the app could not tell an included call from an overage. An obligation on a `granted` decision keeps the three outcomes and says what the caller owes. The remaining count is already known to the `LimitStore`, so returning it costs nothing and lets an API send rate-limit headers without a second store read. The snapshot leaves it out because it changes on every call. Soft mode is not fail-open: it only changes what happens past the count, never what happens when the count cannot be read.
 
 A denial's `alternatives` peek rather than consume because they are advice, not a call: a client that is refused `report.delete` would otherwise spend its `report.export` quota just by asking.
+
+## Caps
+
+`cap: { field, max, above? }` limits a number a write sets, such as the discount a sales role may give. It is sugar for two ordinary grants that `allow` returns together, so nothing new reaches the snapshot, the catalog or generated RLS:
+
+```ts
+role(roles.sales, [
+  allow(permissions.quote.update, {
+    where: { status: "draft" },
+    cap: { field: "discountPercent", max: 10, above: "human" },
+  }),
+]);
+// one grant with check discountPercent <= 10, and one with check discountPercent > 10
+// and approval: "human"
+```
+
+- The comparison is a `check`, so it reads the row the write produces. Lowering an over-limit value is within the cap, and a write that leaves the field out is granted by neither grant. A `where` still reads the current row, and an update's implicit `check` from a `where` is kept next to the cap.
+- Without `above`, a write over `max` simply has no grant and is denied with `condition`. With `above`, it is `approval-required` under the approval named there, and `cap` refuses a second `approval` on the same call.
+- `cap` is for actions that write: a `read` or `list` action throws, and so does `deny`. `max` must be a finite number and `field` a non-empty name.
+- Both grants are portable, so the in-process decision and generated RLS agree (the approval grant is as portable as any `approval` grant). Give each role its own `max` by declaring the role; a custom role cannot set one yet.
+
+### Why
+
+Odoo and SAP Business One both cap a discount per user and route the excess to a manager. PermDock already expressed that as two grants with opposite checks, but the pair is easy to write with a gap or an overlap at the limit, and an `update` that moves from `where` to `check` silently loses its next-row condition. One option keeps the boundary in one place (`<=` and `>` partition every number), keeps the grants plain data, and avoids a runtime hook that SQL could not mirror. A separate numeric `limit` was rejected: `limit` already means a quota counted per window by a store, which is non-portable.
 
 ## Field-level grants
 
