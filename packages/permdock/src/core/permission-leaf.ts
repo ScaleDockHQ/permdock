@@ -104,7 +104,9 @@ export function annotationsFor(permission: Permission): ToolHints {
   const { meta } = permission;
   const readOnlyHint =
     meta.readOnly ??
-    (permission.action === "read" || permission.action === "list");
+    (permission.action === "read" ||
+      permission.action === "list" ||
+      permission.action === "lookup");
   return compact<ToolHints>({
     readOnlyHint,
     destructiveHint: readOnlyHint ? undefined : meta.destructive,

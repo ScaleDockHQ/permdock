@@ -51,7 +51,8 @@ export function statementFor(
   action: string,
   table: string,
 ): Statement {
-  const quoted = quoteTable(table);
+  // A lookup grant reaches rows through `<table>_lookup`, never the table.
+  const quoted = quoteTable(action === "lookup" ? `${table}_lookup` : table);
   const id = quoteIdent("id");
   const key = rowId(fixture.row);
   const command = defaultSqlCommand(action) ?? "select";

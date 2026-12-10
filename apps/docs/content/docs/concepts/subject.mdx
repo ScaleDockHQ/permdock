@@ -206,7 +206,7 @@ The WIMSE architecture treats workloads as principals in their own right: a work
 `kind: 'contact'` is someone outside the tenant who sees the rows they are a party to: a customer on an invoice, a guest on a project, a supplier on a purchase order. PermDock narrows a contact before any grant is evaluated:
 
 - Only `on` memberships count, each with `via: 'contact'`. Tenant and team memberships, global `roles`, `plans`, membership `entitlements` and `tenant` are dropped, so `tenants()` is empty.
-- An allow reaches a contact only when its permission is read-only (`meta.readOnly`, or the `read` and `list` actions) or it comes from a role whose `for` lists `'contact'`. Any other allow is denied with `not-delegated`. Top-level grants and relation grants never open a write to a contact.
+- An allow reaches a contact only when its permission is read-only (`meta.readOnly`, or the `read`, `list` and `lookup` actions) or it comes from a role whose `for` lists `'contact'`. Any other allow is denied with `not-delegated`. Top-level grants and relation grants never open a write to a contact.
 - A contact never approves, never reviews access and never accepts an approval delegation: `assertApprover` throws `approver-not-eligible`, like a link or a feed.
 - A contact never creates a key: `decideCredential` denies with `exceeds-creator` and `detail.creator: 'contact'`.
 - A contact never publishes: no PermDock surface takes a contact as the author of a policy, a catalog or a hosted document.

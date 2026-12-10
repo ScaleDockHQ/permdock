@@ -61,6 +61,7 @@ import {
   loggedReadsSql,
   readAuditOptions,
 } from "./logged-reads.ts";
+import { lookupViews, lookupViewsSql } from "./lookups.ts";
 import { ownershipSql } from "./ownership.ts";
 import { permissionHoldersSql } from "./permission-holders.ts";
 import { permissionHelpersSql } from "./permission-keys.ts";
@@ -449,6 +450,7 @@ function preambleSql(
   let ownTriggers: string;
   let audit: string;
   let fieldWrites = "";
+  let lookups = "";
   try {
     ownTriggers = triggersSql(rls?.triggers, built.schema, created);
     audit = auditSql(rls?.audit, built.schema, created);
@@ -461,6 +463,9 @@ function preambleSql(
         );
       }
     }
+    lookups = lookupViewsSql(
+      lookupViews(policy, ctx, compiled.lookupBranches, warnings),
+    );
   } catch (cause) {
     return { refusal: describeError(cause) };
   }
@@ -470,7 +475,14 @@ function preambleSql(
       ? ""
       : closureBackfillSql(ctx, built.graph, tableNames(rls?.tables));
   return {
-    preamble: [core, ownTriggers, fieldWrites, seedsSplit ? "" : audit, closure]
+    preamble: [
+      core,
+      ownTriggers,
+      fieldWrites,
+      lookups,
+      seedsSplit ? "" : audit,
+      closure,
+    ]
       .filter((part) => part !== "")
       .join("\n"),
     audit,

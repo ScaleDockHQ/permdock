@@ -185,7 +185,7 @@ getResource(permissions, "invoice")?.meta?.x?.owner; // string | undefined
 
 A schema must validate synchronously; one that returns a Promise throws. Invalid `x` throws at `definePermissions`, because a bad definition is an author error. `defineRoles(tree, { x })`, `definePlans(tree, { x })` and `definePolicy(…, { x: { grant, membership } })` take the same kind of schema for roles, plans, grants and memberships ([extend PermDock](/docs/guides/extending)).
 
-`readOnly`, `destructive` and `idempotent` become the MCP tool hints `readOnlyHint`, `destructiveHint` and `idempotentHint` in [`permdock/mcp`](/docs/adapters/mcp) (WebMCP reads only `readOnly`); an action named `read` or `list` is read-only unless `readOnly` says otherwise, and `destructive` is ignored on a read-only action. The hints inform the client and never replace the server's decision. The [catalog](/docs/cli/catalog) prints `title` and `description`.
+`readOnly`, `destructive` and `idempotent` become the MCP tool hints `readOnlyHint`, `destructiveHint` and `idempotentHint` in [`permdock/mcp`](/docs/adapters/mcp) (WebMCP reads only `readOnly`); an action named `read`, `list` or `lookup` is read-only unless `readOnly` says otherwise, and `destructive` is ignored on a read-only action. The hints inform the client and never replace the server's decision. The [catalog](/docs/cli/catalog) prints `title` and `description`.
 
 `interactiveOnly: true` keeps an action to the user's own session, for what an API key, OAuth client or agent must never do on the user's behalf, such as transferring ownership or deleting an organization. See [interactive-only permissions](/docs/security/delegation#interactive-only-permissions).
 
