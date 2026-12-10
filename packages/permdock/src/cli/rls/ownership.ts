@@ -117,11 +117,13 @@ export function ownershipRules(
   ) {
     return undefined;
   }
+  const closed = [...policy.index.advisorKinds].toSorted();
   return {
     kinds,
     assigns,
     counted,
     ...(exclusive.size === 0 ? {} : { exclusive: [...exclusive.values()] }),
+    ...(closed.length === 0 ? {} : { closed }),
   };
 }
 
