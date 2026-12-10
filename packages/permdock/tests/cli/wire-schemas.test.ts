@@ -803,3 +803,45 @@ describe("cloud-api-v1.json", () => {
     expect(compiled.length).toBeGreaterThan(60);
   });
 });
+
+describe("decision-event-v1.json", () => {
+  const check = validator("decision-event-v1.json");
+  const base = {
+    type: "decision",
+    at: "2026-01-01T00:00:00.000Z",
+    outcome: "granted",
+    permission: "invoice.send",
+    scope: "invoice:send",
+    resource: { type: "invoice", id: "inv-1" },
+    trusted: true,
+    call: "adapter",
+  };
+  const withActor = (actor: unknown): unknown => ({
+    ...base,
+    subject: { principal: { id: "u2", roles: [] }, actor },
+  });
+
+  it("accepts an agent actor with its run's requester and responder", () => {
+    expect(
+      check(
+        withActor({
+          id: "billing-agent",
+          kind: "agent",
+          run: { requestedBy: "u1", continuedBy: "u2" },
+        }),
+      ),
+    ).toStrictEqual([]);
+  });
+
+  it("rejects a run without its requester", () => {
+    expect(
+      check(
+        withActor({
+          id: "billing-agent",
+          kind: "agent",
+          run: { continuedBy: "u2" },
+        }),
+      ),
+    ).not.toStrictEqual([]);
+  });
+});

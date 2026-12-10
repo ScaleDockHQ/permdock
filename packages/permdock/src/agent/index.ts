@@ -1,5 +1,6 @@
-export { memoryAgentSource } from "./agent-source.ts";
-export type { AgentRecord, AgentSource } from "./agent-source.ts";
+export { mayRunAgent, memoryAgentSource } from "./agent-source.ts";
+export type { AgentRecord, AgentSource, AgentStatus } from "./agent-source.ts";
+export type { AgentRun } from "../core/subject.ts";
 export { createPermDock } from "./create.ts";
 export type {
   AgentPermDock,

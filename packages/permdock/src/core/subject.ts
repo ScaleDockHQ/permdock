@@ -261,7 +261,23 @@ export type Actor = {
    * support session for audit and revocation.
    */
   readonly grantRef?: string;
+  /**
+   * Who started the agent run this actor is in, and who continued it after an
+   * intervention. Set by the agent adapters' `run` option once it matched the
+   * principal; decision events carry it as `subject.actor.run`.
+   */
+  readonly run?: AgentRun;
   readonly [key: string]: unknown;
+};
+
+/**
+ * The people behind one agent run: `requestedBy` started it, `continuedBy`
+ * answered an intervention and now holds it. The run is decided with the grants
+ * of `continuedBy` when set, else of `requestedBy`.
+ */
+export type AgentRun = {
+  readonly requestedBy: string;
+  readonly continuedBy?: string;
 };
 
 export type AuthorizationDetail = {

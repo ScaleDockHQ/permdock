@@ -702,6 +702,7 @@ export type { OcsfAuthorizeSession, OcsfUserManagement } from "./core/ocsf.ts";
 export type { ActorKind, AdapterId, MembershipVia } from "./core/open-union.ts";
 export type {
   Actor,
+  AgentRun,
   Assurance,
   AuthorizationDetail,
   Binding,

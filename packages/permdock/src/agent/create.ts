@@ -187,6 +187,7 @@ export function agentRuntime<
       actor: options.actor,
       delegation: options.delegation,
       agents: options.agents,
+      run: options.run,
       tenant: options.tenant,
       untrusted: options.untrusted,
       store: options.store,

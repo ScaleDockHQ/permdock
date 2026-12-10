@@ -413,6 +413,7 @@ describe(memoryAgentSource, () => {
     sourceOf(
       record({ delegation: template, models: ["small-model"] }),
       record({ id: "old-bot", status: "suspended" }),
+      record({ id: "retired-bot", status: "archived", principals: ["u2"] }),
     ),
     {
       agents: [
@@ -423,6 +424,14 @@ describe(memoryAgentSource, () => {
         {
           id: "old-bot",
           expect: record({ id: "old-bot", status: "suspended" }),
+        },
+        {
+          id: "retired-bot",
+          expect: record({
+            id: "retired-bot",
+            status: "archived",
+            principals: ["u2"],
+          }),
         },
         { id: "missing", expect: null },
       ],
