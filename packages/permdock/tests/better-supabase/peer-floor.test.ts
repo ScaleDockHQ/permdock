@@ -219,7 +219,33 @@ const providers = [
   ],
   [
     "the fixture",
-    authorizationProvider({ manifest: betterSupabaseManifest, ...everyField }),
+    authorizationProvider({
+      manifest: {
+        ...betterSupabaseManifest,
+        rls: {
+          ...betterSupabaseManifest.rls,
+          plans: {
+            table: "public.subscriptions",
+            tenant: "organization_id",
+            plan: "plan",
+            function: "tenants_with_plan",
+          },
+          fieldWrites: [{ table: "public.invoices", columns: ["total"] }],
+          fieldViews: [
+            { table: "public.employees", view: "public.employees_visible" },
+          ],
+          loggedReads: [
+            {
+              table: "public.care_plans",
+              resource: "care_plan",
+              function: "permdock.permdock_read_care_plan",
+              permissions: ["care_plan.read"],
+            },
+          ],
+        },
+      },
+      ...everyField,
+    }),
   ],
 ] as const;
 
@@ -231,19 +257,24 @@ const sources = readdirSync(SOURCE)
   }));
 
 describe("better-supabase peer floor", () => {
-  it("declares a 0.104 floor and installs it as better-supabase-floor", () => {
-    expect(peerFloor()).toBe("0.104.0");
+  it("declares a 0.107 floor and installs it as better-supabase-floor", () => {
+    expect(peerFloor()).toBe("0.107.0");
     const floor: unknown = JSON.parse(
       readFileSync(path.join(floorRoot(), "package.json"), "utf8"),
     );
     expect(floor).toMatchObject({ version: peerFloor() });
   });
 
-  it("emits tenantIdSets, the field that sets the floor", () => {
+  it("emits the fields that set the floor", () => {
     const [, provider] = providers[0];
     expect(provider.functions).toHaveProperty("idsReaching");
     expect(provider.versions).toHaveProperty("bump");
     expect(provider.tenantIdSets).toBeDefined();
+    const [, fixture] = providers[1];
+    expect(fixture.functions).toHaveProperty("tenantsWithPlan");
+    expect(fixture.fieldWrites).toBeDefined();
+    expect(fixture.fieldViews).toBeDefined();
+    expect(fixture.readLogged).toBeDefined();
   });
 
   it.each(["better-supabase-floor", "better-supabase"])(

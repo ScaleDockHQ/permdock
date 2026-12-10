@@ -162,7 +162,7 @@ catalog:
   "@ai-sdk/otel": 1.0.184
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.105.0
+  better-supabase: 0.107.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.9.0
   supabase: 3.5.0
@@ -222,8 +222,8 @@ catalogs:
   peers:
     "@anthropic-ai/claude-agent-sdk": ">=0.2"
     # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor is the first
-    # release that accepts every field authorizationProvider emits (decisions 0094 and 0105); `better-supabase-floor` aliases it.
-    better-supabase: ">=0.104.0"
+    # release that accepts every field authorizationProvider emits (decisions 0094 and 0107); `better-supabase-floor` aliases it.
+    better-supabase: ">=0.107.0"
     chat: ">=4.45.0"
     "@modelcontextprotocol/server": ">=2"
     "@napi-rs/keyring": ">=1"
@@ -278,13 +278,11 @@ engineStrict: true
 minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
-# better-supabase 0.104.0 (published 2026-12-09 06:46 UTC) is taken before its release age (decision 0105):
-# it is the peer floor that `better-supabase-floor` installs. Drop that entry after 2026-12-10 06:46 UTC.
-# better-supabase 0.105.0 (published 2026-12-09 11:52 UTC) is the catalog pin before its release age
-# (decision 0106). Drop that entry after 2026-12-10 12:00 UTC.
+# better-supabase 0.107.0 (published 2026-12-10 08:23 UTC) is the catalog pin and the peer floor that
+# `better-supabase-floor` installs, taken before its release age (decision 0107). Drop that entry after
+# 2026-12-11 08:24 UTC.
 minimumReleaseAgeExclude:
-  - better-supabase@0.104.0
-  - better-supabase@0.105.0
+  - better-supabase@0.107.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated

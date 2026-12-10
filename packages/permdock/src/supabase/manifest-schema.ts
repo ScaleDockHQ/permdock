@@ -289,6 +289,47 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
             function: { $ref: "#/$defs/identifier" },
           },
         },
+        fieldWrites: {
+          description:
+            "rls.fieldWrites: the tables whose field-write trigger refuses a change to a column the caller may not write, with those columns.",
+          type: "array",
+          items: {
+            type: "object",
+            required: ["table", "columns"],
+            additionalProperties: false,
+            properties: {
+              table: { type: "string" },
+              columns: { type: "array", items: { type: "string" } },
+            },
+          },
+        },
+        fieldViews: {
+          description:
+            "rls.fields: the tables clients read through a view that masks the columns the caller may not read.",
+          type: "array",
+          items: {
+            type: "object",
+            required: ["table", "view"],
+            additionalProperties: false,
+            properties: { table: { type: "string" }, view: { type: "string" } },
+          },
+        },
+        loggedReads: {
+          description:
+            "Resources that log reads: no client role selects their table, and the function reads it and logs one row per record.",
+          type: "array",
+          items: {
+            type: "object",
+            required: ["table", "resource", "function", "permissions"],
+            additionalProperties: false,
+            properties: {
+              table: { type: "string" },
+              resource: { type: "string" },
+              function: { type: "string" },
+              permissions: { type: "array", items: { type: "string" } },
+            },
+          },
+        },
         tableReads: {
           description:
             "Whether every holder of a table's select permissions in a tenant reads the same rows, from the select policies the schema files, migrations and rls.out leave defined; empty when they create no table.",

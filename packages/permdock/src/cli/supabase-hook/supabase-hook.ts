@@ -29,6 +29,7 @@ import { readJsonFile, writeFileEnsuringDir } from "../files.ts";
 import { formatManifestJson, MANIFEST_FILE } from "../manifest-json.ts";
 import { requirePolicy } from "../project/load.ts";
 import { tryKeyReasons } from "../rls/key-reasons.ts";
+import { withProviderEntries } from "../rls/provider-entries.ts";
 import { hookUri } from "../rls/rbac.ts";
 import { withTableReads } from "../rls/table-reads.ts";
 import { declarativeSql } from "../sql/declarative.ts";
@@ -333,16 +334,21 @@ export async function runSupabase(input: {
     if (hooklessDatabase(input.config)) {
       const bare = withProject(
         input.cwd,
-        await withTableReads(
+        withProviderEntries(
           input.cwd,
-          input.config,
-          supabaseDatabaseManifest(
-            scopeList(policy.scopes),
-            config,
-            overrides,
-            policy,
+          config,
+          policy,
+          await withTableReads(
+            input.cwd,
+            input.config,
+            supabaseDatabaseManifest(
+              scopeList(policy.scopes),
+              config,
+              overrides,
+              policy,
+            ),
+            reasons,
           ),
-          reasons,
         ),
       );
       if (input.out !== undefined || input.check || input.emit === true) {
@@ -364,20 +370,25 @@ export async function runSupabase(input: {
     }
     const manifest = withProject(
       input.cwd,
-      await withTableReads(
+      withProviderEntries(
         input.cwd,
-        input.config,
-        supabaseHookManifest(
-          scopeList(policy.scopes),
-          config,
-          {
-            ...overrides,
-            out: hookOut(input.cwd, input.config, input.schema, flag),
-            schemas: schemas.mode,
-          },
-          policy,
+        config,
+        policy,
+        await withTableReads(
+          input.cwd,
+          input.config,
+          supabaseHookManifest(
+            scopeList(policy.scopes),
+            config,
+            {
+              ...overrides,
+              out: hookOut(input.cwd, input.config, input.schema, flag),
+              schemas: schemas.mode,
+            },
+            policy,
+          ),
+          reasons,
         ),
-        reasons,
       ),
     );
     const api = managementApi(input.cwd, manifest);

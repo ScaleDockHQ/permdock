@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:3ebfb5eab3bdfca4d781bd929c1161506a4ceb0ab3b9fa6534509b080eff3d45
+-- @bsb-hash sha256:369093ecfccfa4bbf47863162398b3bbbf649887bf006340278fc09fc04c27bd
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -439,6 +439,11 @@ begin
     where i."id" = invitation_id and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
     for update;
     if platform_current."id" is not null then
+      -- A caller who can't read the platform invitation, as its select
+      -- policy decides, gets the answer an id that doesn't exist gets.
+      if not service and not (select "better_supabase"."platform_invitations_readable"()) then
+        raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+      end if;
       if platform_current."expires_at" < now() then
         raise exception 'The invitation has expired; resend it to renew it' using errcode = 'P0002', hint = 'INVITATION_EXPIRED';
       end if;
@@ -486,6 +491,11 @@ begin
     'token', null
   ) || "better_supabase"."invitation_extra"(platform_updated."id")) - 'token';
     end if;
+    raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
+  end if;
+  -- A caller who can't read the invitation, as its select policy decides,
+  -- gets the answer an id that doesn't exist gets.
+  if not service and not (current_invite."tenant_id" in (select "better_supabase"."invitation_tenant_ids"())) then
     raise exception 'No open invitation %', invitation_id using errcode = 'P0002', hint = 'INVITATION_INVALID';
   end if;
   if current_invite."expires_at" < now() then

@@ -1,6 +1,6 @@
 # 0106. better-supabase 0.105.0 is the catalog pin and skips the release age; the floor stays 0.104.0
 
-- Status: accepted
+- Status: superseded by 0107
 - Date: 2026-12-09
 - Amends: [0105](./0105-better-supabase-0-104-0-floor-pin-and-release-age.md) (the catalog pin; the floor stays)
 

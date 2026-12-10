@@ -28,6 +28,7 @@ import { providerFunctions } from "./provider-functions.ts";
 import { tokenHookOf } from "./provider-hook.ts";
 import { operationsOf } from "./provider-operations.ts";
 import { fixtureRolesOf } from "./provider-personas.ts";
+import { providerReadsOf } from "./provider-reads.ts";
 import { isRoleList, platformRolesOf, roleSourceOf } from "./provider-roles.ts";
 import { tablesOf } from "./provider-tables.ts";
 import { versionsOf, wildcardsOf } from "./provider-versions.ts";
@@ -543,6 +544,10 @@ export function authorizationProvider<P = undefined>(
     const roleSource = roleSourceOf(manifest, source, catalog);
     if (roleSource) roleSources.push(roleSource);
   }
+  const { fieldWrites, fieldViews, readLogged } = providerReadsOf(
+    rls,
+    problems,
+  );
   const users = rls.suspension?.users;
   const tenants = rls.suspension?.scopes?.[tenantScope];
   const platformRoles =
@@ -621,6 +626,9 @@ export function authorizationProvider<P = undefined>(
     ...(sharedFunctions === undefined ? {} : { sharedFunctions }),
     ...(permissionFilters === undefined ? {} : { permissionFilters }),
     ...(tenantIdSets === undefined ? {} : { tenantIdSets }),
+    ...(fieldWrites === undefined ? {} : { fieldWrites }),
+    ...(fieldViews === undefined ? {} : { fieldViews }),
+    ...(readLogged === undefined ? {} : { readLogged }),
     ...(Object.keys(delegated).length > 0 || interactiveOnly.length > 0
       ? {
           delegation: {
