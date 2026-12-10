@@ -92,6 +92,12 @@ const agent = createPermDock(policy, {
 
 An operation `operations` does not name is denied unless `unmapped: 'allow'`. `gatewayOptions` carries identifiers only, never a decision. Use `filterResults` on search and list tools whose backend does not filter by subject.
 
+Agent records and runs:
+
+- `agents` takes an `AgentSource`. A record is `{ id, owner, principals?, status, delegation?, models? }`: `principals` is the access list of people besides `owner` who may start or continue a run, and `status` is `'active'`, `'suspended'` or `'archived'` (final; keep the record so logs stay readable). `mayRunAgent(record, principalId)` answers the same rule for the app's screens.
+- `run: (ctx) => ({ requestedBy, continuedBy? })` reads the app's run state. A run is decided with the grants of `continuedBy` when a person answered an intervention, else of `requestedBy`, met with the agent's template; the subject must be that person, or every decision denies with `no-delegation`. Decision events carry the pair as `subject.actor.run`.
+- `markHiddenFields(permdock, permission, row)` (also on `permdock/mcp`) returns the row with each field a field-level grant hides set to `{ hidden: true }`, or `null` for a row the subject may not read. Use it on read tools, so the model says a field was withheld instead of empty.
+
 Test an implementation with `testAgentRuntime({ name, mount, skip? })` from `permdock/testing`. `mount(domain)` returns `{ agent, close? }`, an `AgentPermDock` built from `domain.subject`, `domain.operations`, `domain.models` and `domain.store` ([agents](https://permdock.com/docs/concepts/agents), [testing](https://permdock.com/docs/adapters/testing)).
 
 ## Automations: `permdock/workflow`

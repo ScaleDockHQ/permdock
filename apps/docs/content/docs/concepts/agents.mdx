@@ -58,17 +58,63 @@ const agent = createPermDock(policy, {
 
 | Record field | Effect                                                                                                                                                                                        |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `owner`      | The id of the principal the agent acts for. A run for any other principal is denied                                                                                                           |
-| `status`     | `'active'` runs. `'suspended'` denies every decision, so a suspension applies on the next call                                                                                                |
+| `owner`      | The id of the principal the agent acts for                                                                                                                                                    |
+| `principals` | The agent's access list: the ids of the principals besides `owner` who may start or continue a run. A run for anyone else is denied                                                           |
+| `status`     | `'active'` runs. `'suspended'` and `'archived'` deny every decision, so a change applies on the next call. `'archived'` is final: never set an archived agent back to `'active'`              |
 | `delegation` | The template: the most a run is delegated. A run's own delegation is cut down to it with [`attenuate`](/docs/security/delegation#attenuate-a-delegation); a run without one gets the template |
 | `models`     | The model ids the agent may call. A model outside the list is denied `not-delegated`; without the list the [model gate](#model-gate) is unchanged                                             |
 
-- An agent the source does not know, a suspended agent and an agent another principal owns are denied every operation, model and result row with `no-delegation`. So are a source that throws, a record with another id and a malformed record; a throw also reaches `on('error')`.
+- An agent the source does not know, a suspended or archived agent and an agent whose `owner` and `principals` do not name the principal are denied every operation, model and result row with `no-delegation`. So are a source that throws, a record with another id and a malformed record; a throw also reaches `on('error')`.
 - The record never grants. The principal's own grants, the policy delegations and the run's delegation still apply; the template only narrows.
 - The agent id comes from `actor(ctx)`, which reads the application's verified run context. It is never a tool argument and never model output.
 - The actor's `kind` does not matter: with `agents` set, every actor is looked up, including the one a full `Subject` carries. A run without an actor is not looked up and is decided as before.
 - The record is never cached. With the [`cache` option](/docs/concepts/apps#caches) of `definePermDock` the adapter still reads the source on every call, before it looks for a cached instance, so a suspension does not wait for the staleness window and needs no `evict`.
+- `mayRunAgent(record, principalId)` answers the same rule for the application's own screens: whether the principal may see, start, assign or answer the agent's runs. It is `false` for an agent that is not active.
+- An archived agent stays in the source so its runs and decision events stay readable. Archive by status, never by deleting the record.
 - `memoryAgentSource({ agents })` is the in-process source for tests and single-replica apps. A database-backed source implements `agent(id, { tenant })` and returns the record or `null` ([extension interfaces](/docs/concepts/extension-interfaces#agentsource)).
+
+## Runs and responders
+
+A run is decided with the grants of the person who started it, met with the agent's template. When the run stops for help (an approval, a question, an escalation) and another person answers, the run continues with the grants of the person who answered. `run` tells the adapter who those two people are.
+
+```ts
+const agent = createPermDock(policy, {
+  subject: (ctx: Ctx) => ctx.user, // the requester, or the responder once one answered
+  actor: (ctx) => ({ id: ctx.run.agentId, kind: "agent" }),
+  run: (ctx) => ({
+    requestedBy: ctx.run.requestedBy,
+    continuedBy: ctx.run.continuedBy ?? undefined,
+  }),
+  agents,
+  operations,
+});
+```
+
+- The subject must be `continuedBy` when it is set and `requestedBy` otherwise. A run for another subject is denied every decision with `no-delegation`, so a requester cannot pick a run back up after someone else took it over, and nobody can present a hand-over that the run state does not hold.
+- With `agents`, both people must be allowed to run the agent: its `owner` or on its `principals` list. A responder outside the list is denied.
+- The template still applies after the hand-over. A responder who holds `invoice.send` can send through an agent whose template allows it, and through no other agent.
+- Every decision event of the run carries both ids as `subject.actor.run` (`{ requestedBy, continuedBy? }`), next to `subject.principal`, whose grants decided ([decision events](/docs/concepts/wire-formats#decision-events)). An actor's own `run` field is replaced, never recorded as it came.
+- A throw, a rejection and a malformed answer deny every decision. `undefined` is a context without a run, decided as before. A run without an actor is not read.
+- The ids come from the application's run state, written when the run started and when a person answered. They are never tool arguments and never model output.
+- An approval token is bound to the principal that asked. After a hand-over the call is decided again under the responder, who may hold the permission outright or need an approval of their own.
+- The [memory partition](#memory-partition) covers the principal, so a continued run reads a different partition. Copy only what the responder may see.
+
+## Hidden fields
+
+A field-level grant (`fields`, or a field `deny`) hides fields of a row the subject may read. Dropping them would tell a model the field is empty. `markHiddenFields(permdock, permission, row)` keeps every field and puts `HIDDEN_FIELD` (`{ hidden: true }`) in place of each hidden value, so the model reads that the field exists and was withheld.
+
+```ts
+import { markHiddenFields } from "permdock/agent"; // also on permdock/mcp
+
+const permdock = await agent.getPermDock(ctx);
+const marked = markHiddenFields(permdock, permissions.employee.read, row);
+// { id: "e1", name: "Ada", salary: { hidden: true }, iban: { hidden: true } }
+```
+
+- `null` means the subject may not read the row at all; leave it out of the result. A throw is `null` too.
+- The row is decided once, as `permdock.can` decides it, and each field as `permdock.pick` does. It works on an instance from `fromSnapshot`.
+- `isHiddenField(value)` recognises the marker, also after a JSON round trip.
+- The marker names no reason and no permission, so it tells the model nothing about the policy beyond the field's existence.
 
 ## Memory partition
 
@@ -164,4 +210,4 @@ export async function linearToken(permdock: PermDock) {
 
 ## Why
 
-Every agent runtime asks the same three questions: may this call run, may this model answer, and may this person see these rows. Answering them once, in one entry, keeps the four adapters from drifting apart on fail-closed defaults, approval resumption and validation. The model gate is a permission rather than an allow-list option, so the plans and roles that already price features also price models. The results filter reads the operation's own `results` permission, so the rule for what a person may see lives in the policy and not in each tool. Gateway attribution sends the principal and tenant, never the delegation or the decision, because the gateway is a billing and observability system and is never on the decision path.
+Every agent runtime asks the same three questions: may this call run, may this model answer, and may this person see these rows. Answering them once, in one entry, keeps the four adapters from drifting apart on fail-closed defaults, approval resumption and validation. The model gate is a permission rather than an allow-list option, so the plans and roles that already price features also price models. The results filter reads the operation's own `results` permission, so the rule for what a person may see lives in the policy and not in each tool. Gateway attribution sends the principal and tenant, never the delegation or the decision, because the gateway is a billing and observability system and is never on the decision path. A run continues under the person who answered it, not under the person who asked, because the answer is that person's decision and their grants are the ones they are accountable for; recording both ids keeps the hand-over visible in the audit trail. The template still applies after a hand-over, so an agent never does more than it was built for, whoever holds the run. Hidden fields are marked rather than dropped because a model that sees no field tends to report the value as missing, which is a wrong answer, while a model that sees a marker can say the value was withheld.
