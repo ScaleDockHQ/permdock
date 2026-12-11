@@ -760,7 +760,7 @@ export function compileGrants(
       conditionedKeys.add(grantKey);
     }
   }
-  const assured = assuredKeysOf(ctx.dialect, keys, conditionedKeys);
+  const assured = assuredKeysOf(ctx.dialect, keys, conditionedKeys, warnings);
   const rows = new Map<string, RolePermission>();
   for (const item of items) {
     const holder =

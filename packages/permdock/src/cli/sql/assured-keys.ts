@@ -56,14 +56,34 @@ function sameRequirement(
 
 type AssuredCandidate = {
   readonly grantKey: string;
+  readonly permission: string;
   readonly requirement: AssuranceRequirement | undefined;
 };
 
+function describe(requirement: AssuranceRequirement): string {
+  return [
+    ...(requirement.acr === undefined
+      ? []
+      : [`acr ${requirement.acr.join("|")}`]),
+    ...(requirement.amr === undefined
+      ? []
+      : [`amr ${requirement.amr.join("+")}`]),
+    ...(requirement.maxAge === undefined
+      ? []
+      : [`maxAge ${String(requirement.maxAge)}`]),
+  ].join(", ");
+}
+
 function assuredKeys(
   candidates: readonly AssuredCandidate[],
+  warnings: string[],
 ): ReadonlyMap<string, AssuranceRequirement> {
   const seen = new Map<string, AssuranceRequirement | null>();
-  for (const { grantKey, requirement } of candidates) {
+  const eligible = new Map<string, string>();
+  for (const { grantKey, permission, requirement } of candidates) {
+    if (requirement !== undefined) {
+      eligible.set(grantKey, permission);
+    }
     const known = seen.get(grantKey);
     if (
       requirement === undefined ||
@@ -75,11 +95,36 @@ function assuredKeys(
     }
     seen.set(grantKey, requirement);
   }
-  return new Map(
+  for (const [grantKey, permission] of eligible) {
+    if (seen.get(grantKey) === null) {
+      warnings.push(
+        `assurance on ${permission} (${grantKey}) shares its grant key with an unconditional grant or another assurance requirement, so the helpers by permission key treat the key as conditioned and refuse it`,
+      );
+    }
+  }
+  const assured = new Map(
     [...seen].flatMap(([key, requirement]) =>
       requirement === null ? [] : [[key, requirement] as const],
     ),
   );
+  const byPermission = new Map<string, Set<string>>();
+  for (const [grantKey, permission] of eligible) {
+    const requirement = assured.get(grantKey);
+    if (requirement !== undefined) {
+      byPermission.set(
+        permission,
+        (byPermission.get(permission) ?? new Set()).add(describe(requirement)),
+      );
+    }
+  }
+  for (const [permission, requirements] of byPermission) {
+    if (requirements.size > 1) {
+      warnings.push(
+        `${permission} asks for different sign-in assurance per grant (${[...requirements].join("; ")}); each role gets its own requirement`,
+      );
+    }
+  }
+  return assured;
 }
 
 type AssuredEntry = {
@@ -90,6 +135,7 @@ type AssuredEntry = {
     readonly assurance?: readonly AssuranceGrantee[];
     readonly plans?: readonly unknown[];
     readonly grant: {
+      readonly permission: { readonly key: string };
       readonly effect: "allow" | "deny";
       readonly breakGlass?: unknown;
       readonly validity?: unknown;
@@ -121,6 +167,7 @@ export function assuredKeysOf(
   dialect: string,
   keys: ReadonlyMap<AssuredEntry, string>,
   conditioned: ReadonlySet<string>,
+  warnings: string[],
 ): ReadonlyMap<string, AssuranceRequirement> {
   if (dialect !== "supabase") {
     return new Map();
@@ -130,7 +177,9 @@ export function assuredKeysOf(
       .filter(([, grantKey]) => conditioned.has(grantKey))
       .map(([entry, grantKey]) => ({
         grantKey,
+        permission: entry.item.grant.permission.key,
         requirement: requirementOf(entry, grantKey),
       })),
+    warnings,
   );
 }

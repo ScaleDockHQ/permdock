@@ -220,6 +220,22 @@ describe("catalog rowConditions", () => {
     ).toStrictEqual(new Set(["doc.read"]));
   });
 
+  it("keeps an assurance grant conditioned when another grant gives the key without it", () => {
+    const mixed = definePolicy(rows, {
+      roles: [],
+      grants: [
+        allow(rows.doc.share, {
+          to: [authenticated(), assurance({ maxAge: 600 })],
+        }),
+        allow(rows.doc.share, { to: authenticated() }),
+      ],
+      subject: () => null,
+    });
+    expect(
+      policyRowConditionKeys(mixed, { assuranceChecked: true }),
+    ).toStrictEqual(new Set(["doc.share"]));
+  });
+
   it("flags a grant whose grantee list includes a plan", () => {
     const listed = definePolicy(rows, {
       roles: [],

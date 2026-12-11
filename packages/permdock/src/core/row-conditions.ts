@@ -56,6 +56,43 @@ export function grantHasRowConditions(
   );
 }
 
+function assuranceOf(grant: Grant): string | undefined {
+  const grantees = Array.isArray(grant.to) ? grant.to : [grant.to];
+  const assured = grantees.flatMap(
+    (grantee: { readonly kind: string } | undefined) =>
+      grantee?.kind === "assurance" ? [grantee] : [],
+  );
+  return assured.length === 0 ? undefined : JSON.stringify(assured);
+}
+
+function mixedAssuranceKeys(
+  groups: readonly (readonly Grant[])[],
+): ReadonlySet<string> {
+  const keys = new Set<string>();
+  for (const grants of groups) {
+    const byKey = new Map<string, Set<string | undefined>>();
+    for (const grant of grants) {
+      if (grant.hosted === undefined && grant.effect === "allow") {
+        byKey.set(
+          grant.permission.key,
+          (byKey.get(grant.permission.key) ?? new Set()).add(
+            assuranceOf(grant),
+          ),
+        );
+      }
+    }
+    for (const [key, requirements] of byKey) {
+      if (
+        requirements.size > 1 &&
+        [...requirements].some((r) => r !== undefined)
+      ) {
+        keys.add(key);
+      }
+    }
+  }
+  return keys;
+}
+
 /** Per permission key, whether any code grant for it has row conditions. */
 export function policyRowConditionKeys(
   policy: Policy,
@@ -68,6 +105,14 @@ export function policyRowConditionKeys(
   ]) {
     if (grant.hosted === undefined && grantHasRowConditions(grant, options)) {
       keys.add(grant.permission.key);
+    }
+  }
+  if (options.assuranceChecked === true) {
+    for (const key of mixedAssuranceKeys([
+      policy.grants,
+      ...policy.roles.map((binding) => binding.grants),
+    ])) {
+      keys.add(key);
     }
   }
   return keys;
