@@ -731,6 +731,8 @@ Pass `policy` when the bucket file can import the app's policy: no JSON file is 
 
 A permission's row conditions (such as `ownerId = principal.id`) are applied by the table policies, not by the helpers, so `bucketPolicy` refuses a key the catalog marks `rowConditions: true`. Grant browse-style permissions per scope with no row condition for objects. `permdock doctor` PD037 reports a `storage.objects` or `realtime.messages` policy that calls a helper for such a key.
 
+An allow whose only condition is an `assurance()` grantee, such as `supabaseRecentSignIn({ maxAge: 600 })` on `organization.transferOwnership`, is not a row condition here: `permitted_<scope>_ids_by_permission` checks the caller's token itself ([MFA and passkeys](/docs/adapters/supabase#mfa-and-passkeys)), so the catalog marks the key `rowConditions: false`, the provider marks it `sqlComplete`, and `member_can` refuses it to an owner whose sign-in is too old. Checks for another user (`idsWithFor`) leave such a grant out.
+
 ## API keys
 
 PermDock parses better-supabase keys only when the block uses PermDock's prefix: pass `prefix: "pdk"` to `createApiKeys`. The format is the same, checksum included. The credential's id is the key's public id, the part between the prefix and the secret.

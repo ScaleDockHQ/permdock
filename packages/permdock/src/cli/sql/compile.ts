@@ -2,6 +2,7 @@ import type { SqlCommand } from "../../core/sql.ts";
 import type { Condition, Policy, ResourceNode } from "../../index.ts";
 import type { RolePermission } from "../rls/helpers.ts";
 import type { RlsActions } from "../types.ts";
+import type { AssuranceRequirement } from "./assured-keys.ts";
 import type { RlsSqlContext } from "./context.ts";
 import type { RlsAccess, RlsGrant } from "./grants.ts";
 
@@ -29,6 +30,7 @@ import { requiresSql } from "../rls/permission-keys.ts";
 import { planGranteeSql } from "../rls/plans.ts";
 import { qualifiedAccessSql, qualifierPlanOf } from "../rls/qualifiers.ts";
 import { tokenScopeAllowsCall } from "../rls/token-scopes.ts";
+import { assuredKeysOf } from "./assured-keys.ts";
 import { andSql, validitySql, wrapSql } from "./clauses.ts";
 import { arrayColumnsOf, columnTypesOf } from "./columns.ts";
 import { LOOKUP_ACTION, commandFor } from "./commands.ts";
@@ -117,6 +119,7 @@ export type CompiledGrants = {
    * key-only check cannot apply.
    */
   readonly conditionedKeys: ReadonlySet<string>;
+  readonly assuredKeys: ReadonlyMap<string, AssuranceRequirement>;
   /**
    * `[grant key, level]` for every allow on a resource with levels: the levels
    * a holder of the key may hand out in a custom role, as `assignableLevels`
@@ -757,6 +760,7 @@ export function compileGrants(
       conditionedKeys.add(grantKey);
     }
   }
+  const assured = assuredKeysOf(ctx.dialect, keys, conditionedKeys);
   const rows = new Map<string, RolePermission>();
   for (const item of items) {
     const holder =
@@ -1041,6 +1045,7 @@ export function compileGrants(
     lookupBranches,
     rolePermissions: withAliasRows(policy, [...rows.values()]),
     conditionedKeys,
+    assuredKeys: assured,
     rowColumns: [...rowColumns.values()],
     levelReach:
       ctx.customRoles?.levels === true ? levelReachOf(policy, keys) : [],

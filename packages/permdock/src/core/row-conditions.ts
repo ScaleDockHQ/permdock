@@ -22,7 +22,10 @@ const ROW_GRANTEES: ReadonlySet<string> = new Set([
  * helpers give is the one `can()` gives. `rls.fieldWrites` and `rls.fieldViews`
  * enforce it on the columns.
  */
-export function grantHasRowConditions(grant: Grant): boolean {
+export function grantHasRowConditions(
+  grant: Grant,
+  options: { readonly assuranceChecked?: boolean } = {},
+): boolean {
   if (
     grant.effect === "deny" &&
     grant.fields !== undefined &&
@@ -41,20 +44,29 @@ export function grantHasRowConditions(grant: Grant): boolean {
     grant.breakGlass !== undefined ||
     grant.validity !== undefined ||
     grant.requires !== undefined ||
-    grantees.some((grantee: { readonly kind: string }) =>
-      ROW_GRANTEES.has(grantee.kind),
+    grantees.some(
+      (grantee: { readonly kind: string }) =>
+        ROW_GRANTEES.has(grantee.kind) &&
+        !(
+          options.assuranceChecked === true &&
+          grantee.kind === "assurance" &&
+          grant.effect === "allow"
+        ),
     )
   );
 }
 
 /** Per permission key, whether any code grant for it has row conditions. */
-export function policyRowConditionKeys(policy: Policy): ReadonlySet<string> {
+export function policyRowConditionKeys(
+  policy: Policy,
+  options: { readonly assuranceChecked?: boolean } = {},
+): ReadonlySet<string> {
   const keys = new Set<string>();
   for (const grant of [
     ...policy.grants,
     ...policy.roles.flatMap((binding) => binding.grants),
   ]) {
-    if (grant.hosted === undefined && grantHasRowConditions(grant)) {
+    if (grant.hosted === undefined && grantHasRowConditions(grant, options)) {
       keys.add(grant.permission.key);
     }
   }
