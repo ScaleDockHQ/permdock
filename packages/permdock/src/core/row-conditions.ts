@@ -16,8 +16,20 @@ const ROW_GRANTEES: ReadonlySet<string> = new Set([
  * grantee. The SQL helpers (`permdock_has`, `permitted_<scope>_ids`) check only
  * role and scope, so a policy that calls them for such a permission would widen
  * access.
+ *
+ * A deny that names `fields` is left out: it never refuses a whole row
+ * (`grantCoversField` skips it when no field is asked), so the row answer the
+ * helpers give is the one `can()` gives. `rls.fieldWrites` and `rls.fieldViews`
+ * enforce it on the columns.
  */
 export function grantHasRowConditions(grant: Grant): boolean {
+  if (
+    grant.effect === "deny" &&
+    grant.fields !== undefined &&
+    grant.fields.length > 0
+  ) {
+    return false;
+  }
   const grantees = Array.isArray(grant.to) ? grant.to : [grant.to];
   return (
     grant.where !== undefined ||
