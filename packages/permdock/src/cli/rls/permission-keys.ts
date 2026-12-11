@@ -155,21 +155,19 @@ function keysView(
 ): string {
   const view = qualified(ctx, PERMISSION_HELPERS.keys);
   const rows = keyRows(grants);
-  const columns =
-    assured.size === 0 ? "" : ", v.assured, v.acr, v.amr, v.max_age";
   const body =
     rows.length === 0
-      ? `  select null::text as permission, null::text as scope, null::text as effect, null::text as grant_key, null::boolean as conditioned${assured.size === 0 ? "" : ", null::boolean as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age"} where false`
-      : `  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned${columns}
+      ? "  select null::text as permission, null::text as scope, null::text as effect, null::text as grant_key, null::boolean as conditioned, null::boolean as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age where false"
+      : `  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
   from (values
     ${rows
       .map(
         ([permission, scope, effect, grant, conditioned]) =>
-          `(${[permission, scope, effect, grant].map(quoteLiteral).join(", ")}, ${String(conditioned)}${assured.size === 0 ? "" : `, ${assuranceColumns(effect === "allow" && conditioned ? assured.get(grant) : undefined)}`})`,
+          `(${[permission, scope, effect, grant].map(quoteLiteral).join(", ")}, ${String(conditioned)}, ${assuranceColumns(effect === "allow" && conditioned ? assured.get(grant) : undefined)})`,
       )
       .join(",\n    ")}
-  ) v(permission, scope, effect, grant_key, conditioned${assured.size === 0 ? "" : ", assured, acr, amr, max_age"})`;
-  return `-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition${assured.size === 0 ? "" : ", assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)"}
+  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age)`;
+  return `-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view ${view} with (security_invoker = true) as
 ${body};
 revoke all on table ${view} from anon, authenticated, public;
