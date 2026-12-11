@@ -5,6 +5,7 @@ export {
   supabaseAssurance,
   supabaseMfa,
   supabasePasskey,
+  supabaseRecentSignIn,
 } from "./assurance.ts";
 export { supabaseClaims } from "./claims.ts";
 export {
