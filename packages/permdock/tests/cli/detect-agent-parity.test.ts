@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { detectAgent } from "../../src/cli/core/agent.ts";
 
-/** Every variable `@vercel/detect-agent` 1.2.7 reads. */
+/** Every variable `@vercel/detect-agent` 2.0.0 reads. */
 const SIGNALS = [
   "AI_AGENT",
   "CURSOR_TRACE_ID",
@@ -22,6 +22,8 @@ const SIGNALS = [
   "CLAUDE_CODE",
   "CLAUDE_CODE_IS_COWORK",
   "REPL_ID",
+  "COPILOT_CLI",
+  "COPILOT_AGENT_SESSION_ID",
   "COPILOT_MODEL",
   "COPILOT_ALLOW_ALL",
   "COPILOT_GITHUB_TOKEN",
@@ -48,6 +50,8 @@ const CASES: readonly Readonly<Record<string, string>>[] = [
   { CLAUDECODE: "1" },
   { CLAUDE_CODE: "1", CLAUDE_CODE_IS_COWORK: "1" },
   { REPL_ID: "r" },
+  { COPILOT_CLI: "1" },
+  { COPILOT_AGENT_SESSION_ID: "s" },
   { COPILOT_MODEL: "gpt" },
   { COPILOT_ALLOW_ALL: "1" },
   { COPILOT_GITHUB_TOKEN: "t" },

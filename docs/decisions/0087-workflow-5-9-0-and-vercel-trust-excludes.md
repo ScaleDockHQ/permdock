@@ -20,6 +20,8 @@ The hold cost three workarounds for `@workflow/nest` 5.1.6, whose Nest and SWC p
 
 Drop `@vercel/cli-config@0.4.0` after 16:01 UTC on 2026-12-12 and the other three after 00:56 UTC on 2027-01-02, when `trustPolicyIgnoreAfter` stops checking them. A later `workflow` bump that resolves a newer Vercel package without provenance needs the same exact entry, with its date. `allowBuilds."@swc/core": false` stays, because `@workflow/builders` still installs SWC.
 
+On 2026-12-13 the catalog moved to `workflow` 5.10.1 with the same kind of exact entries, adding `@vercel/oidc@5.0.2` and `@vercel/cli-config@0.5.0` (drop after 15:40 UTC on 2027-01-06), and `@vercel/detect-agent@2.0.0` and `@vercel/firewall@2.0.0` (drop after 01:12 and 01:14 UTC on 2027-01-10). `@vercel/cli-config@0.4.0` left the list once its date passed.
+
 ## Alternatives considered
 
 - Wait until 2027-01-02: the Nest workarounds and the peer rule would stay four more weeks, and a newer `@vercel/functions` release would move the date again.
