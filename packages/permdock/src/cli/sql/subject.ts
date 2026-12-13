@@ -309,7 +309,7 @@ grant execute on function ${name}() to authenticated;
 export const ASSURANCE_HELPER = "permdock_assurance_met";
 
 /** A `text[]` literal, or `null::text[]` for an empty or missing list. */
-function textArraySql(values: readonly string[] | undefined): string {
+export function textArraySql(values: readonly string[] | undefined): string {
   return values === undefined || values.length === 0
     ? "null::text[]"
     : `array[${values.map((value) => quoteLiteral(value)).join(", ")}]::text[]`;

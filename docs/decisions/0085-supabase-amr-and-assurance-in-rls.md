@@ -12,7 +12,7 @@
 ## Decision
 
 - `subjectFromSupabase` copies each `amr[].method` into `principal.assurance.amr` as Supabase names it, adds RFC 8176 `mfa` when `aal` is `aal2`, keeps plain string entries a custom hook wrote, and sets `principal.assurance.authTime` to the latest `amr[].timestamp`. `supabaseAssurance(claims)` is the exported mapping.
-- `permdock/supabase` exports `supabaseMfa({ maxAge? })` (`acr: aal2`), `supabasePasskey({ maxAge? })` (`amr: passkey`) and `SUPABASE_AMR`.
+- `permdock/supabase` exports `supabaseMfa({ maxAge? })` (`acr: aal2`), `supabasePasskey({ maxAge? })` (`amr: passkey`), `supabaseRecentSignIn({ maxAge })` (any method within `maxAge`) and `SUPABASE_AMR`.
 - On the supabase dialect, an `assurance()` grantee on an `allow` compiles: each table policy for the grant also calls `permdock_assurance_met(acr, amr, max_age)`, a `stable` SQL function in the helper schema that reads `auth.jwt()` the way `subjectFromSupabase` does. It is emitted only when a policy calls it, and `anon` cannot execute it.
 - Assurance grants count as conditioned keys, like a validity window: `authorize()` and `permitted_*_ids()` do not check them, and a hand-written policy adds the helper call itself.
 - An assurance grantee on a `deny`, in the `neon` or `guc` dialect, or in PowerSync streams still fails with the permission named.

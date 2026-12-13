@@ -373,16 +373,16 @@ end;
 $$;
 revoke execute on function "permdock".permdock_trusted_role_permissions(text, text, text, text) from public, anon, authenticated;
 
--- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition
+-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view "permdock".permission_keys with (security_invoker = true) as
-  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned
+  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
   from (values
-    ('organizations.manage', 'global', 'allow', 'organizations.manage', false),
-    ('projects.delete', 'organization', 'allow', 'projects.delete', false),
-    ('projects.list', 'organization', 'allow', 'projects.list', false),
-    ('projects.read', 'organization', 'allow', 'projects.read', false),
-    ('projects.update', 'organization', 'allow', 'projects.update', false)
-  ) v(permission, scope, effect, grant_key, conditioned);
+    ('organizations.manage', 'global', 'allow', 'organizations.manage', false, false, null::text[], null::text[], null::integer),
+    ('projects.delete', 'organization', 'allow', 'projects.delete', false, false, null::text[], null::text[], null::integer),
+    ('projects.list', 'organization', 'allow', 'projects.list', false, false, null::text[], null::text[], null::integer),
+    ('projects.read', 'organization', 'allow', 'projects.read', false, false, null::text[], null::text[], null::integer),
+    ('projects.update', 'organization', 'allow', 'projects.update', false, false, null::text[], null::text[], null::integer)
+  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age);
 revoke all on table "permdock".permission_keys from anon, authenticated, public;
 grant select on table "permdock".permission_keys to authenticated;
 

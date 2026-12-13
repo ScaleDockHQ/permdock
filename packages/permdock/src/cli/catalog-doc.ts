@@ -61,7 +61,9 @@ export function buildCatalog(
 ): CatalogDocument {
   const hostable = new Set(policy?.hostable ?? []);
   const rowConditions =
-    policy === undefined ? undefined : policyRowConditionKeys(policy);
+    policy === undefined
+      ? undefined
+      : policyRowConditionKeys(policy, { assuranceChecked: true });
   const resources: Record<string, CatalogDocument["resources"][string]> = {};
   const definedIn = scan.definitionFiles["permissions"];
   for (const leaf of listPermissions(tree)) {

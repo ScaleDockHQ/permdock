@@ -1,4 +1,5 @@
 import type { ResourceNode } from "../../core/permission-types.ts";
+import type { AssuranceRequirement } from "../sql/assured-keys.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
 import type { Body } from "./helper-bodies.ts";
 import type { ShimGrants } from "./shims.ts";
@@ -11,6 +12,7 @@ import { scopeTypeOf } from "../sql/columns.ts";
 import { permittedForHelper, permittedIdsHelper } from "../sql/names.ts";
 import { qualified, quoteIdent, quoteLiteral } from "../sql/quote.ts";
 import { HELPERS } from "../sql/shared.ts";
+import { ASSURANCE_HELPER, textArraySql } from "../sql/subject.ts";
 import { functionBody, memoizes } from "./helper-bodies.ts";
 import { forUserContext, grantBodies } from "./helpers.ts";
 import { activeTenantSql } from "./set-helpers.ts";
@@ -131,6 +133,15 @@ function keyRows(grants: ShimGrants): readonly KeyRow[] {
   );
 }
 
+function assuranceColumns(
+  requirement: AssuranceRequirement | undefined,
+): string {
+  if (requirement === undefined) {
+    return "false, null::text[], null::text[], null::integer";
+  }
+  return `true, ${textArraySql(requirement.acr)}, ${textArraySql(requirement.amr)}, ${requirement.maxAge === undefined ? "null::integer" : String(requirement.maxAge)}`;
+}
+
 /**
  * `<schema>.permission_keys`: one row per permission key, scope, effect and
  * grant key, `conditioned` when the grant carries a row condition. A view, so
@@ -140,22 +151,23 @@ function keysView(
   ctx: RlsSqlContext,
   grants: ShimGrants,
   anonExecute: boolean,
+  assured: ReadonlyMap<string, AssuranceRequirement>,
 ): string {
   const view = qualified(ctx, PERMISSION_HELPERS.keys);
   const rows = keyRows(grants);
   const body =
     rows.length === 0
-      ? "  select null::text as permission, null::text as scope, null::text as effect, null::text as grant_key, null::boolean as conditioned where false"
-      : `  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned
+      ? "  select null::text as permission, null::text as scope, null::text as effect, null::text as grant_key, null::boolean as conditioned, null::boolean as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age where false"
+      : `  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
   from (values
     ${rows
       .map(
         ([permission, scope, effect, grant, conditioned]) =>
-          `(${[permission, scope, effect, grant].map(quoteLiteral).join(", ")}, ${String(conditioned)})`,
+          `(${[permission, scope, effect, grant].map(quoteLiteral).join(", ")}, ${String(conditioned)}, ${assuranceColumns(effect === "allow" && conditioned ? assured.get(grant) : undefined)})`,
       )
       .join(",\n    ")}
-  ) v(permission, scope, effect, grant_key, conditioned)`;
-  return `-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition
+  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age)`;
+  return `-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view ${view} with (security_invoker = true) as
 ${body};
 revoke all on table ${view} from anon, authenticated, public;
@@ -166,6 +178,7 @@ function grantsFunction(
   ctx: RlsSqlContext,
   renamed: Readonly<Record<string, string>>,
   anonExecute: boolean,
+  assured: boolean,
 ): string {
   const fn = qualified(ctx, PERMISSION_HELPERS.grantKeys);
   const view = qualified(ctx, PERMISSION_HELPERS.keys);
@@ -173,7 +186,16 @@ function grantsFunction(
     Object.keys(renamed).length === 0
       ? "p_permission"
       : `coalesce(${quoteLiteral(JSON.stringify(renamed))}::jsonb ->> p_permission, p_permission)`;
-  return `-- the grant keys a permission key reaches on one scope: its unconditional allows, with p_effect 'deny' every deny, and with 'conditioned-allow' or 'conditioned-deny' the allows or denies that carry a row condition
+  const filter = assured
+    ? `
+    and k.effect = pg_catalog.replace(pg_catalog.replace(p_effect, 'conditioned-', ''), 'assured-', '')
+    and k.conditioned = (p_effect in ('conditioned-allow', 'conditioned-deny', 'assured-allow'))
+    and (p_effect <> 'conditioned-allow' or not k.assured)
+    and (p_effect <> 'assured-allow' or (k.assured and ${qualified(ctx, ASSURANCE_HELPER)}(k.acr, k.amr, k.max_age)))`
+    : `
+    and k.effect = pg_catalog.replace(p_effect, 'conditioned-', '')
+    and k.conditioned = (p_effect in ('conditioned-allow', 'conditioned-deny'))`;
+  return `-- the grant keys a permission key reaches on one scope: its unconditional allows, with p_effect 'deny' every deny, and with 'conditioned-allow' or 'conditioned-deny' the allows or denies that carry a row condition${assured ? ", and with 'assured-allow' the allows whose only condition is a sign-in assurance the caller's token meets" : ""}
 create or replace function ${fn}(p_permission text, p_scope text, p_effect text default 'allow')
 returns setof text
 language plpgsql
@@ -185,9 +207,7 @@ begin
   select k.grant_key
   from ${view} k
   where k.scope = p_scope
-    and k.permission = ${current}
-    and k.effect = pg_catalog.replace(p_effect, 'conditioned-', '')
-    and k.conditioned = (p_effect in ('conditioned-allow', 'conditioned-deny'));
+    and k.permission = ${current}${filter};
 end;
 $$;
 ${grantsSql(fn, "text, text, text", anonExecute)}`;
@@ -260,7 +280,9 @@ export function permissionHelpersSql(
   grants: ShimGrants,
   renamed: Readonly<Record<string, string>>,
   anonExecute: boolean,
+  assured: ReadonlyMap<string, AssuranceRequirement> = new Map(),
 ): string {
+  const assuring = assured.size > 0;
   const parallel = !memoizes(ctx);
   const definer = (
     fn: string,
@@ -269,32 +291,39 @@ export function permissionHelpersSql(
     sql: string,
   ): string => definerSql(fn, params, returns, sql, parallel);
   const keys = qualified(ctx, PERMISSION_HELPERS.grantKeys);
-  const allowKeys = (scope: string): string =>
-    `${keys}(p_permission, ${quoteLiteral(scope)}) g(grant_key)`;
+  const allowKeys = (scope: string, user: string): string =>
+    assuring && user === ""
+      ? `(select a.grant_key from ${keys}(p_permission, ${quoteLiteral(scope)}) a(grant_key) union all select a.grant_key from ${keys}(p_permission, ${quoteLiteral(scope)}, 'assured-allow') a(grant_key)) g(grant_key)`
+      : `${keys}(p_permission, ${quoteLiteral(scope)}) g(grant_key)`;
   const denyKeys = (scope: string): string =>
     `${keys}(p_permission, ${quoteLiteral(scope)}, 'deny') g(grant_key)`;
   const has = (helper: string, user: string): string =>
-    `  select exists (select 1 from ${allowKeys("global")} where ${helper}(${user}g.grant_key))
+    `  select exists (select 1 from ${allowKeys("global", user)} where ${helper}(${user}g.grant_key))
     and not exists (select 1 from ${denyKeys("global")} where ${helper}(${user}g.grant_key))`;
   // One read of the caller's memberships answers every grant key: the set body
   // yields (id, grant_key) per membership, so no grant key calls a helper.
-  const keyList = (scope: string, effect: string, conditioned?: string) =>
+  const keyList = (
+    scope: string,
+    user: string,
+    effect: string,
+    conditioned?: string,
+  ) =>
     conditioned === undefined
       ? effect === "allow"
-        ? `select g.grant_key from ${allowKeys(scope)}`
+        ? `select g.grant_key from ${allowKeys(scope, user)}`
         : `select g.grant_key from ${denyKeys(scope)}`
       : `select g.grant_key from ${keys}(p_permission, ${quoteLiteral(scope)}, ${quoteLiteral(conditioned)}) g(grant_key)\n    where p_conditioned`;
-  const ids = (body: Body, scope: string): Body =>
-    setIds(body, keyList(scope, "allow"), keyList(scope, "deny"));
-  const conditionedIds = (body: Body, scope: string): Body =>
+  const ids = (body: Body, scope: string, user: string): Body =>
+    setIds(body, keyList(scope, user, "allow"), keyList(scope, user, "deny"));
+  const conditionedIds = (body: Body, scope: string, user: string): Body =>
     setIds(
       body,
-      `${keyList(scope, "allow")}\n    union all\n    ${keyList(scope, "allow", "conditioned-allow")}`,
-      `${keyList(scope, "deny")}\n    except\n    ${keyList(scope, "deny", "conditioned-deny")}`,
+      `${keyList(scope, user, "allow")}\n    union all\n    ${keyList(scope, user, "allow", "conditioned-allow")}`,
+      `${keyList(scope, user, "deny")}\n    except\n    ${keyList(scope, user, "deny", "conditioned-deny")}`,
     );
   const callIds = (helper: string, scope: string, user: string): string =>
     `  select a.id
-  from ${allowKeys(scope)}
+  from ${allowKeys(scope, user)}
   cross join lateral ${helper}(${user}g.grant_key) a(id)
   except
   select d.id
@@ -307,7 +336,7 @@ export function permissionHelpersSql(
   ): string =>
     `  select a.id
   from (
-    select g.grant_key from ${allowKeys(scope)}
+    select g.grant_key from ${allowKeys(scope, user)}
     union all
     select g.grant_key from ${keys}(p_permission, ${quoteLiteral(scope)}, 'conditioned-allow') g(grant_key)
     where p_conditioned
@@ -352,12 +381,13 @@ export function permissionHelpersSql(
     }).ids(scope);
     return `create or replace function ${fn}(${params})
 returns ${returns}
-${functionBody((conditioned ? conditionedIds : ids)(bodies, scope), parallel, true)}`;
+${functionBody((conditioned ? conditionedIds : ids)(bodies, scope, user), parallel, true)}`;
   };
   const keysBody = (
     scope: string,
     bodies: { readonly has: Body; readonly ids: (scope: string) => Body },
     filtered: boolean,
+    caller: boolean,
   ): Body => {
     const allows = new Set(
       (["global", scope] as const).flatMap((at) =>
@@ -375,7 +405,7 @@ ${functionBody((conditioned ? conditionedIds : ids)(bodies, scope), parallel, tr
       sql: `  with pdk_m(key, scope, effect, grant_key) as (
     select k.permission, k.scope, k.effect, k.grant_key
     from ${qualified(ctx, PERMISSION_HELPERS.keys)} k
-    where not k.conditioned and k.scope in ('global', ${quoteLiteral(scope)})
+    where ${assuring && caller ? `(not k.conditioned or (k.assured and ${qualified(ctx, ASSURANCE_HELPER)}(k.acr, k.amr, k.max_age)))` : "not k.conditioned"} and k.scope in ('global', ${quoteLiteral(scope)})
   ),
   pdk_w as (
     select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
@@ -406,8 +436,8 @@ ${idsBody.sql}
     };
   };
   const chunks = [
-    keysView(ctx, grants, anonExecute),
-    grantsFunction(ctx, renamed, anonExecute),
+    keysView(ctx, grants, anonExecute, assured),
+    grantsFunction(ctx, renamed, anonExecute, assuring),
     `-- the helpers by permission key: unconditional allows minus any deny
 ${definer(
   qualified(ctx, PERMISSION_HELPERS.has),
@@ -431,14 +461,14 @@ ${grantsSql(fn, "text", anonExecute)}`);
 ${keysFunction(
   keysFn,
   `p_id ${type}`,
-  keysBody(scope.name, caller, false),
+  keysBody(scope.name, caller, false, true),
   grantsSql(keysFn, type, anonExecute),
   parallel,
 )}
 ${keysFunction(
   keysFn,
   `p_id ${type}, p_keys text[]`,
-  keysBody(scope.name, caller, true),
+  keysBody(scope.name, caller, true, true),
   grantsSql(keysFn, `${type}, text[]`, anonExecute),
   parallel,
 )}`);
@@ -497,7 +527,7 @@ revoke execute on function ${fn}(${user}, text, boolean) from public, anon, auth
     chunks.push(`${keysFunction(
       keysFor,
       `p_user ${user}, p_id ${type}`,
-      keysBody(scope.name, named, false),
+      keysBody(scope.name, named, false, false),
       `revoke execute on function ${keysFor}(${user}, ${type}) from public, anon, authenticated;`,
 
       parallel,
@@ -505,7 +535,7 @@ revoke execute on function ${fn}(${user}, text, boolean) from public, anon, auth
 ${keysFunction(
   keysFor,
   `p_user ${user}, p_id ${type}, p_keys text[]`,
-  keysBody(scope.name, named, true),
+  keysBody(scope.name, named, true, false),
   `revoke execute on function ${keysFor}(${user}, ${type}, text[]) from public, anon, authenticated;`,
   parallel,
 )}`);

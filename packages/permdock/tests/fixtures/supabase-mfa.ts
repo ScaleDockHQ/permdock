@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import type { AssuranceGrantee } from "../../src/core/grantee.ts";
 import type { Principal } from "../../src/index.ts";
 
 import {
@@ -52,3 +53,23 @@ export const policy = definePolicy(
     ],
   },
 );
+
+export function policyWith(update: AssuranceGrantee): typeof policy {
+  return definePolicy(
+    { permissions, roles },
+    {
+      scopes: { organization: { key: "organization_id" } },
+      subject: (user: Principal | null) => user,
+      roles: [
+        role(
+          roles.member,
+          [
+            allow(permissions.invoice.read),
+            allow(permissions.invoice.update, { to: [roles.member, update] }),
+          ],
+          { on: "organization" },
+        ),
+      ],
+    },
+  );
+}

@@ -10,6 +10,7 @@ import { policyRowConditionKeys } from "../../src/core/row-conditions.ts";
 import {
   allow,
   anyone,
+  assurance,
   authenticated,
   catalogFingerprint,
   definePermissions,
@@ -195,6 +196,44 @@ describe("catalog rowConditions", () => {
     expect(policyRowConditionKeys(fielded)).toStrictEqual(
       new Set(["doc.share"]),
     );
+  });
+
+  it("treats an assurance-only allow as complete for the helpers by permission key", () => {
+    const stepped = definePolicy(rows, {
+      roles: [],
+      grants: [
+        allow(rows.doc.share, {
+          to: [authenticated(), assurance({ maxAge: 600 })],
+        }),
+        allow(rows.doc.read, {
+          to: [authenticated(), assurance({ maxAge: 600 })],
+          where: { locked: false },
+        }),
+      ],
+      subject: () => null,
+    });
+    expect(policyRowConditionKeys(stepped)).toStrictEqual(
+      new Set(["doc.read", "doc.share"]),
+    );
+    expect(
+      policyRowConditionKeys(stepped, { assuranceChecked: true }),
+    ).toStrictEqual(new Set(["doc.read"]));
+  });
+
+  it("keeps an assurance grant conditioned when another grant gives the key without it", () => {
+    const mixed = definePolicy(rows, {
+      roles: [],
+      grants: [
+        allow(rows.doc.share, {
+          to: [authenticated(), assurance({ maxAge: 600 })],
+        }),
+        allow(rows.doc.share, { to: authenticated() }),
+      ],
+      subject: () => null,
+    });
+    expect(
+      policyRowConditionKeys(mixed, { assuranceChecked: true }),
+    ).toStrictEqual(new Set(["doc.share"]));
   });
 
   it("flags a grant whose grantee list includes a plan", () => {

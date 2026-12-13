@@ -17,13 +17,16 @@ import {
   supabaseAssurance,
   supabaseMfa,
   supabasePasskey,
+  supabaseRecentSignIn,
 } from "../../src/supabase/index.ts";
 import { project, removeProjects } from "../cli/doctor-kit.ts";
 import { rlsGenerate } from "../cli/rls-call.ts";
 import { reasonOf } from "../fixtures/decisions.ts";
-import { permissions, policy } from "../fixtures/supabase-mfa.ts";
+import { permissions, policy, policyWith } from "../fixtures/supabase-mfa.ts";
 
 const NOW = 1_800_000_000;
+
+const invoice = { id: "i1", organization_id: "acme" };
 
 function claims(extra: Record<string, unknown>): Record<string, unknown> {
   return {
@@ -103,8 +106,6 @@ describe("supabaseMfa and supabasePasskey", () => {
     });
   });
 
-  const invoice = { id: "i1", organization_id: "acme" };
-
   function permdockFor(extra: Record<string, unknown>) {
     return getPermDockSync(policy, subjectFromSupabase(claims(extra)));
   }
@@ -154,6 +155,56 @@ describe("supabaseMfa and supabasePasskey", () => {
       amr: [{ method: "totp", timestamp: NOW - 60 }],
     });
     expect(mfa.can(permissions.invoice.delete, invoice)).toBe(false);
+  });
+});
+
+describe(supabaseRecentSignIn, () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(NOW * 1000);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("builds an assurance grantee with only maxAge", () => {
+    expect(supabaseRecentSignIn({ maxAge: 600 })).toStrictEqual({
+      kind: "assurance",
+      maxAge: 600,
+    });
+  });
+
+  it("refuses a missing or negative maxAge", () => {
+    expect(() => supabaseRecentSignIn({ maxAge: -1 })).toThrow(/maxAge/u);
+    expect(() => supabaseRecentSignIn({ maxAge: Number.NaN })).toThrow(
+      /maxAge/u,
+    );
+  });
+
+  it("accepts any method within maxAge and refuses an older sign-in", () => {
+    const recent = supabaseRecentSignIn({ maxAge: 600 });
+    const session = (amr: unknown) =>
+      getPermDockSync(
+        policyWith(recent),
+        subjectFromSupabase(claims({ aal: "aal1", amr })),
+      );
+    for (const method of ["password", "passkey", "otp", "magiclink"]) {
+      expect(
+        session([{ method, timestamp: NOW - 60 }]).can(
+          permissions.invoice.update,
+          invoice,
+        ),
+      ).toBe(true);
+    }
+    const stale = session([{ method: "password", timestamp: NOW - 601 }]);
+    expect(stale.can(permissions.invoice.update, invoice)).toBe(false);
+    expect(reasonOf(stale.decide(permissions.invoice.update, invoice))).toBe(
+      "insufficient-user-authentication",
+    );
+    expect(session(["pwd"]).can(permissions.invoice.update, invoice)).toBe(
+      false,
+    );
   });
 });
 

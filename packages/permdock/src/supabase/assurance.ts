@@ -156,3 +156,14 @@ export function supabasePasskey(
     ...(options.maxAge === undefined ? {} : { maxAge: options.maxAge }),
   });
 }
+
+export function supabaseRecentSignIn(options: {
+  readonly maxAge: number;
+}): AssuranceGrantee {
+  if (!Number.isFinite(options.maxAge) || options.maxAge < 0) {
+    throw new TypeError(
+      "PermDock: supabaseRecentSignIn needs maxAge, a non-negative number of seconds",
+    );
+  }
+  return assurance({ maxAge: options.maxAge });
+}

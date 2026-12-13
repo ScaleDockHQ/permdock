@@ -368,16 +368,16 @@ end;
 $$;
 revoke execute on function "permdock".permdock_trusted_role_permissions(text, text, uuid, text) from public, anon, authenticated;
 
--- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition
+-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view "permdock".permission_keys with (security_invoker = true) as
-  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned
+  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
   from (values
-    ('project.create', 'organization', 'allow', 'project.create', false),
-    ('project.delete', 'organization', 'allow', 'project.delete', false),
-    ('project.list', 'organization', 'allow', 'project.list', false),
-    ('project.read', 'organization', 'allow', 'project.read', false),
-    ('project.update', 'organization', 'allow', 'project.update', false)
-  ) v(permission, scope, effect, grant_key, conditioned);
+    ('project.create', 'organization', 'allow', 'project.create', false, false, null::text[], null::text[], null::integer),
+    ('project.delete', 'organization', 'allow', 'project.delete', false, false, null::text[], null::text[], null::integer),
+    ('project.list', 'organization', 'allow', 'project.list', false, false, null::text[], null::text[], null::integer),
+    ('project.read', 'organization', 'allow', 'project.read', false, false, null::text[], null::text[], null::integer),
+    ('project.update', 'organization', 'allow', 'project.update', false, false, null::text[], null::text[], null::integer)
+  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age);
 revoke all on table "permdock".permission_keys from anon, authenticated, public;
 grant select on table "permdock".permission_keys to authenticated;
 
