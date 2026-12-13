@@ -2,6 +2,12 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.48.0 (2026-12-13)
+
+- `permdock/supabase` adds `supabaseRecentSignIn({ maxAge })`, an assurance grantee that a session meets when the user signed in with any method in the last `maxAge` seconds. On the supabase dialect, `permitted_<scope>_ids_by_permission`, `permdock_has_permission` and `permitted_<scope>_permission_keys` now check an allow whose only condition is an assurance grantee against the caller's token, so better-supabase's `member_can` answers for it, and the catalog marks such a key `rowConditions: false`. The `permission_keys` view always carries the `assured`, `acr`, `amr` and `max_age` columns. `permdock generate` warns when one role grants a key both with and without assurance, or with two different requirements, and doctor PD167 warns when the token hook drops the `amr` timestamps.
+
+  Upgrade note: if you already use `supabaseMfa`, `supabasePasskey` or `assurance` on an allow with no other condition, `member_can`, `tenant_ids_with` and the `permitted_*_by_permission` helpers now return the key for a caller whose token meets the requirement, where they refused it before. Their `_for(p_user, ...)` forms leave such a grant out, because Postgres never sees the other user's token, so lists of who can do something and notification recipients built on them no longer include holders whose grant needs a step-up. The `p_conditioned` overload no longer lists such a grant without the check.
+
 ## 0.47.0 (2026-12-11)
 
 - A `lookup` action shows a record's key and label without reading the record, for pickers. It is read-only by default, so a `readOnly` actor, a contact and a read-only credential reach it. `rls generate` adds no table policy for a `lookup` grant and writes an owner-rights `<table>_lookup` view with only the columns its `fields` list, for the rows a lookup allow reaches and no lookup deny matches. A `lookup` allow without `fields` warns, because it shows every column. `rls verify` and `testRlsParity` read a `lookup` fixture back from the view. Apply the generated migration to get the view.
