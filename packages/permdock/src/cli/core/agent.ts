@@ -66,11 +66,7 @@ export function detectAgent(env: Env, probe: AgentProbe): DetectedAgent {
   if (set(env, "REPL_ID")) {
     return { isAgent: true, name: "replit" };
   }
-  if (
-    set(env, "COPILOT_MODEL") ||
-    set(env, "COPILOT_ALLOW_ALL") ||
-    set(env, "COPILOT_GITHUB_TOKEN")
-  ) {
+  if (set(env, "COPILOT_CLI") || set(env, "COPILOT_AGENT_SESSION_ID")) {
     return { isAgent: true, name: "github-copilot" };
   }
   if (probe.exists("/opt/.devin")) {

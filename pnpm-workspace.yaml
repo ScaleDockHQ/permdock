@@ -175,8 +175,8 @@ catalog:
   smol-toml: 1.9.1
   diff: 9.0.0
   fastest-levenshtein: 1.0.16
-  "@vercel/detect-agent": 1.2.7
-  "@vercel/firewall": 1.2.6
+  "@vercel/detect-agent": 2.0.0
+  "@vercel/firewall": 2.0.0
   botid: 1.5.14
   "@pgkit/client": 0.6.1
   "@pgkit/migra": 0.6.1
@@ -190,7 +190,7 @@ catalog:
   "@babel/core": 8.1.4
   chat: 4.48.0
   resend: 6.41.0
-  workflow: 5.9.0
+  workflow: 5.10.1
   "@solidjs/start": 2.2.3
   "@sveltejs/kit": 3.4.1
   "@tanstack/react-start": 1.170.0
@@ -298,14 +298,20 @@ trustPolicyExclude:
   # Reaches react-native-web through fbjs; its 1.0.x releases carry weaker trust
   # evidence than an earlier release, which `no-downgrade` rejects.
   - ua-parser-js
-  # workflow 5.9.0 reaches these through `@workflow/core` and `@workflow/world-vercel`. Vercel publishes them through a trusted
-  # publisher from a private repository, so they carry no provenance, which `no-downgrade` rejects (vercel/vercel#17408, #17793;
-  # decision 0087). These versions only; drop each once it is 30 days old: cli-config after 2026-12-12 16:01 UTC, the others
-  # after 2027-01-02 00:56 UTC.
-  - "@vercel/cli-config@0.4.0"
+  # Vercel publishes these through a trusted publisher from a private repository, so they carry no
+  # provenance, which `no-downgrade` rejects (vercel/vercel#17408, #17793; decision 0087). These
+  # versions only; drop each once it is 30 days old.
+  # workflow 5.10.1 reaches these through `@workflow/core` and `@workflow/world-vercel`: cli-exec,
+  # functions and oidc 5.0.1 after 2027-01-02 00:55 UTC, oidc 5.0.2 and cli-config 0.5.0 after
+  # 2027-01-06 15:40 UTC.
+  - "@vercel/cli-config@0.5.0"
   - "@vercel/cli-exec@1.1.0"
   - "@vercel/functions@3.12.1"
   - "@vercel/oidc@5.0.1"
+  - "@vercel/oidc@5.0.2"
+  # The catalog pins: detect-agent after 2027-01-10 01:12 UTC, firewall after 2027-01-10 01:14 UTC.
+  - "@vercel/detect-agent@2.0.0"
+  - "@vercel/firewall@2.0.0"
 trustPolicyExcludePrune: true
 
 peerDependencyRules:
