@@ -18,4 +18,12 @@ Every external dependency is an exact pin in the `catalog` of `pnpm-workspace.ya
 - `@supabase/pg-delta` 1.0.0-alpha.62 (`pg-topo` comes in as its peer): Declarative Schemas 2.0 for `tests/integration` and `db diff`.
 - Prisma 8 stays on 7.10 until its blocker clears (0018).
 
+## Held back by `trustPolicy`
+
+These newer releases carry no provenance, so `trustPolicy: no-downgrade` rejects them until they are 30 days old (vercel/vercel#17408). Move each on the date given, without a `trustPolicyExclude` entry.
+
+- `workflow` stays on 5.9.0: 5.9.1 and later reach `@vercel/oidc` 5.0.2 through `@workflow/world-vercel`. Move after 2027-01-06 15:41 UTC.
+- `@vercel/detect-agent` stays on 1.2.7: 1.2.8 and 2.0.0 have no provenance. 1.2.8 clears after 2027-01-09 15:54 UTC and 2.0.0 after 2027-01-10 01:13 UTC. 1.2.8 detects GitHub Copilot from `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`, so moving it means changing `src/cli/core/agent.ts`, its parity test and `cli/agent-mode.mdx` with it.
+- `@vercel/firewall` stays on 1.2.6: 2.0.0 has no provenance and changes only the Node.js floor to 22. Move after 2027-01-10 01:15 UTC.
+
 Why a lockfile entry exists: `pnpm why <name>`; never open `pnpm-lock.yaml` to answer it.
