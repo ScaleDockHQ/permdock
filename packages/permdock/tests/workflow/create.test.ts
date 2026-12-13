@@ -445,3 +445,68 @@ describe(pollingApprovalWaiter, () => {
     await expect(empty.wait("pd1.z")).resolves.toBeUndefined();
   });
 });
+
+describe("permdock/workflow: the run ledger", () => {
+  it("acts only while the ledger reports the run live, in the ticket's tenant", async () => {
+    const live = new Map<string, string | undefined>([["run_live", "o_1"]]);
+    const asked: unknown[] = [];
+    const { workflow, ticketFor } = setup(undefined, {
+      runs: {
+        live: (id, options) => {
+          asked.push([id, options]);
+          return live.has(id) && live.get(id) === options?.tenant;
+        },
+      },
+    });
+    const ticket = await ticketFor("auto_1", { id: "run_live" });
+    expect(
+      (await workflow.getPermDock(ticket)).can(
+        permissions.invoice.read,
+        invoice,
+      ),
+    ).toBe(true);
+    expect(asked).toStrictEqual([["run_live", { tenant: "o_1" }]]);
+    live.delete("run_live");
+    const ended = await workflow.getPermDock(ticket);
+    expect(ended.subject.principal).toBeNull();
+    expect(ended.can(permissions.invoice.read, invoice)).toBe(false);
+  });
+
+  it("denies when the ledger throws or answers anything but true", async () => {
+    const throwing = setup(undefined, {
+      runs: {
+        live: () => {
+          throw new Error("ledger down");
+        },
+      },
+    });
+    const ticket = await throwing.ticketFor("auto_1", { id: "run_1" });
+    expect(
+      (await throwing.workflow.getPermDock(ticket)).subject.principal,
+    ).toBeNull();
+    const truthy = setup(undefined, {
+      // SAFETY: a non-boolean answer from a JavaScript ledger.
+      runs: { live: () => "yes" as unknown as boolean },
+    });
+    const other = await truthy.ticketFor("auto_1", { id: "run_2" });
+    expect(
+      (await truthy.workflow.getPermDock(other)).subject.principal,
+    ).toBeNull();
+  });
+
+  it("is never asked for a ticket that does not verify", async () => {
+    let asked = 0;
+    const { workflow } = setup(undefined, {
+      runs: {
+        live: () => {
+          asked += 1;
+          return true;
+        },
+      },
+    });
+    expect(
+      (await workflow.getPermDock("not-a-ticket")).subject.principal,
+    ).toBeNull();
+    expect(asked).toBe(0);
+  });
+});

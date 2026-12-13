@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 
 import type { Automation, AutomationSource } from "../../index.ts";
 import type { SupportSessionSource } from "../../server/index.ts";
-import type { ApprovalWaiter } from "../../workflow/index.ts";
+import type { ApprovalWaiter, RunSource } from "../../workflow/index.ts";
 
 import { parseAutomation } from "../../core/automation.ts";
 import { nowMillis } from "../../core/time.ts";
@@ -133,6 +133,58 @@ export function testSupportSessionSource(
     expect(
       await sessionOf(source, "permdock-conformance-unknown-session"),
     ).toBeNull();
+  });
+}
+
+async function liveOf(
+  source: RunSource,
+  id: string,
+  tenant?: string,
+): Promise<unknown> {
+  try {
+    return await source.live(id, tenant === undefined ? {} : { tenant });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks a `RunSource`: `live(id, { tenant })` answers a boolean, `true` only
+ * for each listed live run in its own tenant, `false` for each listed ended
+ * run, for another tenant and for an empty or unknown id.
+ */
+export function testRunSource(
+  source: RunSource,
+  options: {
+    readonly runs: readonly {
+      readonly id: string;
+      readonly tenant?: string;
+      /** Whether the run may still act. */
+      readonly live: boolean;
+    }[];
+  },
+): void {
+  it("answers each listed run with a boolean, true only for a live one", async () => {
+    for (const entry of options.runs) {
+      const answer = await liveOf(source, entry.id, entry.tenant);
+      expect(answer).toBeTypeOf("boolean");
+      expect(answer).toBe(entry.live);
+    }
+  });
+
+  it("answers false for a live run asked in another tenant", async () => {
+    for (const entry of options.runs.filter((run) => run.live)) {
+      expect(
+        await liveOf(source, entry.id, `${entry.tenant ?? ""}-other-tenant`),
+      ).toBe(false);
+    }
+  });
+
+  it("answers false for an empty or unknown id", async () => {
+    expect(await liveOf(source, "")).toBe(false);
+    expect(await liveOf(source, "permdock-conformance-unknown-run")).toBe(
+      false,
+    );
   });
 }
 

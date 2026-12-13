@@ -9,10 +9,12 @@ import type {
 } from "../../src/workflow-sdk/index.ts";
 
 import { memoryApprovalStore } from "../../src/approvals/store.ts";
+import { blockRunSource } from "../../src/better-supabase/index.ts";
 import { memoryAutomationSource } from "../../src/index.ts";
 import {
   testApprovalWaiter,
   testAutomationSource,
+  testRunSource,
   testSupportSessionSource,
 } from "../../src/testing/index.ts";
 import {
@@ -148,6 +150,31 @@ describe("testApprovalWaiter over workflowSdkWaiter", () => {
           });
         }
       },
+    },
+  );
+});
+
+describe("testRunSource over blockRunSource", () => {
+  const rows = [
+    { id: "run_live", status: "running", tenant: "o_1" },
+    { id: "run_done", status: "completed", tenant: "o_1" },
+    { id: "run_app", status: "waiting", tenant: undefined },
+  ];
+  testRunSource(
+    blockRunSource({
+      get: (run) =>
+        Promise.resolve({
+          ok: true as const,
+          data: rows.find((row) => row.id === run),
+        }),
+    }),
+    {
+      runs: [
+        { id: "run_live", tenant: "o_1", live: true },
+        { id: "run_done", tenant: "o_1", live: false },
+        { id: "run_app", live: true },
+        { id: "run_missing", tenant: "o_1", live: false },
+      ],
     },
   );
 });

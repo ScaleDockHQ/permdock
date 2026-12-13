@@ -89,6 +89,8 @@ run.can(permissions.invoice.send, otherInvoice); // false
 
 The run ticket also carries the record as the `resource` claim for the adapter and the audit trail; the claim grants nothing.
 
+`runs` is a `RunSource`, the app's run ledger: `getPermDock` asks `live(id, { tenant })` with the ticket's `jti` and tenant after the ticket verifies, and a run it does not report live, or a throw, gives the anonymous instance. A cancelled run then stops at its next step instead of acting until the ticket expires. Without `runs`, the ticket alone decides. `blockRunSource` from [`permdock/better-supabase`](/docs/adapters/better-supabase#run-tickets-and-the-workflows-block) reads better-supabase's workflows block.
+
 `ApprovalWaiter` has `wait(token, { expiresAt, signal })` and `wake(token)`. `pollingApprovalWaiter({ store, interval })` polls the store every `interval` milliseconds (5,000 by default) and resolves when the request leaves `pending`, is woken or expires.
 
 ## Events

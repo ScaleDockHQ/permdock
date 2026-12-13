@@ -141,6 +141,7 @@ export { testConnectedClientSource } from "./conformance/connected-clients.ts";
 export {
   testApprovalWaiter,
   testAutomationSource,
+  testRunSource,
   testSupportSessionSource,
 } from "./conformance/automations.ts";
 export { testDeliveryTransport } from "./delivery-transport.ts";
