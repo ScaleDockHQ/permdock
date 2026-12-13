@@ -94,3 +94,61 @@ export async function pd085(
   }
   return findings;
 }
+
+const STAMP = 1_000_000_000;
+
+function keepsStamps(output: unknown): boolean {
+  const event = isRecord(output) ? output : {};
+  const claims = isRecord(event["claims"]) ? event["claims"] : undefined;
+  const amr = claims?.["amr"];
+  return (
+    amr === undefined ||
+    (Array.isArray(amr) &&
+      amr.every(
+        (entry: unknown) => isRecord(entry) && entry["timestamp"] === STAMP,
+      ))
+  );
+}
+
+export async function pd167(
+  project: Project,
+): Promise<readonly DoctorFinding[]> {
+  const { database } = project;
+  const hook = project.config.supabase?.hook;
+  if (database === undefined || hook === undefined) {
+    return [];
+  }
+  const schema = hook.schema ?? project.config.rls?.schema ?? PERMDOCK_SCHEMA;
+  const fn = `${quoteIdent(schema)}.custom_access_token_hook`;
+  const client = await database.connect(database.url);
+  try {
+    await client.query("begin", []);
+    const result = await client.query(`select ${fn}($1::jsonb) as event`, [
+      JSON.stringify({
+        user_id: NOBODY,
+        claims: {
+          sub: NOBODY,
+          role: "authenticated",
+          aud: "authenticated",
+          amr: [{ method: "password", timestamp: STAMP }],
+        },
+      }),
+    ]);
+    const output: unknown = result.rows[0]?.["event"];
+    return keepsStamps(output)
+      ? []
+      : [
+          {
+            code: "PD167",
+            severity: "warning",
+            message: `${schema}.custom_access_token_hook returns amr without the timestamp of each method, so GoTrue stamps every method with the issue time and maxAge assurance, such as supabaseRecentSignIn, passes on every refresh`,
+            fix: "return the event's amr entries unchanged, as objects with method and timestamp",
+          },
+        ];
+  } catch {
+    return [];
+  } finally {
+    await client.query("rollback", []).catch(() => undefined);
+    await client.end();
+  }
+}

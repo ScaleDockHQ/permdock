@@ -43,7 +43,7 @@ import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
 import { pd158 } from "./graphql.ts";
-import { eventsOf, pd085 } from "./hook-role.ts";
+import { eventsOf, pd085, pd167 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
 import { pd155, pd156, pd162 } from "./managed-tenants.ts";
 import { pd121InProject } from "./membership-facts.ts";
@@ -455,6 +455,13 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["supabase", "hook"],
     when: (config) => config.supabase?.hook !== undefined,
     run: pd085,
+  },
+  {
+    code: "PD167",
+    database: true,
+    groups: ["supabase", "hook"],
+    when: (config) => config.supabase?.hook !== undefined,
+    run: pd167,
   },
   { code: "PD058", groups: ["powersync"], run: pd058 },
   {

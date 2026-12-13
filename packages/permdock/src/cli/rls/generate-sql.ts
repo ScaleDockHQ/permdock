@@ -423,7 +423,16 @@ function preambleSql(
         ? {}
         : { trustedReaders: rls.trustedReaders }),
     }),
-    permissionHelpersSql(ctx, grants, renamed, anonExecute),
+    compiled.assuredKeys.size > 0 && ctx.tenantAuthentication === undefined
+      ? assuranceHelperSql(ctx)
+      : undefined,
+    permissionHelpersSql(
+      ctx,
+      grants,
+      renamed,
+      anonExecute,
+      compiled.assuredKeys,
+    ),
     reachableHelperSql(ctx, policy, anonExecute),
     ctx.dialect === "supabase"
       ? bootstrapPermissionsSql(
@@ -437,7 +446,9 @@ function preambleSql(
     actorKinds === undefined ? undefined : actorMayWriteSql(ctx, actorKinds),
     nonEmptyOr(isContactSql(ctx), undefined),
     usesLiveSession ? sessionLiveHelperSql(ctx) : undefined,
-    usesAssurance && ctx.tenantAuthentication === undefined
+    usesAssurance &&
+    compiled.assuredKeys.size === 0 &&
+    ctx.tenantAuthentication === undefined
       ? assuranceHelperSql(ctx)
       : undefined,
     ...sections,

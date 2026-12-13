@@ -423,12 +423,12 @@ end;
 $$;
 revoke execute on function "permdock".permdock_trusted_role_permissions(text, text, uuid, text) from public, anonymous, authenticated;
 
--- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition
+-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view "permdock".permission_keys with (security_invoker = true) as
-  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned
+  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
   from (values
-    ('note.read', 'global', 'allow', 'note.read', false)
-  ) v(permission, scope, effect, grant_key, conditioned);
+    ('note.read', 'global', 'allow', 'note.read', false, false, null::text[], null::text[], null::integer)
+  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age);
 revoke all on table "permdock".permission_keys from anonymous, authenticated, public;
 grant select on table "permdock".permission_keys to authenticated;
 

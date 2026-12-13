@@ -157,7 +157,9 @@ function target(options: AccessPolicyOptions): {
   } else {
     names = scopeList(policy.scopes).map((scope) => scope.name);
     schemaName = options.schema ?? PERMDOCK_SCHEMA;
-    const conditioned = policyRowConditionKeys(policy);
+    const conditioned = policyRowConditionKeys(policy, {
+      assuranceChecked: true,
+    });
     facts = (key): KeyFacts => ({
       known: true,
       rowConditions: conditioned.has(key),
