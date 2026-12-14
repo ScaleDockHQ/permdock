@@ -100,7 +100,17 @@ export type {
 } from "./subscribers.ts";
 export { supportPolicy } from "./support.ts";
 export type { PendingSupportSession, SupportPolicyOptions } from "./support.ts";
+export { blockToolApproval } from "./tool-approvals.ts";
+export type {
+  BlockToolApprovalOptions,
+  BlockToolPoliciesClient,
+} from "./tool-approvals.ts";
 export { handlerCan, hookCan } from "./workflow.ts";
+export { blockRunSource } from "./workflow-runs.ts";
+export type {
+  BlockWorkflowRun,
+  BlockWorkflowRunsClient,
+} from "./workflow-runs.ts";
 export { workflowResource } from "./workflow-resource.ts";
 export type {
   WorkflowRecordRef,

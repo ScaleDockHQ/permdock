@@ -2,6 +2,7 @@ export { createPermDock } from "./create.ts";
 export type {
   AwaitApprovalOptions,
   AutomationOptions,
+  RunSource,
   StartAutomationResult,
   WorkflowPermDock,
   WorkflowPermDockOptions,

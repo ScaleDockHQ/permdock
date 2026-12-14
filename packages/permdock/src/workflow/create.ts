@@ -49,6 +49,24 @@ function writeQuietly(sink: DecisionSink, event: SinkEvent): void {
   }
 }
 
+/**
+ * Whether a run is still live, read on every `getPermDock`: `false` for a run
+ * that ended, was cancelled or is unknown. Keeps a run ticket from outliving
+ * its run in the app's own run ledger.
+ */
+export type RunSource = {
+  /** Names the implementation in errors and events. */
+  readonly name?: string;
+  /**
+   * Whether the run `id` (the ticket's `jti`) in `tenant` may still act. A
+   * throw is `false`.
+   */
+  live: (
+    id: string,
+    options?: { readonly tenant?: string },
+  ) => boolean | Promise<boolean>;
+};
+
 export type WorkflowPermDockOptions = PermDockOptions & {
   /** Signs the run tickets `start` mints. */
   readonly signer: TokenSigner;
@@ -65,6 +83,11 @@ export type WorkflowPermDockOptions = PermDockOptions & {
   readonly store?: ApprovalStore;
   /** Suspends `awaitApproval` until a request is decided. */
   readonly waiter?: ApprovalWaiter;
+  /**
+   * The run ledger: a run it does not report live gives an anonymous instance
+   * that denies everything. Absent, the ticket alone decides.
+   */
+  readonly runs?: RunSource;
   readonly audience?: string | readonly string[];
   readonly issuer?: string;
   /** Run ticket lifetime in seconds. Defaults to 86400; a run past it denies. */
@@ -205,6 +228,19 @@ async function readAutomation(
   }
 }
 
+async function runIsLive(
+  runs: RunSource,
+  ticket: RunPrincipal["runTicket"],
+): Promise<boolean> {
+  try {
+    return (
+      (await runs.live(ticket.jti, compact({ tenant: ticket.tenant }))) === true
+    );
+  } catch {
+    return false;
+  }
+}
+
 function idOf(row: unknown): string | undefined {
   if (row === null || typeof row !== "object") {
     return undefined;
@@ -243,6 +279,7 @@ export function createPermDock<
     automations,
     store: approvals,
     waiter,
+    runs,
     audience,
     issuer,
     expiresIn = DEFAULT_TTL,
@@ -329,6 +366,13 @@ export function createPermDock<
         }),
       );
     } catch {
+      subject = { principal: null, context: {} };
+    }
+    if (
+      runs !== undefined &&
+      subject.principal !== null &&
+      !(await runIsLive(runs, subject.principal.runTicket))
+    ) {
       subject = { principal: null, context: {} };
     }
     return instanceFor(subject);
