@@ -233,6 +233,75 @@ describe(federationTrust, () => {
       ).toBeNull();
     });
 
+    it.each([
+      "pdp.example",
+      "pdp.example.",
+      "PDP.Example",
+      ".example",
+      ".example.",
+    ])("stop an entity under the excluded name %s", async (name) => {
+      const constraints = { naming_constraints: { excluded: [name] } };
+      expect(
+        await resolve({
+          anchor: about(base.anchor, OPERATOR, { constraints }),
+        }),
+      ).toBeNull();
+    });
+
+    it.each([
+      "*.example",
+      "https://other.test",
+      "other.test/path",
+      "other.test:443",
+      "user@other.test",
+      "other..test",
+      "other%2Etest",
+      "other_1.test",
+      "-other.test",
+      "192.0.2.1",
+      "[2001:db8::1]",
+      " other.test",
+      ".",
+      "",
+      null,
+      1,
+    ])("make a chain with the unreadable name %j invalid", async (name) => {
+      for (const naming_constraints of [
+        { excluded: [name] },
+        // A readable name that already matches does not hide the bad one.
+        { permitted: [".example", name] },
+      ]) {
+        expect(
+          await resolve({
+            anchor: about(base.anchor, OPERATOR, {
+              constraints: { naming_constraints },
+            }),
+          }),
+        ).toBeNull();
+      }
+    });
+
+    it("compare a Unicode name with a Punycode host, both ways", async () => {
+      const id = "https://xn--bcher-kva.example";
+      const pdp = { ...base.pdp, id };
+      const under = (naming_constraints: Json): Promise<unknown> =>
+        resolve(
+          {
+            pdp,
+            anchor: about(base.anchor, OPERATOR, {
+              constraints: { naming_constraints },
+            }),
+          },
+          id,
+        );
+      expect(await under({ excluded: ["b\u00FCcher.example"] })).toBeNull();
+      expect(await under({ excluded: ["B\u00DCCHER.example."] })).toBeNull();
+      expect(await under({ excluded: ["m\u00FCller.example"] })).not.toBeNull();
+      expect(
+        await under({ permitted: ["b\u00FCcher.example", "operator.example"] }),
+      ).not.toBeNull();
+    });
+
     it("stop an address when names are constrained", async () => {
       const id = "https://192.0.2.1";
       const pdp = { ...base.pdp, id };

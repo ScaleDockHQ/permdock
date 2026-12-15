@@ -42,8 +42,13 @@ function decodePart(
     const padded = encoded.replaceAll("-", "+").replaceAll("_", "/");
     const pad =
       padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
-    const json = atob(`${padded}${pad}`);
-    const value: unknown = JSON.parse(json);
+    const bytes = Uint8Array.from(
+      atob(`${padded}${pad}`),
+      (character) => character.codePointAt(0) ?? 0,
+    );
+    const value: unknown = JSON.parse(
+      new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+    );
     return isRecord(value) ? value : undefined;
   } catch {
     return undefined;

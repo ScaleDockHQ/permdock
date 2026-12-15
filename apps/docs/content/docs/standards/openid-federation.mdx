@@ -61,6 +61,8 @@ The PDP publishes this in its Entity Configuration, signed with its federation k
 | Metadata           | The values of the immediate superior, then the merged `metadata_policy` with the seven standard operators                                                |
 | Critical operators | Any name in `metadata_policy_crit` outside the standard seven makes the chain invalid                                                                    |
 
+Names in `naming_constraints` are compared as host names: without regard to case or a final dot, and with Unicode names in Punycode. A value that is not a host name, such as `*.example.com`, a URL or an IP address, makes the chain invalid, because a skipped exclusion would leave the entity trusted.
+
 A resolution reads at most 32 documents, 8 hints per entity and 6 levels, within 5 seconds (`timeout`). Only `https` addresses are requested and redirects are not followed. The addresses come from the entities themselves, so give `fetch` an outbound proxy or an allow list when your server can reach private hosts.
 
 ## Not supported

@@ -1,6 +1,6 @@
 import type { JsonWebKeySet, JwtAlgorithm } from "../jwt/types.ts";
 
-import { isRecord } from "../core/compact.ts";
+import { isReadonlyArray, isRecord } from "../core/compact.ts";
 import { nowSeconds } from "../core/time.ts";
 import { timeoutSignal } from "../core/timeout.ts";
 import { decodeClaims, decodeHeader } from "../jwt/header.ts";
@@ -189,32 +189,52 @@ async function isSignedBy(
   return verified.ok;
 }
 
-/** RFC 5280 section 4.2.1.10: `.example.com` is every host below it. */
-function nameMatches(constraint: unknown, host: string): boolean {
-  if (typeof constraint !== "string" || constraint === "") {
+/** Letter, digit and hyphen labels, of which the last is no number. */
+const HOST_NAME =
+  /^(?:[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?\.)*(?!\d+$)[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/u;
+
+/**
+ * A naming constraint as `URL` writes a host: lower case, in Punycode and
+ * without the final dot (RFC 5280 section 4.2.1.10, where `.example.com` is
+ * every host below it). Throws for anything else, because an exclusion that is
+ * skipped leaves the entity trusted.
+ */
+function constraintName(value: unknown): string {
+  const text = typeof value === "string" ? value : "";
+  const below = text.startsWith(".") ? "." : "";
+  const name = text.slice(below.length).replace(/\.$/u, "");
+  const host = /[\s%/\\?#@:[\]]/u.test(name)
+    ? undefined
+    : URL.parse(`https://${name}`)?.hostname;
+  if (host === undefined || host.length > 253 || !HOST_NAME.test(host)) {
     throw new TypeError("PermDock: a naming constraint is not a host name");
   }
-  const name = constraint.toLowerCase();
-  return name.startsWith(".") ? host.endsWith(name) : host === name;
+  return `${below}${host}`;
 }
 
 function nameAllowed(constraints: unknown, entity: string): boolean {
   if (!isRecord(constraints)) {
     return false;
   }
-  const host = new URL(entity).hostname.replace(/\.$/u, "");
+  const host = new URL(entity).hostname.replace(/\.+$/u, "");
   // An address is no domain name, so a constraint on names cannot admit it.
   if (/^(?:[\d.]+|\[.*\])$/u.test(host)) {
     return false;
   }
   const { permitted, excluded } = constraints;
-  const listed = (names: unknown): boolean =>
-    Array.isArray(names) && names.some((name) => nameMatches(name, host));
-  return (
-    (excluded === undefined ||
-      (Array.isArray(excluded) && !listed(excluded))) &&
-    (permitted === undefined || listed(permitted))
-  );
+  // Every name is read before any is matched, so one bad name is never missed.
+  const listed = (names: readonly unknown[]): boolean =>
+    names
+      .map(constraintName)
+      .some((name) =>
+        name.startsWith(".") ? host.endsWith(name) : host === name,
+      );
+  const admitted =
+    permitted === undefined ||
+    (isReadonlyArray(permitted) && listed(permitted));
+  const refused =
+    excluded !== undefined && (!isReadonlyArray(excluded) || listed(excluded));
+  return admitted && !refused;
 }
 
 /**
