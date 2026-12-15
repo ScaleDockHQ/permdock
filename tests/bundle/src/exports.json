@@ -270,6 +270,7 @@
   ],
   "./jwt": [
     "VERCEL_PASSPORT_HEADER",
+    "delegationRequest",
     "joseTokenSigner",
     "joseTokenVerifier",
     "jwtSubjectResolver",

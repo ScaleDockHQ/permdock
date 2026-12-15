@@ -9,6 +9,17 @@ export type {
   CiOidcProvider,
   CiOidcSubjectOptions,
 } from "./ci-oidc.ts";
+export { delegationRequest } from "./delegation-request.ts";
+export type {
+  DelegationAccess,
+  DelegationNeed,
+  DelegationRequest,
+  DelegationRequestOptions,
+  ExchangedToken,
+  TokenExchangeOptions,
+  TokenType,
+  TokenTypeName,
+} from "./delegation-request.ts";
 export { verifyDpopProof } from "./dpop.ts";
 export type { DpopProofOptions } from "./dpop.ts";
 export { memoryReplayStore } from "../ssf/replay.ts";
