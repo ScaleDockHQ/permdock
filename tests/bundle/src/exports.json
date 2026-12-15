@@ -883,6 +883,7 @@
   "./clerk": ["clerkSubjectResolver", "subjectFromClerk"],
   "./convex": ["ConvexError", "createPermDock"],
   "./pdp": [
+    "federationTrust",
     "getPermDock",
     "getPermDockSync",
     "openfga",

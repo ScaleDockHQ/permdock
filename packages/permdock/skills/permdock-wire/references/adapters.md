@@ -594,6 +594,8 @@ await permdock.can(permissions.post.read, post);
 
 Use `getPermDock` from `permdock/pdp` when `providers` is set. Core `can` / `decide` stay synchronous and deny delegated permissions with `pdp-unavailable`; on the PDP instance `filter` and `where` are async too.
 
+When another organisation runs the PDP inside an OpenID Federation, add `trust: federationTrust({ trustAnchors, entityType })` (also from `permdock/pdp`, created once). The PDP then needs a valid trust chain, and a missing one denies with `pdp-unavailable`.
+
 For OpenFGA or SpiceDB, use `openfga({ url, storeId, map })` or `spicedb({ url, token, map })` as the provider. `map` is one `[permission, (subject, row) => tuple]` pair per delegated permission; `filter` and `where` then use `list-objects` / `LookupResources` ids, so the tuple ids must equal the resource's `id` field. The app writes the tuples.
 
 ## Collect-only frameworks (no package)

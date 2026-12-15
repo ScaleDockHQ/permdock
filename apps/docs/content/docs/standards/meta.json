@@ -15,6 +15,7 @@
     "postgres-rls",
     "---Authentication---",
     "openid-connect",
+    "openid-federation",
     "jose",
     "jwt-authorization-claims",
     "scim",

@@ -1,0 +1,92 @@
+---
+title: OpenID Federation
+description: How federationTrust finds a remote AuthZEN PDP through an OpenID Federation 1.1 trust chain, with the metadata policy of every superior applied.
+---
+
+## What it is
+
+[OpenID Federation 1.1](https://openid.net/specs/openid-federation-1_1.html) is a Final specification of the OpenID Foundation. It lets two parties trust each other without exchanging configuration first. Each entity publishes a signed statement about itself, and each superior signs a statement about the entities below it. A **trust chain** links an entity to a **Trust Anchor**, whose keys you obtained another way. Superiors can limit the metadata of everything below them with a **metadata policy**.
+
+## Why it matters for PermDock
+
+[`remotePdp`](/docs/adapters/pdp) trusts the PDP at the address you configured. That is enough for a PDP you run. A hospital group, a government network or a set of partner companies has many PDPs run by different parties, and an operator that decides which of them take part. A trust chain shows that the operator still vouches for a PDP, and lets it control the metadata of that PDP.
+
+## How PermDock uses it
+
+```ts
+import { federationTrust, remotePdp } from "permdock/pdp";
+
+const trust = federationTrust({
+  trustAnchors: {
+    "https://federation.example.org": anchorKeys, // a JWKS from the operator
+  },
+  entityType: "authzen_pdp", // the name your federation uses
+});
+
+const provider = remotePdp({ url: "https://pdp.hospital.example", trust });
+```
+
+- **Create `trust` once and share it.** It keeps each chain until the first `exp` in the chain, and never longer than a day. A failed resolution is tried again after 10 seconds.
+- **`url` is the Entity Identifier**, spelled exactly as in `sub`. The resolved metadata must also name it as `policy_decision_point`.
+- **`entityType` has no default.** No specification registers an Entity Type Identifier for an AuthZEN PDP, so the federation picks one and you configure the same.
+- **The well-known AuthZEN document is not read.** The endpoints come from the resolved metadata. The [origin rule](/docs/adapters/pdp#what-it-validates) still applies: list another origin in `endpointOrigins`.
+- **Without a valid chain every delegated check is denied** with `pdp-unavailable`, and nothing is sent to the PDP.
+
+The PDP publishes this in its Entity Configuration, signed with its federation key:
+
+```json
+{
+  "iss": "https://pdp.hospital.example",
+  "sub": "https://pdp.hospital.example",
+  "iat": 1765756800,
+  "exp": 1765843200,
+  "jwks": { "keys": [{ "kty": "EC", "kid": "k1", "...": "..." }] },
+  "authority_hints": ["https://federation.example.org"],
+  "metadata": {
+    "authzen_pdp": {
+      "policy_decision_point": "https://pdp.hospital.example",
+      "access_evaluation_endpoint": "https://pdp.hospital.example/access/v1/evaluation"
+    }
+  }
+}
+```
+
+### What is checked
+
+| Step               | Rule                                                                                                                                                     |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Statement          | `typ: entity-statement+jwt`, a `kid` that names one key, `iat` and `exp`, no unknown `crit`, no claim of the other kind of statement, no `null` metadata |
+| Signature          | Every statement is signed by a key the next one lists, and the Trust Anchor's by a key you configured. `ES256`, `PS256`, `RS256` or `Ed25519`            |
+| Constraints        | `max_path_length`, `naming_constraints` and `allowed_entity_types` of every superior                                                                     |
+| Metadata           | The values of the immediate superior, then the merged `metadata_policy` with the seven standard operators                                                |
+| Critical operators | Any name in `metadata_policy_crit` outside the standard seven makes the chain invalid                                                                    |
+
+A resolution reads at most 32 documents, 8 hints per entity and 6 levels, within 5 seconds (`timeout`). Only `https` addresses are requested and redirects are not followed. The addresses come from the entities themselves, so give `fetch` an outbound proxy or an allow list when your server can reach private hosts.
+
+## Not supported
+
+- Trust marks. Their presence or absence changes nothing.
+- The resolve endpoint of another party, the `trust_chain` header, and client registration.
+- Publishing an Entity Configuration. A PDP on PermDock signs and serves its own.
+- `ES384`, `ES512` and the larger RSA algorithms. A chain that uses one is invalid.
+- `private_key_jwt` or other authentication at the PDP from federation keys. Use `auth`.
+
+## Mapping table
+
+| OpenID Federation            | PermDock                               |
+| ---------------------------- | -------------------------------------- |
+| Entity Identifier of the PDP | `remotePdp({ url })`                   |
+| Trust Anchor                 | `trustAnchors`                         |
+| Entity Type Identifier       | `entityType`                           |
+| Resolved Metadata            | The AuthZEN endpoints `remotePdp` uses |
+| Chain expiration             | When the chain is resolved again       |
+| No trust chain               | `denied` with `pdp-unavailable`        |
+
+## Why
+
+The keys of a Trust Anchor come from options and are never fetched on first use, because whoever answers that first request would decide whom you trust. A chain is an addition to the address rules of `remotePdp`, not a replacement: an evaluation carries the memberships of a user, so a federation member still cannot send it to an origin you did not name.
+
+## Sources
+
+- [OpenID Federation 1.1](https://openid.net/specs/openid-federation-1_1.html), Final, 5 May 2026. The metadata policy example of section 6.1.5 runs in `tests/standards/openid-federation.test.ts`.
+- [AuthZEN Authorization API 1.0](https://openid.net/specs/authorization-api-1_0.html), section 9, for the metadata of a PDP.

@@ -112,7 +112,7 @@ An RP that receives an ID token after the code exchange, such as an identity gat
 
 ### What PermDock does not do
 
-It does not run the authorization code flow, exchange codes, refresh tokens, manage the RP session, or implement Federation trust-chain resolution; Federation stays a deployment concern, including for `permdock/pdp`. `discovery` takes one issuer: a deployment that trusts several issuers builds one resolver per issuer. Those are the provider SDK's or the OAuth client library's job; PermDock consumes their result. It does not support the Implicit Flow's `id_token` in a fragment as authorization material.
+It does not run the authorization code flow, exchange codes, refresh tokens, manage the RP session, or register clients through a federation. [OpenID Federation](/docs/standards/openid-federation) is used for a remote PDP only. `discovery` takes one issuer: a deployment that trusts several issuers builds one resolver per issuer. Those are the provider SDK's or the OAuth client library's job; PermDock consumes their result. It does not support the Implicit Flow's `id_token` in a fragment as authorization material.
 
 ## Mapping table
 
@@ -131,7 +131,7 @@ It does not run the authorization code flow, exchange codes, refresh tokens, man
 | `sid`                              | `subject.session`; the join key for logout and CAEP events                                                                  |
 | Back-Channel Logout `logout_token` | Revocation input to `permdock/ssf`                                                                                          |
 | Public vs pairwise `sub`           | Documented on the provider page; grants and audit key on `issuer` + `id` either way, with no sector marker on the principal |
-| Federation entity statements       | Tracking: candidate trust mechanism for `permdock/pdp`                                                                      |
+| Federation entity statements       | `federationTrust` in `permdock/pdp`, for a remote PDP ([OpenID Federation](/docs/standards/openid-federation))              |
 
 ## Sources
 
