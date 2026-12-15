@@ -10,6 +10,7 @@ import { setupSql } from "../fixtures/row-hot-path/policy.ts";
 import { defined } from "../src/support/defined.ts";
 import { startPostgres } from "../src/support/postgres.ts";
 import { jwtClaims, rlsGenerate } from "../src/support/rls.ts";
+import { timing } from "./timing.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, "../fixtures/row-hot-path-custom");
@@ -131,7 +132,9 @@ describe("custom roles beside 4,000,000 stored grants", () => {
       ["permdock.custom_role_compiled", "0"],
     ]);
     process.stdout.write(`PLAN-4M probe execution_ms=${String(time)}\n`);
-    expect(time).toBeLessThan(250);
+    timing("PLAN-4M probe", () => {
+      expect(time).toBeLessThan(250);
+    });
     const rows = await target.as(
       { role: "authenticated", settings: jwtClaims(USER) },
       async () =>
@@ -152,7 +155,9 @@ describe("custom roles beside 4,000,000 stored grants", () => {
     );
     const elapsed = performance.now() - started;
     process.stdout.write(`PLAN-4M save execution_ms=${elapsed.toFixed(1)}\n`);
-    expect(elapsed).toBeLessThan(250);
+    timing("PLAN-4M save", () => {
+      expect(elapsed).toBeLessThan(250);
+    });
     const compiled = await admin.query<{ n: string }>(
       "select count(*)::text as n from permdock.custom_role_compiled where tenant_id = 'org-001' and role = 'crew'",
     );

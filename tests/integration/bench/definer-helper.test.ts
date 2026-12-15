@@ -11,6 +11,7 @@ import type { Postgres } from "../src/support/postgres.ts";
 import { run } from "../src/support/cli-run.ts";
 import { defined } from "../src/support/defined.ts";
 import { startPostgres } from "../src/support/postgres.ts";
+import { timing } from "./timing.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, "../fixtures/supabase-rbac");
@@ -240,7 +241,13 @@ describe("a per-row security definer helper against permitted_<scope>_ids", () =
     await annotate(
       `definer-bench: Postgres ${version.rows[0]?.server_version ?? "?"}, ${String(ROWS)} rows, ${String(TENANTS)} tenants, median of ${String(RUNS)}: per-row has_permission ${defined(definer).medianMs.toFixed(2)} ms, permitted_tenant_ids database ${defined(database).medianMs.toFixed(2)} ms, jwt ${defined(jwt).medianMs.toFixed(2)} ms`,
     );
-    expect(defined(database).medianMs).toBeLessThan(defined(definer).medianMs);
-    expect(defined(jwt).medianMs).toBeLessThan(defined(definer).medianMs);
+    timing("definer-bench database against per-row", () => {
+      expect(defined(database).medianMs).toBeLessThan(
+        defined(definer).medianMs,
+      );
+    });
+    timing("definer-bench jwt against per-row", () => {
+      expect(defined(jwt).medianMs).toBeLessThan(defined(definer).medianMs);
+    });
   });
 });

@@ -390,22 +390,20 @@ describe("the hook on a token refresh and for an OAuth client", () => {
     await target().admin.query("analyze");
     const issued = await mint({ method: "password" });
     const runs = 100;
-    const time = async (method: string, claims: Claims): Promise<number> => {
-      const started = performance.now();
+    const mintRuns = async (method: string, claims: Claims): Promise<void> => {
       for (let run = 0; run < runs; run += 1) {
         await mint({ method, claims });
       }
-      return (performance.now() - started) / runs;
     };
     const incoming = { ...baseClaims(), ...issued };
     const readsBefore = await calls();
-    const fast = await time("token_refresh", incoming);
+    await mintRuns("token_refresh", incoming);
     const fastReads = (await calls()) - readsBefore;
     const fullBefore = await calls();
-    const full = await time("password", incoming);
+    await mintRuns("password", incoming);
     const fullReads = (await calls()) - fullBefore;
     process.stdout.write(
-      `HOOK-REFRESH runs=${String(runs)} fast_ms=${fast.toFixed(2)} full_ms=${full.toFixed(2)} fast_memberships_for_calls=${String(fastReads)} full_memberships_for_calls=${String(fullReads)}\n`,
+      `HOOK-REFRESH runs=${String(runs)} fast_memberships_for_calls=${String(fastReads)} full_memberships_for_calls=${String(fullReads)}\n`,
     );
     expect(fastReads).toBe(0);
     expect(fullReads).toBe(runs);
