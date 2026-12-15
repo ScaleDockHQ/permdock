@@ -16,7 +16,7 @@ A line-level suppression would repeat the same comment about 40 times.
 
 ## Decision
 
-`scripts/next-baseline.ts` keeps one block comment on line 1, `/* oxlint-disable … -- one-off measurement driver over untyped agent-browser JSON */`. No other file in the repository has a file-level suppression of an oxlint rule. Generated files (`routeTree.gen.ts`, the Prisma client) carry their own `eslint-disable` headers.
+`scripts/next-baseline.ts` keeps one block comment on line 1, `/* oxlint-disable … -- one-off measurement driver over untyped agent-browser JSON */`. Other measurement drivers under `scripts/` carry a block comment of their own with a reason. Generated files (`routeTree.gen.ts`, the Prisma client) carry their own `eslint-disable` headers.
 
 ## Consequences
 
