@@ -4,6 +4,7 @@ import type { DpopProofResult } from "./types.ts";
 
 import { bytesToBase64Url, sha256 } from "../core/sha256.ts";
 import { decodeHeader } from "./header.ts";
+import { PRIVATE_MEMBERS } from "./jwk.ts";
 import { loadJose } from "./load-jose.ts";
 
 const DPOP_WINDOW_SECONDS = 60;
@@ -15,7 +16,6 @@ const PROOF_ALGS: ReadonlySet<string> = new Set([
   "EdDSA",
   "RS256",
 ]);
-const PRIVATE_MEMBERS = ["d", "p", "q", "dp", "dq", "qi", "k"] as const;
 
 function headerOf(request: Request): string | null {
   return request.headers.get("DPoP") ?? request.headers.get("dpop");

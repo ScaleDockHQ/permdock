@@ -24,6 +24,7 @@ import {
 } from "./config.ts";
 import { decryptWithKeys } from "./decrypt.ts";
 import { decodeHeader, isJwe, normalizeTyp, unknownCrit } from "./header.ts";
+import { keyFitsAlgorithm } from "./jwk.ts";
 import { loadJose } from "./load-jose.ts";
 import { tokenMemo } from "./memo.ts";
 
@@ -41,6 +42,12 @@ function algorithmAllowed(
       key?.["kty"] === "OKP" &&
       key["crv"] === "Ed25519"
     );
+  }
+  if (
+    key !== undefined &&
+    (!keyFitsAlgorithm(key, alg) || (key["kty"] === "AKP" && "priv" in key))
+  ) {
+    return false;
   }
   // SAFETY: includes() only compares values; a header alg outside JwtAlgorithm is not found.
   return allowed.includes(alg as JwtAlgorithm);
