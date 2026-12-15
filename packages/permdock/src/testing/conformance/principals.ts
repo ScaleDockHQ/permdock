@@ -95,6 +95,7 @@ export function testPrincipalSource(
 
   if (options.identities !== undefined && options.identities.length > 0) {
     const identities = options.identities;
+
     it("resolves linked identities and nothing else", async () => {
       for (const entry of identities) {
         const found = await loadPrincipalByIdentity(source, entry.identity);

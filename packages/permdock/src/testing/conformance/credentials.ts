@@ -370,6 +370,7 @@ export function testCredentialVerifier(
 
   if (options.revoke !== undefined) {
     const revoke = options.revoke;
+
     it("stops verifying a revoked key", async () => {
       const key = await live();
       await revoke();

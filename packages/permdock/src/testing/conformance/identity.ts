@@ -90,6 +90,7 @@ export function testMembershipSource(
       }
     }
   });
+
   if (source.list !== undefined) {
     it("lists every member of an instance it returns a membership for", async () => {
       for (const principal of options.principals) {
@@ -219,6 +220,7 @@ export function testCustomRoleSource(
       }
     }
   });
+
   const every = options.every;
   if (every !== undefined) {
     it("returns every custom role of the tenant, held or not", async () => {

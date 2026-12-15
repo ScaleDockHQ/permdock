@@ -46,8 +46,10 @@ export function testQualifierSource(
       await source.known({ resource: options.resource, ...tenant, values: [] }),
     ).toStrictEqual([]);
   });
+
   if (options.otherTenant !== undefined) {
     const other = options.otherTenant;
+
     it("keeps one tenant's values from another", async () => {
       expect(
         await source.known({
