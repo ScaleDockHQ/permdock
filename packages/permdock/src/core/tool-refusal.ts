@@ -2,11 +2,16 @@ import type { Decision } from "./decision.ts";
 import type { Permission } from "./permission-types.ts";
 
 import { describe } from "./describe.ts";
+import { problemDetails } from "./problem-details.ts";
 import { wireDenials } from "./wire-denial.ts";
 
 export type ResourceRef = { readonly type: string; readonly id?: string };
 
-/** The text a model reads and the `structuredContent` an MCP client parses. */
+/**
+ * The text a model reads and the `structuredContent` an MCP client parses: the
+ * RFC 9457 Problem Details an HTTP adapter sends for the same decision, with
+ * the decision as extension members.
+ */
 export type ToolRefusal = {
   readonly text: string;
   readonly structured: Readonly<Record<string, unknown>>;
@@ -27,12 +32,15 @@ export function deniedToolRefusal(
   return {
     text: `Denied: ${target}.${maybe}`,
     structured: {
+      ...problemDetails({
+        decision,
+        detail: describe(decision).detail,
+        permission: permission.key,
+      }),
       outcome: "denied",
-      permission: permission.key,
       resource,
       denials: wireDenials(decision.denials),
       alternatives,
-      detail: describe(decision).detail,
     },
   };
 }
@@ -42,13 +50,17 @@ export function approvalToolRefusal(
   permission: Permission,
   resource: ResourceRef,
 ): ToolRefusal {
+  const { detail } = describe(decision);
   return {
-    text: describe(decision).detail,
+    text: detail,
     structured: {
+      ...problemDetails({
+        decision,
+        detail,
+        permission: permission.key,
+        resource,
+      }),
       outcome: "approval-required",
-      permission: permission.key,
-      resource,
-      token: decision.token,
     },
   };
 }

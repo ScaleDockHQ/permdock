@@ -10,6 +10,7 @@ import { approverLeaves } from "../core/approvers.ts";
 import { compact, isRecord } from "../core/compact.ts";
 import { describe } from "../core/describe.ts";
 import { principalDisplay } from "../core/principal-display.ts";
+import { problemType, statusProblem } from "../core/problem-types.ts";
 import { resourceRef } from "../core/resource-ref.ts";
 import {
   approvalToolRefusal,
@@ -124,14 +125,27 @@ export function approvalRefusal(
   );
 }
 
+/**
+ * A refusal without a decision: `/denied` with 403, or the plain 401 of a token
+ * that was not accepted.
+ */
 export function plainRefusal(
   permission: Permission,
   text: string,
   extra: Readonly<Record<string, unknown>>,
+  status: 401 | 403 = 403,
 ): Refusal {
   return {
     text,
     structured: {
+      ...(status === 401
+        ? statusProblem(status, text)
+        : {
+            type: problemType("denied"),
+            title: "Permission denied",
+            status,
+            detail: text,
+          }),
       outcome: "denied",
       permission: permission.key,
       resource: { type: permission.resource },

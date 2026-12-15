@@ -491,7 +491,7 @@ Validation failures are reported as `isError: true` results with the issue list,
 
 ## How denials surface
 
-A denied call returns an MCP tool result with `isError: true`, a plain-language `content` entry and a `structuredContent` object carrying the [Decision](/docs/concepts/decisions):
+A denied call returns an MCP tool result with `isError: true`, a plain-language `content` entry and a `structuredContent` object: the [Problem Details](/docs/standards/problem-details) an HTTP adapter sends for the same decision, with the [Decision](/docs/concepts/decisions) as extension members:
 
 ```json
 {
@@ -503,15 +503,20 @@ A denied call returns an MCP tool result with `isError: true`, a plain-language 
     }
   ],
   "structuredContent": {
+    "type": "https://permdock.com/problems/denied",
+    "title": "Permission denied",
+    "status": 403,
+    "detail": "condition",
     "outcome": "denied",
     "permission": "post.delete",
     "resource": { "type": "post", "id": "post_42" },
-    "denials": [{ "role": "member", "reason": "not-author" }],
+    "denials": [{ "role": "member", "reason": "condition" }],
     "alternatives": ["post.read", "post.update"]
   }
 }
 ```
 
+- `type`, `title` and `status` are those of the HTTP response: `/denied` with 403, `/approval-required` with 403, `/step-up-required` with 401, `/not-entitled`, `/rate-limited`, or `about:blank` with 401 for an anonymous caller or a token this server does not accept. `status` describes the problem; the MCP response itself stays a successful HTTP response.
 - Missing scope is not a denial: it is a `403 insufficient_scope` step-up challenge at the HTTP layer, so the client can obtain more authority and retry. Where the SDK's challenge does not apply (a transport without HTTP), the refusal carries `error: 'insufficient_scope'`, the needed `scope`, `resource_metadata` and the equivalent `www_authenticate` value.
 - `insufficient-user-authentication` carries `error: 'insufficient_user_authentication'`, `acr_values`, `max_age` and `www_authenticate` (RFC 9470), and becomes a URL elicitation when `stepUp` is set.
 - `approval-required` parks a pending request in the `store`. When `approval.at` is set and the client declares URL elicitation, the call answers with a multi-round-trip `input_required` result: one URL-mode `elicitation/create` request pointing at `at?token=…`, and the approval token as `requestState`. Its message is `approval.hint`, or the approval text; with a `principals` source that has `display`, the text names each `user()` approver by its display name beside the id. The client shows the URL, the reviewer approves, and the client retries with the same `requestState`, which resumes the call. Otherwise it returns `isError: true` with `structuredContent: { outcome: 'approval-required', token, … }`. A reviewer resolves it through [`approvalsHandler`](/docs/adapters/approvals) or `resolveApproval`. The client retries the same call, optionally with the token under `_meta["dev.permdock/approval"]` (`APPROVAL_META_KEY`); without it the adapter recomputes the token, which binds permission, resource id, principal, actor and arguments, and finds the record in the store. The approval is consumed on the first run, so a replay is refused with `approval-consumed`, and a token for different arguments or another caller never matches. A token in the tool arguments is ignored. See [approvals](/docs/security/approvals).
@@ -546,6 +551,6 @@ This is a recipe, not a package: PermDock composes with the bridge through the e
 - [MCP Apps](/docs/standards/mcp-apps): `ui://` views and app-only tools.
 - [OAuth agent delegation](/docs/standards/oauth-agent-delegation): RFC 9396 `authorization_details`, RFC 8693 token exchange, delegation chains.
 - [Approvals](/docs/security/approvals): `approval: 'human'`, replay-safe tokens.
-- [Problem Details](/docs/standards/problem-details): shared vocabulary for the `structuredContent` refusal body.
+- [Problem Details](/docs/standards/problem-details): the members of the `structuredContent` refusal body.
 - [OWASP Agentic Top 10](/docs/security/owasp-agentic): ASI02 Tool Misuse, ASI03 Identity and Privilege Abuse.
 - [OpenAPI](/docs/standards/openapi) and the [ecosystem index](/docs/research/ecosystem-index): `x-permdock-permissions` as the binding for generated MCP servers.

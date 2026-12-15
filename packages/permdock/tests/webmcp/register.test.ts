@@ -425,6 +425,11 @@ describe("register", () => {
       });
       const result = await toolOf(tools, "post_read").execute(input);
       expect(result.structuredContent).toStrictEqual({
+        type: "https://permdock.com/problems/approval-required",
+        title: "Approval required",
+        status: 403,
+        detail: result.content[0]?.text,
+        reason: approval.reason,
         outcome: "approval-required",
         permission: "post.read",
         resource: ref,
