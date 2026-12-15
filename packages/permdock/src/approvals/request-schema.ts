@@ -70,6 +70,12 @@ export const APPROVAL_REQUEST_SCHEMA: JsonSchemaNode = {
       description:
         "The approvalFingerprint the request was opened under; a resume under another one is refused.",
     },
+    evidence: {
+      type: "array",
+      items: { $ref: "#/$defs/paymentEvidence" },
+      description:
+        "What the payer signed for the payment, compared with the server's own terms when the request opened. Never read by a decision and never an approval.",
+    },
     x: {
       type: "object",
       description:
@@ -77,6 +83,28 @@ export const APPROVAL_REQUEST_SCHEMA: JsonSchemaNode = {
     },
   },
   $defs: {
+    paymentEvidence: {
+      type: "object",
+      required: [
+        "protocol",
+        "digest",
+        "amount",
+        "currency",
+        "payee",
+        "checkedAt",
+      ],
+      properties: {
+        protocol: { enum: ["ap2", "acp", "x402"] },
+        digest: { type: "string", pattern: "^sha-256:[A-Za-z0-9_-]{43}$" },
+        amount: { type: "string", pattern: "^[0-9]+$" },
+        currency: { type: "string", minLength: 1 },
+        payee: { type: "string", minLength: 1 },
+        network: { type: "string" },
+        reference: { type: "string" },
+        expiresAt: { $ref: "#/$defs/instant" },
+        checkedAt: { $ref: "#/$defs/instant" },
+      },
+    },
     instant: { type: "string", format: "date-time", pattern: INSTANT },
     subject: {
       type: "object",

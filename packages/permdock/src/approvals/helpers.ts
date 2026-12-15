@@ -6,6 +6,7 @@ import type { Delegation, Membership, Subject } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
 import type { ApproverDirectory } from "./directory.ts";
 import type { ApprovalsHandlerOptions } from "./handler.ts";
+import type { PaymentEvidence } from "./payment-evidence.ts";
 import type { ApproverRelationsOptions } from "./relations.ts";
 import type {
   ApprovalApprovers,
@@ -119,6 +120,8 @@ export async function requestApproval(
     readonly ttl?: number;
     readonly now?: Instant;
     readonly detail?: string;
+    /** What the payer signed, from `paymentEvidence`; it approves nothing. */
+    readonly evidence?: readonly PaymentEvidence[];
     /** The application's own data for the request; plain JSON, checked here. */
     readonly x?: AppData;
   },
@@ -161,6 +164,7 @@ export async function requestApproval(
       expiresAt: isoAt(now.getTime() + ttl * 1000),
       status: "pending",
       fingerprint: decision.fingerprint,
+      evidence: meta.evidence,
       x: meta.x,
     }),
   );
@@ -385,6 +389,8 @@ export async function resumeDecision(input: {
    * it.
    */
   readonly ttl?: number;
+  /** Recorded on a request this call opens; it approves nothing. */
+  readonly evidence?: readonly PaymentEvidence[];
 }): Promise<Decision> {
   const { decision, store, token } = input;
   if (decision.outcome !== "approval-required") {
@@ -413,6 +419,7 @@ export async function resumeDecision(input: {
           subject: input.subject,
           adapter: input.adapter,
           ttl: input.ttl,
+          evidence: input.evidence,
         }),
       );
     }

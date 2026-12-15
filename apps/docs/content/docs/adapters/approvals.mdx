@@ -686,6 +686,46 @@ await resolveCibaApproval(
 - `binding_message` is shown on both devices. The default is `Approve`, the permission and the resource id, cut to 64 characters of printable ASCII. A `bindingMessage` of your own comes from the stored request, never from model output.
 - `ciba` stands for the provider's client. Auth0, Okta, Ping and Keycloak implement CIBA; check that the provider's CIBA client may use the mode the backend expects.
 
+## Payment evidence
+
+An agent that pays can show what the payer signed: an AP2 v0.2 payment mandate, a delegated payment token of the Agentic Commerce Protocol (2026-04-17), or an x402 v2 payment. `paymentEvidence` compares it with the payment your server is about to make, and the result goes on the approval request, where the approver and the audit trail can see it.
+
+```ts
+import { paymentEvidence, resumeDecision } from "permdock/approvals";
+
+// Verified first: by your AP2 verifier, your payment provider or your x402 facilitator.
+const checked = paymentEvidence(
+  { protocol: "ap2", mandate: verifiedMandateClaims },
+  {
+    amount: order.totalMinor, // 19900
+    currency: order.currency, // 'EUR'
+    payee: "merchant_1",
+    reference: order.checkoutHash, // transaction_id
+  },
+);
+if (!checked.ok) {
+  return refuse(checked.reason); // 'amount-not-covered', 'payee-mismatch', …
+}
+
+const decision = await resumeDecision({
+  decision: permdock.decide(permissions.payment.send, order),
+  permission: permissions.payment.send,
+  resource: { type: "payment", id: order.id },
+  subject: permdock.subject,
+  store,
+  adapter: "server",
+  token,
+  evidence: [checked.evidence],
+});
+```
+
+- **Evidence is not an approval.** No decision reads it. The payment still needs its grant, and a grant with `approval` still needs its approver.
+- **Verify the signature first.** `paymentEvidence` reads terms and trusts what you pass. Never give it a mandate, an allowance or a payload that came from the agent unchecked.
+- **The terms come from your own row.** The amount is a whole number in minor units, or in atomic units for x402. An AP2 mandate and an x402 `exact` payment must match it exactly. An ACP allowance and an x402 `upto` payment are a ceiling.
+- **`reference` ties it to one checkout**: the AP2 `transaction_id`, the ACP `checkout_session_id` or the x402 `resource.url`. An x402 payload may leave the resource out, and then the evidence has no `reference`.
+- **No credential is stored.** The evidence holds the terms and a digest of what was checked. Whoever reads the approval cannot spend it.
+- **Refusals**: `malformed`, `unsupported`, `expired`, `amount-not-covered`, `currency-mismatch`, `payee-mismatch`, `network-mismatch` and `reference-mismatch`. An open AP2 mandate is `unsupported`, because it names no payment yet.
+
 ## Delegation
 
 A delegate may approve whatever the delegator could approve, inside a time window. PermDock records the approval as the delegate's, acting for the delegator. There is one hop: a delegate's own delegations are never followed.

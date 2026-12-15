@@ -255,6 +255,7 @@
     "pageApprovals",
     "parseApprovalDelegation",
     "parseApprovalRequest",
+    "paymentEvidence",
     "readApprovalHeader",
     "requestApproval",
     "resolveApproval",

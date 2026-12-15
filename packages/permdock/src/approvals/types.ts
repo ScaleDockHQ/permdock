@@ -11,6 +11,7 @@ import type { Approver } from "../core/policy.ts";
 import type { Membership, Subject } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
 import type { WireDelegation } from "../core/wire-delegation.ts";
+import type { PaymentEvidence } from "./payment-evidence.ts";
 
 import { durationOf } from "../core/time.ts";
 
@@ -155,6 +156,12 @@ export type ApprovalRequest = {
    * with `approval-fingerprint-mismatch`.
    */
   readonly fingerprint?: string;
+  /**
+   * What the payer signed for the payment this request is about, from
+   * `paymentEvidence`. Shown to the approver and kept for audit; never read by
+   * a decision and never an approval.
+   */
+  readonly evidence?: readonly PaymentEvidence[];
   /**
    * The application's own data, set when the request opens; plain JSON, never
    * read by a decision.
