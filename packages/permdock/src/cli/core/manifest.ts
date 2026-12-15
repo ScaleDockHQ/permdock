@@ -616,6 +616,35 @@ export const SECTIONS: readonly Section[] = [
           }),
         ],
       ),
+      group(
+        "cedar",
+        "Export the catalog as a Cedar schema, or compare Cedar policies with the policy",
+        "cedar",
+        [
+          leaf("schema", "Write the Cedar schema of the permissions", {
+            examples: [
+              "permdock cedar schema --out schema.cedarschema.json",
+              "permdock cedar schema --out schema.cedarschema.json --check",
+            ],
+            docs: "cedar",
+            effects: ["files"],
+            config: true,
+            load: async () => (await import("../commands/cedar.ts")).schema,
+          }),
+          leaf(
+            "check",
+            "Fail on a Cedar policy that permits what PermDock denies",
+            {
+              examples: ["permdock cedar check --cedar policies.json"],
+              docs: "cedar",
+              effects: [],
+              config: true,
+              findings: true,
+              load: async () => (await import("../commands/cedar.ts")).check,
+            },
+          ),
+        ],
+      ),
       leaf(
         "scan",
         "List authorization checks written without PermDock, to adopt it in an existing app",

@@ -1,0 +1,18 @@
+permdock cedar check: Fail on a Cedar policy that permits what PermDock denies
+
+Usage  permdock cedar check [flags]
+
+Flags
+  --cedar <policies.json>    Cedar policy set in the JSON format
+  --policy <module>          Module exporting the policy (default policy in the config)
+  --namespace <name>         Cedar namespace of the schema (default none)
+  --fail-on <error|warning>  Lowest finding severity that exits 1 (default error)
+
+Global flags
+  --cwd --config --json --format --yes --effects-digest --agent --debug --color --help; see permdock --help
+
+Examples
+  permdock cedar check --cedar policies.json
+
+Side effects  none: reads only
+Docs  https://permdock.com/docs/cli/cedar
