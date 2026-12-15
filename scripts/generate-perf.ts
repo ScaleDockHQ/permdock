@@ -14,6 +14,7 @@ import { SCALE, writeScaleProject } from "./scale-fixture.ts";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const BIN = join(ROOT, "packages", "permdock", "dist", "cli", "bin.js");
+const USAGE_PRELOAD = join(ROOT, "scripts", "generate-perf-usage.mjs");
 const BUDGET = join(ROOT, "scripts", "generate-perf.json");
 const FIXTURES = join(ROOT, "tests", "integration", "fixtures");
 /**
@@ -41,9 +42,9 @@ const FIXTURE_RUNS = [
 interface Sample {
   /** Wall-clock milliseconds. */
   readonly ms: number;
-  /** Peak resident set, kilobytes, from `/usr/bin/time`. */
+  /** Peak resident set, kilobytes, from `process.resourceUsage()`. */
   readonly rssKb: number;
-  /** User plus system CPU milliseconds, from `/usr/bin/time`. */
+  /** User plus system CPU milliseconds, from `process.resourceUsage()`. */
   readonly cpuMs?: number;
 }
 
@@ -99,62 +100,29 @@ function readBudget(): Budget {
   return JSON.parse(readFileSync(BUDGET, "utf8")) as Budget;
 }
 
-/** macOS `time -l` reports bytes; GNU `time -v` reports kilobytes. */
-function peakRssKb(report: string): number {
-  const darwin = /^\s*(\d+)\s+maximum resident set size/mu.exec(report);
-  if (darwin?.[1] !== undefined) {
-    return Math.round(Number(darwin[1]) / 1024);
-  }
-  const gnu = /Maximum resident set size \(kbytes\):\s*(\d+)/u.exec(report);
-  if (gnu?.[1] !== undefined) {
-    return Number(gnu[1]);
-  }
-  throw new Error("time printed no peak resident set size");
-}
-
-/** User plus system CPU from macOS `time -l` or GNU `time -v`, in ms. */
-function cpuMs(report: string): number {
-  const darwin = /^\s*[\d.]+\s+real\s+([\d.]+)\s+user\s+([\d.]+)\s+sys/mu.exec(
-    report,
-  );
-  if (darwin?.[1] !== undefined && darwin[2] !== undefined) {
-    return Math.round((Number(darwin[1]) + Number(darwin[2])) * 1000);
-  }
-  const user = /User time \(seconds\):\s*([\d.]+)/u.exec(report)?.[1];
-  const system = /System time \(seconds\):\s*([\d.]+)/u.exec(report)?.[1];
-  if (user !== undefined && system !== undefined) {
-    return Math.round((Number(user) + Number(system)) * 1000);
-  }
-  throw new Error("time printed no CPU time");
-}
-
-function timeCommand(): {
-  readonly bin: string;
-  readonly prefix: readonly string[];
-} {
-  if (process.platform === "darwin") {
-    return { bin: "/usr/bin/time", prefix: ["-l"] };
-  }
-  if (process.platform === "linux") {
-    return { bin: "/usr/bin/time", prefix: ["-v"] };
-  }
-  throw new Error(
-    `generate:perf has no peak-RSS probe for ${process.platform}`,
-  );
-}
-
+/**
+ * Runs one `permdock` call with `generate-perf-usage.mjs` preloaded, which
+ * writes the child's own `process.resourceUsage()` to descriptor 3 when it
+ * exits. `maxRSS` is kilobytes on every platform (libuv converts macOS bytes),
+ * so a recording made with `time -l` stays comparable. Children the call
+ * starts, such as `git`, are not counted; the call runs none that matter.
+ */
 function measure(
   cwd: string,
   args: readonly string[],
   /** Exit codes that still count as a run; a doctor report may exit 1. */
   accept: readonly number[] = [0],
 ): Sample {
-  const time = timeCommand();
   const start = performance.now();
   const result = spawnSync(
-    time.bin,
-    [...time.prefix, process.execPath, BIN, ...args],
-    { cwd, encoding: "utf8", env: { ...process.env, PERMDOCK_AGENT: "no" } },
+    process.execPath,
+    ["--import", USAGE_PRELOAD, BIN, ...args],
+    {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, PERMDOCK_AGENT: "no" },
+      stdio: ["ignore", "pipe", "pipe", "pipe"],
+    },
   );
   const ms = Math.round(performance.now() - start);
   const code = result.status ?? 1;
@@ -163,7 +131,17 @@ function measure(
       `permdock ${args.join(" ")} exited ${code}\n${result.stderr}`,
     );
   }
-  return { ms, rssKb: peakRssKb(result.stderr), cpuMs: cpuMs(result.stderr) };
+  // SAFETY: the preload writes this shape to descriptor 3
+  const usage = JSON.parse(String(result.output[3])) as {
+    readonly maxRSS: number;
+    readonly userCPUTime: number;
+    readonly systemCPUTime: number;
+  };
+  return {
+    ms,
+    rssKb: usage.maxRSS,
+    cpuMs: Math.round((usage.userCPUTime + usage.systemCPUTime) / 1000),
+  };
 }
 
 function prepare(dir: string): string {

@@ -475,7 +475,10 @@ export function evaluateSnapshot(
     tracer?.allows.push(matchedOf(grant));
     allows.push(grant);
   }
-  const [matched] = allows;
+  // Allows OR together: one that grants outright wins over one that asks for
+  // approval, whatever their order, as on the server.
+  const matched =
+    allows.find((allow) => !requiresApproval(allow.approval)) ?? allows[0];
   if (matched === undefined) {
     for (const entry of snapshot.notEntitled ?? []) {
       if (entry.permission === permission.key) {

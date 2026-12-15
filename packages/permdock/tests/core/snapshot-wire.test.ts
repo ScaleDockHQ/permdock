@@ -1,6 +1,5 @@
 import {
   array,
-  assert,
   boolean,
   constant,
   constantFrom,
@@ -35,6 +34,7 @@ import {
 } from "../../src/index.ts";
 import { acceptStored } from "../../src/react-native/storage.ts";
 import v1 from "../fixtures/snapshot-v1.json" with { type: "json" };
+import { assertProperty } from "../support/property.ts";
 
 const permissions = definePermissions({
   doc: resource({
@@ -127,7 +127,7 @@ function canonHeader(value: {
 
 describe("snapshot wire", () => {
   it("decodes to the flat form the server evaluated", () => {
-    assert(
+    assertProperty(
       property(
         user,
         options,
@@ -149,7 +149,7 @@ describe("snapshot wire", () => {
           expect(canonHeader(read)).toBe(canonHeader(expanded));
         },
       ),
-      { numRuns: 200 },
+      200,
     );
   });
 

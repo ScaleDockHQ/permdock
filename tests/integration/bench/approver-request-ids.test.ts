@@ -25,13 +25,6 @@ const NOBODY = id(5);
 const USERS = { ADMIN, MEMBER, DELEGATE, PLATFORM, NOBODY };
 const STAFF = 60;
 const REQUESTS = 147;
-const RUNS = 7;
-/**
- * Rounds of the set-against-reference timing. Each round times both forms back
- * to back, in alternating order, so a slow stretch on a shared runner lands on
- * both; the minimum of each form over the rounds is compared.
- */
-const PAIRED_ROUNDS = 15;
 
 const ORG_A = id(0xb1);
 const ORG_B = id(0xb2);
@@ -230,66 +223,26 @@ describe("permdock_approver_request_ids", () => {
     await lite?.close();
   });
 
-  async function best(
-    user: string,
-    sql: string,
-  ): Promise<{ ms: number; ids: string[] }> {
+  async function idsOf(user: string, sql: string): Promise<{ ids: string[] }> {
     if (lite === undefined) {
       throw new Error("PermDock: PGlite did not start");
     }
     await lite.query("select set_config('request.jwt.claims', $1, false)", [
       JSON.stringify({ sub: user, role: "authenticated" }),
     ]);
-    let ms = Number.POSITIVE_INFINITY;
-    let ids: string[] = [];
-    for (let run = 0; run < RUNS; run += 1) {
-      const start = performance.now();
-      const result = await lite.query<{ id: string }>(sql);
-      ms = Math.min(ms, performance.now() - start);
-      ids = result.rows.map((row) => row.id);
-    }
-    return { ms, ids };
-  }
-
-  /** The fastest of `PAIRED_ROUNDS` interleaved runs of `set` and `reference`. */
-  async function paired(
-    user: string,
-    set: string,
-    reference: string,
-  ): Promise<{ set: number; reference: number }> {
-    if (lite === undefined) {
-      throw new Error("PermDock: PGlite did not start");
-    }
-    const db = lite;
-    await db.query("select set_config('request.jwt.claims', $1, false)", [
-      JSON.stringify({ sub: user, role: "authenticated" }),
-    ]);
-    const time = async (sql: string): Promise<number> => {
-      const start = performance.now();
-      await db.query(sql);
-      return performance.now() - start;
-    };
-    let fastestSet = Number.POSITIVE_INFINITY;
-    let fastestReference = Number.POSITIVE_INFINITY;
-    for (let round = 0; round < PAIRED_ROUNDS; round += 1) {
-      const setFirst = round % 2 === 0;
-      const first = await time(setFirst ? set : reference);
-      const second = await time(setFirst ? reference : set);
-      fastestSet = Math.min(fastestSet, setFirst ? first : second);
-      fastestReference = Math.min(fastestReference, setFirst ? second : first);
-    }
-    return { set: fastestSet, reference: fastestReference };
+    const result = await lite.query<{ id: string }>(sql);
+    return { ids: result.rows.map((row) => row.id) };
   }
 
   for (const [label, kinds, current] of SHAPES) {
     it(`answers as permdock_is_approver per request for every user (${label})`, async () => {
       const decided: Record<string, number> = {};
       for (const [name, user] of Object.entries(USERS)) {
-        const reference = await best(
+        const reference = await idsOf(
           user,
           perRequest(kinds, current)(REQUESTS),
         );
-        const set = await best(user, asSet(kinds, current)(REQUESTS));
+        const set = await idsOf(user, asSet(kinds, current)(REQUESTS));
         expect({ name, ids: set.ids }).toStrictEqual({
           name,
           ids: reference.ids,
@@ -312,12 +265,12 @@ describe("permdock_approver_request_ids", () => {
       `select * from permdock.permdock_approver_request_ids(${json([{ id: "r", kind: ".odd", tenant: null }])}, ${json(KIND_APPROVERS)}, true)`,
     );
     expect(anonymous.rows).toHaveLength(0);
-    const empty = await best(
+    const empty = await idsOf(
       ADMIN,
       "select * from permdock.permdock_approver_request_ids('[]'::jsonb, '{}'::jsonb, true) as t(id)",
     );
     expect(empty.ids).toHaveLength(0);
-    const scalar = await best(
+    const scalar = await idsOf(
       ADMIN,
       `select * from permdock.permdock_approver_request_ids('{"id": "r"}'::jsonb, ${json(KIND_APPROVERS)}) as t(id)`,
     );
@@ -343,26 +296,65 @@ describe("permdock_approver_request_ids", () => {
     expect(empty.rows).toHaveLength(0);
   });
 
-  it(`is faster for ${String(REQUESTS)} requests and costs about the same for one`, async () => {
+  /**
+   * How often a statement called each `permdock` function, counted by the
+   * server (`pg_stat_xact_user_functions`) as the difference around the
+   * statement, so the answer does not depend on how fast the machine is.
+   */
+  async function callsOf(
+    user: string,
+    sql: string,
+  ): Promise<Readonly<Record<string, number>>> {
+    if (lite === undefined) {
+      throw new Error("PermDock: PGlite did not start");
+    }
+    const db = lite;
+    await db.query("select set_config('request.jwt.claims', $1, false)", [
+      JSON.stringify({ sub: user, role: "authenticated" }),
+    ]);
+    const counts = async (): Promise<Record<string, number>> => {
+      const stats = await db.query<{ funcname: string; calls: string }>(
+        "select funcname, calls::text as calls from pg_stat_xact_user_functions where schemaname = 'permdock'",
+      );
+      return Object.fromEntries(
+        stats.rows.map((row) => [row.funcname, Number(row.calls)]),
+      );
+    };
+    await db.query("begin");
+    try {
+      await db.query("set local track_functions = 'all'");
+      const before = await counts();
+      await db.query(sql);
+      const after = await counts();
+      return Object.fromEntries(
+        Object.entries(after).map(([name, calls]) => [
+          name,
+          calls - (before[name] ?? 0),
+        ]),
+      );
+    } finally {
+      await db.query("rollback");
+    }
+  }
+
+  // The reference decides each request on its own: one `permdock_is_approver`
+  // call per request. The set form hands every request to one
+  // `permdock_approver_request_ids` call and never reaches the per-request
+  // function. The calls are exact, where the timing of a few milliseconds
+  // on a shared runner was not.
+  it(`decides ${String(REQUESTS)} requests in one set call and one request in one call`, async () => {
     const [, kinds, current] = SHAPES[0];
     for (const user of Object.values(USERS)) {
-      const many = await paired(
-        user,
-        asSet(kinds, current)(REQUESTS),
-        perRequest(kinds, current)(REQUESTS),
-      );
-      const one = await paired(
-        user,
-        asSet(kinds, current)(1),
-        perRequest(kinds, current)(1),
-      );
-      // Interleaved, the set form measured 3.15 to 7.61 times faster over 200
-      // samples on a loaded 18-core machine; two blocks of 7 runs dipped to
-      // 1.03 there, and to 1.98 on CI.
-      expect(many.set).toBeLessThan(many.reference / 2);
-      // One request: set at most 1.5 times the reference plus 0.5 ms; the
-      // largest excess over 1.5 times measured interleaved was 0.22 ms.
-      expect(one.set).toBeLessThan(one.reference * 1.5 + 0.5);
+      for (const count of [REQUESTS, 1]) {
+        const reference = await callsOf(
+          user,
+          perRequest(kinds, current)(count),
+        );
+        const set = await callsOf(user, asSet(kinds, current)(count));
+        expect(reference["permdock_is_approver"]).toBe(count);
+        expect(set["permdock_approver_request_ids"]).toBe(1);
+        expect(set["permdock_is_approver"] ?? 0).toBe(0);
+      }
     }
   });
 
@@ -435,8 +427,8 @@ describe("permdock_approver_request_ids", () => {
       const set = `select r.id from ${rows} r where r.id in (select m.id from ${fill(isApproverMany, { requests, scope: "'organization'" })} as m(id)) order by r.n`;
       let granted = 0;
       for (const [name, sub] of Object.entries(USERS)) {
-        const reference = await best(sub, perRow);
-        const many = await best(sub, set);
+        const reference = await idsOf(sub, perRow);
+        const many = await idsOf(sub, set);
         expect({ name, ids: many.ids }).toStrictEqual({
           name,
           ids: reference.ids,

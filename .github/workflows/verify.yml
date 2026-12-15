@@ -24,6 +24,8 @@ env:
   TURBO_CACHE: ${{ github.actor == 'dependabot[bot]' && 'local:rw' || 'local:,remote:rw' }}
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
   AFFECTED: ${{ inputs.affected && '--affected' || '' }}
+  # See ci.yml: a merge queue entry diffs against `main`.
+  TURBO_SCM_BASE: ${{ github.event_name == 'merge_group' && 'origin/main' || '' }}
 
 jobs:
   # One machine and one install for every cheap gate; Turbo runs the workspace tasks concurrently.
@@ -59,8 +61,8 @@ jobs:
           # Includes the public types under TypeScript 5.9, 6 (typecheck:compat) and 7 (tests/types).
           - name: Workspace tasks
             run: >-
-              pnpm exec turbo run lint typecheck typecheck:compat typecheck:tooling knip docs:drift openapi:check
-              gen:check doctor size check:publish audit:high $AFFECTED
+              pnpm exec turbo run lint typecheck typecheck:compat typecheck:tooling knip test:scripts docs:drift openapi:check
+              gen:check gen:check:database doctor size check:publish audit:high $AFFECTED
           - name: Format
             run: pnpm run format:check
           - name: Root lint

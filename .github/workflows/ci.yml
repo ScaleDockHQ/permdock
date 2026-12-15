@@ -7,6 +7,10 @@ on:
     branches: [main]
     # `labeled` re-runs a pull request when `ci:full` is added.
     types: [opened, synchronize, reopened, labeled, unlabeled]
+  # A merge queue builds each entry on `main` plus the entries ahead of it and runs the same
+  # checks, so the required `CI` check must run on this event too.
+  merge_group:
+    types: [checks_requested]
   schedule:
     - cron: "17 3 * * *"
 
@@ -14,6 +18,7 @@ permissions: {}
 
 concurrency:
   group: ci-${{ github.event_name }}-${{ github.ref }}
+  # A queue entry is never cancelled: a newer entry stacks on its result.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -22,6 +27,9 @@ env:
   # signature key that turbo.json requires for the Remote Cache, so its runs use a local cache.
   TURBO_CACHE: ${{ github.actor == 'dependabot[bot]' && 'local:rw' || 'local:,remote:rw' }}
   TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
+  # A queue entry diffs against `main`, not against the entry ahead of it, so the selection
+  # covers the whole stack. Empty on other events, where Turborepo reads the pull request base.
+  TURBO_SCM_BASE: ${{ github.event_name == 'merge_group' && 'origin/main' || '' }}
 
 jobs:
   # `full` is true on a push to main, the nightly run and a pull request labelled `ci:full`: every
@@ -66,7 +74,11 @@ jobs:
             exit 1
           fi
           full=false
-          if [ "$EVENT" != "pull_request" ] || [ "$FULL_LABEL" = "true" ]; then
+          case "$EVENT" in
+            pull_request | merge_group) ;;
+            *) full=true ;;
+          esac
+          if [ "$FULL_LABEL" = "true" ]; then
             full=true
           fi
           echo "full=$full" | tee -a "$GITHUB_OUTPUT"
@@ -106,11 +118,11 @@ jobs:
           trust-lockfile: "true"
 
       - name: Build affected
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         run: pnpm exec turbo run build --affected
 
       - name: Build
-        if: github.event_name != 'pull_request'
+        if: github.event_name != 'pull_request' && github.event_name != 'merge_group'
         run: pnpm exec turbo run build
 
   # `instant()` needs a production build compiled with the testing API, so the specs
@@ -149,7 +161,7 @@ jobs:
       id-token: write
     uses: $/.github/workflows/verify.yml
     with:
-      affected: ${{ github.event_name == 'pull_request' }}
+      affected: ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' }}
       full: ${{ needs.changes.outputs.full == 'true' }}
     secrets:
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}

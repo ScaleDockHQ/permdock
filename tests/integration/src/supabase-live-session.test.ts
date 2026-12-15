@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabasePostgres } from "./support/supabase-postgres.ts";
 
+import { withoutContainers } from "./support/postgres-17.ts";
 import { generateRls } from "./support/rls.ts";
 import { generatedFindings, runSplinter } from "./support/splinter.ts";
 import { startSupabasePostgres } from "./support/supabase-postgres.ts";
@@ -74,7 +75,7 @@ const admin = (sessionId?: unknown) => ({
 
 const update = "update public.project set id = id where id = 'p1' returning id";
 
-describe("supabase live session", () => {
+describe.skipIf(withoutContainers())("supabase live session", () => {
   beforeAll(async () => {
     generated = await generateRls(join(HERE, "../fixtures/live-session"));
     db = await startSupabasePostgres();

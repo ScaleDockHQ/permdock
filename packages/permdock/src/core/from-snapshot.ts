@@ -43,6 +43,7 @@ import { snapshotReads } from "./snapshot-reads.ts";
 import { signSnapshot } from "./snapshot-sign.ts";
 import { subjectFromSnapshot } from "./snapshot-subject.ts";
 import { parseSnapshot } from "./snapshot.ts";
+import { unreadableDecision } from "./unreadable-decision.ts";
 import { subjectInTenant } from "./where-scope.ts";
 
 function resourceRef(
@@ -132,15 +133,22 @@ function scopedInstance(
     permission: Permission,
     data?: unknown,
     decideOptions: DecideOptions = {},
-  ): Decision =>
-    evaluateSnapshot(
-      snapshot,
-      subject,
-      permission,
-      data,
-      within,
-      decideOptions,
-    );
+  ): Decision => {
+    try {
+      return evaluateSnapshot(
+        snapshot,
+        subject,
+        permission,
+        data,
+        within,
+        decideOptions,
+      );
+    } catch {
+      // A snapshot holds no schema, so nothing here is a configuration
+      // mistake: every throw is an input that cannot be read.
+      return unreadableDecision(decideOptions.explain === true);
+    }
+  };
 
   // SAFETY: one implementation serves every PermDock['decide'] overload; all return a Decision.
   const decide = ((

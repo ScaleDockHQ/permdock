@@ -34,7 +34,7 @@ The `permdock` binary follows the contract better-supabase's CLI defines, CLI co
 
 ## Renames
 
-A renamed flag or moved command gets a row in `core/renames.ts`, which feeds the `flag_renamed` and `command_moved` hints and the `permdock codemod` CLI-call rewrite, plus the CLI table under "Renamed in" on `getting-started/naming.mdx`. `pnpm docs:drift` checks that they agree.
+A renamed flag or moved command gets no row in code: the old spelling is answered as `unknown_flag` or `unknown_command`. Record it in the changeset's old-to-new table. `getting-started/naming.mdx` keeps the history under its "Renamed in" headings, and `pnpm docs:drift` requires the 0.5.0 heading.
 
 ## Tests
 

@@ -21,10 +21,13 @@ function overloaded(): boolean {
 }
 
 /**
- * CI runners share their cores with the rest of the turbo run, so check time
- * there only reports.
+ * The recorded ceilings come from one platform (`platform` in the budget file,
+ * `process.platform` and `process.arch` joined, as in
+ * `scripts/runtime-perf.json`). Another platform checks types at another speed,
+ * so there the ceilings print as notes. CI runners share their cores with the
+ * rest of the turbo run, so check time there only reports either way.
  */
-const ENFORCE_CHECK_TIME = process.env["CI"] === undefined && !overloaded();
+const PLATFORM = `${process.platform}-${process.arch}`;
 
 const PROJECTS = {
   src: "tsconfig.json",
@@ -82,15 +85,26 @@ function measure(project: Project): Measured {
   };
 }
 
-function readBudget(): Record<Project, Budget> {
+type Budgets = Record<Project, Budget> & { readonly platform: string };
+
+function readBudget(): Budgets {
   // SAFETY: the budget file is written by this script in this shape
-  return JSON.parse(readFileSync(BUDGET, "utf8")) as Record<Project, Budget>;
+  return JSON.parse(readFileSync(BUDGET, "utf8")) as Budgets;
 }
 
 const write = process.argv.includes("--write");
 const budget = readBudget();
 const failures: string[] = [];
-const next: Record<string, Budget> = {};
+const next: Record<string, Budget | string> = { platform: budget.platform };
+const enforceCheckTime =
+  PLATFORM === budget.platform &&
+  process.env["CI"] === undefined &&
+  !overloaded();
+if (PLATFORM !== budget.platform) {
+  process.stdout.write(
+    `check time: recorded on ${budget.platform}, measured on ${PLATFORM}; the ceilings only report\n`,
+  );
+}
 
 for (const project of ["src", "tests"] as const) {
   const measured = measure(project);
@@ -107,7 +121,7 @@ for (const project of ["src", "tests"] as const) {
       `${project}: ${measured.instantiations} instantiations is more than ${INSTANTIATION_SLACK}x the recorded ${limit.instantiations}`,
     );
   }
-  if (ENFORCE_CHECK_TIME && measured.checkSeconds > limit.maxCheckSeconds) {
+  if (enforceCheckTime && measured.checkSeconds > limit.maxCheckSeconds) {
     failures.push(
       `${project}: check time ${measured.checkSeconds}s is over the ${limit.maxCheckSeconds}s ceiling`,
     );

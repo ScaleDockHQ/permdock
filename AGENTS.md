@@ -55,22 +55,22 @@ docs/agents/ docs/decisions/   corrections agents needed twice; exceptions to th
 ```bash
 pnpm install
 pnpm build                 # turbo run build (tsdown)
-pnpm check                 # format:check, lint, typecheck: the fast gate (16 to 24 s cold, 1 s warm)
+pnpm check                 # format:check, lint, typecheck: the fast gate
 pnpm check:affected        # the pre-push gate against origin/main, cached
 pnpm verify                # every CI gate: root steps, then cached turbo runs
 pnpm test                  # vitest unit + type tests; coverage only with COVERAGE=1
 pnpm test:changed          # the unit test files your diff reaches (pull request CI)
-pnpm test:changed:integration # the integration files your diff reaches (Docker)
-pnpm --filter permdock exec vitest run <path>   # one file: 1 s; tests/core: 6 s; whole package: 35 s
-pnpm test:integration      # testcontainers Postgres (Docker)
+pnpm test:changed:integration # the integration files your diff reaches
+pnpm --filter permdock exec vitest run <path>   # one file; add --reporter=dot
+pnpm test:integration      # Postgres: Docker or native 16 and 17
 pnpm test:runtimes         # Bun, Deno, workerd; CI requires all three
 pnpm lint && pnpm format   # oxlint, oxfmt; `pnpm fix` applies both
 pnpm knip                  # unused files, exports, dependencies
 pnpm size                  # per-entry gzip, failing 1% above the record
 pnpm typecheck:entries     # every entry's .d.ts with skipLibCheck: false (after pnpm build)
 pnpm generate:perf         # generator time and peak RSS against scripts/generate-perf.json
-pnpm runtime:perf && pnpm rls-bench   # runtime matrix, plan-shape gate (Docker)
-pnpm gen:check && pnpm doctor   # catalogs and SQL current; doctors
+pnpm runtime:perf && pnpm rls-bench   # runtime matrix, plan-shape gate
+pnpm gen:check && pnpm run doctor   # catalogs and SQL current; doctors
 pnpm docs:drift            # docs match doctor codes, entries, names
 pnpm dev:portless          # https://permdock.localhost, docs at /docs
 pnpm dev:docs              # apps/docs on :3001, no Portless

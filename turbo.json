@@ -191,6 +191,11 @@
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
+    "gen:check:database": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
     "doctor": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"],
@@ -249,6 +254,10 @@
         "@permdock/example-react-router#typegen"
       ],
       "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
+    "//#test:scripts": {
+      "inputs": ["scripts/**", "vitest.config.ts", "package.json"],
       "outputs": []
     },
     "//#docs:drift": {
