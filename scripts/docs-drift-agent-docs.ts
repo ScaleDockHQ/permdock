@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import {
   existsSync,
+  globSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -40,23 +41,10 @@ function lines(path: string, root: string): readonly string[] {
   return (managed === -1 ? text : text.slice(0, managed)).split("\n");
 }
 
-function globMatches(pattern: string, file: string): boolean {
-  const source = pattern
-    .replaceAll(".", String.raw`\.`)
-    .replaceAll("**/", "\u0000")
-    .replaceAll("*", "[^/]*")
-    .replaceAll("\u0000", "(?:.*/)?");
-  return new RegExp(`^${source}$`, "u").test(file);
-}
-
 function expand(patterns: readonly string[], root: string): readonly string[] {
   return patterns
     .flatMap((pattern) =>
-      pattern.includes("*")
-        ? readdirSync(root, { recursive: true, encoding: "utf8" }).filter(
-            (file) => globMatches(pattern, file),
-          )
-        : [pattern],
+      pattern.includes("*") ? globSync(pattern, { cwd: root }) : [pattern],
     )
     .filter((file) => existsSync(join(root, file)))
     .toSorted();
