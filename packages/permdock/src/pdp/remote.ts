@@ -19,8 +19,8 @@ import {
   ttlMs,
 } from "./shared.ts";
 
+const WELL_KNOWN = "/.well-known/authzen-configuration";
 const DEFAULT_EVALUATION = "/access/v1/evaluation";
-const DEFAULT_EVALUATIONS = "/access/v1/evaluations";
 const MAX_SEARCH_PAGES = 100;
 
 function delegatedKeys(
@@ -40,31 +40,81 @@ function delegatedKeys(
 
 type Discovery = {
   readonly evaluation: string;
-  readonly evaluations?: string;
   readonly searchResource?: string;
 };
 
-function parseDiscovery(url: string, body: unknown): Discovery | null {
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set([
+  "localhost",
+  "127.0.0.1",
+  "[::1]",
+]);
+
+/** `https`, or plain `http` on the machine itself for local development. */
+function isSecure(url: URL): boolean {
+  return (
+    url.protocol === "https:" ||
+    (url.protocol === "http:" &&
+      (LOOPBACK_HOSTS.has(url.hostname) || url.hostname.endsWith(".localhost")))
+  );
+}
+
+/** The PDP identifier AuthZEN discovery starts from: no query, no fragment. */
+function pdpIdentifier(url: string): URL {
+  const parsed = URL.parse(url);
+  if (
+    parsed === null ||
+    !isSecure(parsed) ||
+    parsed.search !== "" ||
+    parsed.hash !== ""
+  ) {
+    throw new TypeError(
+      "PermDock: remotePdp needs an https url without query or fragment to discover the PDP; pass endpoints.evaluation to skip discovery",
+    );
+  }
+  return parsed;
+}
+
+/**
+ * Where a PDP's metadata is read: the well-known path between the host and the
+ * identifier's own path (AuthZEN 1.0 section 9.2), then, when that is a 404,
+ * after the path, where PermDock Cloud serves an environment's. Either document
+ * must name the same PDP.
+ */
+function metadataUrls(pdp: URL): readonly string[] {
+  const path = pdp.pathname === "/" ? "" : pdp.pathname;
+  const inserted = `${pdp.origin}${WELL_KNOWN}${path}`;
+  return path === "" ? [inserted] : [inserted, joinUrl(pdp.href, WELL_KNOWN)];
+}
+
+/**
+ * The endpoints of a metadata document, or `null` for one that must not be
+ * used: another PDP's document (AuthZEN 1.0 section 9.2.3), or an endpoint on
+ * an origin the app did not allow. Evaluations carry the subject's memberships,
+ * so a mixed-up document must not choose where they go.
+ */
+function parseDiscovery(
+  pdp: URL,
+  origins: ReadonlySet<string>,
+  body: unknown,
+): Discovery | null {
   if (!isRecord(body)) {
     return null;
   }
+  const named = body["policy_decision_point"];
+  if (typeof named !== "string" || URL.parse(named)?.href !== pdp.href) {
+    return null;
+  }
   const evaluation =
-    typeof body["access_evaluation_endpoint"] === "string"
-      ? body["access_evaluation_endpoint"]
-      : typeof body["policy_decision_point"] === "string"
-        ? joinUrl(body["policy_decision_point"], DEFAULT_EVALUATION)
-        : joinUrl(url, DEFAULT_EVALUATION);
-  return compact<Discovery>({
-    evaluation,
-    evaluations:
-      typeof body["access_evaluations_endpoint"] === "string"
-        ? body["access_evaluations_endpoint"]
-        : joinUrl(url, DEFAULT_EVALUATIONS),
-    searchResource:
-      typeof body["search_resource_endpoint"] === "string"
-        ? body["search_resource_endpoint"]
-        : undefined,
-  });
+    body["access_evaluation_endpoint"] ?? joinUrl(pdp.href, DEFAULT_EVALUATION);
+  const search = body["search_resource_endpoint"];
+  const allowed = (endpoint: unknown): endpoint is string => {
+    const parsed = typeof endpoint === "string" ? URL.parse(endpoint) : null;
+    return parsed !== null && isSecure(parsed) && origins.has(parsed.origin);
+  };
+  if (!allowed(evaluation) || (search !== undefined && !allowed(search))) {
+    return null;
+  }
+  return compact<Discovery>({ evaluation, searchResource: search });
 }
 
 function mapEvaluationBody(
@@ -217,6 +267,15 @@ function nextToken(body: unknown): string | undefined {
   return typeof token === "string" && token !== "" ? token : undefined;
 }
 
+/**
+ * A `DecisionProvider` over a remote AuthZEN 1.0 PDP. Without
+ * `endpoints.evaluation` the endpoints come from the PDP's metadata, which must
+ * name `url` as its `policy_decision_point`; a document that names another PDP,
+ * or an endpoint outside `url`'s origin and `endpointOrigins`, denies every
+ * check with `pdp-unavailable`. Throws a `TypeError` for a `url` that cannot be
+ * discovered safely: not `https` (loopback hosts may use `http`), or with a
+ * query or fragment.
+ */
 export function remotePdp(options: RemotePdpOptions): DecisionProvider {
   const keys = delegatedKeys(options.permissions);
   const timeout = options.timeout ?? DEFAULT_TIMEOUT_MS;
@@ -229,24 +288,42 @@ export function remotePdp(options: RemotePdpOptions): DecisionProvider {
       ? null
       : compact<Discovery>({
           evaluation: options.endpoints.evaluation,
-          evaluations: options.endpoints.evaluations,
           searchResource: options.endpoints.searchResource,
         });
+  const pdp = discovery === null ? pdpIdentifier(options.url) : null;
+  const origins: ReadonlySet<string> = new Set([
+    ...(pdp === null ? [] : [pdp.origin]),
+    ...(options.endpointOrigins ?? []),
+  ]);
+
+  async function fetchMetadata(
+    urls: readonly string[],
+    signal: AbortSignal,
+  ): Promise<Response | null> {
+    const [url, ...rest] = urls;
+    if (url === undefined) {
+      return null;
+    }
+    const response = await fetcher(url, { signal });
+    if (response.status === 404) {
+      return fetchMetadata(rest, signal);
+    }
+    return response.status === 200 ? response : null;
+  }
 
   async function discover(): Promise<Discovery | null> {
-    if (discovery !== null) {
+    if (discovery !== null || pdp === null) {
       return discovery;
     }
     try {
-      const signal = AbortSignal.timeout(timeout);
-      const response = await fetcher(
-        joinUrl(options.url, "/.well-known/authzen-configuration"),
-        { signal },
+      const response = await fetchMetadata(
+        metadataUrls(pdp),
+        AbortSignal.timeout(timeout),
       );
-      if (!response.ok) {
+      if (response === null) {
         return null;
       }
-      const parsed = parseDiscovery(options.url, await response.json());
+      const parsed = parseDiscovery(pdp, origins, await response.json());
       if (parsed === null) {
         return null;
       }
