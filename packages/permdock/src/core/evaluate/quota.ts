@@ -21,7 +21,7 @@ function credentialIdOf(state: EvaluationState): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
-/** The key id of the verified Web Bot Auth signer, when the actor is one. */
+/** The id of the verified Web Bot Auth signer, when the actor is one. */
 function botIdOf(state: EvaluationState): string | undefined {
   const actor = state.subject.actor;
   return actor?.kind === "web-bot-auth" && actor.id !== ""

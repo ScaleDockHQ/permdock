@@ -203,7 +203,7 @@ export type QuotaInput = {
   readonly actorId?: string | undefined;
   /** The API key's credential id; a `by: 'credential'` limit counts on it. */
   readonly credentialId?: string | undefined;
-  /** The verified Web Bot Auth key id; a `by: 'bot'` limit counts on it. */
+  /** The verified Web Bot Auth actor's id; a `by: 'bot'` limit counts on it. */
   readonly botId?: string | undefined;
   /** The server's client key; a `by: 'client'` limit counts on it. */
   readonly clientKey?: string | undefined;

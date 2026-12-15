@@ -204,7 +204,7 @@ export const { middleware, protect } = createPermDock(policy, {
 });
 ```
 
-A verified RFC 9421 signer becomes the actor with `kind: 'web-bot-auth'`; `delegation` comes from a bearer token on the same request, otherwise it is empty. A failed signature throws `InvalidSignatureError`, never an anonymous actor ([Web Bot Auth](https://permdock.com/docs/standards/web-bot-auth)).
+A verified RFC 9421 signer becomes the actor with `kind: 'web-bot-auth'`, the directory URL its key was read from as `id`, and its `keyid`; `delegation` comes from a bearer token on the same request, otherwise it is empty. A failed signature throws `InvalidSignatureError`, never an anonymous actor ([Web Bot Auth](https://permdock.com/docs/standards/web-bot-auth)).
 
 ## Terminal — `permdock/terminal`
 

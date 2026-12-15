@@ -1,33 +1,61 @@
 import type { ProblemDetails } from "../core/errors.ts";
 import type { Actor, JsonWebKeyLike } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
+import type { MessageSignature } from "./message-signature.ts";
+import type { Item } from "./structured-fields.ts";
 
 import { compact } from "../core/compact.ts";
 import { secondsAt } from "../core/time.ts";
-import { timeoutSignal } from "../core/timeout.ts";
+import {
+  algorithmFromJwk,
+  parseSignatureInput,
+  signatureBase,
+  signatureBytes,
+  verifyBytes,
+} from "./message-signature.ts";
 import { PROBLEM_BASE, problemResponse } from "./problem.ts";
-
-/**
- * Milliseconds a key directory fetch may take before the signature counts as
- * unverifiable.
- */
-const DIRECTORY_TIMEOUT_MS = 5000;
+import {
+  parseDictionary,
+  parseItemField,
+  stringOf,
+} from "./structured-fields.ts";
 
 const DEFAULT_MAX_AGE = 300;
 const FUTURE_SKEW = 60;
-const DIRECTORY_PATH = "/.well-known/http-message-signatures-directory";
 const WEB_BOT_AUTH_TAG = "web-bot-auth";
+const SIGNATURE_AGENT = "signature-agent";
+
+/** Signatures one request may have checked; each can cost a directory fetch. */
+const MAX_SIGNATURES = 5;
 
 export type WebBotAuthJwk = JsonWebKeyLike & {
   readonly kid?: string;
   readonly crv?: string;
 };
 
+/**
+ * A key and the URL it was read from. Only a lookup that read the key from that
+ * URL itself returns this: `agent` becomes `actor.id`.
+ */
+export type WebBotAuthResolvedKey = {
+  readonly key: WebBotAuthJwk;
+  readonly agent: string;
+};
+
+type WebBotAuthKeyMatch = WebBotAuthJwk | WebBotAuthResolvedKey | undefined;
+
+/**
+ * Finds the key of a signature. `agent` is the `Signature-Agent` URL the
+ * signature covers and `agentType` its discovery type (`directory` when the
+ * member names none): a claim, until the lookup has read the key from it. A
+ * bare JWK leaves the signer identified by its `keyid`.
+ */
 export type WebBotAuthKeyLookup = (input: {
   readonly request: Request;
   readonly keyid: string;
   readonly agent: string | undefined;
-}) => WebBotAuthJwk | undefined | Promise<WebBotAuthJwk | undefined>;
+  readonly agentType?: string;
+}) => WebBotAuthKeyMatch | Promise<WebBotAuthKeyMatch>;
 
 export type WebBotAuthKeys = { readonly lookup: WebBotAuthKeyLookup };
 
@@ -51,11 +79,6 @@ export type WebBotAuthVerifier = {
    * throws `InvalidSignatureError` for a bad signature.
    */
   verify: (request: Request) => Promise<Actor | undefined>;
-};
-
-export type DiscoverViaSignatureAgentOptions = {
-  readonly allow: readonly string[];
-  readonly fetch?: typeof fetch;
 };
 
 export class InvalidSignatureError extends Error {
@@ -83,55 +106,12 @@ export function invalidSignatureProblem(detail: string): Response {
   );
 }
 
-export function discoverViaSignatureAgent(
-  options: DiscoverViaSignatureAgentOptions,
-): WebBotAuthKeys {
-  const fetchFn = options.fetch ?? fetch;
-  const allow = new Set(options.allow);
-  const cache = new Map<string, Promise<readonly WebBotAuthJwk[]>>();
-
-  const lookup: WebBotAuthKeyLookup = async ({
-    keyid,
-    agent,
-  }): Promise<WebBotAuthJwk | undefined> => {
-    if (agent === undefined) {
-      return undefined;
-    }
-    let url: URL;
-    try {
-      url = new URL(agent);
-    } catch {
-      return undefined;
-    }
-    if (url.protocol !== "https:" || !allow.has(url.hostname)) {
-      return undefined;
-    }
-    const directoryUrl =
-      url.pathname === "/" || url.pathname === ""
-        ? `${url.origin}${DIRECTORY_PATH}`
-        : agent;
-    let pending = cache.get(directoryUrl);
-    if (pending === undefined) {
-      pending = loadDirectory(fetchFn, directoryUrl);
-      cache.set(directoryUrl, pending);
-    }
-    let keys: readonly WebBotAuthJwk[];
-    try {
-      keys = await pending;
-    } catch {
-      cache.delete(directoryUrl);
-      return undefined;
-    }
-    return keys.find((key) => key.kid === keyid);
-  };
-
-  return { lookup };
-}
-
 /**
- * Verifies Web Bot Auth requests: an RFC 9421 signature tagged `web-bot-auth`
- * that covers `@authority`, and `signature-agent` when the request sends
- * `Signature-Agent` (draft-meunier-webbotauth-httpsig-protocol).
+ * Verifies Web Bot Auth requests (draft-ietf-webbotauth-httpsig-protocol-00):
+ * an RFC 9421 signature tagged `web-bot-auth` that covers `@authority` or
+ * `@target-uri`, and its own `Signature-Agent` member when the request sends
+ * that header. With several tagged signatures the first that verifies names the
+ * actor.
  */
 export function webBotAuthVerifier(
   options?: WebBotAuthOptions,
@@ -161,463 +141,195 @@ async function verifySignature(
   const signatureInput = request.headers.get("Signature-Input");
   if (signatureInput === null) {
     if (options.required === true) {
-      throw new InvalidSignatureError(
-        invalidSignatureProblem("Signature-Input is required"),
-      );
+      throw reject("Signature-Input is required");
     }
     return undefined;
   }
-  const parsed = parseSignatureInput(signatureInput);
+  const declared = parseSignatureInput(signatureInput);
   const signatureHeader = request.headers.get("Signature");
-  if (parsed === undefined || signatureHeader === null) {
+  if (declared === undefined || signatureHeader === null) {
     throw reject("Signature-Input could not be parsed");
   }
-  const signature = parseSignature(signatureHeader, parsed.label);
+  const candidates = profile
+    ? declared
+        .filter((signature) => signature.tag === WEB_BOT_AUTH_TAG)
+        .slice(0, MAX_SIGNATURES)
+    : declared.slice(0, 1);
+  const actor = await firstVerified(candidates, (signature) => {
+    const violation = profile
+      ? profileViolation(request, signature)
+      : undefined;
+    if (violation !== undefined) {
+      throw reject(violation);
+    }
+    return verifyOne(request, options, signature, signatureHeader);
+  });
+  return actor;
+}
+
+/** The actor of the first signature that verifies, or the first one's refusal. */
+async function firstVerified(
+  signatures: readonly MessageSignature[],
+  verify: (signature: MessageSignature) => Promise<Actor>,
+): Promise<Actor> {
+  const [signature, ...rest] = signatures;
   if (signature === undefined) {
-    throw reject("Signature could not be parsed");
+    throw reject(`Signature-Input tag must be "${WEB_BOT_AUTH_TAG}"`);
   }
+  try {
+    return await verify(signature);
+  } catch (error) {
+    if (rest.length === 0) {
+      throw error;
+    }
+    const actor = await firstVerified(rest, verify).catch(() => {
+      throw error;
+    });
+    return actor;
+  }
+}
+
+function assertFresh(
+  signature: MessageSignature,
+  options: WebBotAuthOptions,
+): void {
   const now = secondsAt(options.now?.());
-  const maxAge = options.maxAge ?? DEFAULT_MAX_AGE;
-  if (typeof parsed.created !== "number") {
+  if (signature.created === undefined) {
     throw reject("Signature-Input created is required");
   }
-  if (parsed.created > now + FUTURE_SKEW) {
+  if (signature.created > now + FUTURE_SKEW) {
     throw reject("Signature-Input created is in the future");
   }
-  if (now - parsed.created > maxAge) {
+  if (now - signature.created > (options.maxAge ?? DEFAULT_MAX_AGE)) {
     throw reject("Signature-Input created is too old");
   }
-  if (typeof parsed.expires === "number" && parsed.expires < now) {
+  if (signature.expires !== undefined && signature.expires < now) {
     throw reject("Signature-Input expires is in the past");
   }
-  if (parsed.keyid === undefined) {
+}
+
+async function verifyOne(
+  request: Request,
+  options: WebBotAuthOptions,
+  signature: MessageSignature,
+  signatureHeader: string,
+): Promise<Actor> {
+  const bytes = signatureBytes(signatureHeader, signature.label);
+  if (bytes === undefined) {
+    throw reject("Signature could not be parsed");
+  }
+  assertFresh(signature, options);
+  const { keyid } = signature;
+  if (keyid === undefined) {
     throw reject("Signature-Input keyid is required");
   }
-  const violation = profile ? profileViolation(request, parsed) : undefined;
-  if (violation !== undefined) {
-    throw reject(violation);
-  }
-  const agent = parseSignatureAgent(
-    request.headers.get("Signature-Agent"),
-    parsed.label,
-  );
-  const lookup =
-    typeof options.keys === "function" ? options.keys : options.keys.lookup;
-  let key: WebBotAuthJwk | undefined;
-  try {
-    key = await lookup({ request, keyid: parsed.keyid, agent });
-  } catch {
-    throw reject("Web Bot Auth key lookup failed");
-  }
-  if (key === undefined) {
-    throw reject("Web Bot Auth key was not found");
-  }
-  const base = signatureBase(request, parsed);
+  const { key, agent } = await lookUpKey(request, options, signature, keyid);
+  const base = signatureBase(request, signature);
   if (base === undefined) {
     throw reject("signed components could not be covered");
   }
-  const alg = parsed.alg ?? algorithmFromJwk(key);
+  const alg = signature.alg ?? algorithmFromJwk(key);
   if (alg === undefined) {
     throw reject("signature algorithm is not supported");
   }
-  const ok = await verifyBytes(key, alg, signature, base);
-  if (!ok) {
+  if (!(await verifyBytes(key, alg, bytes, base))) {
     throw reject("HTTP Message Signature did not verify");
   }
-  return Object.freeze({ id: parsed.keyid, kind: "web-bot-auth" });
+  return Object.freeze({ id: agent ?? keyid, kind: "web-bot-auth", keyid });
+}
+
+function isResolvedKey(
+  match: WebBotAuthJwk | WebBotAuthResolvedKey,
+): match is WebBotAuthResolvedKey {
+  return (
+    typeof match.agent === "string" &&
+    typeof match.key === "object" &&
+    match.key !== null
+  );
+}
+
+async function lookUpKey(
+  request: Request,
+  options: WebBotAuthOptions,
+  signature: MessageSignature,
+  keyid: string,
+): Promise<{ readonly key: WebBotAuthJwk; readonly agent?: string }> {
+  const lookup =
+    typeof options.keys === "function" ? options.keys : options.keys.lookup;
+  const claimed = claimedAgent(request, signature);
+  let match: WebBotAuthKeyMatch;
+  try {
+    match = await lookup({
+      request,
+      keyid,
+      agent: claimed?.url,
+      ...(claimed === undefined ? {} : { agentType: claimed.type }),
+    });
+  } catch {
+    throw reject("Web Bot Auth key lookup failed");
+  }
+  if (match === undefined) {
+    throw reject("Web Bot Auth key was not found");
+  }
+  return isResolvedKey(match) ? match : { key: match };
 }
 
 function profileViolation(
   request: Request,
-  parsed: ParsedSignatureInput,
+  { components }: MessageSignature,
 ): string | undefined {
-  if (parsed.tag !== WEB_BOT_AUTH_TAG) {
-    return `Signature-Input tag must be "${WEB_BOT_AUTH_TAG}"`;
+  const covers = (name: string): boolean =>
+    components.some((component) => component.name === name);
+  if (!covers("@authority") && !covers("@target-uri")) {
+    return "Signature-Input must cover @authority or @target-uri";
   }
-  if (!parsed.components.includes("@authority")) {
-    return "Signature-Input must cover @authority";
-  }
-  if (
-    request.headers.has("Signature-Agent") &&
-    !parsed.components.includes("signature-agent")
-  ) {
+  if (request.headers.has("Signature-Agent") && !covers(SIGNATURE_AGENT)) {
     return "Signature-Input must cover signature-agent";
   }
   return undefined;
 }
 
+/**
+ * The `Signature-Agent` member this signature covers (sections 5.2.1 and
+ * 5.2.2): the one under its own label, or the only one it covers. A bare string
+ * is the form earlier drafts sent. A member the signature does not cover is
+ * never used.
+ */
+function claimedAgent(
+  request: Request,
+  { label, components }: MessageSignature,
+): { readonly url: string; readonly type: string } | undefined {
+  const header = request.headers.get("Signature-Agent");
+  const covered = components.filter(({ name }) => name === SIGNATURE_AGENT);
+  if (header === null || covered.length === 0) {
+    return undefined;
+  }
+  const bare = stringOf(parseItemField(header)?.bare);
+  if (bare !== undefined) {
+    return { url: bare, type: "directory" };
+  }
+  const keys = covered.map(({ params }) => stringOf(params.get("key")));
+  const own = keys.includes(label) || keys.includes(undefined);
+  const key = own ? label : keys.length === 1 ? keys[0] : undefined;
+  const member =
+    key === undefined ? undefined : parseDictionary(header)?.get(key);
+  return member === undefined || "items" in member
+    ? undefined
+    : agentOf(member);
+}
+
+function agentOf({
+  bare,
+  params,
+}: Item): { readonly url: string; readonly type: string } | undefined {
+  const url = stringOf(bare);
+  const type = params.get("type");
+  if (url === undefined || (type !== undefined && type.kind !== "token")) {
+    return undefined;
+  }
+  return { url, type: type === undefined ? "directory" : String(type.value) };
+}
+
 function reject(detail: string): InvalidSignatureError {
   return new InvalidSignatureError(invalidSignatureProblem(detail));
-}
-
-type ParsedSignatureInput = {
-  readonly label: string;
-  readonly components: readonly string[];
-  readonly created?: number;
-  readonly expires?: number;
-  readonly keyid?: string;
-  readonly alg?: string;
-  readonly tag?: string;
-  readonly innerListAndParams: string;
-};
-
-function parseSignatureInput(header: string): ParsedSignatureInput | undefined {
-  const member = firstDictionaryMember(header);
-  if (member === undefined) {
-    return undefined;
-  }
-  const inner = parseInnerListAndParams(member.value);
-  if (inner === undefined) {
-    return undefined;
-  }
-  return compact<ParsedSignatureInput>({
-    label: member.key,
-    components: inner.components,
-    created: inner.created,
-    expires: inner.expires,
-    keyid: inner.keyid,
-    alg: inner.alg,
-    tag: inner.tag,
-    innerListAndParams: member.value.trim(),
-  });
-}
-
-function parseSignature(header: string, label: string): Uint8Array | undefined {
-  const member = dictionaryMember(header, label);
-  if (member === undefined) {
-    return undefined;
-  }
-  return decodeSfBytes(member);
-}
-
-function parseSignatureAgent(
-  header: string | null,
-  label: string,
-): string | undefined {
-  if (header === null) {
-    return undefined;
-  }
-  const trimmed = header.trim();
-  if (trimmed.startsWith('"')) {
-    return unquote(trimmed);
-  }
-  const member =
-    dictionaryMember(trimmed, label) ?? firstDictionaryMember(trimmed)?.value;
-  if (member === undefined) {
-    return undefined;
-  }
-  return unquote(member.trim());
-}
-
-function firstDictionaryMember(
-  header: string,
-): { readonly key: string; readonly value: string } | undefined {
-  const parts = splitTopLevel(header, ",");
-  const first = parts[0];
-  if (first === undefined) {
-    return undefined;
-  }
-  const eq = first.indexOf("=");
-  if (eq <= 0) {
-    return undefined;
-  }
-  return { key: first.slice(0, eq).trim(), value: first.slice(eq + 1) };
-}
-
-function dictionaryMember(header: string, label: string): string | undefined {
-  for (const part of splitTopLevel(header, ",")) {
-    const eq = part.indexOf("=");
-    if (eq <= 0) {
-      continue;
-    }
-    if (part.slice(0, eq).trim() === label) {
-      return part.slice(eq + 1);
-    }
-  }
-  return undefined;
-}
-
-function parseInnerListAndParams(
-  value: string,
-):
-  | {
-      readonly components: readonly string[];
-      readonly created?: number;
-      readonly expires?: number;
-      readonly keyid?: string;
-      readonly alg?: string;
-      readonly tag?: string;
-    }
-  | undefined {
-  const trimmed = value.trim();
-  if (!trimmed.startsWith("(")) {
-    return undefined;
-  }
-  const close = trimmed.indexOf(")");
-  if (close < 0) {
-    return undefined;
-  }
-  const components = parseQuotedList(trimmed.slice(1, close));
-  if (components === undefined) {
-    return undefined;
-  }
-  const params = parseParams(trimmed.slice(close + 1));
-  return compact({
-    components,
-    created: asUnix(params["created"]),
-    expires: asUnix(params["expires"]),
-    keyid: typeof params["keyid"] === "string" ? params["keyid"] : undefined,
-    alg: typeof params["alg"] === "string" ? params["alg"] : undefined,
-    tag: typeof params["tag"] === "string" ? params["tag"] : undefined,
-  });
-}
-
-function parseQuotedList(inner: string): readonly string[] | undefined {
-  const items: string[] = [];
-  const parts = splitTopLevel(inner, " ");
-  for (const part of parts) {
-    const next = part.trim();
-    if (next === "") {
-      continue;
-    }
-    if (!next.startsWith('"') || !next.endsWith('"')) {
-      return undefined;
-    }
-    const item = unquote(next);
-    if (item === undefined) {
-      return undefined;
-    }
-    items.push(item);
-  }
-  return items;
-}
-
-function parseParams(
-  suffix: string,
-): Readonly<Record<string, string | number>> {
-  const params: Record<string, string | number> = {};
-  for (const part of suffix.split(";")) {
-    const next = part.trim();
-    if (next === "") {
-      continue;
-    }
-    const eq = next.indexOf("=");
-    if (eq <= 0) {
-      continue;
-    }
-    const name = next.slice(0, eq);
-    const raw = next.slice(eq + 1);
-    if (raw.startsWith('"')) {
-      const quoted = unquote(raw);
-      if (quoted !== undefined) {
-        params[name] = quoted;
-      }
-      continue;
-    }
-    const numeric = Number(raw);
-    params[name] = Number.isFinite(numeric) ? numeric : raw;
-  }
-  return params;
-}
-
-function asUnix(value: string | number | undefined): number | undefined {
-  return typeof value === "number" && Number.isFinite(value)
-    ? value
-    : undefined;
-}
-
-function signatureBase(
-  request: Request,
-  parsed: ParsedSignatureInput,
-): Uint8Array | undefined {
-  const lines: string[] = [];
-  for (const component of parsed.components) {
-    const value = componentValue(request, component);
-    if (value === undefined) {
-      return undefined;
-    }
-    lines.push(`"${component}": ${value}`);
-  }
-  lines.push(`"@signature-params": ${parsed.innerListAndParams}`);
-  return new TextEncoder().encode(lines.join("\n"));
-}
-
-function componentValue(
-  request: Request,
-  component: string,
-): string | undefined {
-  if (component.startsWith("@")) {
-    const url = new URL(request.url);
-    switch (component) {
-      case "@method":
-        return request.method;
-      case "@authority":
-        return url.host;
-      case "@path":
-        return url.pathname;
-      case "@query":
-        return url.search;
-      case "@target-uri":
-        return url.href;
-      case "@scheme":
-        return url.protocol.replace(":", "");
-      case "@request-target":
-        return `${url.pathname}${url.search}`;
-      default:
-        return undefined;
-    }
-  }
-  return request.headers.get(component) ?? undefined;
-}
-
-function algorithmFromJwk(key: WebBotAuthJwk): string | undefined {
-  if (key.kty === "OKP" && key.crv === "Ed25519") {
-    return "ed25519";
-  }
-  if (key.kty === "EC" && key.crv === "P-256") {
-    return "ecdsa-p256-sha256";
-  }
-  return undefined;
-}
-
-async function verifyBytes(
-  key: WebBotAuthJwk,
-  alg: string,
-  signature: Uint8Array,
-  data: Uint8Array,
-): Promise<boolean> {
-  try {
-    if (alg === "ed25519") {
-      // SAFETY: key is a JWK from the key directory; importKey rejects a bad one and the catch denies.
-      const cryptoKey = await crypto.subtle.importKey(
-        "jwk",
-        key as never,
-        "Ed25519",
-        false,
-        ["verify"],
-      );
-      // SAFETY: decodeSfBytes and TextEncoder build both arrays over plain ArrayBuffers.
-      return await crypto.subtle.verify(
-        "Ed25519",
-        cryptoKey,
-        signature as Uint8Array<ArrayBuffer>,
-        data as Uint8Array<ArrayBuffer>,
-      );
-    }
-    if (alg === "ecdsa-p256-sha256") {
-      // SAFETY: key is a JWK from the key directory; importKey rejects a bad one and the catch denies.
-      const cryptoKey = await crypto.subtle.importKey(
-        "jwk",
-        key as never,
-        { name: "ECDSA", namedCurve: "P-256" },
-        false,
-        ["verify"],
-      );
-      // SAFETY: decodeSfBytes and TextEncoder build both arrays over plain ArrayBuffers.
-      return await crypto.subtle.verify(
-        { name: "ECDSA", hash: "SHA-256" },
-        cryptoKey,
-        signature as Uint8Array<ArrayBuffer>,
-        data as Uint8Array<ArrayBuffer>,
-      );
-    }
-    return false;
-  } catch {
-    return false;
-  }
-}
-
-async function loadDirectory(
-  fetchFn: typeof fetch,
-  directoryUrl: string,
-): Promise<readonly WebBotAuthJwk[]> {
-  const response = await fetchFn(directoryUrl, {
-    headers: {
-      accept:
-        "application/http-message-signatures-directory+json, application/json",
-    },
-    signal: timeoutSignal(DIRECTORY_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    throw new TypeError("directory fetch failed");
-  }
-  const body: unknown = await response.json();
-  if (body === null || typeof body !== "object" || Array.isArray(body)) {
-    return [];
-  }
-  // SAFETY: body was checked to be a non-array object above; keys stays unknown.
-  const keys = (body as { readonly keys?: unknown }).keys;
-  if (!Array.isArray(keys)) {
-    return [];
-  }
-  return keys.filter(isWebBotAuthJwk);
-}
-
-function isWebBotAuthJwk(value: unknown): value is WebBotAuthJwk {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function splitTopLevel(input: string, separator: string): readonly string[] {
-  const parts: string[] = [];
-  let current = "";
-  let quotes = false;
-  let depth = 0;
-  for (const char of input) {
-    if (char === '"' && depth === 0) {
-      quotes = !quotes;
-      current += char;
-      continue;
-    }
-    if (!quotes && char === "(") {
-      depth += 1;
-      current += char;
-      continue;
-    }
-    if (!quotes && char === ")" && depth > 0) {
-      depth -= 1;
-      current += char;
-      continue;
-    }
-    if (!quotes && depth === 0 && char === separator) {
-      parts.push(current);
-      current = "";
-      continue;
-    }
-    current += char;
-  }
-  if (current !== "") {
-    parts.push(current);
-  }
-  return parts;
-}
-
-function unquote(value: string): string | undefined {
-  if (!value.startsWith('"')) {
-    return value;
-  }
-  if (!value.endsWith('"') || value.length < 2) {
-    return undefined;
-  }
-  return value.slice(1, -1).replaceAll('\\"', '"');
-}
-
-function decodeSfBytes(value: string): Uint8Array | undefined {
-  const trimmed = value.trim();
-  if (
-    !trimmed.startsWith(":") ||
-    !trimmed.endsWith(":") ||
-    trimmed.length < 2
-  ) {
-    return undefined;
-  }
-  try {
-    const binary = atob(trimmed.slice(1, -1));
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.codePointAt(index) ?? 0;
-    }
-    return bytes;
-  } catch {
-    return undefined;
-  }
 }

@@ -102,17 +102,18 @@ export type { ApprovalHint } from "../core/errors.ts";
 export type { RevocationEvent, RevocationFeed } from "../core/revocations.ts";
 export {
   InvalidSignatureError,
-  discoverViaSignatureAgent,
   invalidSignatureProblem,
   invalidSignatureResponse,
   webBotAuthVerifier,
 } from "./web-bot-auth.ts";
+export { discoverViaSignatureAgent } from "./signature-directory.ts";
+export type { DiscoverViaSignatureAgentOptions } from "./signature-directory.ts";
 export type {
-  DiscoverViaSignatureAgentOptions,
   WebBotAuthJwk,
   WebBotAuthKeyLookup,
   WebBotAuthKeys,
   WebBotAuthOptions,
+  WebBotAuthResolvedKey,
   WebBotAuthVerifier,
 } from "./web-bot-auth.ts";
 export { webhookSigner, webhookVerifier } from "./standard-webhooks.ts";

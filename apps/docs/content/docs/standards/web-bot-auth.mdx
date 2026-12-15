@@ -3,21 +3,21 @@ title: Web Bot Auth
 description: How Web Bot Auth (RFC 9421 HTTP Message Signatures with Signature-Agent discovery) gives PermDock's HTTP adapters a verified agent identity to fill the actor half of the subject.
 ---
 
-Draft posture: build (`draft-meunier-webbotauth-httpsig-protocol-02`; `actor.kind: 'web-bot-auth'` and the standard `apiKey` `Signature-Agent` scheme recipe are the stable twins, per [watch list](/docs/standards/watch-list))
+Draft posture: build (`draft-ietf-webbotauth-httpsig-protocol-00`; `actor.kind: 'web-bot-auth'` and the standard `apiKey` `Signature-Agent` scheme recipe are the stable twins, per [watch list](/docs/standards/watch-list))
 
 ## What it is
 
 Web Bot Auth is an IETF effort, presented at [IETF 126](https://datatracker.ietf.org/meeting/126/materials/slides-126-webbotauth-http-message-signatures-for-automated-traffic-00), to let automated HTTP clients (crawlers, agents, bots) prove who they are cryptographically rather than by User-Agent string or IP range:
 
 - Requests carry **RFC 9421 HTTP Message Signatures**: the client signs selected components of the request (method, authority, path, selected headers) with a private key and sends the signature and its parameters in `Signature` and `Signature-Input` headers.
-- A **`Signature-Agent`** header names where the verifier can discover the signer's public keys, so an origin can verify a signature from an agent it has never seen before by fetching the agent's key directory.
+- A **`Signature-Agent`** header, a dictionary with one member per signature label, names where the verifier can discover the signer's public keys, so an origin can verify a signature from an agent it has never seen before by fetching the agent's key directory.
 - The result is a verified, stable identity for the software making the request, independent of any user session it may also carry.
 
 ## Why it matters for PermDock
 
 PermDock's subject has two halves: `principal` (the human or service whose grants apply) and `actor` (the agent making the call). In MCP the actor comes from the OAuth `clientId`; in the AI SDK from the runtime context; in A2A from the calling agent's card. Plain HTTP has had no equivalent: a request from an agent looks like a request from a browser. Web Bot Auth fills that gap. When an HTTP adapter verifies a Web Bot Auth signature, the signer's identity becomes `actor`, and policies can distinguish "the user did this" from "an agent did this for the user" without changing the application's authentication. See [subject](/docs/concepts/subject) and [delegation](/docs/security/delegation).
 
-The verified key id is also what `limit: { by: 'bot' }` counts on, so each signer gets its own quota ([limits](/docs/concepts/policies#limits)); the signer still needs a delegation, or its calls are denied with `no-delegation` before any limit counts.
+The actor's id is also what `limit: { by: 'bot' }` counts on, so each signer gets its own quota and keeps it when it rotates its key ([limits](/docs/concepts/policies#limits)); the signer still needs a delegation, or its calls are denied with `no-delegation` before any limit counts.
 
 Two things Web Bot Auth does not provide, and PermDock does not infer from it: the principal (that still comes from the session or bearer token) and delegated authority (that comes from scopes or `authorization_details`). A verified actor with no delegation is an actor with no authority.
 
@@ -45,23 +45,29 @@ app.delete(
   protect(permissions.post.delete, (c) => loadPost(c.req.param("id"))),
   handler,
 );
-// A verified signature sets actor = { id: <signer key id>, kind: 'web-bot-auth' } on the request-scoped PermDock
+// A verified signature sets the actor of the request-scoped PermDock:
+// { id: "https://agents.example.com/.well-known/http-message-signatures-directory",
+//   kind: "web-bot-auth", keyid: <key thumbprint> }
 ```
 
 Behaviour in the [HTTP adapters](/docs/adapters/server-kernel):
 
 - **Verification is optional and off by default.** When `webBotAuth` is set to a `webBotAuthVerifier` call, a request with `Signature-Input` is verified against keys discovered through `Signature-Agent`, subject to an allow-list of key directories.
 - **Freshness is bounded.** `created` is required, may be at most 60 seconds in the future and at most `maxAge` seconds old (default 300); a past `expires` rejects. `now`, a function returning an `Instant` such as `Temporal.Now.instant`, replaces the system clock.
-- **The profile is enforced.** `Signature-Input` must carry `tag="web-bot-auth"` and cover `@authority`; when the request sends `Signature-Agent`, the signature must cover `signature-agent` too. A signature that verifies under RFC 9421 but misses one of these is rejected with `Signature-Input tag must be "web-bot-auth"`, `Signature-Input must cover @authority` or `Signature-Input must cover signature-agent`. Only the plain `signature-agent` component is recognised, not its `;key=` form.
+- **The profile is enforced.** A signature counts when it carries `tag="web-bot-auth"` and covers `@authority` or `@target-uri`; when the request sends `Signature-Agent`, the signature must cover its own member of it, `"signature-agent";key="sig1"` for the label `sig1`. A signature that verifies under RFC 9421 but misses one of these is rejected with `Signature-Input tag must be "web-bot-auth"`, `Signature-Input must cover @authority or @target-uri` or `Signature-Input must cover signature-agent`. The bare string form of `Signature-Agent` that earlier drafts sent still verifies.
+- **Several signatures.** Signatures with another tag are skipped. Of the tagged ones, the first five are checked in order and the first that verifies names the actor; when none does, the first one's reason is returned.
+- **Covered components.** Every request component of RFC 9421 section 2 is supported: the derived components, `@query-param`, and fields with `;key`, `;sf` (fields known to be dictionaries) and `;bs` (fields sent on one line). A component with any other parameter cannot be covered, so the signature fails.
+- **Keys are found per URL.** `discoverViaSignatureAgent` resolves two discovery types on the hosts in `allow`: `directory` (the default), whose value must be a bare origin, and `jwks_uri`. A member with another type, such as `cimd`, finds no key. A key is selected by comparing `keyid` with its RFC 7638 thumbprint, as the draft requires, not with the `kid` it is published under. Only a `200` counts, and a redirect is never followed.
+- **Directories are cached.** At most 100, each for its `Cache-Control: max-age` (one hour without one, between a minute and a day). A key the cached directory lacks is looked for again after a minute. A newer directory replaces the cached one, so a removed key stops verifying; a failed fetch replaces nothing.
 - **Invalid signature fails closed.** A request that claims a signature but fails verification is rejected before any permission check, with a Problem Details body of type `.../invalid-signature`. It is never downgraded to an anonymous actor.
-- **Verified signer becomes `actor`.** `actor.id` is the signer's key identifier and `actor.kind` is `'web-bot-auth'`. Policies may reference `subject.actor` in conditions (for example, denying `post.publish` when any actor is present), and `on('decision')` events include it for audit.
+- **Verified signer becomes `actor`.** `actor.kind` is `'web-bot-auth'`, `actor.keyid` the key that signed, and `actor.id` the URL the key was read from, without its query. For a `directory` that is the well-known URL of the origin. A custom `keys` lookup that reads a key from the agent's URL itself returns `{ key, agent }` to name that URL; one that returns a bare JWK leaves `actor.id` the `keyid`, because the URL in the header is only a claim. Policies may reference `subject.actor` in conditions (for example, denying `post.publish` when any actor is present), and `on('decision')` events include it for audit.
 - **Delegation still comes from the token.** If the same request carries a bearer token with scopes, those fill `delegation` exactly as they do for non-signed requests. If it carries none, the subject has an actor and no `delegation`, so every check is `denied` with reason `no-delegation`, with or without a session.
 - **OpenAPI.** Routes that accept signed agent traffic can be marked so the [OpenAPI emitter](/docs/standards/openapi) documents the signature requirement as an `http` security scheme; the exact representation is an open question.
 
 ### Request lifecycle
 
 1. An agent sends `DELETE /posts/p_42` with a bearer token for user u_123 and RFC 9421 `Signature` and `Signature-Input` headers, plus `Signature-Agent` pointing at its key directory.
-2. The adapter's `middleware()` sees the signature, checks the `Signature-Agent` host against the allow-list, fetches (or reads from cache) the public key, and verifies the signed components. A key directory fetch is aborted after 5 seconds, and the signature then counts as unverifiable.
+2. The adapter's `middleware()` sees the signature, checks the host of the covered `Signature-Agent` member against the allow-list, fetches (or reads from cache) the public key, and verifies the signed components. A key directory fetch is aborted after 5 seconds, and the signature then counts as unverifiable.
 3. On success, the request-scoped `PermDock` is built with `principal` from the token, `actor` from the signer, and `delegation` from the token scopes.
 4. `protect(permissions.post.delete, ...)` loads the post and calls `decide`. A policy that denies `post.delete` for any `actor` (a "humans only" rule) yields `denied`; otherwise the normal grant and delegation intersection applies.
 5. The 403 body, if any, is a Problem Details document; the `on('decision')` event names the signer as `actor`.
@@ -82,23 +88,23 @@ A platform's bot classification is a different signal. Vercel's [bot management]
 
 ## Mapping table
 
-| Web Bot Auth / RFC 9421 concept                                  | PermDock concept                                                                                |
-| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `Signature`, `Signature-Input` headers                           | Verified by the HTTP adapter when `webBotAuth` is set                                           |
-| `Signature-Agent` key discovery                                  | The `keys` option of `webBotAuthVerifier`: a discovery policy with an allow-list of directories |
-| Signer key identifier                                            | `actor.id`                                                                                      |
-| Signature scheme                                                 | `actor.kind: 'web-bot-auth'`                                                                    |
-| `tag="web-bot-auth"`, covered `@authority` and `signature-agent` | Required; a signature without them is rejected                                                  |
-| Unsigned request                                                 | No `actor`; principal from the session as usual                                                 |
-| Failed verification                                              | Rejected before authorization (fail closed)                                                     |
-| Verified agent without a token or session                        | `actor` set, anonymous principal, every check denied                                            |
-| Verified agent with a user token                                 | Two-principal subject; decision = principal grants ∩ delegation                                 |
-| `actor('web-bot-auth')` grantee                                  | Policy can distinguish agent-driven from human-driven calls                                     |
-| Audit                                                            | `actor` included in `on('decision')` events and OTel attributes                                 |
+| Web Bot Auth / RFC 9421 concept                            | PermDock concept                                                                                |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Signature`, `Signature-Input` headers                     | Verified by the HTTP adapter when `webBotAuth` is set                                           |
+| `Signature-Agent` key discovery                            | The `keys` option of `webBotAuthVerifier`: a discovery policy with an allow-list of directories |
+| Resolved `Signature-Agent` URL                             | `actor.id`                                                                                      |
+| Signer key identifier (`keyid`)                            | `actor.keyid`, and `actor.id` when no URL was resolved                                          |
+| Signature scheme                                           | `actor.kind: 'web-bot-auth'`                                                                    |
+| `tag="web-bot-auth"`, covered target and `signature-agent` | Required; a signature without them is rejected                                                  |
+| Unsigned request                                           | No `actor`; principal from the session as usual                                                 |
+| Failed verification                                        | Rejected before authorization (fail closed)                                                     |
+| Verified agent without a token or session                  | `actor` set, anonymous principal, every check denied                                            |
+| Verified agent with a user token                           | Two-principal subject; decision = principal grants ∩ delegation                                 |
+| `actor('web-bot-auth')` grantee                            | Policy can distinguish agent-driven from human-driven calls                                     |
+| Audit                                                      | `actor` included in `on('decision')` events and OTel attributes                                 |
 
 ## Sources
 
-- [draft-meunier-webbotauth-httpsig-protocol-02](https://datatracker.ietf.org/doc/draft-meunier-webbotauth-httpsig-protocol/) (HTTP Message Signatures for automated traffic).
-- [draft-meunier-http-message-signatures-directory-05](https://datatracker.ietf.org/doc/draft-meunier-http-message-signatures-directory/) (Signature-Agent key directory).
+- [draft-ietf-webbotauth-httpsig-protocol-00](https://datatracker.ietf.org/doc/draft-ietf-webbotauth-httpsig-protocol/) (HTTP Message Signatures for automated traffic, 1 September 2026). It replaces `draft-meunier-webbotauth-httpsig-protocol-02` and includes the key directory draft. Its Appendix E.2 vectors run in `tests/standards/web-bot-auth.test.ts`.
 - RFC 9421 (HTTP Message Signatures), referenced by number.
 - Product plan, HTTP adapter section ("Optional Web Bot Auth verification (RFC 9421) fills `actor` for agent callers").

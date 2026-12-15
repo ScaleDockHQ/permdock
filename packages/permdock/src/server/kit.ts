@@ -35,8 +35,5 @@ export {
   onRevoked,
   reloadAfter,
 } from "./stream.ts";
-export {
-  InvalidSignatureError,
-  discoverViaSignatureAgent,
-  webBotAuthVerifier,
-} from "./web-bot-auth.ts";
+export { InvalidSignatureError, webBotAuthVerifier } from "./web-bot-auth.ts";
+export { discoverViaSignatureAgent } from "./signature-directory.ts";

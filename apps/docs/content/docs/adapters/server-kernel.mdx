@@ -90,7 +90,7 @@ createPermDock(policy, {
 });
 ```
 
-`context` reaches the snapshot, so the key is visible to that client's browser; hash the prefix with a server secret when it should not be. `by: 'bot'` needs no hook: it counts the key id of the verified `webBotAuth` signer ([Web Bot Auth](/docs/standards/web-bot-auth)).
+`context` reaches the snapshot, so the key is visible to that client's browser; hash the prefix with a server secret when it should not be. `by: 'bot'` needs no hook: it counts the id of the verified `webBotAuth` signer ([Web Bot Auth](/docs/standards/web-bot-auth)).
 
 ### Intent from the method
 
@@ -360,7 +360,7 @@ Open a connection only after `protect` succeeded, so the refusal at open is the 
 The kernel implements the [shared adapter contract](/docs/adapters) for every HTTP adapter. What it adds:
 
 - `getPermDock(request)` always takes a Fetch `Request`. Adapters with their own request type convert it first (`toRequest` in `permdock/node`) and pass their framework context only to the `tenant` resolver, so memoisation has one key everywhere.
-- When `webBotAuth` is set and the request carries `Signature` and `Signature-Agent`, the kernel verifies the RFC 9421 signature against the agent's directory (the `created` / `expires` window, covered components and key lookup) and fills `actor` with the verified key id.
+- When `webBotAuth` is set and the request carries `Signature` and `Signature-Agent`, the kernel verifies the RFC 9421 signature against the agent's directory (the `created` / `expires` window, covered components and key lookup) and fills `actor` with the verified signer.
 - Bearer tokens are not validated here; the `subject` resolver or a [provider](/docs/adapters/supabase) does that, and the kernel only reads the scopes and `authorization_details` the resolver returns.
 - `PermDockDeniedError` thrown by `assert` inside a handler is caught by the adapter's error hook and routed through `problemFromError`.
 
