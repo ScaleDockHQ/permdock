@@ -396,6 +396,7 @@
     "warm"
   ],
   "./server": [
+    "AI_RECORD_MIN_DAYS",
     "InvalidSignatureError",
     "PROBLEM_BASE",
     "PermDockApprovalRequiredError",
@@ -403,6 +404,7 @@
     "PermDockRevokedError",
     "PermDockValidationError",
     "RUN_TICKET_CLAIMS",
+    "aiRecordSink",
     "apiKeyVerifier",
     "cacheLifeFor",
     "createPermDock",

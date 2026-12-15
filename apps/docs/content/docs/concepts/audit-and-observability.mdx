@@ -104,6 +104,10 @@ Two things make those recipes interchangeable:
 
 The PermDock Cloud ingest reads the same envelope, so both are part of the wire contract. Neither is a dependency; the projection and the envelope are plain objects.
 
+### Records for the EU AI Act
+
+`aiRecordSink` from `permdock/server` writes the decisions of a high-risk AI system, and who approved them, as records with a purpose and a retention date ([guide](/docs/guides/ai-act-records)).
+
 ### Attested OCSF events
 
 A signed batch proves where an export came from. `ocsfAttestor` from `permdock/server` gives each OCSF event its own proof, in the form OCSF 1.10 defines (the `record_integrity` profile), so a SIEM or an auditor can find a changed, removed or reordered event without PermDock's formats.

@@ -154,6 +154,7 @@ const DOCTOR = {
   srcPath: ARRAY,
   cacheHelpers: ARRAY,
   actionGuards: ARRAY,
+  aiRecords: BOOLEAN,
   baseline: STRING,
   failOn: STRING,
   severity: OBJECT,

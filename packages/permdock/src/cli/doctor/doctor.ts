@@ -31,6 +31,7 @@ import { withSqlMemo } from "../sql/memo.ts";
 import { pd045, pd074, pd127, pd136 } from "../supabase-config.ts";
 import { attrsPlan } from "../supabase-hook/claims.ts";
 import { pd123 } from "./action-keys.ts";
+import { pd168 } from "./ai-records.ts";
 import { reported, settleBaseline } from "./baseline.ts";
 import { pd078, pd079, pd082, pd087, pd094, pd100 } from "./better-supabase.ts";
 import { pd132, pd133 } from "./budgets.ts";
@@ -618,6 +619,12 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     groups: ["next", "actions"],
     run: (project) =>
       pd116(project.sources(), project.config.doctor?.actionGuards),
+  },
+  {
+    code: "PD168",
+    groups: ["audit"],
+    when: (config) => config.doctor?.aiRecords === true,
+    run: (project) => pd168(project.sources()),
   },
   {
     code: "PD141",
