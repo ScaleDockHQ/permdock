@@ -1,4 +1,5 @@
 import type { Condition } from "../conditions/ast.ts";
+import type { CheckOptions } from "../core/check.ts";
 import type { Decision, ExplainedDecision } from "../core/decision.ts";
 import type { DecisionProvider } from "../core/interfaces.ts";
 import type {
@@ -14,6 +15,7 @@ import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Membership, Principal, Subject } from "../core/subject.ts";
 import type { PdpPermDock } from "./types.ts";
 
+import { checkAsyncWith, checkContext } from "../core/check.ts";
 import { canAllAsync, decideAllAsync } from "../core/checks.ts";
 import { compact, isReadonlyArray } from "../core/compact.ts";
 import {
@@ -335,6 +337,7 @@ function wrap<V extends PolicyVocabulary>(
     );
   }) as PdpPermDock<V>["simulate"];
 
+  const checkState = checkContext(policy);
   const wrapped: PdpPermDock<V> = {
     can,
     decide,
@@ -438,6 +441,9 @@ function wrap<V extends PolicyVocabulary>(
     heldRoles: permdock.heldRoles.bind(permdock),
     grantedPermissions: permdock.grantedPermissions.bind(permdock),
     grantedPermissionSets: permdock.grantedPermissionSets.bind(permdock),
+    check: (permission: Permission, options?: CheckOptions) =>
+      checkAsyncWith(checkState, wrapped, permission, options),
+    grantedKeySets: permdock.grantedKeySets.bind(permdock),
     audiences: permdock.audiences.bind(permdock),
     assignableRoles: permdock.assignableRoles.bind(permdock),
     assignablePermissions: permdock.assignablePermissions.bind(permdock),

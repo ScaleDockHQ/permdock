@@ -137,6 +137,33 @@ describe("permdock/pdp getPermDockSync", () => {
     expect(Object.isFrozen(decisions)).toBe(true);
   });
 
+  it("checks through the providers and classifies the answer", async () => {
+    const decide = vi.fn<DecisionProvider["decide"]>(async () =>
+      deniedBy("pdp-denied"),
+    );
+    const permdock = getPermDockSync(
+      policyWith([
+        provider({
+          handles: (permission) => permission.key === "note.read",
+          decide,
+        }),
+      ]),
+      member,
+    );
+    const remote = await permdock.check(permissions.note.read, {
+      data: { key: "n1" },
+    });
+    expect({
+      outcome: remote.outcome,
+      reason: reasonOf(remote.decision),
+      local: (await permdock.check(permissions.post.read)).outcome,
+    }).toStrictEqual({
+      outcome: "denied",
+      reason: "pdp-denied",
+      local: "granted",
+    });
+  });
+
   it("keeps a policy with an empty provider list fully local", async () => {
     const permdock = getPermDockSync(policyWith([]), member);
     expect(await permdock.can(permissions.post.read, post)).toBe(true);

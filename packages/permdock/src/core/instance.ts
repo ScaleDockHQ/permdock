@@ -1,4 +1,9 @@
 import type { Assignable } from "./assignable.ts";
+import type {
+  CheckOptions,
+  GrantedKeySets,
+  GrantedKeySetsOptions,
+} from "./check.ts";
 import type { Decision, ExplainedDecision, TraceSkip } from "./decision.ts";
 import type { AuthEvent } from "./event-types.ts";
 import type { EvalEnv } from "./events.ts";
@@ -32,6 +37,7 @@ import type { Role } from "./vocabulary.ts";
 
 import { assertDecision } from "./assert-decision.ts";
 import { assignableIn } from "./assignable.ts";
+import { checkContext, checkWith, grantedKeySetsWith } from "./check.ts";
 import { canAllWith, decideAllWith } from "./checks.ts";
 import { compactWithBundle } from "./client-bundle.ts";
 import { compact, isReadonlyArray, isRecord } from "./compact.ts";
@@ -136,6 +142,8 @@ export function buildInstance(
   // subject, custom grants and simulation flag are fixed for an instance and a
   // snapshot carries no relations, so listing many tenants builds it once.
   let grantedSnapshot: ExpandedSnapshot | undefined;
+  // Tenant instances `check()` built, kept for this instance only.
+  const checkState = checkContext(policy);
   const relations = relationReader(
     envBase.relations,
     relationCache,
@@ -748,6 +756,12 @@ export function buildInstance(
       return permissionSetsOf(tenants ?? instance.tenants(), (tenant) =>
         instance.grantedPermissions({ ...filter, tenant }),
       );
+    },
+    check(permission: Permission, options?: CheckOptions) {
+      return checkWith(checkState, instance, permission, options);
+    },
+    grantedKeySets(options?: GrantedKeySetsOptions): GrantedKeySets {
+      return grantedKeySetsWith(checkState, instance, options);
     },
     tenants(): readonly string[] {
       return tenantsOf(subject.principal, scopeList(policy.scopes));

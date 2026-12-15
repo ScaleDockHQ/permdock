@@ -59,6 +59,12 @@ export type {
 export type { WireDecision, WireDenial } from "./core/wire-denial.ts";
 export { accessOutcome } from "./core/access-outcome.ts";
 export type { AccessOutcome } from "./core/access-outcome.ts";
+export type {
+  AccessCheck,
+  CheckOptions,
+  GrantedKeySets,
+  GrantedKeySetsOptions,
+} from "./core/check.ts";
 export { isGlobalPermission } from "./core/granted-permissions.ts";
 export type {
   GrantedPermissionSets,
@@ -506,6 +512,8 @@ export type {
   DelegationInput,
   DelegationTarget,
   PolicyOAuthScope,
+  PolicySelfData,
+  SelfDataInput,
   Grant,
   GrantCondition,
   GrantLimit,
