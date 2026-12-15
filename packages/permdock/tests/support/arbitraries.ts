@@ -14,6 +14,8 @@ import {
   option,
   record,
   string,
+  stringify,
+  toStringMethod,
   tuple,
 } from "fast-check";
 import { z } from "zod";
@@ -520,65 +522,111 @@ export function heldRolesArbitrary(
 }
 
 /**
+ * A value that is not a valid row, built on demand: fast-check probes every
+ * generated value with `in`, so a proxy that throws cannot be one itself.
+ */
+export type Malformed = { readonly make: () => unknown };
+
+function malformed(label: string, make: () => unknown): Malformed {
+  // fast-check prints the label in a counterexample in place of the thunk.
+  const value: Malformed & { readonly [toStringMethod]: () => string } = {
+    make,
+    [toStringMethod]: () => label,
+  };
+  return value;
+}
+
+function fixed(label: string, value: unknown): Arbitrary<Malformed> {
+  return constant(malformed(label, () => value));
+}
+
+const throwingProxy = (): unknown =>
+  new Proxy(
+    {},
+    {
+      get: () => {
+        throw new Error("proxy get throws");
+      },
+      has: () => {
+        throw new Error("proxy has throws");
+      },
+      ownKeys: () => {
+        throw new Error("proxy ownKeys throws");
+      },
+      getOwnPropertyDescriptor: () => {
+        throw new Error("proxy descriptor throws");
+      },
+      getPrototypeOf: () => {
+        throw new Error("proxy prototype throws");
+      },
+    },
+  );
+
+/**
  * Values that are not a valid row: wrong types, prototype keys, a cycle,
  * getters and proxies that throw, deep nesting, symbols and bigints.
  */
-export const malformedDataArbitrary: Arbitrary<unknown> = oneof(
-  anything({ maxDepth: 3, withBigInt: true, withNullPrototype: true }),
-  constant(JSON.parse('{"id":"r0","__proto__":{"s":"a","b":true}}')),
-  constant(JSON.parse('{"id":"r0","constructor":{"prototype":{"b":true}}}')),
-  constant(Object.create({ id: "r0", s: "a", b: true, n: 1 })),
-  constant(Symbol("row")),
-  constant(() => true),
-  constant(1n),
-  constant("r0"),
-  constant(undefined),
-  rowsArbitrary.map(([row]) => {
-    const cyclic: Record<string, unknown> = { ...row };
-    cyclic["self"] = cyclic;
-    cyclic["tags"] = [cyclic];
-    return cyclic;
-  }),
+export const malformedDataArbitrary: Arbitrary<Malformed> = oneof(
+  anything({ maxDepth: 3, withBigInt: true, withNullPrototype: true }).map(
+    (value) => malformed(stringify(value), () => value),
+  ),
+  fixed(
+    "__proto__ key",
+    JSON.parse('{"id":"r0","__proto__":{"s":"a","b":true}}'),
+  ),
+  fixed(
+    "constructor key",
+    JSON.parse('{"id":"r0","constructor":{"prototype":{"b":true}}}'),
+  ),
+  fixed("inherited fields", Object.create({ id: "r0", s: "a", b: true, n: 1 })),
+  fixed("symbol", Symbol("row")),
+  fixed("function", () => true),
+  fixed("bigint", 1n),
+  fixed("string", "r0"),
+  fixed("undefined", undefined),
   rowsArbitrary.map(([row]) =>
-    Object.defineProperty({ ...row }, "s", {
-      enumerable: true,
-      get: () => {
-        throw new Error("getter throws");
-      },
+    malformed(`cyclic ${stringify(row)}`, () => {
+      const cyclic: Record<string, unknown> = { ...row };
+      cyclic["self"] = cyclic;
+      cyclic["tags"] = [cyclic];
+      return cyclic;
     }),
   ),
-  constant(
-    new Proxy(
-      {},
-      {
+  rowsArbitrary.map(([row]) =>
+    malformed(`throwing getter on s of ${stringify(row)}`, () =>
+      Object.defineProperty({ ...row }, "s", {
+        enumerable: true,
         get: () => {
-          throw new Error("proxy get throws");
+          throw new Error("getter throws");
         },
-        has: () => {
-          throw new Error("proxy has throws");
-        },
-        ownKeys: () => {
-          throw new Error("proxy ownKeys throws");
-        },
-        getOwnPropertyDescriptor: () => {
-          throw new Error("proxy descriptor throws");
-        },
-        getPrototypeOf: () => {
-          throw new Error("proxy prototype throws");
-        },
-      },
+      }),
     ),
   ),
-  integer({ min: 1000, max: 5000 }).map((depth) => {
-    let nested: unknown = { id: "r0", s: "a" };
-    for (let level = 0; level < depth; level += 1) {
-      nested = { id: "r0", tags: [nested] };
-    }
-    return nested;
-  }),
-  rowsArbitrary.map(([row]) => ({ ...row, [Symbol("extra")]: true })),
-  rowsArbitrary.map(([row]) => ({ ...row, n: Number.NaN })),
-  rowsArbitrary.map(([row]) => ({ ...row, at: new Date(Number.NaN) })),
+  constant(malformed("throwing proxy", throwingProxy)),
+  integer({ min: 1000, max: 5000 }).map((depth) =>
+    malformed(`depth ${String(depth)}`, () => {
+      let nested: unknown = { id: "r0", s: "a" };
+      for (let level = 0; level < depth; level += 1) {
+        nested = { id: "r0", tags: [nested] };
+      }
+      return nested;
+    }),
+  ),
+  rowsArbitrary.map(([row]) =>
+    malformed(`symbol key on ${stringify(row)}`, () => ({
+      ...row,
+      [Symbol("extra")]: true,
+    })),
+  ),
+  rowsArbitrary.map(([row]) =>
+    malformed(`NaN n on ${stringify(row)}`, () => ({ ...row, n: Number.NaN })),
+  ),
+  rowsArbitrary.map(([row]) =>
+    malformed(`invalid date on ${stringify(row)}`, () => ({
+      ...row,
+      at: new Date(Number.NaN),
+    })),
+  ),
 );
 
 const Doc = z.object({
