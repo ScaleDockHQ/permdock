@@ -191,14 +191,14 @@ function operationNamed(document: Json, operationId: string): Json {
 
 describe("OpenAPI Overlay", () => {
   const factory = createPermDock(policy, config);
-  const v12 = factory.overlay({ extends: "./openapi.json", operations });
-  const v11 = factory.overlay({
+  const v11 = factory.overlay({ extends: "./openapi.json", operations });
+  const v12 = factory.overlay({
     extends: "./openapi.json",
-    version: "1.1",
+    version: "1.2",
     operations,
   });
 
-  it("validates against the official schema of its version, 1.2 by default", () => {
+  it("validates against the official schema of its version, 1.1 by default", () => {
     expect([v12["overlay"], v11["overlay"]]).toStrictEqual(["1.2.0", "1.1.0"]);
     expect(validateOverlay(v12)).toStrictEqual({ ok: true });
     expect(validateOverlay(v11)).toStrictEqual({ ok: true });

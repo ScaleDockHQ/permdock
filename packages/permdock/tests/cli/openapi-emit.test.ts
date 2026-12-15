@@ -60,7 +60,7 @@ describe("openapi emit", () => {
       from: undefined,
       target: "3.2",
       format: "document",
-      overlay: "1.2",
+      overlay: "1.1",
       check: false,
       profile: undefined,
       profileScheme: undefined,
@@ -441,7 +441,7 @@ describe("openapi emit", () => {
       expect(result).toStrictEqual({ code: 0, output: "wrote overlay.json" });
       expect(readFileSync(path.join(cwd, "openapi.json"), "utf8")).toBe(before);
       expect(readJson(cwd, "overlay.json")).toMatchObject({
-        overlay: "1.2.0",
+        overlay: "1.1.0",
         extends: "openapi.json",
       });
     });
@@ -489,7 +489,7 @@ describe("openapi emit", () => {
       ).toStrictEqual({ code: 0, output: "wrote overlay.json" });
     });
 
-    it("writes the 1.2 draft without validating it", async () => {
+    it("writes an Overlay 1.2 when asked", async () => {
       const cwd = app(OVERLAY_DOC);
       const result = await emit(cwd, {
         format: "overlay",

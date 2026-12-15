@@ -45,8 +45,8 @@ const emitFlags = {
   overlay: {
     type: "enum",
     options: ["1.1", "1.2"],
-    default: "1.2",
-    description: "Overlay version; 1.1 for a tool that cannot read 1.2",
+    default: "1.1",
+    description: "Overlay version; 1.2 for an applier that reads it",
   },
   profile: {
     type: "enum",

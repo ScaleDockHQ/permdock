@@ -48,7 +48,9 @@ export function overlayOf(
   options: OpenApiPermDockOptions,
   overlayOptions: OpenApiOverlayOptions = {},
 ): Record<string, unknown> {
-  const version = overlayOptions.version ?? "1.2";
+  // 1.1 fails closed: an applier that skips the `components.actions` of 1.2
+  // publishes operations without `security`.
+  const version = overlayOptions.version ?? "1.1";
   const operations: readonly OverlayOperation[] = (
     overlayOptions.operations ??
     listPermissions(policy.permissions).map((leaf) => ({

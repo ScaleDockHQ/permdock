@@ -283,7 +283,7 @@ describe("permdock/openapi overlay", () => {
 });
 
 describe("permdock/openapi defaults", () => {
-  it("writes an overlay 1.2 without options and opens a grant to a list of grantees", () => {
+  it("writes an overlay 1.1 without options and opens a grant to a list of grantees", () => {
     const listed = definePolicy(tree, {
       grants: [allow(tree.status.view, { to: [anyone()] })],
       subject: () => null,
@@ -292,7 +292,7 @@ describe("permdock/openapi defaults", () => {
     expect({
       overlay: permdock.overlay()["overlay"],
       security: permdock.security(tree.status.view),
-    }).toStrictEqual({ overlay: "1.2.0", security: [] });
+    }).toStrictEqual({ overlay: "1.1.0", security: [] });
   });
 });
 

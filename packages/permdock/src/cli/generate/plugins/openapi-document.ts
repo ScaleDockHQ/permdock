@@ -23,7 +23,7 @@ export async function openapiDocument(
     from: undefined,
     target: "3.1",
     format: "document",
-    overlay: "1.2",
+    overlay: "1.1",
     check: false,
     profile: undefined,
     profileScheme: undefined,
