@@ -1,0 +1,83 @@
+---
+title: AG-UI
+description: permdock/ag-ui turns a pending approval into an AG-UI 1.0 interrupt and reads the answers a client sends back when the run resumes.
+---
+
+`permdock/ag-ui` connects an approval to an AG-UI 1.0 run. It writes the interrupt that pauses the run, and it reads the answers in `RunAgentInput.resume`. It does not stream events, guard tools or decide: your agent adapter does that, and the decision runs again when the run resumes.
+
+## Purpose
+
+In [AG-UI 1.0](https://docs.ag-ui.com/) an agent backend asks a person something by ending the run with an interrupt outcome. The client answers by starting a new run that names the interrupt. That answer is request data: a client can send any interrupt id with any payload. `permdock/ag-ui` treats it that way. An answer counts only as the verdict of the signed-in user, on their own request, when the grant lets the requester confirm. Every other approval is decided outside the stream, through [`approvalsHandler`](/docs/adapters/approvals), and the run only waits for it.
+
+## API
+
+```ts
+import {
+  approvalInterrupt,
+  interruptedRun,
+  resumeInterrupts,
+} from "permdock/ag-ui";
+import { resumeDecision } from "permdock/approvals";
+
+// At the start of a run: what happened to the approvals this thread waits for?
+const [answer] = await resumeInterrupts(store, input.resume, {
+  subject: permdock.subject, // from your verified session
+  interruptIds: waitingFor, // the ids your backend kept for this thread
+});
+
+// Decide again. Only an approved answer carries the token.
+const decision = await resumeDecision({
+  decision: permdock.decide(permissions.payment.send, payment),
+  permission: permissions.payment.send,
+  resource: { type: "payment", id: payment.id },
+  subject: permdock.subject,
+  store,
+  adapter: "ag-ui",
+  token: answer?.status === "approved" ? answer.token : undefined,
+});
+
+if (decision.outcome === "approval-required") {
+  const request = await store.get(decision.token);
+  if (request !== null) {
+    send(
+      interruptedRun({ threadId, runId }, [
+        approvalInterrupt(request, { toolCallId }),
+      ]),
+    );
+  }
+}
+```
+
+- `approvalInterrupt(request, { toolCallId, message })` returns an `Interrupt`. Its `id` is the request's id, `reason` is `approval-required`, `message` is the request's `detail` and `expiresAt` is the request's expiry. `metadata.permdock` names the permission, the scope and the resource, so the UI can link to your approval page. The resume token is never in it.
+- `responseSchema` is present only when the grant uses `mode: 'confirm'` or falls back to it. Render the answer form when it is there, and a waiting state when it is not.
+- `interruptedRun({ threadId, runId }, interrupts)` returns the `RUN_FINISHED` event. Two tool calls that wait for the same approval share one interrupt.
+- `resumeInterrupts(store, resume, options)` returns one answer per interrupt. `options` takes the eligibility options of `approvalsHandler`: `relations`, `approverDirectory`, `permissions`, `permdockFor`, `approvalDelegations` and `requireDistinctApprover`.
+
+| `status`    | Meaning                                                                                         | What the run does                                 |
+| ----------- | ----------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| `approved`  | The store holds an approval; `token` resumes the call                                           | Decide again with the token                       |
+| `pending`   | Nobody decided yet; `refusal` is the error code when this caller's answer did not count         | End with the same interrupt                       |
+| `abandoned` | The client sent `cancelled`                                                                     | Do not perform the action                         |
+| `refused`   | `cause` is `approval-rejected`, `approval-expired`, `approval-consumed` or `approval-not-found` | Do not perform the action, and tell the model why |
+
+## Why the answer is not the approval
+
+An AG-UI client posts its answers to the same endpoint as its messages, so the payload has no more authority than a chat message. If it could approve, a user could approve their own payment by editing a request. `resumeInterrupts` therefore resolves the request as the authenticated caller and lets the store and the eligibility checks decide. A grant that needs somebody else stays `pending` with `refusal: 'approver-is-principal'`.
+
+`cancelled` means the client gave up on the question. It leaves the request open for another approver and does not reject it. To reject, answer with `approved: false`.
+
+## What it validates
+
+- `resume` is untrusted. An entry that is not a `ResumeEntry`, an unknown status, a payload that does not match `responseSchema` and an id answered twice all count as no answer.
+- The request must belong to the caller. Another person's request id gives `approval-not-found`, the same answer as an id that does not exist.
+- An input carries at most 100 answers; the rest are ignored.
+- A store that throws reaches your code, because a run must not continue on an unknown state.
+
+## Example app
+
+`apps/examples/ag-ui`: a Hono endpoint on `127.0.0.1:3482` that streams AG-UI events. The first run ends with an interrupt, and a second run with the answer deletes the post.
+
+## Related standards
+
+- [AG-UI](/docs/standards/ag-ui): the interrupt outcome and the resume input.
+- [Approvals](/docs/security/approvals): tokens, approvers and single use.

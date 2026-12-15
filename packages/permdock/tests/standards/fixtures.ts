@@ -85,6 +85,7 @@ type Fixtures = {
   readonly "ocsf-1.9.0-user_management.json": OcsfClass;
   readonly "cloudevents-1.0.2.schema.json": Readonly<Record<string, unknown>>;
   readonly "a2a-1.0.0.schema.json": Readonly<Record<string, unknown>>;
+  readonly "ag-ui-1.0.schema.json": Readonly<Record<string, unknown>>;
   readonly "arazzo-1.1.schema.json": Readonly<Record<string, unknown>>;
   readonly "standard-webhooks-v1.json": StandardWebhooksVector;
 };

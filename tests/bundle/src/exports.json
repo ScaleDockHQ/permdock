@@ -681,6 +681,7 @@
     "workflowSdkWaiter"
   ],
   "./a2a": ["createPermDock"],
+  "./ag-ui": ["approvalInterrupt", "interruptedRun", "resumeInterrupts"],
   "./otel": [
     "GENAI_SEMCONV_PIN",
     "GEN_AI_TOOL_CALL_ID",

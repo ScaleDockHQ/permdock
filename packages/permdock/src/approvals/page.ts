@@ -117,3 +117,15 @@ export function listAllApprovals(
   };
   return collect(undefined, 0, []);
 }
+
+/** `store.getById`, else the first page run of `list` that carries the id. */
+export async function findApprovalById(
+  store: ApprovalStore,
+  id: string,
+): Promise<ApprovalRequest | null> {
+  if (store.getById !== undefined) {
+    return store.getById(id);
+  }
+  const all = await listAllApprovals(store, {});
+  return all.find((request) => request.id === id) ?? null;
+}

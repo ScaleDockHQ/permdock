@@ -15,6 +15,8 @@ const JSON_SOURCES = {
     "https://schema.ocsf.io/api/1.9.0/classes/user_management",
   // Apache-2.0, the JSON Schema published with A2A 1.0.0.
   "a2a-1.0.0.schema.json": "https://a2a-protocol.org/v1.0.0/spec/a2a.json",
+  // MIT, the JSON Schema published with AG-UI 1.0.
+  "ag-ui-1.0.schema.json": "https://docs.ag-ui.com/spec/1.0/schema.json",
   // Apache-2.0, the Arazzo 1.1 schema `$id`.
   "arazzo-1.1.schema.json":
     "https://spec.openapis.org/arazzo/1.1/schema/2026-04-15",

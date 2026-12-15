@@ -22,6 +22,7 @@ import { visitTree } from "../core/visit.ts";
  */
 export const SERVER_SPECIFIERS = [
   "permdock/a2a",
+  "permdock/ag-ui",
   "permdock/agent",
   "permdock/ai-sdk",
   "permdock/app",
@@ -77,6 +78,7 @@ export const SERVER_SPECIFIERS = [
 /** Entries that feed request, tool or model data into a check. */
 export const ADAPTER_SPECIFIERS = [
   "permdock/a2a",
+  "permdock/ag-ui",
   "permdock/agent",
   "permdock/ai-sdk",
   "permdock/astro",

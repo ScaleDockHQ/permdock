@@ -27,7 +27,7 @@ import {
   matchesIdempotencyRecord,
   memoryIdempotencyStore,
 } from "./idempotency.ts";
-import { listAllApprovals } from "./page.ts";
+import { findApprovalById } from "./page.ts";
 import { signApproval } from "./signature.ts";
 import { belongsToTenant, membershipTenants } from "./tenancy.ts";
 
@@ -199,18 +199,6 @@ function parseRoute(
     allow: "GET",
     route: (method) => (method === "GET" ? { kind: "get", id } : undefined),
   };
-}
-
-/** `store.getById`, else the first page run of `list` that carries the id. */
-async function findById(
-  store: ApprovalStore,
-  id: string,
-): Promise<ApprovalRequest | null> {
-  if (store.getById !== undefined) {
-    return store.getById(id);
-  }
-  const all = await listAllApprovals(store, {});
-  return all.find((request) => request.id === id) ?? null;
 }
 
 /** RFC 8288 `Link: <…>; rel="next"` for a page with a `next` cursor. */
@@ -465,7 +453,7 @@ export function approvalsHandler(
     id: string,
     subject: Subject,
   ): Promise<ApprovalRequest | null> => {
-    const current = await findById(store, id);
+    const current = await findApprovalById(store, id);
     return current !== null &&
       (await canView(current, subject, requireDistinct, options))
       ? current
@@ -589,7 +577,7 @@ export function approvalsHandler(
           return json(200, approvalView(current), { ETag: etag });
         }
         case "signature": {
-          const current = await findById(store, route.id);
+          const current = await findApprovalById(store, route.id);
           const signed =
             current === null || !party(current, principal.id)
               ? undefined

@@ -1036,6 +1036,37 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
+  apps/examples/ag-ui:
+    dependencies:
+      '@hono/node-server':
+        specifier: 'catalog:'
+        version: 2.1.11(hono@4.13.23)
+      hono:
+        specifier: 'catalog:'
+        version: 4.13.23
+      permdock:
+        specifier: workspace:*
+        version: link:../../../packages/permdock
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.7
+    devDependencies:
+      '@permdock/typescript-config':
+        specifier: workspace:*
+        version: link:../../../packages/typescript-config
+      '@types/node':
+        specifier: 'catalog:'
+        version: 26.6.11
+      oxlint:
+        specifier: 'catalog:'
+        version: 1.95.0(oxlint-tsgolint@7.0.2009)
+      oxlint-tsgolint:
+        specifier: 'catalog:'
+        version: 7.0.2009
+      typescript:
+        specifier: 'catalog:'
+        version: 7.0.2
+
   apps/examples/ai-sdk-agent:
     dependencies:
       permdock:

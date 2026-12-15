@@ -35,6 +35,7 @@
     "openai",
     "webmcp",
     "a2a",
+    "ag-ui",
     "---Decision plane---",
     "authzen",
     "approvals",
