@@ -185,6 +185,10 @@ Vercel signs two kinds of token with one key set (`https://oidc.vercel.com/.well
 - Automation that uses Vercel's Protection Bypass secret has no Passport identity and must not get one: give cron and webhooks their own resolver ([run tickets](/docs/adapters/server-kernel#run-tickets), [API keys](/docs/concepts/credentials)).
 - Failures report `source: 'vercel-oidc'` or `source: 'vercel-passport'` on `on('auth')`, with the causes in the table below.
 
+### Workload credentials
+
+`subjectFromJwtSvid(token, { trust, audience })` and `subjectFromWimse(request, { trust, origin })` return a `workload` principal from a SPIFFE JWT-SVID or a WIMSE Workload Identity Token. `workloadTrust({ trustDomains })` holds the keys of each trust domain you accept. [Workload identity](/docs/standards/workload-identity) lists every check. A refused proof reports `workload-proof-invalid` on `on('auth')`.
+
 ## Subject and ID tokens
 
 Two verifiers answer `{ ok: true, claims, header }` or `{ ok: false, cause }` for a service that checks a token itself instead of resolving a subject:
@@ -239,6 +243,7 @@ Every failure produces the same outcome: the anonymous subject (`principal: null
 | Token is not a JWS or JWE (malformed)                                                                                                                                           | anonymous                                                       | `malformed`                  |
 | Token is a JWE and `decryptionKeys` is not configured, or uses `zip` or `RSA1_5`                                                                                                | anonymous                                                       | `encrypted-token`            |
 | `sender: 'dpop'` and the `DPoP` proof is missing or invalid                                                                                                                     | anonymous                                                       | `dpop-proof-invalid`         |
+| `subjectFromWimse` and the Workload Proof Token or signature is missing or invalid                                                                                              | anonymous                                                       | `workload-proof-invalid`     |
 | `sender: 'mtls'` and the certificate thumbprint differs from `cnf.x5t#S256`                                                                                                     | anonymous                                                       | `mtls-binding-mismatch`      |
 | `profile: 'fapi2'` and no `cnf` claim                                                                                                                                           | anonymous                                                       | `sender-constraint-required` |
 | `profile: 'fapi2'` and the token arrived in a query parameter                                                                                                                   | anonymous                                                       | `token-in-query`             |

@@ -35,3 +35,22 @@ export function memoryReplayStore(): ReplayStore {
     },
   };
 }
+
+/**
+ * Records `key` and tells whether this is its first use, through the store's
+ * atomic `claim` when it has one.
+ */
+export async function claimOnce(
+  replay: ReplayStore,
+  key: string,
+  expiresAt: number,
+): Promise<boolean> {
+  if (replay.claim !== undefined) {
+    return replay.claim(key, expiresAt);
+  }
+  if (await replay.seen(key)) {
+    return false;
+  }
+  await replay.remember(key, expiresAt);
+  return true;
+}

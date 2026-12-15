@@ -13,6 +13,18 @@ export const PRIVATE_MEMBERS: readonly string[] = [
   "priv",
 ];
 
+/**
+ * The algorithms a proof of possession may use: an asymmetric signature only
+ * (RFC 9449 section 4.3).
+ */
+export const PROOF_ALGORITHMS: ReadonlySet<string> = new Set([
+  "ES256",
+  "PS256",
+  "Ed25519",
+  "EdDSA",
+  "RS256",
+]);
+
 const ML_DSA: readonly string[] = [
   "ML-DSA-44",
   "ML-DSA-65",

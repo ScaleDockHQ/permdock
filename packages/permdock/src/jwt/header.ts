@@ -1,4 +1,4 @@
-import { isReadonlyArray } from "../core/compact.ts";
+import { isReadonlyArray, isRecord } from "../core/compact.ts";
 export type DecodedHeader = {
   readonly alg?: string;
   readonly kid?: string;
@@ -19,7 +19,22 @@ export function isJwe(token: string): boolean {
 }
 
 export function decodeHeader(token: string): DecodedHeader | undefined {
-  const [encoded] = compactParts(token);
+  // SAFETY: unverified header, checked to be an object; fields are compared by value, jose re-checks.
+  return decodePart(token, 0) as DecodedHeader | undefined;
+}
+
+/** The claims of a token nobody verified yet. Never decide anything on them. */
+export function decodeClaims(
+  token: string,
+): Readonly<Record<string, unknown>> | undefined {
+  return decodePart(token, 1);
+}
+
+function decodePart(
+  token: string,
+  index: 0 | 1,
+): Record<string, unknown> | undefined {
+  const encoded = compactParts(token)[index];
   if (encoded === undefined || encoded.length === 0) {
     return undefined;
   }
@@ -29,11 +44,7 @@ export function decodeHeader(token: string): DecodedHeader | undefined {
       padded.length % 4 === 0 ? "" : "=".repeat(4 - (padded.length % 4));
     const json = atob(`${padded}${pad}`);
     const value: unknown = JSON.parse(json);
-    if (value === null || typeof value !== "object" || Array.isArray(value)) {
-      return undefined;
-    }
-    // SAFETY: unverified header, checked to be an object; fields are compared by value, jose re-checks.
-    return value as DecodedHeader;
+    return isRecord(value) ? value : undefined;
   } catch {
     return undefined;
   }

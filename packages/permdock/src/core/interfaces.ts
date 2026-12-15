@@ -390,6 +390,7 @@ export type TokenFailureCause =
   | "malformed"
   | "encrypted-token"
   | "dpop-proof-invalid"
+  | "workload-proof-invalid"
   | "mtls-binding-mismatch"
   | "sender-constraint-required"
   | "token-in-query"

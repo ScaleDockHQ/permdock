@@ -58,6 +58,7 @@ export function errForCause(cause: TokenFailureCause): string {
     case "malformed":
     case "encrypted-token":
     case "dpop-proof-invalid":
+    case "workload-proof-invalid":
     case "mtls-binding-mismatch":
     case "sender-constraint-required":
     case "token-in-query":

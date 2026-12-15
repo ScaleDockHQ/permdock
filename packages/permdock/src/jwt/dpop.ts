@@ -3,19 +3,12 @@ import type { ReplayStore } from "../ssf/types.ts";
 import type { DpopProofResult } from "./types.ts";
 
 import { bytesToBase64Url, sha256 } from "../core/sha256.ts";
+import { claimOnce } from "../ssf/replay.ts";
 import { decodeHeader } from "./header.ts";
-import { PRIVATE_MEMBERS } from "./jwk.ts";
+import { PRIVATE_MEMBERS, PROOF_ALGORITHMS } from "./jwk.ts";
 import { loadJose } from "./load-jose.ts";
 
 const DPOP_WINDOW_SECONDS = 60;
-// RFC 9449 section 4.3: an asymmetric signature algorithm and a public key only.
-const PROOF_ALGS: ReadonlySet<string> = new Set([
-  "ES256",
-  "PS256",
-  "Ed25519",
-  "EdDSA",
-  "RS256",
-]);
 
 function headerOf(request: Request): string | null {
   return request.headers.get("DPoP") ?? request.headers.get("dpop");
@@ -38,21 +31,6 @@ function withoutQuery(value: unknown): string | null {
   url.search = "";
   url.hash = "";
   return url.href;
-}
-
-async function claimJti(
-  replay: ReplayStore,
-  key: string,
-  expiresAt: number,
-): Promise<boolean> {
-  if (replay.claim !== undefined) {
-    return replay.claim(key, expiresAt);
-  }
-  if (await replay.seen(key)) {
-    return false;
-  }
-  await replay.remember(key, expiresAt);
-  return true;
 }
 
 export function verifyDpopProof(
@@ -91,7 +69,7 @@ async function verify(
   }
   const jwk = header["jwk"];
   if (
-    !PROOF_ALGS.has(header.alg ?? "") ||
+    !PROOF_ALGORITHMS.has(header.alg ?? "") ||
     jwk === null ||
     typeof jwk !== "object" ||
     Array.isArray(jwk) ||
@@ -135,7 +113,7 @@ async function verify(
         typeof jti !== "string" ||
         jti === "" ||
         typeof iat !== "number" ||
-        !(await claimJti(
+        !(await claimOnce(
           options.replay,
           `dpop\u0000${jkt}\u0000${jti}`,
           iat + DPOP_WINDOW_SECONDS,

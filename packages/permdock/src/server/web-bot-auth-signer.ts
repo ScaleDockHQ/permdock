@@ -4,6 +4,7 @@ import type { WebBotAuthJwk } from "./web-bot-auth.ts";
 import { compact } from "../core/compact.ts";
 import { secondsAt } from "../core/time.ts";
 import { encodeBase64 } from "./base64.ts";
+import { contentDigest } from "./content-digest.ts";
 import {
   importSigningKey,
   parseSignatureInput,
@@ -66,18 +67,6 @@ function publicJwk(key: WebBotAuthJwk, kid: string): WebBotAuthJwk {
       use: "sig",
     }),
   );
-}
-
-/** The RFC 9530 `Content-Digest` of the body, or nothing without a body. */
-async function contentDigest(request: Request): Promise<string | undefined> {
-  if (request.body === null) {
-    return undefined;
-  }
-  const hash = await crypto.subtle.digest(
-    "SHA-256",
-    await request.clone().arrayBuffer(),
-  );
-  return `sha-256=:${encodeBase64(new Uint8Array(hash))}:`;
 }
 
 /**

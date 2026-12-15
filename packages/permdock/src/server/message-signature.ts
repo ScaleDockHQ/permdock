@@ -25,6 +25,8 @@ export type MessageSignature = {
   readonly keyid?: string;
   readonly alg?: string;
   readonly tag?: string;
+  /** Every signature parameter, with the ones a profile adds. */
+  readonly parameters: Parameters;
   /** The serialized inner list, the value of `@signature-params`. */
   readonly signatureParams: string;
 };
@@ -74,6 +76,7 @@ function toSignature(
     keyid: stringOf(params.get("keyid")),
     alg: stringOf(params.get("alg")),
     tag: stringOf(params.get("tag")),
+    parameters: params,
     signatureParams: serializeMember(member),
   });
 }

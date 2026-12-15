@@ -279,11 +279,14 @@
     "subjectFromCiOidc",
     "subjectFromIntrospection",
     "subjectFromJwt",
+    "subjectFromJwtSvid",
     "subjectFromVercelOidc",
     "subjectFromVercelPassport",
+    "subjectFromWimse",
     "verifyDpopProof",
     "verifyIdToken",
-    "verifySubjectToken"
+    "verifySubjectToken",
+    "workloadTrust"
   ],
   "./react": [
     "PermDockProvider",
