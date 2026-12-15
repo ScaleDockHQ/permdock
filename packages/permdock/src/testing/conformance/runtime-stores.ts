@@ -162,6 +162,7 @@ export function testPolicySource(
 
   if (options.policy !== undefined) {
     const policy = options.policy;
+
     it("merges only grants on hostable permissions", () => {
       const document = readCurrent();
       const merged = mergeHostedGrants(policy, document);

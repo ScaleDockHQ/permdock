@@ -153,6 +153,7 @@ function accepts(schema: unknown, value: unknown): boolean {
 
 describe("permdock gen", () => {
   afterAll(removeProjects);
+
   const cwd = fixture();
 
   for (const kind of KINDS) {

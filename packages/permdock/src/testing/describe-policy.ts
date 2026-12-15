@@ -36,6 +36,7 @@ export function describePolicy<TSubject>(
             cell.fixture === undefined
               ? cell.subject
               : `${cell.fixture} / ${cell.subject}`;
+
           it(title, () => {
             const decided = state.report?.cells.find(
               (item) => item.name === cell.name,
