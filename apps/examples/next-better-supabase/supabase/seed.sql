@@ -7,11 +7,12 @@ insert into auth.users (id, email) values
   ('00000000-0000-4000-8000-0000000000a3', 'carla@initech.test'),
   ('00000000-0000-4000-8000-0000000000a4', 'gus@globex.test');
 
--- The password is `local-demo`. The testcontainers stub has neither column,
--- so this runs only on the Supabase stack, where Auth signs the session.
+-- The password is `local-demo`. The testcontainers stub has none of these
+-- columns and no `auth.mfa_factors`, so this runs only on the Supabase stack,
+-- where Auth signs the session.
 do $$
 begin
-  if to_regclass('auth.identities') is null then
+  if to_regclass('auth.mfa_factors') is null then
     return;
   end if;
   update auth.users set
@@ -213,7 +214,7 @@ select
 
 do $$
 begin
-  if to_regclass('auth.identities') is null then
+  if to_regclass('auth.mfa_factors') is null then
     return;
   end if;
   update auth.users set
