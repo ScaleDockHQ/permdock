@@ -127,6 +127,7 @@ export function testAuthzen(
 
   for (const [index, vector] of (options.vectors.evaluation ?? []).entries()) {
     const { subject, action, resource: target } = vector.request;
+
     it(`evaluation ${index}: ${subject.id ?? "?"} ${action.name} ${target.type}:${target.id ?? ""} is ${String(vector.expected)}`, async () => {
       // SAFETY: response JSON of the PDP under test; the decision field is asserted next.
       const body = (await post("/access/v1/evaluation", vector.request)) as {

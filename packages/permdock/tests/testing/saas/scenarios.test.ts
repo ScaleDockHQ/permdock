@@ -81,9 +81,12 @@ async function checkClient(scenario: SaasScenario): Promise<void> {
 describe("saas scenarios", () => {
   for (const scenario of saasScenarios) {
     const server = `server: ${scenario.name}`;
+
     it(server, () => checkServer(scenario));
+
     if (scenario.client !== false) {
       const client = `client: ${scenario.name}`;
+
       it(client, () => checkClient(scenario));
     }
   }
@@ -140,6 +143,7 @@ describe("saas scenario helpers", () => {
 describe("saas folder tree", () => {
   for (const scenario of saasFolderScenarios) {
     it(`server: ${scenario.name}`, () => checkServer(scenario));
+
     it(`client: ${scenario.name}`, () => checkClient(scenario));
   }
 

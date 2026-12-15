@@ -79,6 +79,7 @@ describe("@supabase/pg-parser agreement", () => {
 
   for (const file of FILES) {
     const name = path.relative(ROOT, file);
+
     it(`${name} parses under Postgres 15, 16 and 17 with the statement count of cli/sql/ast.ts`, async () => {
       const sql = readFileSync(file, "utf8");
       const expected = (await parseSqlFile(sql)).length;

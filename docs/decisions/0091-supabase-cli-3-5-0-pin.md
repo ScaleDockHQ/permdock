@@ -1,6 +1,6 @@
 # 0091. CI runs the Supabase CLI 3.5.0 pin; the floor stays 3.2.0
 
-- Status: accepted
+- Status: superseded by [0119](./0119-supabase-cli-3-6-0-pin.md)
 - Date: 2026-12-07
 - Supersedes: [0081](./0081-supabase-cli-3-4-0-pin.md)
 
