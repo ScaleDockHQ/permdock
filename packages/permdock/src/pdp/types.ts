@@ -1,3 +1,4 @@
+import type { AccessCheck, CheckOptions } from "../core/check.ts";
 import type { PermissionCheck } from "../core/checks.ts";
 import type { Decision, ExplainedDecision } from "../core/decision.ts";
 import type {
@@ -128,6 +129,7 @@ export type SpiceDbOptions = {
 export type PdpPermDock<V extends PolicyVocabulary = PolicyVocabulary> = Omit<
   PermDock<V>,
   | "can"
+  | "check"
   | "decide"
   | "canAll"
   | "decideAll"
@@ -164,6 +166,11 @@ export type PdpPermDock<V extends PolicyVocabulary = PolicyVocabulary> = Omit<
     data?: unknown,
     options?: DecideOptions,
   ) => Promise<Decision>;
+  /** `permdock.check`, asking the PDP for a delegated permission. */
+  readonly check: (
+    permission: Permission,
+    options?: CheckOptions,
+  ) => Promise<AccessCheck>;
   /**
    * `can` for every check, asking the PDP for each in parallel; `false` for an
    * empty list.

@@ -10,6 +10,7 @@ import type {
   PolicyIndex,
   PolicyLevels,
   PolicyQualifiers,
+  PolicySelfData,
   PolicyVocabulary,
   RoleBinding,
   SeparationConflict,
@@ -371,6 +372,34 @@ export function definePolicy<
       ),
     ),
   ].toSorted();
+  const selfData = (options.selfData ?? []).map(
+    (entry, index): PolicySelfData => {
+      if (typeof entry.data !== "function") {
+        throw new TypeError(
+          `PermDock: selfData[${String(index)}].data must be a function of the principal`,
+        );
+      }
+      const keys = [
+        ...new Set(
+          entry.permissions.flatMap((item) =>
+            flattenPermissions(item).map((leaf) => leaf.key),
+          ),
+        ),
+      ];
+      for (const key of keys) {
+        if (!declaredKeys.has(key)) {
+          throw new Error(
+            `PermDock: selfData[${String(index)}] names '${key}', which the policy does not declare`,
+          );
+        }
+      }
+      // SAFETY: the mapper reads the principal options.subject returns, typed TPrincipal by the caller.
+      const data = entry.data as PolicySelfData["data"];
+      return { permissions: keys, data };
+    },
+  );
+  const memberVia =
+    options.memberVia === undefined ? undefined : [...options.memberVia];
   // SAFETY: TUser and TPrincipal only type options.subject, the mapper stored here as is; S is a type-only phantom.
   return freezeDeep({
     permissions: tree,
@@ -395,6 +424,8 @@ export function definePolicy<
     orderedLevels: orderedLevels.length === 0 ? undefined : orderedLevels,
     qualifiers,
     oauthScopes: oauthScopes.length === 0 ? undefined : oauthScopes,
+    selfData: selfData.length === 0 ? undefined : selfData,
+    memberVia,
     index: indexPolicy(roles, grants, vocabulary),
   }) as Policy<TUser, TPrincipal, VocabularyFromInput<Input>, S>;
 }

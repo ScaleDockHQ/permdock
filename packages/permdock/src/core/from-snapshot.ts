@@ -1,3 +1,4 @@
+import type { AccessCheck, CheckOptions } from "./check.ts";
 import type { Decision, ExplainedDecision } from "./decision.ts";
 import type {
   DecideOptions,
@@ -16,6 +17,7 @@ import type { Membership } from "./subject.ts";
 import type { Within } from "./tenancy.ts";
 import type { Role } from "./vocabulary.ts";
 
+import { accessOutcome } from "./access-outcome.ts";
 import { boundedGet } from "./bounded-map.ts";
 import { canAllWith, decideAllWith } from "./checks.ts";
 import { compact } from "./compact.ts";
@@ -406,6 +408,25 @@ function scopedInstance(
     },
     grantedPermissionSets() {
       return { sets: [], tenants: {} };
+    },
+    check(permission: Permission, checkOptions?: CheckOptions): AccessCheck {
+      // A snapshot carries no policy: no `selfData`, no `memberVia`, and the
+      // outcome is `accessOutcome` of the decision in the tenant asked for.
+      const { tenant, data, ...decideOptions } = checkOptions ?? {};
+      let decision: Decision;
+      try {
+        const target =
+          tenant === undefined || tenant === null || tenant === ""
+            ? instance
+            : instance.tenant(tenant);
+        decision = target.decide(permission, data, decideOptions);
+      } catch {
+        decision = unreadableDecision(checkOptions?.explain === true);
+      }
+      return { outcome: accessOutcome(decision), decision };
+    },
+    grantedKeySets() {
+      return { sets: [[]], tenants: {}, noTenant: 0 };
     },
     prefetchRelations() {
       // A snapshot carries no graph: graph grants go to the decision endpoint.

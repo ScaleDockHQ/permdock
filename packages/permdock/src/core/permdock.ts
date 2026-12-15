@@ -4,6 +4,12 @@ import type {
   ApprovalPolicies,
   LoadedApprovalPolicies,
 } from "./approval-policies.ts";
+import type {
+  AccessCheck,
+  CheckOptions,
+  GrantedKeySets,
+  GrantedKeySetsOptions,
+} from "./check.ts";
 import type { PermissionCheck } from "./checks.ts";
 import type { Decision, ExplainedDecision } from "./decision.ts";
 import type { AuthEvent, DecisionEvent } from "./event-types.ts";
@@ -445,6 +451,25 @@ export type PermDock<
       options?: Omit<DecideOptions, "explain">,
     ): ExplainedDecision;
   };
+  /**
+   * `decide` in the tenant `options.tenant` names (the active one by default),
+   * answered with its `AccessOutcome` classified by membership: `no-tenant` for
+   * a tenant permission checked with no tenant, `no-membership` for a tenant
+   * the subject is not a member of (per the policy's `memberVia`), `denied` for
+   * a member without the grant. A permission only global roles allow, or one
+   * the policy's `selfData` covers, is checked without a tenant, and `selfData`
+   * supplies its row when `data` is absent. Never throws.
+   */
+  readonly check: {
+    <P extends Permission>(
+      permission: P,
+      options?: CheckOptions<RowData<P>>,
+    ): AccessCheck;
+    <D>(
+      permission: Permission,
+      options: CheckOptions<UncheckedData<D>>,
+    ): AccessCheck;
+  };
   readonly filter: <T>(
     permission: Permission<string, NoInfer<T>, "instance">,
     rows: readonly T[],
@@ -539,6 +564,13 @@ export type PermDock<
   readonly grantedPermissionSets: (
     options?: GrantedPermissionSetsOptions,
   ) => GrantedPermissionSets;
+  /**
+   * The keys `check()` grants without a row in each tenant (every tenant of the
+   * subject by default) and without a tenant, each distinct list stored once:
+   * plain JSON for client code that reads it with `permdock/keys`, never a
+   * decision. A snapshot-built instance lists nothing.
+   */
+  readonly grantedKeySets: (options?: GrantedKeySetsOptions) => GrantedKeySets;
   /**
    * The distinct `meta.audience` values of the roles held in the active tenant,
    * in rank order.

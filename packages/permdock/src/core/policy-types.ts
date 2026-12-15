@@ -739,6 +739,10 @@ export type Policy<
    * none.
    */
   readonly oauthScopes?: readonly PolicyOAuthScope[];
+  /** `selfData` in declaration order; absent when the policy declares none. */
+  readonly selfData?: readonly PolicySelfData[];
+  /** `memberVia` as declared; absent when any membership counts. */
+  readonly memberVia?: readonly MembershipVia[];
   readonly index: PolicyIndex;
 };
 
@@ -875,6 +879,34 @@ export type PolicyOptions<
   readonly oauthScopes?: Readonly<
     Record<string, readonly (Permission | PermissionTree)[]>
   >;
+  /**
+   * Rows `permdock.check()` decides on when the call passes no `data`: the
+   * subject's own row for permissions such as `profile.update`, built from the
+   * principal. Each entry covers its permissions; the first entry that covers a
+   * permission wins. Such a permission is checked without a tenant.
+   */
+  readonly selfData?: readonly SelfDataInput<TPrincipal>[];
+  /**
+   * The membership `via` values that make the subject a member of a tenant for
+   * `permdock.check()`. A denial in a tenant where the subject holds no live
+   * membership with one of them is `no-membership`. Default: any membership.
+   */
+  readonly memberVia?: readonly MembershipVia[];
+};
+
+/** One `selfData` entry of `definePolicy`. */
+export type SelfDataInput<TPrincipal extends Principal = Principal> = {
+  readonly permissions: readonly (Permission | PermissionTree)[];
+  /** The row to decide on, built from the principal; never from a request. */
+  readonly data: (principal: TPrincipal) => Readonly<Record<string, unknown>>;
+};
+
+/** A normalised `selfData` entry: the permission keys it covers and its row. */
+export type PolicySelfData = {
+  readonly permissions: readonly string[];
+  // Bivariant in the principal, so a `Policy<User, P>` passes where a `Policy` is accepted.
+  // oxlint-disable-next-line typescript/method-signature-style -- bivariant in the principal
+  data(principal: Principal): Readonly<Record<string, unknown>>;
 };
 
 export type MembershipFixture = {
