@@ -2,7 +2,12 @@ import type { DecisionEvent } from "../core/event-types.ts";
 import type { PermDock } from "../core/permdock.ts";
 import type { PolicyVocabulary } from "../core/policy-types.ts";
 
-export const GENAI_SEMCONV_PIN = "1.37.0";
+/**
+ * The release of the OpenTelemetry GenAI semantic conventions the `gen_ai.*`
+ * names follow. They have their own repository and version since 1.42 of the
+ * core conventions.
+ */
+export const GENAI_SEMCONV_PIN = "0.1.0";
 export const GEN_AI_TOOL_NAME = "gen_ai.tool.name";
 export const GEN_AI_TOOL_CALL_ID = "gen_ai.tool.call.id";
 export const GEN_AI_AGENT_ID = "gen_ai.agent.id";

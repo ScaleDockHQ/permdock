@@ -141,8 +141,8 @@ function fakeApi(parent?: Record<string, unknown>): {
 }
 
 describe("permdock/otel", () => {
-  it("pins the GenAI attribute names to semconv 1.37.0", () => {
-    expect(GENAI_SEMCONV_PIN).toBe("1.37.0");
+  it("pins the GenAI attribute names to the standalone 0.1.0 release", () => {
+    expect(GENAI_SEMCONV_PIN).toBe("0.1.0");
   });
 
   it("writes a structured log and no spans when the API is absent", async () => {
