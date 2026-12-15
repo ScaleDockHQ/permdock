@@ -116,6 +116,11 @@ export type {
   WebBotAuthResolvedKey,
   WebBotAuthVerifier,
 } from "./web-bot-auth.ts";
+export { webBotAuthSigner } from "./web-bot-auth-signer.ts";
+export type {
+  WebBotAuthSigner,
+  WebBotAuthSignerOptions,
+} from "./web-bot-auth-signer.ts";
 export { webhookSigner, webhookVerifier } from "./standard-webhooks.ts";
 export type {
   VerifiedWebhookMessage,

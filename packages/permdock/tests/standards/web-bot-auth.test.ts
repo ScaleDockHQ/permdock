@@ -291,7 +291,7 @@ describe("web bot auth", () => {
     });
   });
 
-  describe("draft-ietf-webbotauth-httpsig-protocol-00", () => {
+  describe("draft-ietf-webbotauth-httpsig-protocol-01", () => {
     it("rejects with Problem Details of type invalid-signature, never as anonymous", async () => {
       const failure = await rejection(
         webBotAuthVerifier({ keys: () => publicKey, now: at }).verify(
@@ -394,15 +394,15 @@ describe("web bot auth", () => {
     });
   });
 
-  describe("draft-ietf-webbotauth-httpsig-protocol-00 appendix E.2", () => {
+  describe("draft-ietf-webbotauth-httpsig-protocol-01 appendix E.2", () => {
     const testKey = "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";
     const directoryUrl =
       "https://signature-agent.test/.well-known/http-message-signatures-directory";
     const e21 = {
-      "Signature-Agent": 'agent2="https://signature-agent.test"',
-      "Signature-Input": `sig2=("@authority" "signature-agent";key="agent2");created=1735689600;keyid="${testKey}";alg="ed25519";expires=4889289600;nonce="n9p433xm+NJ3ph3upfBIGmsuwHw387YV7Q/F+6BSpGCVjYCqQw6rznNA8PVVLySrAWsv0hQtFioQb6E1YsauiA==";tag="web-bot-auth"`,
+      "Signature-Agent": 'sig2="https://signature-agent.test"',
+      "Signature-Input": `sig2=("@authority" "signature-agent";key="sig2");created=1735689600;keyid="${testKey}";alg="ed25519";expires=4889289600;nonce="n9p433xm+NJ3ph3upfBIGmsuwHw387YV7Q/F+6BSpGCVjYCqQw6rznNA8PVVLySrAWsv0hQtFioQb6E1YsauiA==";tag="web-bot-auth"`,
       Signature:
-        "sig2=:RdNFx5Bj6au3YgAMQL/RzmUlZE8QZLIaXGRpw985hWnwPfMxT228NMk6ehRS1PSl4e8PhbNZACSanGdhEwYCCg==:",
+        "sig2=:CGokAoY/FrPpyuzTe1Fb2kLTAH9Idw6qSFd1+D77r1firsMRCxeuLu5e6O+ek3zQgDMAzjiXtLVfqE00xnABCQ==:",
     };
     const e22 = {
       "Signature-Agent": '"https://signature-agent.test"',
@@ -436,7 +436,7 @@ describe("web bot auth", () => {
       const failure = await rejection(
         verify({
           ...e21,
-          "Signature-Agent": 'agent2="https://signature-agent.test/"',
+          "Signature-Agent": 'sig2="https://signature-agent.test/"',
         }),
       );
       expect(failure.body["detail"]).toBe(
@@ -445,7 +445,7 @@ describe("web bot auth", () => {
     });
   });
 
-  describe("draft-ietf-webbotauth-httpsig-protocol-00 section 5.5 discovery", () => {
+  describe("draft-ietf-webbotauth-httpsig-protocol-01 section 5.5 discovery", () => {
     const directory = (): { readonly keys: readonly WebBotAuthJwk[] } => ({
       keys: [agentKey],
     });
@@ -482,14 +482,32 @@ describe("web bot auth", () => {
       });
       const actor = await webBotAuthVerifier({ keys, now: at }).verify(
         await agentRequest({
-          "Signature-Agent":
-            'sig1="https://agents.example.com/keys.json?v=2";type=jwks_uri',
+          "Signature-Agent": 'sig1="https://agents.example.com/keys.json?v=2"',
         }),
       );
       expect(actor?.id).toBe("https://agents.example.com/keys.json");
       expect(remote.calls[0]?.url).toBe(
         "https://agents.example.com/keys.json?v=2",
       );
+    });
+
+    it("section 5.2.1: a Signature-Agent member with parameters is ignored", async () => {
+      const remote = fakeFetch(() => json(directory()));
+      const keys = discoverViaSignatureAgent({
+        allow: ["agents.example.com"],
+        fetch: remote.fetch,
+      });
+      for (const type of ["jwks_uri", "directory", "cimd"]) {
+        const failure = await rejection(
+          webBotAuthVerifier({ keys, now: at }).verify(
+            await agentRequest({
+              "Signature-Agent": `sig1="https://agents.example.com/keys.json";type=${type}`,
+            }),
+          ),
+        );
+        expect(failure.body["detail"]).toBe("Web Bot Auth key was not found");
+      }
+      expect(remote.calls).toHaveLength(0);
     });
 
     it("the directory is fetched once and reused", async () => {
