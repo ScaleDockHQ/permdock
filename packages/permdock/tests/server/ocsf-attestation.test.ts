@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 import type { DecisionEvent } from "../../src/core/event-types.ts";
 import type {
@@ -98,6 +99,34 @@ describe("OCSF record_integrity", () => {
       ok: false,
       index: 1,
       reason: "altered",
+    });
+  });
+
+  it("reports an event nested too deeply to read, wherever it is nested", async () => {
+    const [event] = await stored();
+    const deep: unknown = JSON.parse(
+      `${"[".repeat(50_000)}${"]".repeat(50_000)}`,
+    );
+    const [attestation] = z
+      .array(z.record(z.string(), z.unknown()))
+      .parse(event?.["attestation_list"]);
+    const attested = (change: Json): Json => ({
+      ...event,
+      attestation_list: [{ ...attestation, ...change }],
+    });
+    for (const changed of [
+      { ...event, unmapped: deep },
+      attested({ fingerprint: deep }),
+    ]) {
+      expect(await verify([changed])).toStrictEqual({
+        ok: false,
+        index: 0,
+        reason: "altered",
+      });
+    }
+    expect(await verify([attested({ prev_event: deep })])).toMatchObject({
+      ok: false,
+      reason: "broken-link",
     });
   });
 
