@@ -115,6 +115,7 @@ export default defineConfig({
     "src/mcp/index.ts",
     "src/authzen/index.ts",
     "src/openapi/index.ts",
+    "src/keys/index.ts",
     "src/terminal/index.ts",
     "src/webmcp/index.ts",
     "src/workflow/index.ts",

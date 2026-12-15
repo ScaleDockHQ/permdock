@@ -667,6 +667,7 @@
     "securityFor",
     "securitySchemesOf"
   ],
+  "./keys": ["grantedKeysFor", "isGrantedKeySets"],
   "./terminal": [
     "EX_CONFIG",
     "EX_NOPERM",

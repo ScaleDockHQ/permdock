@@ -42,6 +42,7 @@ export const ENTRIES = {
   "./mcp": "mcp/index.js",
   "./authzen": "authzen/index.js",
   "./openapi": "openapi/index.js",
+  "./keys": "keys/index.js",
   "./terminal": "terminal/index.js",
   "./webmcp": "webmcp/index.js",
   "./workflow": "workflow/index.js",
@@ -213,6 +214,7 @@ export const CLIENT_ENTRIES = [
   "./svelte",
   "./solid",
   "./webmcp",
+  "./keys",
   "./next/client",
   "./supabase/client",
 ] as const;
