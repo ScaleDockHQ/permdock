@@ -80,7 +80,7 @@ const URI_PATH = /^(?:\/(?:[A-Za-z0-9._~!$&'()*+,;=:@-]|%[0-9A-Fa-f]{2})*)*$/u;
  * `undefined` for a query, a fragment, a port, user information, an upper-case
  * trust domain, or no path: a trust domain alone names no workload.
  */
-export function workloadIdentifier(
+function workloadIdentifier(
   value: unknown,
 ): { readonly scheme: string; readonly trustDomain: string } | undefined {
   if (typeof value !== "string" || value.length > MAX_IDENTIFIER) {

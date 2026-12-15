@@ -58,7 +58,7 @@ const RESERVED = new Set([
 ]);
 
 /** `billing.line-item` is the entity type `BillingLineItem`. */
-export function cedarTypeOf(resource: string): string {
+function cedarTypeOf(resource: string): string {
   const name = resource
     .split(/[^A-Za-z0-9]+/u)
     .filter((part) => part !== "")

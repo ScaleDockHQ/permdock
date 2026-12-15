@@ -8,7 +8,7 @@ paths:
 
 # Source map
 
-`packages/permdock/src` has 65 folders. Each is a subpath export or a layer behind one. Tests mirror the folder under `packages/permdock/tests/<folder>`.
+`packages/permdock/src` has 66 folders. Each is a subpath export or a layer behind one. Tests mirror the folder under `packages/permdock/tests/<folder>`.
 
 ## Layers
 

@@ -368,6 +368,7 @@ export function policyChunks(files: readonly string[]): readonly string[] {
 /** Dist folders of server-only entries; a client entry must reach none of them. */
 export const SERVER_FOLDERS = [
   "a2a",
+  "ag-ui",
   "agent",
   "ai-sdk",
   "app",

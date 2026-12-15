@@ -127,7 +127,7 @@ function aiOperation(
 }
 
 /** Whether an event's actor is an AI agent rather than a client or a person. */
-export function isAiAgent(
+function isAiAgent(
   actor: DecisionEvent["subject"]["actor"],
 ): actor is NonNullable<DecisionEvent["subject"]["actor"]> {
   return actor !== undefined && AI_AGENT_KINDS.has(actor.kind);
