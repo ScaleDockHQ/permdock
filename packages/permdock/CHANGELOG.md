@@ -1,5 +1,181 @@
 # permdock
 
+## 0.49.0
+
+### Minor Changes
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`3b7fb0e`](https://github.com/ScaleDockHQ/permdock/commit/3b7fb0e7fd0ae91b0ecb76f05a3e07004a601b5b) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/ag-ui` connects an approval to an AG-UI 1.0 run. `approvalInterrupt` and `interruptedRun` end the run with an interrupt, and `resumeInterrupts` reads the client's answers when the run resumes. An answer counts only as the signed-in requester's own confirmation; an approval that needs somebody else stays pending. A no always stops the call, also when somebody else approved it.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`f6773a0`](https://github.com/ScaleDockHQ/permdock/commit/f6773a0fe66b6036cf4ae50c5db6267376af9848) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** an agent token says what it may do, or it may do nothing. An `act.kind: "agent"` level without `tools` has no tools, and one without `read_only: false` is read-only, in process and in the generated RLS. better-supabase 0.109.0 and later reads the same claims the same way, and is now the lowest supported version (`better-supabase >=0.109.0`).
+
+  | Token or actor                                    | Before                                       | Now                                                    |
+  | ------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------ |
+  | Agent `act` without `tools`                       | Every tool                                   | No tool, denied with `agent-tool-not-delegated`        |
+  | Agent `act` without `read_only`                   | Writes                                       | Read-only, denied with `not-delegated`                 |
+  | `actor: { id, kind: "agent" }` built in your code | Every tool                                   | No tool                                                |
+  | `rls.readOnlyActors` not set                      | No policy, an `act` token writes as its user | On: one restrictive policy per table and write command |
+  | Impersonation token with `read_only: false`       | Writes                                       | Never writes                                           |
+  | `act` with a `kind` PermDock does not know        | Writes                                       | Never writes                                           |
+  | `read_only: "false"` (a string) in SQL            | Writes                                       | Read-only: only the JSON boolean counts                |
+
+  To upgrade:
+
+  1. Upgrade `better-supabase` to 0.109.0 or later and run `better-supabase upgrade`.
+  2. Mint agent tokens with both claims, for example `agentClaims(claims, { agent: "quotes-agent", tools: ["quotes.read"], readOnly: false })`. Tokens minted before the change keep working as read-only agents without tools.
+  3. Where your code builds the actor, add the list: `actor: { id, kind: "agent", tools }`. Pass `Object.keys(operations)` for an agent that may use every tool its user may.
+  4. Run `permdock generate` and `permdock supabase inspect --out`, then apply the new `permdock_actor_may_write()` and the `<table>_<command>_read_only_actors` policies as a migration. Existing rows do not change.
+  5. With `rls.helpersOnly`, run `permdock rls verify --introspect`: it names each hand-written write policy that does not call `permdock_actor_may_write()`.
+  6. If an impersonation token must write, set `rls.readOnlyActors: ["support"]`. Set `false` only when no `act` token reaches the Data API.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`8b406db`](https://github.com/ScaleDockHQ/permdock/commit/8b406dbdcc3c4f14065c1d23b09798850211a1ac) Thanks [@martijn00](https://github.com/martijn00)! - `aiRecordSink` in `permdock/server` keeps the permission part of the log the EU AI Act asks of a high-risk AI system: each decision with its Article 12(2) purpose, who approved or stopped an action (Article 14), and a `retainUntil` at least 184 days away. With `doctor.aiRecords: true`, `permdock doctor` PD168 fails when no source uses it.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`aa13e9f`](https://github.com/ScaleDockHQ/permdock/commit/aa13e9f90bc32888fff124bbda5c9e1ee4020be1) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** `authorizer` from `permdock/better-supabase` decides an agent run inside the app as the agent, not as its user alone. better-supabase names the agent in `context.actor` when the session's own claims hold no `act` (`createAgentRuntime`, `agentPermittedTools`). PermDock now makes it the subject's actor: the check is limited to what the policy delegates to `actor("agent")`, the approval request is bound to the agent, and the decision event names it.
+
+  A request whose subject has type `agent` is denied. better-supabase 0.109.0 and later always sends the principal as the subject.
+
+  To upgrade, delegate what an in-app agent may use. Without a delegation every check of the run denies with `no-delegation`:
+
+  ```ts
+  delegations: [
+    { from: roles.member, to: actor("agent"), permissions: [permissions.quotes.read] },
+  ],
+  ```
+
+  An approval that such a run filed before the upgrade is bound to the user, so the agent files a new one.
+
+- [#528](https://github.com/ScaleDockHQ/permdock/pull/528) [`99ad364`](https://github.com/ScaleDockHQ/permdock/commit/99ad364bbdd60a427168f9d7d099f4a8f7922908) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/better-supabase` adds `blockToolApproval`, which reads a tenant's tool policies from the ai-chat block for `composeToolApproval`, and `blockRunSource`, which reads the workflows block's runs. `permdock/workflow` takes a `runs` option, so a run ticket stops acting once its run is cancelled or ends. The catalog moves to better-supabase 0.108.0; the peer floor stays 0.107.0.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`0d2d757`](https://github.com/ScaleDockHQ/permdock/commit/0d2d75714278a1eb0821020c2c592fd31c0979c8) Thanks [@martijn00](https://github.com/martijn00)! - `permdock cedar schema` writes the permission catalog as a Cedar schema, and `permdock cedar check --cedar policies.json` fails when a Cedar policy permits a role what the PermDock policy denies it. A permit to everyone is also compared with a principal without a role. Neither translates a policy, and neither needs a Cedar package.
+
+- [#541](https://github.com/ScaleDockHQ/permdock/pull/541) [`e879f75`](https://github.com/ScaleDockHQ/permdock/commit/e879f7507eb9b45f539b0f997328c50e183732d1) Thanks [@martijn00](https://github.com/martijn00)! - `permdock.check(permission, { tenant?, data? })` decides once and answers `{ outcome, decision }`, with `outcome` an `AccessOutcome` classified by membership: `no-tenant` for a tenant permission checked without a tenant, `no-membership` in a tenant the subject is not a member of, and `denied` for a member without the grant. Two new `definePolicy` options feed it: `memberVia` lists the membership `via` values that count as membership, and `selfData` gives a permission on the subject's own row, such as `profile.update`, its row from the principal. A permission only global roles allow, or one `selfData` covers, is checked without a tenant. On `permdock/pdp`, `check` answers a promise.
+
+  `permdock.grantedKeySets({ tenants?, scope? })` lists the keys `check` grants without a row in each tenant and without one, as plain JSON with each distinct list stored once. The new client entry `permdock/keys` reads it with no run-time import: `grantedKeysFor(sets, tenant).has(permission)` compares a handle by key, and `isGrantedKeySets` checks JSON that crossed the network.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`d53fa7f`](https://github.com/ScaleDockHQ/permdock/commit/d53fa7fbc12f0a0e7ee02923e385e27bcf1b2a72) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/approvals` adds `resolveCibaApproval`, which approves a pending request with the ID token of a CIBA Core 1.0 authentication, and `cibaAuthenticationRequest`, which builds the request parameters that come from the approval. The ID token is refused when it was issued before the request or, in push mode, when it does not bind `auth_req_id` and the delivered tokens. The person it names goes through the same eligibility checks as in `approvalsHandler`. `replay` takes a `ReplayStore`, so one ID token approves one request; set it in poll and ping mode.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`13d737a`](https://github.com/ScaleDockHQ/permdock/commit/13d737add6f878da8cb9784388679653a5c4ec61) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** `permdock --help --json` prints `cli-commands-v2`, the command list of the CLI contract PermDock shares with better-supabase. It adds `result`, the URL of the schema a command's `--json` output follows, and `secret: true` on each option that reads a secret. No v1 field changes.
+
+  | Before                                              | After                                               |
+  | --------------------------------------------------- | --------------------------------------------------- |
+  | `permdock/schemas/cli-commands-v1.json`             | `permdock/schemas/cli-commands-v2.json`             |
+  | `https://permdock.com/schemas/cli-commands-v1.json` | `https://permdock.com/schemas/cli-commands-v2.json` |
+
+  A script that validates the output, or compares its `$schema`, moves to the v2 file and URL.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`4dacc9c`](https://github.com/ScaleDockHQ/permdock/commit/4dacc9cc1141c8a419f80209e5edd2223edd43e4) Thanks [@martijn00](https://github.com/martijn00)! - `delegationRequest(needs)` in `permdock/jwt` builds the request an agent sends to its authorization server from permission references: the RFC 8693 token exchange body with `actor_token` and `requested_token_type`, RFC 9396 `authorization_details`, and a GNAP `access` array. A need can name one resource, and is then never sent as a scope; a need with an empty or missing `id` throws. PermDock sends and mints nothing.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`9e96e7e`](https://github.com/ScaleDockHQ/permdock/commit/9e96e7e56e094beb24238864c63a5b5dc92bb5b8) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/jwt` verifies and signs with the post-quantum ML-DSA algorithms of RFC 9964. List `ML-DSA-44`, `ML-DSA-65` or `ML-DSA-87` in `algorithms`, or pass one as the `alg` of `joseTokenSigner`. An `AKP` key works only with the `alg` it names, a published key that carries its private seed is refused, and the JWKS a signer publishes never contains `priv` or `oth`. ML-DSA is never a default.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`07962a9`](https://github.com/ScaleDockHQ/permdock/commit/07962a92e7d17795ecb0b6e7e32165876c35c992) Thanks [@martijn00](https://github.com/martijn00)! - `toOcsf` and `accessToOcsf` write OCSF 1.10.0. An event an AI agent caused also carries `ai_status` with the permission result, and `delegation.scopes` with the OAuth scopes of the key it acted with.
+
+  `ocsfAttestor` in `permdock/server` signs OCSF events with the `record_integrity` profile and links each one to the event before it. `verifyOcsfChain` reports the first changed, removed or reordered event.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`1c3301d`](https://github.com/ScaleDockHQ/permdock/commit/1c3301d54e430e54b6742e0d2e59accc69145a63) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** `toOcsf` writes the actor as `actor.application`. OCSF 1.9 deprecates `actor.app_name`, which is gone from the projection. Update the SIEM mappings, saved searches and detections that read it.
+
+  | Before           | After                   |
+  | ---------------- | ----------------------- |
+  | `actor.app_name` | `actor.application.uid` |
+
+  An event caused by an AI agent also carries the `ai_operation` profile: `metadata.profiles` is `["ai_operation"]`, `ai_agent.uid` is the agent, and `delegation.uid` is the API key the agent acted with, when there is one. Other actors have none of the three.
+
+- [#536](https://github.com/ScaleDockHQ/permdock/pull/536) [`a280cb3`](https://github.com/ScaleDockHQ/permdock/commit/a280cb30ffcd24c818829ebe76b862af306e0bb2) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/jwt` can check what a wallet presents. `verifyPresentation(vpToken, { nonce, audience, credentials })` verifies the SD-JWT VC credentials of an OpenID4VP 1.0 response: the issuer's signature, the disclosed claims, the holder's Key Binding JWT and the Token Status List. It returns the claims in the shape of `principal.assurance.verified`, so a policy can use them. `credentialTrust` names the issuers you accept, by JWKS or through your own `x5c` validation as HAIP 1.0 requires.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`b513b79`](https://github.com/ScaleDockHQ/permdock/commit/b513b797419f084aa2d0fa0086e2eddaed44dbcb) Thanks [@martijn00](https://github.com/martijn00)! - `--overlay 1.2`, and `overlay({ version: "1.2" })` from `permdock/openapi`, write the released Overlay 1.2.0 instead of a pinned draft, and the output is validated against the official schema. The default stays Overlay 1.1, and its output does not change. Choose 1.2 only for an applier that reads it: one that skips `components.actions` publishes your operations without `security`.
+
+  **Breaking** only if you already use the drafts:
+
+  | Before                                               | After                                             |
+  | ---------------------------------------------------- | ------------------------------------------------- |
+  | `x-permdock-catalog.drafts.overlay` in a 1.2 Overlay | removed, since the output follows a released text |
+  | `DRAFT_PINS.overlay`                                 | removed                                           |
+  | `DRAFT_PINS.oas` is `3.3-dev@2026-09-01`             | `3.3-dev@aa2f6c0`                                 |
+
+  A committed `--overlay 1.2` Overlay and a `--target 3.3` document fail `--check` until you regenerate them.
+
+  `permdock doctor` PD012 now compares each pin with the one the CLI emits: it names a stale pin, and it no longer warns about a current one.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`fd4137b`](https://github.com/ScaleDockHQ/permdock/commit/fd4137bb8a47c3a4765d5b77400c80d23e07637b) Thanks [@martijn00](https://github.com/martijn00)! - An approval request can carry `evidence`: what the payer signed in an AP2 v0.2 payment mandate, an Agentic Commerce Protocol delegated payment token or an x402 v2 payment. `paymentEvidence` from `permdock/approvals` compares it with your own order and keeps the terms with a digest, never the credential. The terms of an x402 payment on an EVM network are compared with the signed authorization; `unsignedTerms` marks the ones that could not be. Evidence approves nothing. `requestApproval` and `resumeDecision` take it as `evidence`, and it is a new optional field of the `approval-request-v1` format.
+
+- [#536](https://github.com/ScaleDockHQ/permdock/pull/536) [`1c3875b`](https://github.com/ScaleDockHQ/permdock/commit/1c3875bb5c820b67efb879774a1f41b921759af0) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/pdp` can trust a remote PDP through OpenID Federation 1.1. `remotePdp({ url, trust: federationTrust({ trustAnchors, entityType }) })` takes the PDP's endpoints from its trust chain, with the constraints and metadata policy of every superior applied. A PDP without a valid chain denies with `pdp-unavailable`, and so does one whose superior states a naming constraint that is not a host name.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`0251f0c`](https://github.com/ScaleDockHQ/permdock/commit/0251f0c38864a60c0455270e830fd946608612ef) Thanks [@martijn00](https://github.com/martijn00)! - **Breaking:** the `RateLimit` field of a `429` follows draft-ietf-httpapi-ratelimit-headers-12, which renames both of its parameters. A client that reads them changes the names. `Retry-After` and `RateLimit-Policy` are the same as before.
+
+  | Before (`"member";r=0;t=3600`) | After (`"member";a=0;w=3600`) |
+  | ------------------------------ | ----------------------------- |
+  | `r`, the remaining units       | `a`, the available quota      |
+  | `t`, the seconds until a reset | `w`, the effective window     |
+
+  Two roles whose names differ only in case are one policy, because the draft compares names without case.
+
+  `testCloudApi` asks a PermDock Cloud implementation for the same names, and accepts a policy name written as a token.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`fec8a27`](https://github.com/ScaleDockHQ/permdock/commit/fec8a27840256dd190b62ad596147309a63f58e9) Thanks [@martijn00](https://github.com/martijn00)! - `remotePdp` from `permdock/pdp` follows AuthZEN 1.0 discovery, so a path-scoped PDP is found and a mixed-up metadata document cannot redirect evaluations.
+
+  - The metadata URL of `https://pdp.example.com/tenant1` is `https://pdp.example.com/.well-known/authzen-configuration/tenant1`. The old place, after the path, is still read when that answers 404.
+  - **Breaking:** metadata must name the configured `url` as its `policy_decision_point`. A document without one, or one that names another PDP, denies every check with `pdp-unavailable`.
+  - **Breaking:** an advertised endpoint must be `https` and on the origin of `url`. List other origins in the new option `endpointOrigins`.
+  - **Breaking:** a plain `http` `url` throws a `TypeError`, except on a loopback host.
+
+  To upgrade, set `url` to the exact `policy_decision_point` of your PDP. For a PDP without metadata, or one reached over plain `http` inside a private network, name the endpoint: `endpoints: { evaluation: "http://pdp.internal/access/v1/evaluation" }`.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`740568f`](https://github.com/ScaleDockHQ/permdock/commit/740568f8af033ef64ad2305cf63a5b530d7f2334) Thanks [@martijn00](https://github.com/martijn00)! - The `permdock/ssf` receiver handles four more RISC 1.0 events. `identifier-recycled` ends every session of the account and cancels its pending approvals, because the email address or phone number belongs to another person now. `identifier-changed`, `account-enabled` and `account-credential-change-required` make open connections resolve their subject again. `ssfTransmitter` lists them in its default `events_supported`.
+
+- [#540](https://github.com/ScaleDockHQ/permdock/pull/540) [`1f17a7b`](https://github.com/ScaleDockHQ/permdock/commit/1f17a7b7a1afaf9e72f0857bd7c9d4b3babca878) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/testing` adds `testContext(policy, { seeds })`, which builds real PermDock instances for a unit test with `as(user, { tenant })` and `anonymous()`, answering memberships and custom roles from the seeds or from an explicit user, so a test no longer mocks the module that calls PermDock. `permdock doctor` PD121 and `codemod config --prune` also find a restated `rls.memberships` scope when another membership source has no table form.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`3e008dc`](https://github.com/ScaleDockHQ/permdock/commit/3e008dc777953eb3047c63ba6d81d92f344035d4) Thanks [@martijn00](https://github.com/martijn00)! - `toolPolicy` in `permdock/better-supabase` supports step-up. When a token's OAuth scopes are all that keeps a tool call back, the refusal names the missing scope and better-supabase's `createMcp` sends an `insufficient_scope` challenge. Such a tool is now listed instead of hidden. Pass `policy` to ask for the coarse `oauthScopes` scope that covers the permission.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`6320443`](https://github.com/ScaleDockHQ/permdock/commit/63204430e02ad48890ce689de9a27d557dd2f9e5) Thanks [@martijn00](https://github.com/martijn00)! - A refused tool call in `permdock/mcp` and `permdock/webmcp` answers with Problem Details (RFC 9457). `structuredContent` now has the `type`, `title`, `status` and `detail` an HTTP adapter sends for the same decision, such as `https://permdock.com/problems/denied` with 403. The members it already had (`outcome`, `permission`, `resource`, `denials`, `alternatives`, `token`) stay.
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`aeda3f9`](https://github.com/ScaleDockHQ/permdock/commit/aeda3f91e176b4cd82dc0b5c70154f1f99a6f6af) Thanks [@martijn00](https://github.com/martijn00)! - `webBotAuthSigner` in `permdock/server` signs outbound requests as a Web Bot Auth agent, for webhook deliveries, PermDock Cloud calls and agents of your own. Its `fetch` goes wherever an option takes a `fetch`, and `jwks` is the public key set to serve. It does not follow redirects, so a signature never reaches another server.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`530c551`](https://github.com/ScaleDockHQ/permdock/commit/530c5515e82c1927f8c90cd7977b251518a0a828) Thanks [@martijn00](https://github.com/martijn00)! - `webBotAuthVerifier` and `discoverViaSignatureAgent` follow `draft-ietf-webbotauth-httpsig-protocol-01`, so requests from current signers verify and the actor is the agent, not its key.
+
+  - A signature may cover `"signature-agent";key="sig1"`, which every current signer sends, and the other component parameters of RFC 9421: `;sf`, `;bs` and `@query-param;name`. `@target-uri` counts as well as `@authority`, and an absent query is `?`.
+  - The signature is picked by `tag="web-bot-auth"` from every `Signature-Input` member, and uses only the `Signature-Agent` member it covers.
+  - Directories are cached for their `max-age`, at most 100 of them, so a removed key stops verifying.
+  - **Breaking:** `actor.id` is the URL the key was read from, and the key id moves to `actor.keyid`. `limit: { by: 'bot' }` counts per URL, so its counters start again once.
+  - **Breaking:** a directory must answer 200 without a redirect, and `keyid` must be the key's RFC 7638 thumbprint. The `kid` in the directory is ignored.
+  - **Breaking:** a `Signature-Agent` value with a path is fetched as it is sent, and a bare origin means its well-known directory. A member with parameters is ignored.
+  - **Breaking:** a malformed structured field is refused as a whole, such as a doubled `;` in `Signature-Input`.
+
+  | Old                                                       | New                                                                    |
+  | --------------------------------------------------------- | ---------------------------------------------------------------------- |
+  | `actor.id` (the key id)                                   | `actor.keyid`                                                          |
+  | `actor.id` in a policy, limit store or audit query        | `https://<agent origin>/.well-known/http-message-signatures-directory` |
+  | A `keys` lookup that returns the JWK it read from `agent` | Return `{ key, agent }`; a bare JWK leaves `actor.id` the key id       |
+
+- [#535](https://github.com/ScaleDockHQ/permdock/pull/535) [`6807d34`](https://github.com/ScaleDockHQ/permdock/commit/6807d34c7fac0bea57d953260329d3b593da2de5) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/jwt` reads workload credentials. `subjectFromJwtSvid` verifies a SPIFFE JWT-SVID and `subjectFromWimse` a WIMSE Workload Identity Token with its Workload Proof Token or HTTP message signature. Both check the token against the keys of its own trust domain (`workloadTrust`) and return a `workload` principal. `on('auth')` has a new cause, `workload-proof-invalid`.
+
+### Patch Changes
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`1fa4c77`](https://github.com/ScaleDockHQ/permdock/commit/1fa4c774c290934a80818c6184a11c4092a7994b) Thanks [@martijn00](https://github.com/martijn00)! - `blockApprovalStore` reports why the approvals block refused a decision. An agent's, an ineligible approver's, a late or a closed decision is an `ApprovalError` with its code, so `approvalsHandler` answers 403, 401 or 409 and not 500.
+
+  `list` pages by position instead of by offset: a request filed or decided between two pages no longer shifts the next one. Requests filed at the same instant are no longer skipped between two pages of the block. A `next` cursor from before the upgrade reads as an empty last page; start the list again.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`38652c2`](https://github.com/ScaleDockHQ/permdock/commit/38652c27c26294e2eba90b77e67f90e8ea980201) Thanks [@martijn00](https://github.com/martijn00)! - `schemas/supabase-claims-v1.json` accepts the tokens PermDock and better-supabase mint for agents and bound support sessions: `act.kind: "agent"` with `tools` and `read_only`, and `session_kind`, `tenant_id` and `grant_ref` on a support level. The descriptions say what an absent claim means.
+
+- [#525](https://github.com/ScaleDockHQ/permdock/pull/525) [`5837907`](https://github.com/ScaleDockHQ/permdock/commit/5837907391e6e8a70312928ffe99d555fc456fad) Thanks [@martijn00](https://github.com/martijn00)! - Agent mode detects GitHub Copilot CLI from `COPILOT_CLI` and `COPILOT_AGENT_SESSION_ID`, the variables Copilot CLI sets on the commands it runs, instead of `COPILOT_MODEL`, `COPILOT_ALLOW_ALL` and `COPILOT_GITHUB_TOKEN`, which people export in their shell profile.
+
+- [#531](https://github.com/ScaleDockHQ/permdock/pull/531) [`435a163`](https://github.com/ScaleDockHQ/permdock/commit/435a1634eee2250d564d780e19dddac11670881c) Thanks [@martijn00](https://github.com/martijn00)! - `decide` no longer throws when it cannot read its input, on the server and from a snapshot. A row or `args` whose proxy or getter throws, or a value that is not a permission, now gives `denied` with reason `validation`, as `can` already answered `false`. An async or missing schema still throws `PermDockValidationError`, because it is a configuration error.
+
+- [#531](https://github.com/ScaleDockHQ/permdock/pull/531) [`984a832`](https://github.com/ScaleDockHQ/permdock/commit/984a832bea0af806698a39b7f19584002948e516) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/drizzle` keeps a row whose array column holds a `null` under a negated `contains`, as `can()` does: the element test now reads `coalesce(value = any(column), false)`.
+
+- [#536](https://github.com/ScaleDockHQ/permdock/pull/536) [`7f1642c`](https://github.com/ScaleDockHQ/permdock/commit/7f1642c1a8b2b43baf3533713d4dca3664053fc5) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/jwt` reads a token header as UTF-8. A valid token whose `kid` has characters outside ASCII was refused with `unknown-kid`, also when the key set had that key.
+
+- [#531](https://github.com/ScaleDockHQ/permdock/pull/531) [`f4dc688`](https://github.com/ScaleDockHQ/permdock/commit/f4dc6885fadc467f028fb691285ee8e1c3b72896) Thanks [@martijn00](https://github.com/martijn00)! - `connectSource` in `permdock/react-native` now keeps the current snapshot when the source answers a value that is neither a snapshot nor a compact JWS, as it already did for a read that throws or rejects. Before, such a value moved the store to `server-only`, so every check denied until the next good read.
+
+- [#540](https://github.com/ScaleDockHQ/permdock/pull/540) [`1f17a7b`](https://github.com/ScaleDockHQ/permdock/commit/1f17a7b7a1afaf9e72f0857bd7c9d4b3babca878) Thanks [@martijn00](https://github.com/martijn00)! - The `@supabase/pg-topo` peer range now starts at 1.0.0-alpha.10, which treats a repeated `create schema if not exists` as one object and reads PostgreSQL 18 syntax, so `permdock doctor` PD125 no longer filters those repeats itself.
+
+- [#531](https://github.com/ScaleDockHQ/permdock/pull/531) [`531e3fb`](https://github.com/ScaleDockHQ/permdock/commit/531e3fb4f3ed6b4b4065731ff6e35b8b6fedc56c) Thanks [@martijn00](https://github.com/martijn00)! - When a role holds a plain allow and an allow with `approval` for the same permission, the plain allow now grants whatever the order of the two, on the server and from a snapshot. Before, the first one declared decided, so the outcome could be `approval-required`.
+
+- [#531](https://github.com/ScaleDockHQ/permdock/pull/531) [`1038140`](https://github.com/ScaleDockHQ/permdock/commit/103814009b6d918fdffc05260646d7f710b31f7b) Thanks [@martijn00](https://github.com/martijn00)! - `permdock rls` leaves a `null` out of an `in` or `notIn` list, as `can()` does, so `notIn: [null]` no longer turns every row's answer unknown, and an empty `and` compiles to `true` instead of invalid SQL.
+
+- [#532](https://github.com/ScaleDockHQ/permdock/pull/532) [`ec5bfe6`](https://github.com/ScaleDockHQ/permdock/commit/ec5bfe6433043e52419caed47c14d43550b8af5a) Thanks [@martijn00](https://github.com/martijn00)! - `GENAI_SEMCONV_PIN` from `permdock/otel` is `0.1.0`, the first release of the OpenTelemetry GenAI conventions from their own repository. It was `1.37.0`, a version of the core conventions. The `gen_ai.*` attributes `permdock/otel` writes have the same names in both, so no query changes.
+
+  The docs follow the current editions of the standards they map: the OWASP Top 10 for LLM Applications 2026, with the 2025 ids next to them, OpenAPI 3.2.1, OpenID Federation 1.1, AG-UI 1.0, SCIM with RFC 9967, the WebMCP report of 30 September 2026, and the EU AI Act as amended in July 2026.
+
+- [#538](https://github.com/ScaleDockHQ/permdock/pull/538) [`313998f`](https://github.com/ScaleDockHQ/permdock/commit/313998f870283e4e09dc8e1d52bd632aa5793699) Thanks [@martijn00](https://github.com/martijn00)! - PermDock is tested on Supabase CLI 3.6.0; the lowest supported version stays 3.2.0. The Supabase examples turn the native stack on with `[experimental.stack] enabled = true`, which needs CLI 3.6.0. `--local` reads both that form and `[experimental] stack = true`.
+
 ## 0.48.0
 
 ### Minor Changes
