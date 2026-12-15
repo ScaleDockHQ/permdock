@@ -9,6 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabasePostgres } from "./support/supabase-postgres.ts";
 
+import { withoutContainers } from "./support/postgres-17.ts";
 import { generateSql } from "./support/rls.ts";
 import { startSupabasePostgres } from "./support/supabase-postgres.ts";
 
@@ -69,7 +70,7 @@ const store: ApprovalStore = {
   cancel: (filter, meta) => current.cancel?.(filter, meta) ?? 0,
 };
 
-describe("supabase jsonschema", () => {
+describe.skipIf(withoutContainers())("supabase jsonschema", () => {
   beforeAll(async () => {
     const rls = await generateSql(
       join(HERE, "../fixtures", "approvals-jsonschema"),
