@@ -76,7 +76,24 @@ export type StandardWebhooksVector = {
   readonly signature: string;
 };
 
+export type SdJwtVcVector = {
+  readonly source: string;
+  readonly issuerKey: Readonly<Record<string, unknown>>;
+  readonly presentation: string;
+};
+
+export type StatusListVector = {
+  readonly source: string;
+  readonly lists: readonly {
+    readonly bits: number;
+    readonly lst: string;
+    readonly statuses: readonly (readonly [index: number, status: number])[];
+  }[];
+};
+
 type Fixtures = {
+  readonly "rfc9901-sd-jwt-vc.json": SdJwtVcVector;
+  readonly "token-status-list.json": StatusListVector;
   readonly "rfc9421-ed25519.json": Rfc9421Vector;
   readonly "rfc8037-ed25519.json": Rfc8037Vector;
   readonly "rfc7520-jws.json": Rfc7520Vector;

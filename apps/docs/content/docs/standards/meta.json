@@ -16,6 +16,7 @@
     "---Authentication---",
     "openid-connect",
     "openid-federation",
+    "openid4vp",
     "jose",
     "jwt-authorization-claims",
     "scim",

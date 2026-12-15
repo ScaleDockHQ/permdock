@@ -270,6 +270,7 @@
   ],
   "./jwt": [
     "VERCEL_PASSPORT_HEADER",
+    "credentialTrust",
     "delegationRequest",
     "joseTokenSigner",
     "joseTokenVerifier",
@@ -285,6 +286,7 @@
     "subjectFromWimse",
     "verifyDpopProof",
     "verifyIdToken",
+    "verifyPresentation",
     "verifySubjectToken",
     "workloadTrust"
   ],

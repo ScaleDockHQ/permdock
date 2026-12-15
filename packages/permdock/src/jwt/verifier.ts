@@ -101,6 +101,20 @@ function typAccepted(
   return ACCESS_TYPS.has(seen.toLowerCase());
 }
 
+/**
+ * The time claim a token must carry. `exp`, except for the types whose
+ * specification makes it optional: a SET (RFC 8417 section 2.2), a Key Binding
+ * JWT (RFC 9901 section 4.3) and a Status List Token carry `iat`, and an SD-JWT
+ * VC may have neither. The caller asked for that `typ`, or it was refused.
+ */
+const REQUIRED_CLAIMS: ReadonlyMap<string | undefined, readonly string[]> =
+  new Map([
+    ["secevent+jwt", ["iat"]],
+    ["kb+jwt", ["iat"]],
+    ["statuslist+jwt", ["iat"]],
+    ["dc+sd-jwt", []],
+  ]);
+
 function mapJoseCause(error: unknown): VerificationFailure["cause"] {
   if (typeof error !== "object" || error === null || !("code" in error)) {
     return "invalid-signature";
@@ -206,8 +220,6 @@ export function joseTokenVerifier(
     if (!typAccepted(header?.typ, expectedTyp, options.profile)) {
       return fail("wrong-token-type");
     }
-    // RFC 8417 section 2.2: a SET may omit exp; it must carry iat instead.
-    const securityEvent = normalizeTyp(header?.typ) === "secevent+jwt";
     const verifyAlgs = algorithms.includes("Ed25519")
       ? [...algorithms, "EdDSA"]
       : [...algorithms];
@@ -224,7 +236,9 @@ export function joseTokenVerifier(
             options,
             expectations.clockTolerance,
           ),
-          requiredClaims: securityEvent ? ["iat"] : ["exp"],
+          requiredClaims: [
+            ...(REQUIRED_CLAIMS.get(normalizeTyp(header?.typ)) ?? ["exp"]),
+          ],
         }),
       );
       // SAFETY: jwtVerify returns the verified JSON payload; JwtClaims types each claim optionally.

@@ -9,6 +9,12 @@ export type {
   CiOidcProvider,
   CiOidcSubjectOptions,
 } from "./ci-oidc.ts";
+export { credentialTrust } from "./credential-trust.ts";
+export type {
+  CredentialTrust,
+  CredentialTrustOptions,
+  VerifiedCredential,
+} from "./credential-trust.ts";
 export { delegationRequest } from "./delegation-request.ts";
 export type {
   DelegationAccess,
@@ -34,6 +40,13 @@ export type {
 export { subjectFromJwtSvid } from "./jwt-svid.ts";
 export type { JwtSvidSubjectOptions } from "./jwt-svid.ts";
 export { subjectFromIntrospection } from "./introspection.ts";
+export { verifyPresentation } from "./presentation.ts";
+export type {
+  CredentialRequirement,
+  PresentationFailureCause,
+  PresentationOptions,
+  PresentationResult,
+} from "./presentation.ts";
 export { joseTokenSigner } from "./signer.ts";
 export { jwtSubjectResolver, subjectFromJwt } from "./subject.ts";
 export { verifySubjectToken } from "./subject-token.ts";

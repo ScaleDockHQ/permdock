@@ -116,22 +116,23 @@ It does not run the authorization code flow, exchange codes, refresh tokens, man
 
 ## Mapping table
 
-| OpenID Connect concept             | PermDock concept                                                                                                            |
-| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| OpenID Provider                    | The issuer configured through `discovery`; `principal.issuer`                                                               |
-| Relying Party / resource server    | The application running `createPermDock`; `permdock/jwt` is its token-to-subject step                                       |
-| End-User                           | `principal` with `kind: 'user'`                                                                                             |
-| Client (`azp`, `client_id`)        | `actor` when it differs from the subject and acts under a delegation; otherwise verified and dropped                        |
-| ID token                           | Accepted only with `accept: 'id-token'`; never as authorization for an API                                                  |
-| Access token (RFC 9068 `at+jwt`)   | The default input to `subjectFromJwt`                                                                                       |
-| Discovery document                 | Source of `jwks_uri` and `issuer`; cached with the JWKS                                                                     |
-| `acr`, `amr`, `auth_time`          | `principal.assurance.{acr, amr, authTime}`                                                                                  |
-| `verified_claims`                  | `principal.assurance.verified`                                                                                              |
-| RFC 9470 step-up challenge         | `denied` with reason `insufficient-user-authentication`, rendered as `WWW-Authenticate`                                     |
-| `sid`                              | `subject.session`; the join key for logout and CAEP events                                                                  |
-| Back-Channel Logout `logout_token` | Revocation input to `permdock/ssf`                                                                                          |
-| Public vs pairwise `sub`           | Documented on the provider page; grants and audit key on `issuer` + `id` either way, with no sector marker on the principal |
-| Federation entity statements       | `federationTrust` in `permdock/pdp`, for a remote PDP ([OpenID Federation](/docs/standards/openid-federation))              |
+| OpenID Connect concept               | PermDock concept                                                                                                            |
+| ------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| OpenID Provider                      | The issuer configured through `discovery`; `principal.issuer`                                                               |
+| Relying Party / resource server      | The application running `createPermDock`; `permdock/jwt` is its token-to-subject step                                       |
+| End-User                             | `principal` with `kind: 'user'`                                                                                             |
+| Client (`azp`, `client_id`)          | `actor` when it differs from the subject and acts under a delegation; otherwise verified and dropped                        |
+| ID token                             | Accepted only with `accept: 'id-token'`; never as authorization for an API                                                  |
+| Access token (RFC 9068 `at+jwt`)     | The default input to `subjectFromJwt`                                                                                       |
+| Discovery document                   | Source of `jwks_uri` and `issuer`; cached with the JWKS                                                                     |
+| `acr`, `amr`, `auth_time`            | `principal.assurance.{acr, amr, authTime}`                                                                                  |
+| `verified_claims`                    | `principal.assurance.verified`                                                                                              |
+| RFC 9470 step-up challenge           | `denied` with reason `insufficient-user-authentication`, rendered as `WWW-Authenticate`                                     |
+| `sid`                                | `subject.session`; the join key for logout and CAEP events                                                                  |
+| Back-Channel Logout `logout_token`   | Revocation input to `permdock/ssf`                                                                                          |
+| Public vs pairwise `sub`             | Documented on the provider page; grants and audit key on `issuer` + `id` either way, with no sector marker on the principal |
+| Federation entity statements         | `federationTrust` in `permdock/pdp`, for a remote PDP ([OpenID Federation](/docs/standards/openid-federation))              |
+| Verifiable credentials from a wallet | `verifyPresentation` in `permdock/jwt`, into the same `assurance.verified` ([OpenID4VP](/docs/standards/openid4vp))         |
 
 ## Sources
 
