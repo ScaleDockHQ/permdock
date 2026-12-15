@@ -31,6 +31,8 @@ commit-msg:
 
 pre-push:
   jobs:
+    - name: boundaries
+      run: node_modules/.bin/turbo boundaries
     - name: affected
       env:
         TURBO_SCM_BASE: origin/main

@@ -256,6 +256,10 @@
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
+    "//#test:scripts": {
+      "inputs": ["scripts/**", "vitest.config.ts", "package.json"],
+      "outputs": []
+    },
     "//#docs:drift": {
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
