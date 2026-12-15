@@ -10,6 +10,7 @@ import type { Postgres } from "../src/support/postgres.ts";
 import { permissions } from "../fixtures/permission-keys-bench/policy.ts";
 import { run } from "../src/support/cli-run.ts";
 import { startPostgres } from "../src/support/postgres.ts";
+import { timing } from "./timing.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, "../fixtures/permission-keys-bench");
@@ -221,9 +222,11 @@ for (const mode of ["database", "jwt"] as const) {
       expect(results.map((result) => result.oneKeys.length)).toStrictEqual([
         190, 78, 190, 2, 3, 10,
       ]);
-      expect(
-        results.filter((result) => result.one * 3 >= result.each),
-      ).toStrictEqual([]);
+      timing("one call against a call per key", () => {
+        expect(
+          results.filter((result) => result.one * 3 >= result.each),
+        ).toStrictEqual([]);
+      });
     });
 
     it.runIf(mode === "database")(

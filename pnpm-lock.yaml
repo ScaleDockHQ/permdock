@@ -2781,6 +2781,9 @@ importers:
       '@clack/prompts':
         specifier: 'catalog:'
         version: 1.9.0
+      '@electric-sql/pglite':
+        specifier: 'catalog:'
+        version: 0.5.10
       '@modelcontextprotocol/client':
         specifier: 'catalog:'
         version: 2.5.0

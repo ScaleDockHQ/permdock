@@ -76,13 +76,14 @@ describe("can() against decide()", () => {
       },
     });
 
-  it("denies arguments a token cannot bind, as decide() throws on them", () => {
+  it("denies arguments a token cannot bind, as decide() does", () => {
     const permdock = writer();
     const row = { id: "n1", orgId: "o1" };
     expect(permdock.can(permissions.note.read, row)).toBe(true);
-    expect(() =>
-      permdock.decide(permissions.note.read, row, { args: unreadable() }),
-    ).toThrow("unreadable");
+    expect(
+      permdock.decide(permissions.note.read, row, { args: unreadable() })
+        .outcome,
+    ).toBe("denied");
     expect(
       permdock.can(permissions.note.read, row, { args: unreadable() }),
     ).toBe(false);

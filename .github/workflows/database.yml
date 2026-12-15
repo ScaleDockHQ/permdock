@@ -70,7 +70,7 @@ jobs:
         run: pnpm exec supabase config validate
 
       - name: Generated SQL, manifest, blocks and types are current
-        run: pnpm run gen:check
+        run: pnpm run gen:check && pnpm run gen:check:database
 
       - wait: stack
 

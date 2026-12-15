@@ -62,7 +62,7 @@ jobs:
 
       # rls generate, supabase inspect, sql sync, sql upgrade and gen, each with --check.
       - name: Generated SQL, manifest, blocks and types are current
-        run: pnpm run gen:check
+        run: pnpm run gen:check && pnpm run gen:check:database
 
       # permdock doctor, then better-supabase doctor against the migrations on a fresh Postgres.
       - name: Doctors

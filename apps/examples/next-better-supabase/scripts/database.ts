@@ -28,6 +28,27 @@ function setupSql(): string {
 }
 
 /**
+ * No container runtime answers; the message names Docker and the task that
+ * needs none.
+ */
+export class DockerUnavailableError extends Error {
+  public constructor() {
+    super(
+      "This task needs a Docker daemon to start Postgres 17, and none answers. Start Docker and run it again; `pnpm check:affected` runs without Docker.",
+    );
+    this.name = "DockerUnavailableError";
+  }
+}
+
+function rethrowWithoutDocker(error: unknown): never {
+  // testcontainers throws this message when no Docker daemon answers.
+  if (error instanceof Error && error.message.includes("container runtime")) {
+    throw new DockerUnavailableError();
+  }
+  throw error;
+}
+
+/**
  * A throwaway Postgres 17 with the app's migrations and seed applied.
  * `statements` preloads `pg_stat_statements`. The measurement build asks for
  * it; a normal `serve` does not, so the container command stays the image
@@ -48,7 +69,9 @@ export async function startDatabase(options?: {
           "pg_stat_statements.track=all",
         ])
       : started
-  ).start();
+  )
+    .start()
+    .catch(rethrowWithoutDocker);
   const url = container.getConnectionUri();
   const client = new Client({ connectionString: url });
   await client.connect();

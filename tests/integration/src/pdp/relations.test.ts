@@ -13,6 +13,8 @@ import { GenericContainer, Wait } from "testcontainers";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
 
+import { withoutContainers } from "../support/postgres-17.ts";
+
 const permissions = definePermissions({
   doc: resource(z.object({ id: z.string(), archived: z.boolean() }), {
     id: "id",
@@ -145,7 +147,7 @@ function scenarios(
   });
 }
 
-describe("permdock/pdp relation presets", () => {
+describe.skipIf(withoutContainers())("permdock/pdp relation presets", () => {
   let fga: StartedTestContainer;
   let spice: StartedTestContainer;
   let fgaUrl = "";

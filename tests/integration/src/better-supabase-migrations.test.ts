@@ -1,8 +1,9 @@
 import { extract, plan, renderApplyScript } from "@supabase/pg-delta";
-import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { readdirSync, readFileSync } from "node:fs";
 import { Client, Pool } from "pg";
 import { describe, expect, it } from "vitest";
+
+import { startPostgres17 } from "./support/postgres-17.ts";
 
 const example = new URL(
   "../../../apps/examples/next-better-supabase/",
@@ -11,12 +12,8 @@ const example = new URL(
 
 describe("better-supabase example forward migrations", () => {
   it("replays the 0.25 forward migration with the claim hook and removal trigger", async () => {
-    const database = await new PostgreSqlContainer(
-      "postgres:17-alpine",
-    ).start();
-    const client = new Client({
-      connectionString: database.getConnectionUri(),
-    });
+    const database = await startPostgres17();
+    const client = new Client({ connectionString: database.url });
     await client.connect();
     try {
       await client.query(
@@ -31,7 +28,7 @@ describe("better-supabase example forward migrations", () => {
       await client.query(
         readFileSync(new URL("supabase/seed.sql", example), "utf8"),
       );
-      const pool = new Pool({ connectionString: database.getConnectionUri() });
+      const pool = new Pool({ connectionString: database.url });
       try {
         const replayed = await extract(pool);
         for (const file of [

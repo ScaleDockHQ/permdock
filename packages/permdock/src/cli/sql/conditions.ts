@@ -531,9 +531,11 @@ export function compileConditionSql(
           : `(${column} is not null and not (${column} = any (${list})))`;
       }
       // SAFETY: an in / notIn value is a list or a ref, and the ref case returned above.
-      const values = (condition.value as readonly ConditionValue[]).map(
-        (item) => sqlValue(item, ctx),
-      );
+      const values = (condition.value as readonly ConditionValue[])
+        // A NULL in the list makes `not in` unknown for every row, where
+        // can() ignores it: nothing equals null.
+        .filter((item) => item !== null)
+        .map((item) => sqlValue(item, ctx));
       if (values.length === 0) {
         // The same answer as can(): nothing is in an empty list.
         return condition.op === "in"
@@ -545,6 +547,9 @@ export function compileConditionSql(
     case "isNull":
       return `${quoteIdent(condition.field)} is ${condition.value ? "" : "not "}null`;
     case "and":
+      if (condition.conditions.length === 0) {
+        return "true";
+      }
       return `(${condition.conditions.map((item) => compileConditionSql(item, ctx)).join(" and ")})`;
     case "or":
       if (condition.conditions.length === 0) {

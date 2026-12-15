@@ -8,6 +8,28 @@ export default defineConfig({
   ignorePatterns: [...ignorePatterns, "src/support/prisma/**"],
   overrides: [
     {
+      // A functional test never asserts elapsed time: a shared runner has
+      // neighbours. Speed belongs in `bench/`, through `bench/timing.ts`.
+      files: ["src/**/*.ts"],
+      rules: {
+        "eslint/no-restricted-properties": [
+          "error",
+          {
+            object: "performance",
+            property: "now",
+            message:
+              "Do not time a functional test. Assert the plan or the calls, or move the speed check to bench/ and use timing() from bench/timing.ts.",
+          },
+          {
+            object: "process",
+            property: "hrtime",
+            message:
+              "Do not time a functional test. Assert the plan or the calls, or move the speed check to bench/ and use timing() from bench/timing.ts.",
+          },
+        ],
+      },
+    },
+    {
       files: ["src/http/nest.test.ts"],
       rules: {
         // Nest guards and controllers are classes by framework contract (9 findings).

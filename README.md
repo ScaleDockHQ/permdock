@@ -83,7 +83,7 @@ Every entry has a page under [`apps/docs/content/docs/adapters`](./apps/docs/con
 
 - Node.js 26 or later (`.node-version` pins 26, which CI runs).
 - pnpm 12.18.0 exactly: `devEngines` fails any other version.
-- Docker, only for `pnpm test:integration` and `pnpm rls-bench`.
+- Docker or a native Postgres 16 and 17 for `pnpm test:integration` and `pnpm rls-bench`; Docker for the `next-better-supabase` example's `gen:check:database` and `doctor` tasks.
 - Bun on `PATH`, only for `pnpm test:runtimes`.
 
 ### First run
@@ -120,13 +120,13 @@ In a git worktree the branch is prefixed: `https://<branch>.permdock.localhost`.
 | `pnpm check`                           | The fast gate: `format:check`, `lint` and `typecheck`                                                                                                                                                           |
 | `pnpm verify`                          | Every CI gate: `format:check`, `lint:root` and `boundaries`, then cached `turbo run`s of the rest, `runtime:perf` last                                                                                          |
 | `pnpm test`                            | Vitest unit and type tests across the workspace                                                                                                                                                                 |
-| `pnpm test:integration`                | Postgres via testcontainers: RLS parity and providers                                                                                                                                                           |
+| `pnpm test:integration`                | Postgres, Docker or native: RLS parity and providers                                                                                                                                                            |
 | `pnpm test:runtimes`                   | The WinterTC app on Bun, Deno and workerd                                                                                                                                                                       |
-| `pnpm rls-bench`                       | Plan shapes of the generated policies on the 1k scale fixture: index use, one helper call per statement, ceilings (Docker)                                                                                      |
+| `pnpm rls-bench`                       | Plan shapes of the generated policies on the 1k scale fixture: index use, one helper call per statement, ceilings                                                                                               |
 | `pnpm runtime:perf`                    | The quick runtime and token matrix against `scripts/runtime-perf.json`, failing 10% above it                                                                                                                    |
 | `pnpm size`                            | Per-entry gzip; fails when an entry grows more than 1% past the record                                                                                                                                          |
 | `pnpm typecheck:entries`               | Every published entry's declarations with `skipLibCheck: false` after `pnpm build`; `--typescript <version>` runs another TypeScript through `pnpm dlx`, and errors in other packages' declarations only report |
-| `pnpm gen:check` / `pnpm doctor`       | Generated catalogs and SQL are current; `permdock doctor` (and `better-supabase doctor`) in every example                                                                                                       |
+| `pnpm gen:check` / `pnpm run doctor`   | Generated catalogs and SQL are current; `permdock doctor` (and `better-supabase doctor`) in every example                                                                                                       |
 | `pnpm check:publish`                   | publint on the published package                                                                                                                                                                                |
 | `pnpm docs:drift`                      | Docs mention every doctor code and package entry; every page is in `meta.json`. CLI flags are checked against their pages by `packages/permdock/tests/cli/docs-flags.test.ts`                                   |
 | `pnpm dev:portless`                    | Marketing and docs at the Portless URLs above, with `.env.development.local`, then `.env.local` loaded                                                                                                          |

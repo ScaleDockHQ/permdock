@@ -11,6 +11,7 @@ import type { Postgres } from "../src/support/postgres.ts";
 import { run } from "../src/support/cli-run.ts";
 import { defined } from "../src/support/defined.ts";
 import { startPostgres } from "../src/support/postgres.ts";
+import { timing } from "./timing.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FIXTURE = join(HERE, "../fixtures/supabase-rbac");
@@ -255,8 +256,12 @@ describe("rls helpers run once per statement (InitPlan)", () => {
     await annotate(
       `rls-bench: ${String(ROWS)} rows, ${String(TENANTS)} tenants, median of ${String(RUNS)}: per-row ${before.toFixed(2)} ms (max loops ${String(loops(perRow?.plans[0]))}), helpers ${after.toFixed(2)} ms (max loops ${String(loops(helper?.plans[0]))}), ${(before / after).toFixed(1)}x`,
     );
-    expect(after * SPEEDUP).toBeLessThanOrEqual(before);
-    expect(after).toBeLessThan(CEILING_MS);
+    timing("rls-initplan speedup", () => {
+      expect(after * SPEEDUP).toBeLessThanOrEqual(before);
+    });
+    timing("rls-initplan ceiling", () => {
+      expect(after).toBeLessThan(CEILING_MS);
+    });
   });
 
   it("calls member_tenant_ids once in a membership-only policy", async () => {

@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabasePostgres } from "./support/supabase-postgres.ts";
 
+import { withoutContainers } from "./support/postgres-17.ts";
 import { generateRls } from "./support/rls.ts";
 import { generatedFindings, runSplinter } from "./support/splinter.ts";
 import { startSupabasePostgres } from "./support/supabase-postgres.ts";
@@ -105,7 +106,7 @@ const send = (topic: string): string =>
 const upload = (name: string, bucket = "files"): string =>
   `insert into storage.objects (bucket_id, name) values ('${bucket}', '${name}')`;
 
-describe("supabase realtime storage", () => {
+describe.skipIf(withoutContainers())("supabase realtime storage", () => {
   beforeAll(async () => {
     generated = await generateRls(join(HERE, "../fixtures/realtime-storage"));
     db = await startSupabasePostgres();

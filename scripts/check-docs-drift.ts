@@ -2,6 +2,11 @@ import { globSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+  missingPathDrift,
+  shadowedScriptDrift,
+  sourceMapCountDrift,
+} from "./docs-drift-agent-docs.ts";
 import { cloudRouteDrift } from "./docs-drift-cloud-routes.ts";
 import { configKeyDrift } from "./docs-drift-config-keys.ts";
 import { renameDrift } from "./docs-drift-renames.ts";
@@ -248,6 +253,9 @@ const problems = [
   ...rewriteDrift(ROOT),
   ...cloudRouteDrift(ROOT),
   ...configKeyDrift(ROOT),
+  ...shadowedScriptDrift(ROOT),
+  ...missingPathDrift(ROOT),
+  ...sourceMapCountDrift(ROOT),
 ];
 
 if (problems.length > 0) {
@@ -255,6 +263,6 @@ if (problems.length > 0) {
   process.exitCode = 1;
 } else {
   process.stdout.write(
-    "docs match the doctor checks, package entries, standards tests, names, exports and no former name from the Naming page; dev rewrites match vercel.json; Cloud route tables match schemas/cloud-api-v1.json\n",
+    "docs match the doctor checks, package entries, standards tests, names, exports and no former name from the Naming page; dev rewrites match vercel.json; Cloud route tables match schemas/cloud-api-v1.json; the guides run no pnpm built-in in place of a script and name only paths that exist\n",
   );
 }
