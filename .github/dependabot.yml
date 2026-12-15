@@ -23,7 +23,19 @@ updates:
       # The override for a Prisma advisory; @prisma/config 7 needs effect 3.
       - dependency-name: "effect"
         update-types: ["version-update:semver-major"]
+      # packages/permdock/tests/package/parser-pins.test.ts needs the exact oxc-parser that
+      # better-supabase pins, so a person moves it with a better-supabase bump.
+      - dependency-name: "oxc-parser"
     groups:
+      # The lint and format toolchain moves alone: a bump here changes findings or formatting
+      # across the tree, and `typescript` and `oxlint-tsgolint` move together (AGENTS.md). A
+      # dependency joins the first group in this list that matches it.
+      toolchain:
+        patterns:
+          - "oxlint"
+          - "oxlint-tsgolint"
+          - "oxfmt"
+          - "typescript"
       dependencies:
         patterns:
           - "*"
