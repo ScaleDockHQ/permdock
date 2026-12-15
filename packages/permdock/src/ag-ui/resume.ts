@@ -7,17 +7,23 @@ import { isApprovalError } from "../approvals/errors.ts";
 import { inspectApproval } from "../approvals/helpers.ts";
 import { findApprovalById } from "../approvals/page.ts";
 import { compact, isRecord } from "../core/compact.ts";
-import { confirmationOf } from "./interrupt.ts";
+import { confirmationOf, refusesCall } from "./interrupt.ts";
 
-/** Entries one input may carry; each one reads the store. */
+/** Interrupts one input may name by itself; each one reads the store. */
 const MAX_ENTRIES = 100;
 
-type Entry = { readonly cancelled: boolean; readonly payload: unknown };
+type Entry = {
+  readonly cancelled: boolean;
+  /** The entry says no, so the call must not run in this round. */
+  readonly refuses: boolean;
+  readonly payload: unknown;
+};
 
 /**
  * The readable entries of `RunAgentInput.resume`, by interrupt id. The input is
- * untrusted: anything that is not a `ResumeEntry` is left out, and so is an id
- * answered twice, because the two may disagree.
+ * untrusted: anything that is not a `ResumeEntry` is left out. So is an id
+ * answered twice, because the two may disagree, unless one of them says no:
+ * that no still counts.
  */
 function entriesOf(resume: unknown): ReadonlyMap<string, Entry> {
   const entries = new Map<string, Entry>();
@@ -25,7 +31,7 @@ function entriesOf(resume: unknown): ReadonlyMap<string, Entry> {
   if (!Array.isArray(resume)) {
     return entries;
   }
-  for (const item of resume.slice(0, MAX_ENTRIES)) {
+  for (const item of resume) {
     if (!isRecord(item)) {
       continue;
     }
@@ -37,16 +43,22 @@ function entriesOf(resume: unknown): ReadonlyMap<string, Entry> {
     ) {
       continue;
     }
-    if (entries.has(id)) {
+    const before = entries.get(id);
+    if (before !== undefined) {
       repeated.add(id);
     }
-    entries.set(id, {
-      cancelled: status === "cancelled",
-      payload: item["payload"],
-    });
+    const cancelled = status === "cancelled";
+    const payload = item["payload"];
+    const refuses =
+      cancelled || refusesCall(payload) || before?.refuses === true;
+    entries.set(id, { cancelled, refuses, payload });
   }
   for (const id of repeated) {
-    entries.delete(id);
+    if (entries.get(id)?.refuses === true) {
+      entries.set(id, { cancelled: false, refuses: true, payload: undefined });
+    } else {
+      entries.delete(id);
+    }
   }
   return entries;
 }
@@ -108,6 +120,10 @@ async function answerOf(
   }
   const inspected = await inspectApproval(store, request.token);
   if (inspected.ok) {
+    // Somebody else approved it, before or while this caller said no.
+    if (entry?.refuses === true) {
+      return { interruptId, status: "refused", cause: "approval-rejected" };
+    }
     return { interruptId, status: "approved", token: request.token };
   }
   return inspected.cause === "approval-pending"
@@ -119,7 +135,8 @@ async function answerOf(
  * Reads the answers an AG-UI client sent in `RunAgentInput.resume` and says
  * where each approval stands in the store. An answer counts only as the
  * authenticated caller's own verdict, through the eligibility checks of
- * `approvalsHandler`; the input never approves anything by itself. An interrupt
+ * `approvalsHandler`; the input never approves anything by itself. A refusal is
+ * never answered with `approved`, whoever approved the request. An interrupt
  * without a usable entry is answered from the store alone.
  */
 export async function resumeInterrupts(
@@ -128,7 +145,9 @@ export async function resumeInterrupts(
   options: ResumeInterruptsOptions,
 ): Promise<readonly InterruptAnswer[]> {
   const entries = entriesOf(resume);
-  const ids = new Set(options.interruptIds ?? entries.keys());
+  const ids = new Set(
+    options.interruptIds ?? [...entries.keys()].slice(0, MAX_ENTRIES),
+  );
   const answers = await Promise.all(
     [...ids].map((id) => answerOf(store, id, entries.get(id), options)),
   );

@@ -66,6 +66,8 @@ An AG-UI client posts its answers to the same endpoint as its messages, so the p
 
 `cancelled` means the client gave up on the question. It leaves the request open for another approver and does not reject it. To reject, answer with `approved: false`.
 
+A no always stops the call. When somebody else approved the request before or while the user said no, the answer is `refused` with `approval-rejected` and carries no token. It is the same when the input answers one interrupt twice and one of the answers is a no. The approval itself stays in the store, so stop waiting for an interrupt once its answer is `refused`.
+
 ## What it validates
 
 - `resume` is untrusted. An entry that is not a `ResumeEntry`, an unknown status, a payload that does not match `responseSchema` and an id answered twice all count as no answer.
