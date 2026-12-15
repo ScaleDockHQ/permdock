@@ -76,17 +76,12 @@ jobs:
 
       # pg-delta replays the migrations, then diffs them against supabase/schemas;
       # --strict-coverage fails on an object pg-delta cannot manage and
-      # --fail-on-destructive on a dropped table or column. A sync with no
-      # difference writes no migration file.
+      # --fail-on-destructive on a dropped table or column. --exit-code writes no
+      # migration: it prints the missing SQL and exits 2.
       - name: Declarative schemas match the migrations
-        run: |
-          pnpm run supabase:diff drift_check --strict-coverage --fail-on-destructive
-          drift="$(git status --porcelain -- supabase/migrations)"
-          if [ -n "$drift" ]; then
-            echo "::error::supabase/schemas differ from the migrations: $drift"
-            git diff --no-index /dev/null supabase/migrations/*drift_check*.sql || true
-            exit 1
-          fi
+        run: >-
+          pnpm exec supabase db schema declarative sync
+          --strict-coverage --fail-on-destructive --exit-code
 
       # db lint, db advisors and both doctors; before pgTAP, whose test helpers stay installed.
       - name: Lint, advisors and doctors
@@ -160,13 +155,9 @@ jobs:
 
       # pg-delta replays the migrations, then diffs them against supabase/schemas.
       - name: Declarative schemas match the migrations
-        run: |
-          pnpm run supabase:diff drift_check --strict-coverage --fail-on-destructive
-          drift="$(git status --porcelain -- supabase/migrations)"
-          if [ -n "$drift" ]; then
-            echo "::error::supabase/schemas differ from the migrations: $drift"
-            exit 1
-          fi
+        run: >-
+          pnpm exec supabase db schema declarative sync
+          --strict-coverage --fail-on-destructive --exit-code
 
       - name: Database types are current
         run: |
