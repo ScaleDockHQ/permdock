@@ -77,7 +77,7 @@ describe("rate limit responses", () => {
     const wait = Number(response.headers.get("Retry-After"));
     expect(wait).toBeGreaterThan(0);
     expect(wait).toBeLessThanOrEqual(3600);
-    expect(response.headers.get("RateLimit")).toBe(`"member";r=0;t=${wait}`);
+    expect(response.headers.get("RateLimit")).toBe(`"member";a=0;w=${wait}`);
     expect(response.headers.get("RateLimit-Policy")).toBe(
       '"member";q=2;w=3600',
     );
@@ -129,7 +129,7 @@ describe("rate limit responses", () => {
     );
     expect(headers).toStrictEqual({
       "Retry-After": "30",
-      RateLimit: '"a";r=0;t=30, "b";r=0;t=500',
+      RateLimit: '"a";a=0;w=30, "b";a=0;w=500',
       "RateLimit-Policy": '"a";q=5;w=60, "b";q=100;w=3600',
     });
   });

@@ -25,12 +25,12 @@ const ref = (name: string): Node => ({ $ref: `#/components/schemas/${name}` });
 const RATE_LIMIT_HEADERS: Node = {
   RateLimit: {
     description:
-      'Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`"read";r=59;t=30`)',
+      'Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`"read";a=59;w=30`)',
     schema: { type: "string" },
   },
   "RateLimit-Policy": {
     description:
-      'The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`"read";q=60;w=60`)',
+      'The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`"read";q=60;w=60`)',
     schema: { type: "string" },
   },
 };

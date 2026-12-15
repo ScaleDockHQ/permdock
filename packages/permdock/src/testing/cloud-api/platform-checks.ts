@@ -30,11 +30,11 @@ export type TestCloudPlatformOptions = {
 
 type Fetch = (input: string, init?: RequestInit) => Promise<Response>;
 
-const ITEM = /^"[^"]+"(?:;[a-z]+=-?\d+)+$/u;
+const ITEM = /^(?:"[^"]+"|[a-z*][^\s;,"]*)(?:;[a-z]+=-?\d+)+$/iu;
 
 /**
  * Whether a RateLimit or RateLimit-Policy field value lists items with the
- * parameters `keys` (draft-ietf-httpapi-ratelimit-headers-11).
+ * parameters `keys` (draft-ietf-httpapi-ratelimit-headers-12).
  */
 function rateLimitField(
   value: string | null,
@@ -51,7 +51,7 @@ function rateLimitField(
 
 function rateLimited(response: Response): boolean {
   return (
-    rateLimitField(response.headers.get("ratelimit"), ["r", "t"]) &&
+    rateLimitField(response.headers.get("ratelimit"), ["a", "w"]) &&
     rateLimitField(response.headers.get("ratelimit-policy"), ["q", "w"])
   );
 }

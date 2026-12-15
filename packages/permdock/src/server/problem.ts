@@ -203,7 +203,9 @@ function isLimitDetail(value: unknown): value is LimitDetail {
 
 /**
  * `Retry-After` plus the `RateLimit` / `RateLimit-Policy` fields of
- * draft-ietf-httpapi-ratelimit-headers-11, one policy per exhausted grant.
+ * draft-ietf-httpapi-ratelimit-headers-12, one policy per exhausted grant.
+ * Policy names are compared without case, so roles that differ only in case
+ * share the first one's policy.
  */
 export function rateLimitHeaders(
   decision: Decision,
@@ -212,28 +214,32 @@ export function rateLimitHeaders(
   if (decision.outcome !== "denied") {
     return {};
   }
-  const policies = new Map<string, LimitDetail>();
+  const policies = new Map<
+    string,
+    { readonly name: string; readonly detail: LimitDetail }
+  >();
   for (const denial of decision.denials) {
     if (denial.reason !== "limit" || !isLimitDetail(denial.detail)) {
       continue;
     }
-    const name = denial.role ?? "default";
-    if (!policies.has(name)) {
-      policies.set(name, denial.detail);
+    const name = sfString(denial.role ?? "default");
+    const key = name.toLowerCase();
+    if (!policies.has(key)) {
+      policies.set(key, { name, detail: denial.detail });
     }
   }
   if (policies.size === 0) {
     return {};
   }
-  const entries = [...policies].map(([name, detail]) => ({
-    name: sfString(name),
+  const entries = [...policies.values()].map(({ name, detail }) => ({
+    name,
     detail,
     wait: Math.max(1, (secondsOf(detail.resetsAt) ?? 0) - nowSeconds(now)),
   }));
   return {
     "Retry-After": String(Math.min(...entries.map((entry) => entry.wait))),
     RateLimit: entries
-      .map((entry) => `${entry.name};r=0;t=${entry.wait}`)
+      .map((entry) => `${entry.name};a=0;w=${entry.wait}`)
       .join(", "),
     "RateLimit-Policy": entries
       .map(
