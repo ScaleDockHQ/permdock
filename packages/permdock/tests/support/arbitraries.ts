@@ -106,7 +106,7 @@ const STRING_POOL = [
   "￿",
 ] as const;
 
-export const anyString: Arbitrary<string> = oneof(
+const anyString: Arbitrary<string> = oneof(
   constantFrom(...STRING_POOL),
   string({ unit: "binary", maxLength: 6 }).filter(noNul),
 );
@@ -119,7 +119,7 @@ export const anyString: Arbitrary<string> = oneof(
  * uses the `C` collation, which orders by code point, and JavaScript orders
  * UTF-16 code units, which differ above U+D7FF.
  */
-export const orderedString: Arbitrary<string> = oneof(
+const orderedString: Arbitrary<string> = oneof(
   constantFrom("", "a", "A", "ab", "b", "%", "é"),
   string({
     unit: integer({ min: 1, max: 0xd7_ff }).map((code) =>
@@ -129,7 +129,7 @@ export const orderedString: Arbitrary<string> = oneof(
   }),
 );
 
-export const anyNumber: Arbitrary<number> = oneof(
+const anyNumber: Arbitrary<number> = oneof(
   constantFrom(
     0,
     -0,
@@ -154,7 +154,7 @@ const DATE_POOL = [
 ] as const;
 
 // Years 1 to 9999: the range both an ISO 8601 string and Postgres read.
-export const anyDate: Arbitrary<Date> = oneof(
+const anyDate: Arbitrary<Date> = oneof(
   constantFrom(...DATE_POOL),
   date({
     min: new Date("0001-01-01T00:00:00.000Z"),
@@ -166,7 +166,7 @@ export const anyDate: Arbitrary<Date> = oneof(
 const ID_POOL = ["u1", "u2", "a", "😀"] as const;
 
 /** Claim names the generated refs read: one scalar and one list per column type. */
-export const CLAIMS = {
+const CLAIMS = {
   s: { scalar: "cs", list: "ls" },
   n: { scalar: "cn", list: "ln" },
   b: { scalar: "cb", list: "lb" },
@@ -318,7 +318,7 @@ type TreeShape = { readonly minChildren: 0 | 1 };
  * every `Condition["op"]`, so a new operator fails the typecheck until it is
  * generated here or its reason is written down.
  */
-export const OPERATORS: {
+const OPERATORS: {
   readonly [Op in Condition["op"]]:
     | {
         readonly generate: (

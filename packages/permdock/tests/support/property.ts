@@ -35,7 +35,7 @@ function runFactor(): number {
  * `PERMDOCK_PROPERTY_SEED` and `PERMDOCK_PROPERTY_PATH` to replay a failure,
  * and `numRuns` times `PERMDOCK_PROPERTY_RUNS` (default 1) for a wider search.
  */
-export function propertyParameters<T>(
+function propertyParameters<T>(
   numRuns: number,
   extra: Parameters<T> = {},
 ): Parameters<T> {
