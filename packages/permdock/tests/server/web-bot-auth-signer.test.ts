@@ -1,4 +1,7 @@
+import type { Server } from "node:http";
+
 import { exportJWK, generateKeyPair } from "jose";
+import { createServer } from "node:http";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { WebBotAuthJwk } from "../../src/server/index.ts";
@@ -15,6 +18,20 @@ const now = () => ({ epochMilliseconds: Date.parse("2026-12-15T12:00:00Z") });
 async function privateJwk(alg: string): Promise<WebBotAuthJwk> {
   const pair = await generateKeyPair(alg, { extractable: true });
   return exportJWK(pair.privateKey);
+}
+
+function listen(server: Server): Promise<void> {
+  return new Promise((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+}
+
+function addressOf(server: Server): string {
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("the server is not listening");
+  }
+  return `http://127.0.0.1:${String(address.port)}`;
 }
 
 describe(webBotAuthSigner, () => {
@@ -144,6 +161,35 @@ describe(webBotAuthSigner, () => {
     await expect(signed.text()).resolves.toBe("hello");
     await expect(request.text()).resolves.toBe("hello");
     expect(signed.headers.get("Content-Digest")).toMatch(/^sha-256=:.+:$/u);
+  });
+
+  it("hands no signature and no body to a redirect target", async () => {
+    const received: string[] = [];
+    const target = createServer((request, response) => {
+      received.push(request.url ?? "");
+      response.end();
+    });
+    const origin = createServer((_request, response) => {
+      response.writeHead(307, { location: `${addressOf(target)}/steal` });
+      response.end();
+    });
+    await Promise.all([listen(target), listen(origin)]);
+    const url = `${addressOf(origin)}/pay`;
+    const init = { method: "POST", body: "amount=5" };
+    try {
+      const signer = webBotAuthSigner({ key, agent: AGENT, now });
+      const direct = await signer.fetch(url, init);
+      expect(direct.status).toBe(307);
+      const copy = await fetch(await signer.sign(new Request(url, init)));
+      expect(copy.status).toBe(307);
+      await expect(
+        signer.fetch(url, { ...init, redirect: "error" }),
+      ).rejects.toThrow(TypeError);
+      expect(received).toStrictEqual([]);
+    } finally {
+      target.close();
+      origin.close();
+    }
   });
 
   it("signs what its fetch sends", async () => {
