@@ -131,12 +131,21 @@ function cpuMs(report: string): number {
 function timeCommand(): {
   readonly bin: string;
   readonly prefix: readonly string[];
+  readonly hint: string;
 } {
   if (process.platform === "darwin") {
-    return { bin: "/usr/bin/time", prefix: ["-l"] };
+    return {
+      bin: "/usr/bin/time",
+      prefix: ["-l"],
+      hint: "it ships with macOS",
+    };
   }
   if (process.platform === "linux") {
-    return { bin: "/usr/bin/time", prefix: ["-v"] };
+    return {
+      bin: "/usr/bin/time",
+      prefix: ["-v"],
+      hint: "install GNU time, for example `apt-get install time` on Debian or Ubuntu",
+    };
   }
   throw new Error(
     `generate:perf has no peak-RSS probe for ${process.platform}`,
@@ -157,6 +166,11 @@ function measure(
     { cwd, encoding: "utf8", env: { ...process.env, PERMDOCK_AGENT: "no" } },
   );
   const ms = Math.round(performance.now() - start);
+  if (result.error !== undefined) {
+    throw new Error(
+      `generate:perf needs ${time.bin} for peak RSS (${result.error.message}); ${time.hint}`,
+    );
+  }
   const code = result.status ?? 1;
   if (!accept.includes(code)) {
     throw new Error(
