@@ -110,6 +110,11 @@ export const policy = definePolicy(permissions, {
         permissions.platform,
       ],
     },
+    {
+      from: authenticated(),
+      to: actor("agent"),
+      permissions: [permissions.invoice.read, permissions.invoice.update],
+    },
   ],
   subject: () => null,
 });
