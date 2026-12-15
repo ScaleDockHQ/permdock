@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 
 const root = path.join(import.meta.dirname, "..");
@@ -14,14 +14,14 @@ function hasKey(file: string): boolean {
 
 /**
  * Auth reads `signing_keys_path` before `supabase start` and `config validate`.
- * The file is git-ignored. `gen signing-key --append` extends an array.
+ * The file is git-ignored. `gen signing-key --append` creates it as an array
+ * (Supabase CLI 3.6.0 and later) or extends the array it holds.
  */
 export function ensureSigningKey(cwd = root): void {
   const file = path.join(cwd, "supabase/signing_keys.json");
   if (hasKey(file)) {
     return;
   }
-  writeFileSync(file, "[]\n");
   const result = spawnSync(
     path.join(cwd, "node_modules/.bin/supabase"),
     ["gen", "signing-key", "--append"],
