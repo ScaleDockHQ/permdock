@@ -18,7 +18,7 @@ Measured in this repository on an 18-core Mac:
 - `lefthook.yml` calls `node_modules/.bin/<tool>` directly.
 - Pre-commit formats the staged files with Oxfmt, then runs `turbo run lint:root lint typecheck --affected --cache=local:rw,remote:r --output-logs=errors-only --continue=dependencies-successful`. It skips merges and rebases. `pnpm check:affected` is the same command.
 - Pre-push runs the same gate. Tests run in CI only.
-- The gate leaves out `@permdock/example-prisma` and `@permdock/integration` (`--filter=!<name>`). Their `typegen` runs `prisma generate`, which downloads the Prisma engines from `binaries.prisma.sh` and fails where that host is blocked, such as agent sandboxes. CI lints and typechecks both.
+- The gate once left out `@permdock/example-prisma` and `@permdock/integration`, whose `typegen` runs `prisma generate`. Amended 2026-12-15: at Prisma 7.10.1 `prisma generate` writes the client without downloading an engine, so the gate covers both (measured with the network blocked and the engine cache moved aside).
 - Hooks print a job's output only when the job fails (`output: [meta, summary, failure]`).
 - `CI` is in `global.passThroughEnv`. Tasks whose output depends on it list it in their own `env`: `permdock#test`, `//#typecheck:perf`, `//#generate:perf` and `//#cli:startup`. `NODE_ENV` is in the `build` task's `env`.
 
