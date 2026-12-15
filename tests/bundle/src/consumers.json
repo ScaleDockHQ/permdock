@@ -12,7 +12,7 @@
   "hono createPermDock + withOtel": 62410,
   "express createPermDock": 60913,
   "fastify createPermDock": 60736,
-  "jwt subjectFromJwt": 10187,
+  "jwt subjectFromJwt": 10260,
   "mcp createPermDock": 65330,
   "ai-sdk createPermDock": 59872,
   "supabase/middleware createPermDock": 63973,

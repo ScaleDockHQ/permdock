@@ -97,6 +97,7 @@ Option notes:
 | ------------------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
 | `acr`, `amr`, `auth_time` | Verified by `TokenVerifier`                                                                      | `principal.assurance.acr`, `.amr`, `.authTime`    |
 | `verified_claims`         | Verified by `TokenVerifier`; entries without `verification.trust_framework` and `claims` dropped | `principal.assurance.verified`, frozen and opaque |
+| `vp_token`                | Verified by `verifyPresentation`; one failing credential refuses the response                    | Entries you add to `principal.assurance.verified` |
 
 - `custom_roles_ver`, the per-tenant custom-role version the Supabase hook writes, is not a claim `subjectFromJwt` maps: a `ClaimsMap` has no entry for it and the principal has no `customRolesVersion`. A JWT subject that holds a role the policy does not declare is read from a `MembershipSource` or a `CustomRoleSource`; `subjectFromSupabase` is the mapper that sets `Principal.customRolesVersion` ([custom roles](/docs/concepts/custom-roles#version-and-compiled-roles)).
 - `claims.session` fills `subject.session` from `sid` so a later Back-Channel Logout `logout_token` or CAEP `session-revoked` event can be matched to the snapshot ([SSF adapter](/docs/adapters/ssf)).
@@ -188,6 +189,10 @@ Vercel signs two kinds of token with one key set (`https://oidc.vercel.com/.well
 ### Workload credentials
 
 `subjectFromJwtSvid(token, { trust, audience })` and `subjectFromWimse(request, { trust, origin })` return a `workload` principal from a SPIFFE JWT-SVID or a WIMSE Workload Identity Token. `workloadTrust({ trustDomains })` holds the keys of each trust domain you accept. [Workload identity](/docs/standards/workload-identity) lists every check. A refused proof reports `workload-proof-invalid` on `on('auth')`.
+
+### Wallet credentials
+
+`verifyPresentation(vpToken, { nonce, audience, credentials })` checks the SD-JWT VC credentials a wallet sends over OpenID4VP and returns claims for `principal.assurance.verified`. It returns no subject: the user is already signed in. `credentialTrust({ issuers })` holds the issuers you accept. [OpenID4VP](/docs/standards/openid4vp) lists every check and what stays in your app.
 
 ## Subject and ID tokens
 
@@ -422,6 +427,7 @@ No example of its own. `permdock/jwt` is exercised inside `apps/examples/hono` (
 ## Related standards
 
 - [OpenID Connect](/docs/standards/openid-connect): Discovery, ID token vs access token, the claim-to-Subject table, RFC 9470 step-up, Back-Channel Logout.
+- [OpenID4VP](/docs/standards/openid4vp): wallet credentials in `principal.assurance.verified`.
 - [JOSE](/docs/standards/jose): the RFC 8725 checklist row by row, RFC 9864, the interoperability contract for signed outputs.
 - [FAPI 2.0 Security Profile](/docs/standards/fapi-2): sections 5.3.4 and 5.4.1, enforced by `profile: 'fapi2'`.
 - [JWT authorization claims](/docs/standards/jwt-authorization-claims): RFC 9068 `roles`, `groups`, `entitlements`, SCIM encoding, vendor tenant claims.

@@ -84,6 +84,19 @@ describe("verifier", () => {
   }
 
   describe("joseTokenVerifier header checks", () => {
+    it("finds a key whose kid is not ASCII", async () => {
+      const kid = "schl\u00FCssel-1";
+      const pair = await generateKeyPair("ES256", { extractable: true });
+      const token = await new SignJWT({ sub: "u_1" })
+        .setProtectedHeader({ alg: "ES256", kid })
+        .setExpirationTime("5m")
+        .sign(pair.privateKey);
+      const jwks = { keys: [{ ...(await exportJWK(pair.publicKey)), kid }] };
+      expect(await joseTokenVerifier({ jwks }).verify(token, {})).toMatchObject(
+        { ok: true, header: { kid } },
+      );
+    });
+
     it("maps typ, kid and alg combinations", async () => {
       const edToken = await new SignJWT({ sub: "u1" })
         .setProtectedHeader({ alg: "EdDSA", kid: "ed-1", typ: "JWT" })

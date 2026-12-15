@@ -1,0 +1,161 @@
+---
+title: OpenID4VP
+description: How verifyPresentation checks SD-JWT VC credentials from a wallet, as HAIP 1.0 profiles them, and gives policies their claims.
+---
+
+Draft posture: build (SD-JWT VC `draft-ietf-oauth-sd-jwt-vc-28` and Token Status List `draft-ietf-oauth-status-list-22`, both in the RFC Editor queue)
+
+## What it is
+
+[OpenID for Verifiable Presentations 1.0](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html) is how a website asks a person's wallet for credentials. An issuer, such as a professional register, signs a credential once. The holder shows it to a verifier later and chooses which claims to disclose. The [High Assurance Interoperability Profile 1.0](https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html) (HAIP) narrows the choices, and the European Digital Identity Wallet builds on it. Both are Final.
+
+**SD-JWT VC** is the JSON credential format. The issuer signs digests of claims, and the holder sends the values it wants to disclose next to them. A **Key Binding JWT**, signed by the holder's key, ties one presentation to one request.
+
+## Why it matters for PermDock
+
+Some decisions depend on a fact your database cannot vouch for: this person is a registered physician, or is over 18. A credential carries that fact with the signature of the party that knows it. `principal.assurance.verified` already holds such facts from an OpenID Provider. This fills the same field from a wallet.
+
+## How PermDock uses it
+
+```ts
+import { credentialTrust, verifyPresentation } from "permdock/jwt";
+import { z } from "zod";
+
+// Create it once: it caches keys and status lists.
+const trust = credentialTrust({
+  issuers: { "https://registry.example": "https://registry.example/jwks.json" },
+});
+
+const result = await verifyPresentation(response.vp_token, {
+  nonce: session.nonce, // the nonce of your request, for one response only
+  audience: "x509_hash:Uvo3HtuIxuhC92rShpgqcT3YXwrqRxWEviRiA0OZszk",
+  credentials: {
+    // "licence" is the id of the credential query in your dcql_query
+    licence: {
+      trust,
+      vct: "https://registry.example/medical-licence",
+      trustFramework: "example",
+      schema: z.object({ profession: z.enum(["physician", "nurse"]) }),
+    },
+  },
+});
+```
+
+On success `result.verified` is a list in the shape of [`principal.assurance.verified`](/docs/concepts/subject):
+
+```json
+[
+  {
+    "verification": {
+      "trust_framework": "example",
+      "credential": {
+        "format": "dc+sd-jwt",
+        "vct": "https://registry.example/medical-licence",
+        "issuer": "https://registry.example"
+      }
+    },
+    "claims": { "profession": "physician" }
+  }
+]
+```
+
+A presentation does not sign anyone in. Store `result.verified` with the session of the user who started the request, until `result.expiresAt` or a limit of your own, and add it to the principal. The policy decides what a verified claim is worth:
+
+```ts
+const isPhysician = (user: User) =>
+  user.assurance?.verified?.some(
+    ({ verification, claims }) =>
+      verification.trust_framework === "example" &&
+      claims["profession"] === "physician",
+  ) === true;
+
+export const policy = definePolicy(permissions, {
+  roles: [role("physician", [allow(permissions.prescription.create)])],
+  subject: (user: User | null) =>
+    user && { ...user, roles: isPhysician(user) ? ["physician"] : [] },
+});
+```
+
+- **`audience`** is the full `client_id` of your request with its prefix. For a request over the Digital Credentials API it is `origin:` followed by your origin.
+- **`schema`** must require each claim you need. The wallet decides what it discloses, so a credential can be valid and still miss the claim you asked for.
+- **`optional: true`** accepts a response without that credential. Any other missing, extra or failing credential refuses the whole response.
+- **`maxProofAge`** is the age in seconds a presentation may have, 300 by default.
+
+### Issuers with certificates
+
+HAIP requires issuers to send their certificate chain in `x5c`. Pass `certificates` in place of `issuers`. The function validates the chain against your trust anchors and returns the name of the issuer, or `null`. PermDock then checks the signature with the key of the first certificate. This version, for Node.js, accepts a certificate that the trust anchor issued directly:
+
+```ts
+import { X509Certificate } from "node:crypto";
+
+const anchor = new X509Certificate(anchorPem);
+
+const trust = credentialTrust({
+  certificates: ([der = "", ...rest]) => {
+    const certificate = new X509Certificate(Buffer.from(der, "base64"));
+    const now = new Date();
+    return rest.length === 0 &&
+      !certificate.ca &&
+      certificate.validFromDate <= now &&
+      now <= certificate.validToDate &&
+      certificate.checkIssued(anchor) &&
+      certificate.verify(anchor.publicKey)
+      ? (/^CN=(.+)$/mu.exec(certificate.subject)?.[1] ?? null)
+      : null;
+  },
+});
+```
+
+Use a certificate library when your issuers have intermediate certificates or publish revocation lists. The second argument is `"credential"` or `"status"`, because a Status List Token can have another signer.
+
+### What is checked
+
+| Part             | Rule                                                                                                                                                                                                     |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Response         | One presentation for each credential query, and no identifier you did not ask for                                                                                                                        |
+| Issuer signature | `typ: dc+sd-jwt`, a key of an issuer you named, `exp` and `nbf` when present. `ES256`, `PS256`, `RS256` or `Ed25519`                                                                                     |
+| Disclosures      | Each one matches a SHA-256 digest the issuer signed, once. A disclosure without a digest, a repeated digest, a name that collides and a disclosed `iss`, `exp`, `cnf`, `vct` or `status` are all refused |
+| Type             | `vct` or a type in `aka_vcts` is one you accept                                                                                                                                                          |
+| Holder           | A Key Binding JWT signed by the key in `cnf.jwk`, with your `nonce`, your `audience`, a recent `iat`, and the hash of exactly this presentation                                                          |
+| Revocation       | When the credential has a `status`, its entry in the Token Status List must be `0`. A list that cannot be read or trusted refuses the credential                                                         |
+| Disclosed claims | `schema`, when you set one                                                                                                                                                                               |
+
+A failure is `{ ok: false, cause, credential }`. Log the `cause` and show the person a general message. A status list is fetched over `https`, without redirects, only from the address the issuer signed. It is reused for its `ttl`, for at most an hour.
+
+## Not supported
+
+- Building the request. Your app or an OpenID4VP library makes the `dcql_query`, signs the request object and serves it.
+- Receiving the response. Decrypt `direct_post.jwt` and `dc_api.jwt` responses first, tie the response to the session that started it, and accept each `nonce` once.
+- The `mso_mdoc` format and the W3C Verifiable Credentials formats.
+- Presentations without a Key Binding JWT, and `multiple: true` in a credential query.
+- Transaction data. A Key Binding JWT with `transaction_data_hashes` is refused, because nothing would compare them.
+- Issuer keys through `/.well-known/jwt-vc-issuer`. Pass the `jwks_uri` it names.
+- Issuing credentials (OpenID4VCI).
+
+## Mapping table
+
+| OpenID4VP and SD-JWT VC       | PermDock                                    |
+| ----------------------------- | ------------------------------------------- |
+| `vp_token`                    | The first argument of `verifyPresentation`  |
+| Credential query `id`         | A key of `credentials`                      |
+| `vct_values`                  | `vct`                                       |
+| `client_id`, or the origin    | `audience`                                  |
+| `nonce`                       | `nonce`                                     |
+| `trusted_authorities`, `x5c`  | `credentialTrust`                           |
+| Disclosed claims              | `principal.assurance.verified[].claims`     |
+| `iss` or the certificate name | `verified[].verification.credential.issuer` |
+| Status `1`, `2` and above     | `cause: "credential-revoked"`               |
+
+## Why
+
+Verified claims are an input to a policy and never a role by themselves. A credential proves what an issuer stated, and only your policy knows what that statement allows.
+
+One `credentialTrust` has one way to find keys. If a token could choose between a JWKS and its own certificate, an attacker would pick the weaker one. PermDock does not validate certificate paths, because Web Crypto cannot and a partial check would look like a complete one.
+
+## Sources
+
+- [OpenID for Verifiable Presentations 1.0](https://openid.net/specs/openid-4-verifiable-presentations-1_0.html), Final, 9 July 2025. Section 8.6 has the checks of a response, and appendix B.3 the SD-JWT VC format.
+- [OpenID4VC High Assurance Interoperability Profile 1.0](https://openid.net/specs/openid4vc-high-assurance-interoperability-profile-1_0.html), Final, 24 December 2025.
+- [RFC 9901](https://www.rfc-editor.org/rfc/rfc9901.html), SD-JWT. The presentation in appendix A.3 runs in `tests/standards/openid4vp.test.ts`.
+- [SD-JWT VC](https://datatracker.ietf.org/doc/draft-ietf-oauth-sd-jwt-vc/), draft 28. HAIP pins draft 13; the checks here hold for both.
+- [Token Status List](https://datatracker.ietf.org/doc/draft-ietf-oauth-status-list/), draft 22. HAIP pins draft 14. The vectors of appendix C run in the same test.

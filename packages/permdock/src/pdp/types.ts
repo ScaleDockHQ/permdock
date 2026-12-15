@@ -12,6 +12,7 @@ import type {
 import type { Permission, PermissionTree } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Principal, Membership, Subject } from "../core/subject.ts";
+import type { FederationTrust } from "./federation.ts";
 
 export type RemotePdpAuth = {
   readonly bearer: string | (() => string | Promise<string>);
@@ -63,6 +64,12 @@ export type RemotePdpOptions = {
    * on, such as `https://eu.pdp.example.com`.
    */
   readonly endpointOrigins?: readonly string[];
+  /**
+   * Takes the PDP's metadata from its OpenID Federation trust chain instead of
+   * its well-known document. `url` is then also its Entity Identifier, and a
+   * PDP without a valid chain denies every check with `pdp-unavailable`.
+   */
+  readonly trust?: FederationTrust;
   readonly fetch?: typeof fetch;
 };
 

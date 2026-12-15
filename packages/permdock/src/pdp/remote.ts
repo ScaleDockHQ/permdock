@@ -291,6 +291,11 @@ export function remotePdp(options: RemotePdpOptions): DecisionProvider {
           searchResource: options.endpoints.searchResource,
         });
   const pdp = discovery === null ? pdpIdentifier(options.url) : null;
+  if (pdp === null && options.trust !== undefined) {
+    throw new TypeError(
+      "PermDock: trust has no effect with endpoints.evaluation; leave endpoints out so the PDP is found through its trust chain",
+    );
+  }
   const origins: ReadonlySet<string> = new Set([
     ...(pdp === null ? [] : [pdp.origin]),
     ...(options.endpointOrigins ?? []),
@@ -316,6 +321,13 @@ export function remotePdp(options: RemotePdpOptions): DecisionProvider {
       return discovery;
     }
     try {
+      if (options.trust !== undefined) {
+        // `trust` keeps the chain until it expires, so nothing is kept here.
+        const entity = await options.trust.resolve(options.url);
+        return entity === null
+          ? null
+          : parseDiscovery(pdp, origins, entity.metadata);
+      }
       const response = await fetchMetadata(
         metadataUrls(pdp),
         AbortSignal.timeout(timeout),

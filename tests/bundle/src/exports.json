@@ -270,6 +270,7 @@
   ],
   "./jwt": [
     "VERCEL_PASSPORT_HEADER",
+    "credentialTrust",
     "delegationRequest",
     "joseTokenSigner",
     "joseTokenVerifier",
@@ -285,6 +286,7 @@
     "subjectFromWimse",
     "verifyDpopProof",
     "verifyIdToken",
+    "verifyPresentation",
     "verifySubjectToken",
     "workloadTrust"
   ],
@@ -883,6 +885,7 @@
   "./clerk": ["clerkSubjectResolver", "subjectFromClerk"],
   "./convex": ["ConvexError", "createPermDock"],
   "./pdp": [
+    "federationTrust",
     "getPermDock",
     "getPermDockSync",
     "openfga",

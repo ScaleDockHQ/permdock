@@ -27,6 +27,9 @@ const JSON_SOURCES = {
 const STANDARD_WEBHOOKS_TEST =
   "https://raw.githubusercontent.com/standard-webhooks/standard-webhooks/7537d2a2d3d52d8f2e0ecd12527af4a9307fd81b/libraries/javascript/src/webhook.test.ts";
 
+const STATUS_LIST_DRAFT =
+  "https://www.ietf.org/archive/id/draft-ietf-oauth-status-list-22.txt";
+
 const RFC_URL = (n: number): string =>
   `https://www.rfc-editor.org/rfc/rfc${String(n)}.txt`;
 
@@ -54,16 +57,16 @@ async function write(file: string, value: unknown): Promise<void> {
   process.stdout.write(`wrote ${target}\n`);
 }
 
-// RFC text without page breaks, page footers and running headers.
-async function rfc(n: number): Promise<string> {
-  const text = await (await get(RFC_URL(n), "text/plain")).text();
+// Specification text without page breaks, page footers and running headers.
+async function specification(url: string): Promise<string> {
+  const text = await (await get(url, "text/plain")).text();
   return text
     .split("\n")
     .filter(
       (line) =>
         !line.includes("\f") &&
         !/\[Page \d+\]\s*$/u.test(line) &&
-        !/^RFC \d{4} {2,}/u.test(line),
+        !/^(?:RFC \d{4}|Internet-Draft) {2,}/u.test(line),
     )
     .join("\n");
 }
@@ -106,7 +109,7 @@ function compact(block: string): string {
 }
 
 async function rfc7520(): Promise<void> {
-  const text = await rfc(7520);
+  const text = await specification(RFC_URL(7520));
   const hs = slice(text, "4.4.  HMAC-SHA2 Integrity Protection", "Figure 35:");
   await write("rfc7520-jws.json", {
     source: "RFC 7520 sections 3.3, 3.5, 4.1 and 4.4",
@@ -124,7 +127,7 @@ async function rfc7520(): Promise<void> {
 }
 
 async function rfc8037(): Promise<void> {
-  const text = await rfc(8037);
+  const text = await specification(RFC_URL(8037));
   const thumbprint = /Thumbprint representation\s+of "([^"]+)"/u.exec(text);
   await write("rfc8037-ed25519.json", {
     source: "RFC 8037 appendix A.1 to A.5",
@@ -138,7 +141,7 @@ async function rfc8037(): Promise<void> {
 }
 
 async function rfc9421(): Promise<void> {
-  const text = unfold(await rfc(9421));
+  const text = unfold(await specification(RFC_URL(9421)));
   const message = slice(
     text,
     "For requests, this test-request message is used:",
@@ -187,7 +190,7 @@ async function rfc9421(): Promise<void> {
 }
 
 async function rfc7643(): Promise<void> {
-  const text = await rfc(7643);
+  const text = await specification(RFC_URL(7643));
   await write("rfc7643-schemas.json", {
     source: "RFC 7643 sections 8.6, 8.7.1 and 8.7.2",
     resourceTypes: prose(
@@ -199,6 +202,61 @@ async function rfc7643(): Promise<void> {
     serviceProviderSchemas: prose(
       slice(text, "8.7.2.  Service Provider Schema", "Figure 10:"),
     ),
+  });
+}
+
+async function rfc9901(): Promise<void> {
+  const text = await specification(RFC_URL(9901));
+  const example = slice(
+    text,
+    "A.3.  SD-JWT-Based Verifiable Credentials",
+    "\nA.4.  ",
+  );
+  // The presentation is the only compact value here that ends in a signature.
+  const presentation = (example.match(/(?:^ {3}[\w.~-]+\n+)+/gmu) ?? [])
+    .map(compact)
+    .find((value) => /^eyJ.*~eyJ[\w.-]+$/u.test(value));
+  if (presentation === undefined) {
+    throw new Error("RFC 9901 vector: presentation not found");
+  }
+  await write("rfc9901-sd-jwt-vc.json", {
+    source: "RFC 9901 appendices A.3 and A.5",
+    issuerKey: dense(
+      slice(
+        slice(
+          text,
+          "A.5.  Elliptic Curve Key Used in the Examples",
+          "\nAppendix B.",
+        ),
+        "public key",
+        "}",
+      ).concat("}"),
+    ),
+    presentation,
+  });
+}
+
+async function statusList(): Promise<void> {
+  const text = await specification(STATUS_LIST_DRAFT);
+  const appendix = text.slice(text.lastIndexOf("Appendix C.  Test vectors"));
+  await write("token-status-list.json", {
+    source: `${STATUS_LIST_DRAFT}, appendix C`,
+    lists: appendix
+      .split(/\nC\.\d\. {2}/u)
+      .slice(1)
+      .map((section) => {
+        const json = /"bits": (\d),\s*"lst": "([^"]+)"/u.exec(section);
+        return {
+          bits: Number(json?.[1]),
+          lst: compact(json?.[2] ?? ""),
+          statuses: [
+            ...section.matchAll(/status\[(\d+)\]\s*=\s*0b([01]+)/gu),
+          ].map(([, index = "", status = ""]: readonly string[]) => [
+            Number(index),
+            Number.parseInt(status, 2),
+          ]),
+        };
+      }),
   });
 }
 
@@ -242,5 +300,7 @@ await Promise.all([
   rfc8037(),
   rfc9421(),
   rfc7643(),
+  rfc9901(),
+  statusList(),
   standardWebhooks(),
 ]);
