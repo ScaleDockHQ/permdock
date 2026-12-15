@@ -135,17 +135,6 @@ function nativeMajor(bin: string): number | string {
   return major === undefined ? `${bin}: ${version.trim()}` : Number(major);
 }
 
-function pgConfigBin(): string | null {
-  try {
-    return execFileSync("pg_config", ["--bindir"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return null;
-  }
-}
-
 async function hasContainerRuntime(): Promise<boolean> {
   try {
     await getContainerRuntimeClient();
@@ -157,16 +146,14 @@ async function hasContainerRuntime(): Promise<boolean> {
 
 const NO_DATABASE = `PermDock integration tests need Postgres 17 and found no way to start it. Provide one of:
 - A container runtime that testcontainers finds, such as a running Docker daemon. CI uses this.
-- A native Postgres 17, found in ${nativeBins(17).join(", ")} or through pg_config, or named by PERMDOCK_POSTGRES_BIN (its bin folder). A native Postgres 16 next to it stands in for the postgres:16 image that most suites use, so plan snapshots match CI. On Debian or Ubuntu, as root:
+- A native Postgres 17, found in ${nativeBins(17).join(", ")}, or named by PERMDOCK_POSTGRES_BIN (its bin folder). A native Postgres 16 next to it stands in for the postgres:16 image that most suites use, so plan snapshots match CI. On Debian or Ubuntu, as root:
     apt-get install -y postgresql-common && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y postgresql-16 postgresql-17
   On macOS: brew install postgresql@16 postgresql@17`;
 
 function findNative(major: Major): string | null {
   return (
-    [...nativeBins(major), pgConfigBin()].find(
-      (candidate): candidate is string =>
-        candidate !== null && nativeMajor(candidate) === major,
-    ) ?? null
+    nativeBins(major).find((candidate) => nativeMajor(candidate) === major) ??
+    null
   );
 }
 
