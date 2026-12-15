@@ -119,6 +119,10 @@ const invalid: readonly (readonly [string, unknown])[] = [
     },
   ],
   [
+    "act support tenant_id number",
+    { sub, act: { sub: "a", kind: "support", session_id: "s", tenant_id: 1 } },
+  ],
+  [
     "act agent with session_id",
     { sub, act: { sub: "a", kind: "agent", session_id: "s" } },
   ],
@@ -175,6 +179,36 @@ describe("supabaseClaims()", () => {
       expect(ajv(fixture.claims)).toBe(true);
     });
   }
+
+  it.each([
+    ["an agent with nothing delegated", { sub: "a", kind: "agent" }],
+    [
+      "an agent with tools that writes",
+      {
+        sub: "a",
+        kind: "agent",
+        tools: ["quotes.read"],
+        read_only: false,
+        reason: "draft",
+        act: { sub: "mcp-client" },
+      },
+    ],
+    [
+      "a bound support session",
+      {
+        sub: "s",
+        kind: "support",
+        session_id: "s1",
+        session_kind: "reseller_support",
+        tenant_id: "acme",
+        grant_ref: "partners/p1",
+      },
+    ],
+  ])("accepts the act of %s, as the JSON Schema does", (_, act) => {
+    const claims = { sub, act };
+    expect(validate(schema, claims)).toStrictEqual({ value: claims });
+    expect(ajv(claims)).toBe(true);
+  });
 
   for (const [name, value] of invalid) {
     it(`refuses ${name}, as the JSON Schema does`, () => {
