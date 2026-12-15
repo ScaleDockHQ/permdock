@@ -15,6 +15,7 @@ const CLIENT_SAFE = new Set([
   "permdock",
   "permdock/catalog",
   "permdock/compile",
+  "permdock/keys",
   "permdock/next/client",
   "permdock/preset",
   "permdock/react",
