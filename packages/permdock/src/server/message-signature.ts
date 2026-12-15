@@ -25,6 +25,8 @@ export type MessageSignature = {
   readonly keyid?: string;
   readonly alg?: string;
   readonly tag?: string;
+  /** Every signature parameter, with the ones a profile adds. */
+  readonly parameters: Parameters;
   /** The serialized inner list, the value of `@signature-params`. */
   readonly signatureParams: string;
 };
@@ -74,6 +76,7 @@ function toSignature(
     keyid: stringOf(params.get("keyid")),
     alg: stringOf(params.get("alg")),
     tag: stringOf(params.get("tag")),
+    parameters: params,
     signatureParams: serializeMember(member),
   });
 }
@@ -240,6 +243,8 @@ function serializeDictionary(raw: string): string | undefined {
         .join(", ");
 }
 
+export type ByteSigner = (data: Uint8Array) => Promise<Uint8Array>;
+
 type Algorithm = {
   readonly importParams:
     | string
@@ -301,4 +306,35 @@ export async function verifyBytes(
   } catch {
     return false;
   }
+}
+
+/** An Ed25519 or P-256 private JWK ready to sign, with its algorithm name. */
+export async function importSigningKey(
+  key: JsonWebKeyLike & { readonly crv?: string },
+): Promise<{ readonly alg: string; readonly sign: ByteSigner }> {
+  const alg = algorithmFromJwk(key);
+  const algorithm = alg === undefined ? undefined : ALGORITHMS.get(alg);
+  if (alg === undefined || algorithm === undefined) {
+    throw new TypeError("PermDock: a signing key must be Ed25519 or P-256");
+  }
+  const cryptoKey = await crypto.subtle.importKey(
+    "jwk",
+    // SAFETY: key is the app's own private JWK; importKey rejects a bad one.
+    key as never,
+    algorithm.importParams,
+    false,
+    ["sign"],
+  );
+  return {
+    alg,
+    sign: async (data) =>
+      new Uint8Array(
+        await crypto.subtle.sign(
+          algorithm.verifyParams,
+          cryptoKey,
+          // SAFETY: TextEncoder builds the array over a plain ArrayBuffer.
+          data as Uint8Array<ArrayBuffer>,
+        ),
+      ),
+  };
 }

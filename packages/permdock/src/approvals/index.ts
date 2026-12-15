@@ -33,6 +33,14 @@ export type {
   AccessReviewStatus,
   AccessReviewStore,
 } from "./access-reviews/types.ts";
+export { cibaAuthenticationRequest, resolveCibaApproval } from "./ciba.ts";
+export type {
+  CibaApprovalOptions,
+  CibaAuthenticationRequest,
+  CibaAuthenticationRequestOptions,
+  CibaConfirmation,
+  CibaTokens,
+} from "./ciba.ts";
 export {
   matchDelegation,
   memoryApprovalDelegationSource,
@@ -43,6 +51,14 @@ export type {
   MatchDelegationOptions,
 } from "./delegation.ts";
 export { approvalsHandler } from "./handler.ts";
+export { paymentEvidence } from "./payment-evidence.ts";
+export type {
+  PaymentEvidence,
+  PaymentEvidenceRefusal,
+  PaymentEvidenceResult,
+  PaymentTerms,
+  VerifiedPayment,
+} from "./payment-evidence.ts";
 export { parseApprovalRequest } from "./parse-request.ts";
 export { APPROVAL_REQUEST_SCHEMA } from "./request-schema.ts";
 export { approvalSignatureClaims, signApproval } from "./signature.ts";

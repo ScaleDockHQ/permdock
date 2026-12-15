@@ -43,7 +43,7 @@ An agent call has a principal (the user whose grants are evaluated), an actor (t
    ✓ Every operation names a leaf of the tree, and every instance permission has a `data` loader that parses its input.
 3. **Map the agent tools.** Use the runtime's `createPermDock` with `subject`, `actor`, `delegation` and `operations`, and pass the returned hook to the runtime. For a runtime with no adapter, use `createPermDock` from `permdock/agent` and call `decideOperation(name, input, ctx)` per call. Add `models` for a model gate and `filterResults` on list tools. -> [references/runtimes.md](references/runtimes.md), [agent contract](references/operations-automations-chat.md#agent-contract-permdockagent)
    ✓ Every tool the agent can call is an operation, and an unnamed tool is denied unless `unmapped: 'allow'` is deliberate.
-4. **Delegate.** Per call, return `{ scopes: [permissions.post.update.scope] }` (or `authorizationDetails`) from the `delegation` option. As standing policy, declare it once on the policy:
+4. **Delegate.** Per call, return `{ scopes: [permissions.post.update.scope] }` (or `authorizationDetails`) from the `delegation` option. When the agent gets its own token, build the RFC 8693 request with `delegationRequest([permissions.post.update])` from `permdock/jwt`. As standing policy, declare it once on the policy:
 
    ```ts
    definePolicy(permissions, {

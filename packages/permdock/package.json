@@ -227,6 +227,10 @@
       "types": "./dist/a2a/index.d.ts",
       "default": "./dist/a2a/index.js"
     },
+    "./ag-ui": {
+      "types": "./dist/ag-ui/index.d.ts",
+      "default": "./dist/ag-ui/index.js"
+    },
     "./otel": {
       "types": "./dist/otel/index.d.ts",
       "default": "./dist/otel/index.js"

@@ -232,6 +232,7 @@
     "approverRelations",
     "assertApprover",
     "cancelApprovals",
+    "cibaAuthenticationRequest",
     "consumeApproval",
     "decideAccessReviewItem",
     "decodeApprovalCursor",
@@ -254,9 +255,11 @@
     "pageApprovals",
     "parseApprovalDelegation",
     "parseApprovalRequest",
+    "paymentEvidence",
     "readApprovalHeader",
     "requestApproval",
     "resolveApproval",
+    "resolveCibaApproval",
     "resumeDecision",
     "resumeFromHeader",
     "signApproval",
@@ -267,6 +270,7 @@
   ],
   "./jwt": [
     "VERCEL_PASSPORT_HEADER",
+    "delegationRequest",
     "joseTokenSigner",
     "joseTokenVerifier",
     "jwtSubjectResolver",
@@ -275,11 +279,14 @@
     "subjectFromCiOidc",
     "subjectFromIntrospection",
     "subjectFromJwt",
+    "subjectFromJwtSvid",
     "subjectFromVercelOidc",
     "subjectFromVercelPassport",
+    "subjectFromWimse",
     "verifyDpopProof",
     "verifyIdToken",
-    "verifySubjectToken"
+    "verifySubjectToken",
+    "workloadTrust"
   ],
   "./react": [
     "PermDockProvider",
@@ -392,6 +399,7 @@
     "warm"
   ],
   "./server": [
+    "AI_RECORD_MIN_DAYS",
     "InvalidSignatureError",
     "PROBLEM_BASE",
     "PermDockApprovalRequiredError",
@@ -399,6 +407,7 @@
     "PermDockRevokedError",
     "PermDockValidationError",
     "RUN_TICKET_CLAIMS",
+    "aiRecordSink",
     "apiKeyVerifier",
     "cacheLifeFor",
     "createPermDock",
@@ -413,6 +422,7 @@
     "memoryCredentialStore",
     "memoryReplayStore",
     "memoryRevocationFeed",
+    "ocsfAttestor",
     "parseApiKey",
     "parseFeedKey",
     "parseRunTicket",
@@ -430,6 +440,8 @@
     "tenantFromPath",
     "tenantScope",
     "validationProblem",
+    "verifyOcsfChain",
+    "webBotAuthSigner",
     "webBotAuthVerifier",
     "webhookSigner",
     "webhookVerifier",
@@ -679,6 +691,7 @@
     "workflowSdkWaiter"
   ],
   "./a2a": ["createPermDock"],
+  "./ag-ui": ["approvalInterrupt", "interruptedRun", "resumeInterrupts"],
   "./otel": [
     "GENAI_SEMCONV_PIN",
     "GEN_AI_TOOL_CALL_ID",

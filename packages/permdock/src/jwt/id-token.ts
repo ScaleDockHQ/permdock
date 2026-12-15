@@ -7,7 +7,7 @@ import type {
 import type { JsonWebKeySet, JwtAlgorithm } from "./types.ts";
 
 import { compact } from "../core/compact.ts";
-import { idTokenMismatch } from "./map-claims.ts";
+import { checkIdToken } from "./id-token-check.ts";
 import { joseTokenVerifier } from "./verifier.ts";
 
 /**
@@ -61,7 +61,7 @@ export type VerifyIdTokenResult =
  * and, when `nonce` is given, `nonce`. It does not check `at_hash`, `c_hash`,
  * `auth_time` or `acr`. Never throws.
  */
-export async function verifyIdToken(
+export function verifyIdToken(
   token: string,
   options: VerifyIdTokenOptions,
 ): Promise<VerifyIdTokenResult> {
@@ -74,35 +74,5 @@ export async function verifyIdToken(
         algorithms: options.algorithms,
       }),
     );
-  let verified: Awaited<ReturnType<TokenVerifier["verify"]>>;
-  try {
-    verified = await verifier.verify(
-      token,
-      compact({
-        issuer: options.issuer,
-        audience: options.clientId,
-        clockTolerance: options.clockTolerance,
-      }),
-    );
-  } catch {
-    return { ok: false, cause: "invalid-signature" };
-  }
-  if (!verified.ok) {
-    return { ok: false, cause: verified.cause };
-  }
-  const { claims, header } = verified;
-  if (idTokenMismatch(claims, header.typ, options.clientId)) {
-    return { ok: false, cause: "wrong-token-type" };
-  }
-  const { iss, sub, iat } = claims;
-  if (iss !== options.issuer) {
-    return { ok: false, cause: "wrong-issuer" };
-  }
-  if (typeof sub !== "string" || sub === "" || typeof iat !== "number") {
-    return { ok: false, cause: "malformed" };
-  }
-  if (options.nonce !== undefined && claims["nonce"] !== options.nonce) {
-    return { ok: false, cause: "nonce-mismatch" };
-  }
-  return { ok: true, claims: { ...claims, iss, sub, iat }, header };
+  return checkIdToken(token, { ...options, verifier });
 }

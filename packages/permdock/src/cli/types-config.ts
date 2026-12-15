@@ -55,6 +55,13 @@ export type DoctorConfig = {
    */
   readonly actionGuards?: readonly string[];
   /**
+   * The project is, or is part of, a high-risk AI system under the EU AI Act.
+   * PD168 then checks that `aiRecordSink` records its decisions and its
+   * approvals. Only you can answer whether the Act applies, so it is off until
+   * you set it.
+   */
+  readonly aiRecords?: boolean;
+  /**
    * A JSON file of accepted findings, relative to the project root, in
    * better-supabase's grouped form `[{ code, reason, targets }]`. Every entry
    * needs a reason, an entry that matches no finding is an error, and `permdock

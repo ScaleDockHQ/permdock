@@ -204,7 +204,7 @@ export const { middleware, protect } = createPermDock(policy, {
 });
 ```
 
-A verified RFC 9421 signer becomes the actor with `kind: 'web-bot-auth'`, the directory URL its key was read from as `id`, and its `keyid`; `delegation` comes from a bearer token on the same request, otherwise it is empty. A failed signature throws `InvalidSignatureError`, never an anonymous actor ([Web Bot Auth](https://permdock.com/docs/standards/web-bot-auth)).
+A verified RFC 9421 signer becomes the actor with `kind: 'web-bot-auth'`, the directory URL its key was read from as `id`, and its `keyid`; `delegation` comes from a bearer token on the same request, otherwise it is empty. A failed signature throws `InvalidSignatureError`, never an anonymous actor ([Web Bot Auth](https://permdock.com/docs/standards/web-bot-auth)). To sign your own outbound calls, pass `webBotAuthSigner({ key, agent }).fetch` from `permdock/server` where an option takes a `fetch`, and serve its `jwks` at `agent`. It returns a redirect response instead of following it; call it again with the new URL.
 
 ## Terminal — `permdock/terminal`
 

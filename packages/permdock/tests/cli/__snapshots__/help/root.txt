@@ -32,6 +32,7 @@ Database
 Interop
   openapi  Emit security into an OpenAPI document, or import one into a definition
   arazzo   Check Arazzo workflows against the permissions
+  cedar    Export the catalog as a Cedar schema, or compare Cedar policies with the policy
   scan     List authorization checks written without PermDock, to adopt it in an existing app
   casl     Import CASL rules into a generated module
   casbin   Import a Casbin model and policy into a generated module

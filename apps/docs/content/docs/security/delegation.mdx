@@ -195,7 +195,7 @@ The result never covers a permission that `parent` or `child` does not cover. A 
 
 Every permission reference carries a `scope` and an `authorizationDetails` type. This lets PermDock participate in RFC 9396 Rich Authorization Requests in both directions:
 
-- **Emission for consent screens.** Given a set of permissions an agent wants, PermDock produces `authorization_details` entries whose `type` is the resource name, `actions` the actions and `identifier` the resource id for an instance action. The objects carry no condition payload: the grant's conditions stay in the policy and are evaluated on every call. [`describeConsent`](/docs/concepts/credentials#consent-screens) turns the requested delegation into the readable entries the screen shows.
+- **Emission for consent screens.** Given a set of permissions an agent wants, [`delegationRequest`](#request-the-delegation-a-run-needs) produces `authorization_details` entries whose `type` is the resource name, `actions` the actions and `identifier` the resource id for an instance action. The objects carry no condition payload: the grant's conditions stay in the policy and are evaluated on every call. [`describeConsent`](/docs/concepts/credentials#consent-screens) turns the requested delegation into the readable entries the screen shows.
 - **Verification on incoming tokens.** `delegation.authorizationDetails` entries are matched to a permission by `type` equal to its resource, when present `actions` containing its action, and when present `identifier` equal to the resource id (an entry with an `identifier` never covers a collection check). Unknown types contribute nothing (fail closed).
 
 ```json
@@ -218,6 +218,42 @@ delegation: {
   access: [{ type: 'https://api.example.com/permdock/resources/post', actions: ['update'], identifier: 'post_123' }],
 }
 ```
+
+## Request the delegation a run needs
+
+`delegationRequest(needs)` from `permdock/jwt` turns the permissions a run needs into the request your OAuth or GNAP client sends to the authorization server. The agent then asks for exactly what `delegation` checks later, and nothing more.
+
+```ts
+import { delegationRequest } from "permdock/jwt";
+
+const request = delegationRequest([
+  permissions.invoice.read,
+  { permission: permissions.invoice.update, id: "inv_123" },
+]);
+
+const body = request.tokenExchange({
+  subject: { token: userAccessToken, type: "access_token" },
+  actor: { token: agentIdentityToken, type: "jwt" },
+  resource: "https://api.example.com",
+});
+await fetch(tokenEndpoint, {
+  method: "POST",
+  headers: { authorization: clientAuthentication },
+  body,
+});
+```
+
+| Result                   | What it is                                                                                                                                                                                      |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `scopes`                 | The permissions' OAuth scopes. Absent when a need names one resource, because a scope covers every row.                                                                                         |
+| `authorizationDetails`   | RFC 9396 `authorization_details`: one object per resource, with `actions` and, for one row, `identifier`. Use it in an authorization request, a pushed authorization request or a CIBA request. |
+| `access`                 | The `access` array of a GNAP grant request (RFC 9635 section 8). `accessTypes` turns each `type` into a URI.                                                                                    |
+| `delegation`             | The delegation a token with this authority carries, for a test or a dry run with `getPermDock`.                                                                                                 |
+| `tokenExchange(options)` | The RFC 8693 form body as `URLSearchParams`: `subject_token`, an optional `actor_token`, `resource`, `audience`, `requested_token_type`, and `scope` or `authorization_details`.                |
+
+`carrier` picks between `scope` and `authorization_details`. The two are never sent together for one request: PermDock reads them as a union, so a scope next to a detail for one invoice would cover every invoice. A GNAP client puts `access` in the `access_token` member of its signed grant request.
+
+The builder throws for an empty list, because a request without a scope gets the server's default, for an `interactiveOnly` permission, and for a resource id on a collection action. A need written as `{ permission, id }` throws when `id` is missing, empty or not a string, so a lost id never becomes a request for every row. It does not authenticate your client, send the request or mint a token. The issued token still goes through `subjectFromJwt` or `subjectFromIntrospection`, and the authorization server may grant less than you asked for.
 
 ## RAR metadata and error remediation
 

@@ -47,7 +47,8 @@ const THUMBPRINT_MEMBERS: ReadonlyMap<string, readonly string[]> = new Map([
   ["RSA", ["e", "kty", "n"]],
 ]);
 
-function thumbprintOf(key: WebBotAuthJwk): string | undefined {
+/** The RFC 7638 thumbprint, or `undefined` for a key without the members. */
+export function thumbprintOf(key: WebBotAuthJwk): string | undefined {
   const members = THUMBPRINT_MEMBERS.get(key.kty ?? "");
   if (members?.every((name) => typeof key[name] === "string") !== true) {
     return undefined;
@@ -63,13 +64,12 @@ function thumbprintOf(key: WebBotAuthJwk): string | undefined {
 
 /**
  * What a `Signature-Agent` member resolves to
- * (draft-ietf-webbotauth-httpsig-protocol-00 section 5.5): the URL to fetch,
- * and the identifier, which leaves the query out. An unsupported type, or a
- * `directory` value that is not an origin, resolves to nothing.
+ * (draft-ietf-webbotauth-httpsig-protocol-01 section 5.5): the URL to fetch,
+ * and the identifier, which leaves the query out. A bare origin means its
+ * well-known directory, as signers of earlier drafts send it.
  */
 function locate(
   agent: string,
-  type: string,
   allow: ReadonlySet<string>,
 ): Location | undefined {
   const url = URL.parse(agent);
@@ -81,15 +81,12 @@ function locate(
   ) {
     return undefined;
   }
-  if (type === "jwks_uri") {
-    url.hash = "";
-    return { fetchUrl: url.href, identifier: `${url.origin}${url.pathname}` };
+  if (url.href === `${url.origin}/`) {
+    const directory = `${url.origin}${DIRECTORY_PATH}`;
+    return { fetchUrl: directory, identifier: directory };
   }
-  if (type !== "directory" || url.href !== `${url.origin}/`) {
-    return undefined;
-  }
-  const directory = `${url.origin}${DIRECTORY_PATH}`;
-  return { fetchUrl: directory, identifier: directory };
+  url.hash = "";
+  return { fetchUrl: url.href, identifier: `${url.origin}${url.pathname}` };
 }
 
 function isWebBotAuthJwk(value: unknown): value is WebBotAuthJwk {
@@ -140,9 +137,8 @@ async function loadDirectory(
 }
 
 /**
- * Finds a signer's key through its `Signature-Agent` member, on the hosts in
- * `allow`: the well-known directory of an origin, or the JWK Set a member with
- * `type=jwks_uri` names. `keyid` is compared with each key's thumbprint. A
+ * Finds a signer's key in the JWK Set its `Signature-Agent` member names, on
+ * the hosts in `allow`. `keyid` is compared with each key's thumbprint. A
  * fetched directory is reused for its `max-age` (one hour without one, between
  * a minute and a day), and a newer one that lacks a key replaces it; a failed
  * fetch finds no key and replaces nothing.
@@ -182,12 +178,8 @@ export function discoverViaSignatureAgent(
     lookup: async ({
       keyid,
       agent,
-      agentType,
     }): Promise<WebBotAuthResolvedKey | undefined> => {
-      const location =
-        agent === undefined
-          ? undefined
-          : locate(agent, agentType ?? "directory", allow);
+      const location = agent === undefined ? undefined : locate(agent, allow);
       if (location === undefined) {
         return undefined;
       }

@@ -3,7 +3,7 @@ import type { AccessEvent, DecisionEvent } from "./event-types.ts";
 import { compact } from "./compact.ts";
 
 /** The OCSF schema version `toOcsf` emits. */
-export const OCSF_VERSION = "1.9.0";
+export const OCSF_VERSION = "1.10.0";
 
 /**
  * An OCSF Authorize Session (class 3003, category Identity and Access
@@ -32,12 +32,17 @@ export type OcsfAuthorizeSession = {
   };
   /** The `ai_operation` profile: the agent that acted. */
   readonly ai_agent?: { readonly uid: string };
+  /** The `ai_operation` profile: what the permission check answered. */
+  readonly ai_status?: OcsfPermissionResult;
   /**
-   * The `ai_operation` profile: the credential the agent acted with. OCSF
-   * requires an identifier an authority issued, so a delegation without a
-   * credential has none.
+   * The `ai_operation` profile: the credential the agent acted with, and the
+   * scopes it carried. OCSF requires an identifier an authority issued, so a
+   * delegation without a credential has none.
    */
-  readonly delegation?: { readonly uid: string };
+  readonly delegation?: {
+    readonly uid: string;
+    readonly scopes?: readonly string[];
+  };
   readonly metadata: {
     readonly version: typeof OCSF_VERSION;
     readonly profiles?: readonly ["ai_operation"];
@@ -68,6 +73,25 @@ export type OcsfAuthorizeSession = {
   };
 };
 
+/** OCSF has no value for a pending approval, so it is `Other` with a label. */
+export type OcsfPermissionResult =
+  | { readonly permission_result_id: 0; readonly permission_result: "Unknown" }
+  | { readonly permission_result_id: 1; readonly permission_result: "Allowed" }
+  | { readonly permission_result_id: 2; readonly permission_result: "Denied" }
+  | {
+      readonly permission_result_id: 99;
+      readonly permission_result: "Approval Required";
+    };
+
+const PERMISSION_RESULTS: Readonly<
+  Record<OcsfAuthorizeSession["status_id"], OcsfPermissionResult>
+> = {
+  0: { permission_result_id: 0, permission_result: "Unknown" },
+  1: { permission_result_id: 1, permission_result: "Allowed" },
+  2: { permission_result_id: 2, permission_result: "Denied" },
+  99: { permission_result_id: 99, permission_result: "Approval Required" },
+};
+
 /** The `actor.kind`s that are an AI agent rather than a client or a person. */
 const AI_AGENT_KINDS: ReadonlySet<string> = new Set([
   "agent",
@@ -80,16 +104,33 @@ const AI_AGENT_KINDS: ReadonlySet<string> = new Set([
 
 /** The `ai_operation` attributes of an event an AI agent caused. */
 function aiOperation(
-  subject: DecisionEvent["subject"],
-): Pick<OcsfAuthorizeSession, "ai_agent" | "delegation"> | undefined {
-  const { actor, credential } = subject;
-  if (actor === undefined || !AI_AGENT_KINDS.has(actor.kind)) {
+  event: DecisionEvent,
+):
+  | Pick<OcsfAuthorizeSession, "ai_agent" | "ai_status" | "delegation">
+  | undefined {
+  const { actor, credential, delegation } = event.subject;
+  if (!isAiAgent(actor)) {
     return undefined;
   }
   return {
     ai_agent: { uid: actor.id },
-    ...(credential === undefined ? {} : { delegation: { uid: credential.id } }),
+    ai_status: PERMISSION_RESULTS[status(event.outcome).status_id],
+    ...(credential === undefined
+      ? {}
+      : {
+          delegation: compact({
+            uid: credential.id,
+            scopes: delegation?.scope?.split(" ").filter(Boolean),
+          }),
+        }),
   };
+}
+
+/** Whether an event's actor is an AI agent rather than a client or a person. */
+function isAiAgent(
+  actor: DecisionEvent["subject"]["actor"],
+): actor is NonNullable<DecisionEvent["subject"]["actor"]> {
+  return actor !== undefined && AI_AGENT_KINDS.has(actor.kind);
 }
 
 function status(
@@ -153,7 +194,7 @@ export function toOcsf(event: DecisionEvent): OcsfAuthorizeSession | undefined {
   }
   const principal = event.subject.principal;
   const actor = event.subject.actor;
-  const agent = aiOperation(event.subject);
+  const agent = aiOperation(event);
   const breakGlass = event.matched?.breakGlass === true;
   const detail =
     event.outcome === "approval-required"
@@ -215,7 +256,7 @@ export function toOcsf(event: DecisionEvent): OcsfAuthorizeSession | undefined {
  * An OCSF User Management (class 3007) event for a support-access lifecycle
  * event: `started` enables the session, `ended` and `revoked` disable it.
  * Support access is high severity, so a SIEM can alert on vendor access. OCSF
- * 1.9.0 deprecates Account Change (3001) in favour of this class.
+ * deprecates Account Change (3001) in favour of this class.
  */
 export type OcsfUserManagement = {
   readonly class_uid: 3007;

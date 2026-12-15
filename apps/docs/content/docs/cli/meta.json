@@ -24,6 +24,7 @@
     "gen",
     "openapi",
     "arazzo",
+    "cedar",
     "rls",
     "doctor",
     "completion",

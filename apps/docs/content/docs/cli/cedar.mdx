@@ -1,0 +1,82 @@
+---
+title: cedar
+description: Write the permission catalog as a Cedar schema, and compare a Cedar policy set with the PermDock policy so a gateway never permits what the application denies.
+---
+
+Some gateways and platforms decide in [Cedar](https://docs.cedarpolicy.com/): Amazon Verified Permissions and Amazon Bedrock AgentCore are two. When one of them sits in front of an application that uses PermDock, the same permission is written twice. `permdock cedar schema` gives Cedar the names, and `permdock cedar check` finds where the Cedar policies permit more than PermDock does.
+
+```bash
+permdock cedar schema --out schema.cedarschema.json
+cedar translate-policy --direction cedar-to-json --policies policies.cedar > policies.json
+permdock cedar check --cedar policies.json
+```
+
+PermDock never translates a policy in either direction, and it needs no Cedar package. Both commands read and write Cedar's JSON formats, as documented for Cedar 4.
+
+## `permdock cedar schema`
+
+Writes a Cedar schema in the [JSON schema format](https://docs.cedarpolicy.com/schema/json-schema.html). `cedar translate-schema` turns it into the human-readable one.
+
+| PermDock                                  | Cedar                                              |
+| ----------------------------------------- | -------------------------------------------------- |
+| A permission key, `post.update`           | The action `Action::"post.update"`                 |
+| A resource, `post` or `billing.line-item` | The entity type `Post` or `BillingLineItem`        |
+| The row schema of a resource              | The attributes of the entity type                  |
+| The `parent` of a resource                | `memberOfTypes`                                    |
+| A role                                    | An entity of type `Role`; `User` is a member of it |
+
+- A collection permission such as `post.create` applies to the resource's own entity type.
+- Attributes come from the [JSON Schema](/docs/standards/standard-schema) of the row: strings, integers, booleans, arrays and objects. Cedar has no type for a fractional number or a union, so such a field is left out and named in the output.
+- `context` is an empty record, because the catalog does not describe the request context. A policy that reads `context` does not validate against this schema until you add its attributes.
+- Two resources that map to one entity type, or a resource called `user` or `role`, are an error. Nothing is renamed for you.
+
+## `permdock cedar check`
+
+Compares each `permit` policy with the PermDock policy, one role and one permission at a time.
+
+| Reason           | Severity | When                                                                                      |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `denied`         | error    | The policy permits a role, or a principal without one, an action PermDock never allows it |
+| `unknown-action` | error    | The action is not a permission of the catalog, often after a rename                       |
+| `unknown-role`   | error    | The policy names a role the PermDock policy does not declare                              |
+| `approval`       | warning  | PermDock asks for an [approval](/docs/adapters/approvals) first, and Cedar does not       |
+| `unconditional`  | warning  | PermDock allows some rows, and the Cedar policy has no condition                          |
+| `unresolved`     | warning  | The policy names one user or a group, and PermDock denies some roles the user may have    |
+
+How it reads a policy:
+
+- `principal in Role::"editor"` limits a policy to a role, in the scope or as a `when` test joined with `&&`. Any other condition is not evaluated, so a conditional permit counts as a permit.
+- A permit that names no role also reaches a principal without any role. PermDock must allow that principal too, for example with a grant to `authenticated()`.
+- A `forbid` removes a finding only when it has no condition and covers every resource of the type.
+- A template counts once it is linked.
+- A grant to a plan, a relation or an actor counts as a possible allow, so `denied` is certain.
+- A policy whose shape the command does not know is an error, never skipped.
+
+A clean run says that Cedar does not permit a role more than PermDock. It does not say that the two agree on every row, and it does not report where Cedar denies more. Keep the PermDock check in the application in both cases.
+
+## Flags
+
+| Flag                      | Values                  | Default                 | Purpose                                                |
+| ------------------------- | ----------------------- | ----------------------- | ------------------------------------------------------ |
+| `--permissions <module>`  | definition module       | `permissions` in config | `schema`: the catalog to write                         |
+| `--policy <module>`       | policy module           | `policy` in config      | `check`: the policy to compare with                    |
+| `--cedar <policies.json>` | file path               | required                | `check`: the Cedar policy set in the JSON format       |
+| `--namespace <name>`      | `App` or `Outer::Inner` | none                    | The Cedar namespace of the types and actions           |
+| `--out <file>`            | file path               | stdout                  | `schema`: the file to write                            |
+| `--check`                 | none                    | off                     | `schema`: exit 1 when the file is stale; write nothing |
+| `--fail-on <severity>`    | `error`, `warning`      | `error`                 | `check`: the lowest severity that exits 1              |
+
+`--cwd`, `--config`, `--json` and `--format` are shared ([CLI](/docs/cli)). With `--json`, the `data` of `check` is `{ policies, findings }`, and each finding has `policy`, `reason`, `severity`, `permission` and `roles`. `roles` lists declared roles only; the message also names a principal without a role.
+
+## Side effects
+
+What each command may change; [side effects](/docs/cli#side-effects) explains each one.
+
+| Command                 | Side effects |
+| ----------------------- | ------------ |
+| `permdock cedar schema` | `files`      |
+| `permdock cedar check`  | None         |
+
+## Why
+
+The combining rules are the same: a `forbid` wins, and nothing matched means deny. The condition languages are not. A translated policy would look right and differ in the cases that matter, such as a missing attribute, a row relation or an approval. Names can be generated without that risk, and a comparison that errs towards reporting is safe to run in CI. [Comparison](/docs/comparison#cedar-and-amazon-verified-permissions) covers when Cedar should own the policy instead.

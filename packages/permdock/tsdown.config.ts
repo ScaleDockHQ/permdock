@@ -125,6 +125,7 @@ export default defineConfig({
     "src/chat/index.ts",
     "src/chat-sdk/index.ts",
     "src/a2a/index.ts",
+    "src/ag-ui/index.ts",
     "src/otel/index.ts",
     "src/scim/index.ts",
     "src/cloud/index.ts",

@@ -18,7 +18,11 @@ export type JwtAlgorithm =
   | "Ed25519"
   | "RS256"
   | "HS256"
-  | "EdDSA";
+  | "EdDSA"
+  | MlDsaAlgorithm;
+
+/** The post-quantum signature algorithms of RFC 9964; never a default. */
+export type MlDsaAlgorithm = "ML-DSA-44" | "ML-DSA-65" | "ML-DSA-87";
 
 export type JwtProfile = "fapi2";
 

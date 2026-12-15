@@ -3,6 +3,7 @@ import type { Instant } from "../core/time.ts";
 import type { ReplayStore } from "../ssf/types.ts";
 
 import { nowSeconds, rfc3339 } from "../core/time.ts";
+import { decodeBase64, encodeBase64 } from "./base64.ts";
 import { readBodyText } from "./body-text.ts";
 
 /** The three Standard Webhooks headers a delivery carries. */
@@ -106,30 +107,6 @@ const JWKS_TTL_SECONDS = 300;
 // oxlint-disable-next-line eslint/no-inline-comments -- bundlers only read the annotation inline
 const encoder = /* @__PURE__ */ new TextEncoder();
 
-function decodeBase64(value: string): Uint8Array<ArrayBuffer> | undefined {
-  if (!/^[A-Za-z0-9+/]*={0,2}$/u.test(value) || value.length % 4 !== 0) {
-    return undefined;
-  }
-  try {
-    const binary = atob(value);
-    const bytes = new Uint8Array(binary.length);
-    for (let index = 0; index < binary.length; index += 1) {
-      bytes[index] = binary.codePointAt(index) ?? 0;
-    }
-    return bytes;
-  } catch {
-    return undefined;
-  }
-}
-
-function encodeBase64(bytes: ArrayBuffer): string {
-  let binary = "";
-  for (const byte of new Uint8Array(bytes)) {
-    binary += String.fromCodePoint(byte);
-  }
-  return btoa(binary);
-}
-
 function secretBytes(secret: string): Uint8Array<ArrayBuffer> {
   const bytes = decodeBase64(
     secret.startsWith("whsec_") ? secret.slice("whsec_".length) : secret,
@@ -223,7 +200,7 @@ export function webhookSigner(options: WebhookSignerOptions): WebhookSigner {
             key,
             content,
           );
-          return `${alg},${encodeBase64(signature)}`;
+          return `${alg},${encodeBase64(new Uint8Array(signature))}`;
         }),
       );
       return {

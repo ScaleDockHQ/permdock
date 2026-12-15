@@ -4,6 +4,7 @@ import type { JoseTokenSignerOptions, JwtAlgorithm } from "./types.ts";
 
 import { isRecord } from "../core/compact.ts";
 import { nowSeconds } from "../core/time.ts";
+import { PRIVATE_MEMBERS, keyFitsAlgorithm } from "./jwk.ts";
 import { loadJose } from "./load-jose.ts";
 
 const SIGNING_ALGS: ReadonlySet<JwtAlgorithm> = new Set([
@@ -11,11 +12,15 @@ const SIGNING_ALGS: ReadonlySet<JwtAlgorithm> = new Set([
   "PS256",
   "Ed25519",
   "RS256",
+  "ML-DSA-44",
+  "ML-DSA-65",
+  "ML-DSA-87",
 ]);
 
 function publicJwk(key: Record<string, unknown>): JsonWebKeyLike {
-  const { d: _d, p: _p, q: _q, dp: _dp, dq: _dq, qi: _qi, k: _k, ...pub } = key;
-  return pub;
+  return Object.fromEntries(
+    Object.entries(key).filter(([member]) => !PRIVATE_MEMBERS.includes(member)),
+  );
 }
 
 export function joseTokenSigner(options: JoseTokenSignerOptions): TokenSigner {
@@ -32,6 +37,14 @@ export function joseTokenSigner(options: JoseTokenSignerOptions): TokenSigner {
   }
   if (typeof options.issuer !== "string" || options.issuer.length === 0) {
     throw new Error("PermDock: joseTokenSigner requires issuer.");
+  }
+  if (
+    !(options.key instanceof Uint8Array) &&
+    !keyFitsAlgorithm(options.key, options.alg)
+  ) {
+    throw new Error(
+      `PermDock: an AKP key signs only with the alg it names, and ${options.alg} does not fit this key.`,
+    );
   }
   const issuer = options.issuer;
 

@@ -8,13 +8,13 @@ paths:
 
 # Source map
 
-`packages/permdock/src` has 65 folders. Each is a subpath export or a layer behind one. Tests mirror the folder under `packages/permdock/tests/<folder>`.
+`packages/permdock/src` has 66 folders. Each is a subpath export or a layer behind one. Tests mirror the folder under `packages/permdock/tests/<folder>`.
 
 ## Layers
 
 - Core: `core` (the `PermDock` instance, decisions, sources, grants, events), `conditions` (condition AST, evaluator, JSON form, SQL compilation), `catalog` (catalog v2 documents and drift), `approvals`, `compile`, `seeds`, `preset`, `app` (`definePermDock`).
 - HTTP adapters, built on `server` and `node`: `hono`, `express`, `fastify`, `elysia`, `nest`, `h3`, `sveltekit`, `astro`, `solid-start`, `tanstack-start`, `trpc`, `orpc`, `next`.
-- Agent adapters, built on `agent`: `ai-sdk`, `claude-agent`, `openai`, `eve`, `mcp`, `a2a`, `webmcp`.
+- Agent adapters, built on `agent`: `ai-sdk`, `claude-agent`, `openai`, `eve`, `mcp`, `a2a`, `webmcp`. `ag-ui` carries approvals only and builds on `approvals`.
 - UI adapters, built on `client`: `react`, `vue`, `svelte`, `solid`, `react-native`.
 - Identity and tokens: `jwt`, `clerk`, `better-auth`, `scim`, `ssf`, `authzen`, `pdp`, `botid` (BotID verdict for `bot()` grantees).
 - Chat, delivery and cloud: `chat`, `chat-sdk`, `delivery`, `resend`, `cloud`, `workflow`, `workflow-sdk`, `convex`, `terminal`.

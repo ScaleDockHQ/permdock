@@ -1,0 +1,86 @@
+---
+title: Keep records for the EU AI Act
+description: Use aiRecordSink to log what a high-risk AI system was allowed to do, who supervised it and how long each record is kept, and let permdock doctor check that the log is wired up.
+---
+
+A high-risk AI system must record events automatically, and its provider and deployer must keep those logs. PermDock sees every action the system asks for, so it can write the part of the log that is about permission: what was allowed, what was refused, and which person approved or stopped an action.
+
+`aiRecordSink` is a `DecisionSink` that classifies and dates those records. It does not decide whether the Act applies to you, and it is not the whole log. Article references are to [Regulation (EU) 2024/1689](https://eur-lex.europa.eu/eli/reg/2024/1689/oj) as amended, consolidated text of 27 July 2026. The obligations for high-risk systems apply from 2 December 2027 (Annex III) and 2 August 2028 (Annex I). Have counsel confirm your classification and retention period.
+
+## Record decisions and oversight
+
+```ts
+import { aiRecordSink } from "permdock/server";
+
+export const records = aiRecordSink({
+  system: { name: "candidate-screening", version: "3.4.1" },
+  retainDays: 365,
+  write: (batch) => db.insert(aiRecords).values(batch),
+});
+```
+
+Pass `records` as the `sink` of `createPermDock` or your adapter. Then hand it each approval request once it has an answer, for example after `approvalsHandler` resolves it or when your expiry job runs:
+
+```ts
+await records.oversight(request); // the ApprovalRequest from your ApprovalStore
+```
+
+A record is plain JSON:
+
+```json
+{
+  "v": 1,
+  "id": "0d6c2c0e-8a0f-4b1e-9d0e-5b0f6f0b7a11",
+  "at": "2026-12-15T10:05:00Z",
+  "retainUntil": "2027-12-15T10:05:00.000Z",
+  "system": { "name": "candidate-screening", "version": "3.4.1" },
+  "kind": "oversight",
+  "purposes": ["operation"],
+  "oversight": {
+    "request": "apr_1",
+    "token": "pd1.x",
+    "permission": "candidate.reject",
+    "resource": { "type": "candidate", "id": "c_1" },
+    "outcome": "approved",
+    "human": true,
+    "by": "u_2",
+    "principal": "u_1",
+    "agent": { "id": "agent_1", "kind": "agent" }
+  }
+}
+```
+
+## What each article asks, and what the record holds
+
+| Article      | Asks for                                                          | In the record                                                                                                                                                       |
+| ------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 12(1)        | Events are recorded automatically over the lifetime of the system | Every decision with an `actor`, written by the sink; `include` changes which decisions count                                                                        |
+| 12(2)(a)     | Events that help identify a risk or a substantial modification    | `purposes` has `risk` for a denied, approval-required or break-glass decision and for a rejected or expired approval; `system.version` dates a change of the system |
+| 12(2)(b)     | Events for post-market monitoring                                 | `purposes` has `post-market` on every decision                                                                                                                      |
+| 12(2)(c)     | Events for monitoring by the deployer                             | `purposes` has `operation`; the decision names the person, the agent, the permission and the resource                                                               |
+| 14           | A person can oversee the system, override it and stop it          | `kind: "oversight"` with who decided, when and what. `human` is `false` when the request expired or the system cancelled it                                         |
+| 19(1), 26(6) | Logs are kept for at least six months                             | `retainUntil`. `retainDays` under 184 throws, unless `shorterRetentionBasis` names the law that requires less                                                       |
+
+## What you still have to do
+
+- **Delete on time, and not before.** `retainUntil` is a date, not a job. Data protection law can also limit how long you keep a record.
+- **Log the rest.** Model outputs, confidence scores, data set versions and incidents never reach PermDock. Remote biometric identification has its own minimum log in Article 12(3).
+- **Protect the log.** Give the writer append-only access. [Attested OCSF events](/docs/concepts/audit-and-observability#attested-ocsf-events) show whether a record was changed or removed.
+- **Leave personal data out.** A record holds ids and the approver's `note`, never the row, the prompt or the approval's `detail`.
+
+An approval shows that a person with the right role answered. It does not show that they understood the action, which Article 14(4) also asks for. Put what they need to judge it in the approval's `detail`.
+
+## Check it in CI
+
+Set `doctor.aiRecords` in `permdock.config.ts`. [PD168](/docs/cli/doctor#pd168-ai-act-records) then fails when no source calls `aiRecordSink`, and warns when the project answers approvals and never calls `oversight`.
+
+```ts
+export default defineConfig({ doctor: { aiRecords: true } });
+```
+
+The check reads your source code. It cannot see whether the storage kept the records.
+
+## Related
+
+- [Audit and observability](/docs/concepts/audit-and-observability)
+- [Approvals](/docs/adapters/approvals)

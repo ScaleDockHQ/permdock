@@ -1,0 +1,118 @@
+---
+title: Workload identity (SPIFFE and WIMSE)
+description: How subjectFromJwtSvid and subjectFromWimse turn a SPIFFE JWT-SVID or a WIMSE Workload Identity Token with its proof into a workload principal.
+---
+
+Draft posture: build (`draft-ietf-wimse-workload-creds-03`, `draft-ietf-wimse-wpt-02` and `draft-ietf-wimse-http-signature-09`; SPIFFE JWT-SVID is stable and is the twin, per [watch list](/docs/standards/watch-list))
+
+## What it is
+
+A service that calls another service needs an identity of its own, issued by the platform it runs on and not by a person.
+
+- **[SPIFFE](https://github.com/spiffe/spiffe/tree/main/standards)** names a workload with a URI, `spiffe://example.org/ns/prod/sa/reports`. The part after `spiffe://` is the trust domain. A **JWT-SVID** is a short-lived JWT with that URI in `sub`. It is a bearer token.
+- **[WIMSE](https://datatracker.ietf.org/wg/wimse/about/)** is the IETF working group for the same problem. Its **Workload Identity Token** (WIT) holds a public key, so it is worth nothing without a proof of the private key. The proof is a **Workload Proof Token** (WPT) in `Authorization`, or an HTTP message signature.
+
+## Why it matters for PermDock
+
+A workload that calls on its own behalf is a [principal](/docs/concepts/subject#workload-principals) with grants, as a service account is. Its identifier decides what it may do, so the identifier has to come from a verified credential, and from the keys of its own trust domain.
+
+## How PermDock uses it
+
+Build the trust anchors once, and keep them: they cache the keys.
+
+```ts
+import {
+  memoryReplayStore,
+  subjectFromJwtSvid,
+  subjectFromWimse,
+  workloadTrust,
+} from "permdock/jwt";
+
+const trust = workloadTrust({
+  trustDomains: {
+    "example.org": "https://spire.example.org/bundle.json", // a SPIFFE bundle or a JWKS
+    "partner.test": partnerBundle, // or the keys themselves
+  },
+});
+
+// Authorization: Bearer <JWT-SVID>
+const svid = await subjectFromJwtSvid(token, {
+  trust,
+  audience: "spiffe://example.org/ns/prod/sa/api",
+});
+
+// Workload-Identity-Token, with a WPT or an HTTP message signature
+const caller = await subjectFromWimse(request, {
+  trust,
+  origin: "https://api.example.org",
+  replay: memoryReplayStore(), // use a shared store with more than one instance
+});
+```
+
+Both return this principal, or the anonymous subject on any failure:
+
+```ts
+{
+  id: "spiffe://example.org/ns/prod/sa/reports",
+  kind: "workload",
+  issuer: "spiffe://example.org",
+  trustDomain: "example.org",
+}
+```
+
+The credential carries no roles. Grant on the identifier in your `principal` function, or with a condition on `principal.id`. A refusal reports `source: 'jwt-svid'` or `source: 'wimse'` on `on('auth')`.
+
+### What is checked
+
+| Check      | JWT-SVID                                                                             | WIMSE                                                                         |
+| ---------- | ------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Identifier | A SPIFFE ID with a path; no query, port, percent-encoding or upper-case trust domain | A URI with a trust domain and a path                                          |
+| Keys       | The `jwt-svid` entries of the bundle of that trust domain                            | The entries with `use` `wit-svid`, `sig` or none                              |
+| Type       | `typ` absent, `JWT` or `JOSE`                                                        | `typ: wit+jwt`                                                                |
+| Algorithm  | `ES256`, `RS256`, `PS256`                                                            | The same and `Ed25519`; the proof uses `cnf.jwk.alg`                          |
+| Lifetime   | `exp`                                                                                | `exp` of the token, and a proof valid for at most 300 seconds (`maxProofAge`) |
+| Audience   | `audience` in `aud`                                                                  | `aud` of the WPT or `wimse-aud` of the signature                              |
+| Possession | None: whoever holds it can use it                                                    | Required; a WIT alone is refused                                              |
+
+- **Audience comes from your configuration.** `origin` accepts your origin followed by the path of the request, which is what a sender uses by default. `audience` accepts a fixed value. The `Host` of the request is never used.
+- **A WPT** must hash the WIT (`wth`), a `Txn-Token` when there is one (`tth`), and every entry of `oth`. Name the other headers your app reads a token from in `contextHeaders`; a request with such a header that the proof leaves out is refused.
+- **An HTTP message signature** must be the only one tagged `wimse-workload-to-workload`, cover `@method`, `@path`, `@query`, the WIT, and `Content-Type`, `Content-Digest`, `Authorization` and `Txn-Token` when present. A body needs a `Content-Digest`, and the digest is checked. The signature key must be `ES256` or `Ed25519`.
+- **A request with both proofs** needs both to hold.
+- **Call `subjectFromWimse` before the body is read**, because the digest is computed from a copy.
+- PermDock does not sign responses. A request with `wimse-sign-response` is refused unless you set `signsResponses: true` and sign the response yourself.
+
+### A workload that acts for a user
+
+When a workload calls with a user's delegated token, the user is the principal and the workload is the actor:
+
+```ts
+const [{ principal }, caller] = await Promise.all([
+  subjectFromJwt(userToken, options),
+  subjectFromWimse(request, { trust, origin }),
+]);
+if (caller.principal === null) {
+  throw new Response(null, { status: 401 });
+}
+const subject = {
+  principal,
+  actor: { id: caller.principal.id, kind: "workload" },
+  delegation, // from the user's token
+  context: {},
+};
+```
+
+## Not supported
+
+- X.509-SVIDs and the WIMSE Workload Identity Certificate. TLS ends before an application sees the request; read the identity from the mesh or the proxy you trust.
+- The SPIFFE Workload API. Fetch credentials and bundles with your platform's client.
+- `ES384`, `ES512`, `RS384`, `RS512`, `PS384` and `PS512`, which SPIFFE allows. A token signed with one is refused.
+- Issuing a WIT, a WPT or a signature.
+
+## Why
+
+The trust domain in `sub` picks the keys, and one domain never verifies a token of another. With one shared key set, a partner could issue a token that names your own workload. A WIT without a proof is refused rather than read as a bearer token, because the drafts forbid that use and a leaked token would otherwise be enough.
+
+## Sources
+
+- [JWT-SVID](https://github.com/spiffe/spiffe/blob/main/standards/JWT-SVID.md), [SPIFFE ID](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE-ID.md) and [Trust Domain and Bundle](https://github.com/spiffe/spiffe/blob/main/standards/SPIFFE_Trust_Domain_and_Bundle.md), all stable.
+- [draft-ietf-wimse-workload-creds-03](https://datatracker.ietf.org/doc/draft-ietf-wimse-workload-creds/) (30 October 2026), [draft-ietf-wimse-wpt-02](https://datatracker.ietf.org/doc/draft-ietf-wimse-wpt/) (27 August 2026) and [draft-ietf-wimse-http-signature-09](https://datatracker.ietf.org/doc/draft-ietf-wimse-http-signature/) (20 November 2026). Their examples run in `tests/standards/workload-identity.test.ts`.

@@ -2,7 +2,6 @@ import type { ProblemDetails } from "../core/errors.ts";
 import type { Actor, JsonWebKeyLike } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
 import type { MessageSignature } from "./message-signature.ts";
-import type { Item } from "./structured-fields.ts";
 
 import { compact } from "../core/compact.ts";
 import { secondsAt } from "../core/time.ts";
@@ -22,7 +21,7 @@ import {
 
 const DEFAULT_MAX_AGE = 300;
 const FUTURE_SKEW = 60;
-const WEB_BOT_AUTH_TAG = "web-bot-auth";
+export const WEB_BOT_AUTH_TAG = "web-bot-auth";
 const SIGNATURE_AGENT = "signature-agent";
 
 /** Signatures one request may have checked; each can cost a directory fetch. */
@@ -46,15 +45,13 @@ type WebBotAuthKeyMatch = WebBotAuthJwk | WebBotAuthResolvedKey | undefined;
 
 /**
  * Finds the key of a signature. `agent` is the `Signature-Agent` URL the
- * signature covers and `agentType` its discovery type (`directory` when the
- * member names none): a claim, until the lookup has read the key from it. A
- * bare JWK leaves the signer identified by its `keyid`.
+ * signature covers: a claim, until the lookup has read the key from it. A bare
+ * JWK leaves the signer identified by its `keyid`.
  */
 export type WebBotAuthKeyLookup = (input: {
   readonly request: Request;
   readonly keyid: string;
   readonly agent: string | undefined;
-  readonly agentType?: string;
 }) => WebBotAuthKeyMatch | Promise<WebBotAuthKeyMatch>;
 
 export type WebBotAuthKeys = { readonly lookup: WebBotAuthKeyLookup };
@@ -107,7 +104,7 @@ export function invalidSignatureProblem(detail: string): Response {
 }
 
 /**
- * Verifies Web Bot Auth requests (draft-ietf-webbotauth-httpsig-protocol-00):
+ * Verifies Web Bot Auth requests (draft-ietf-webbotauth-httpsig-protocol-01):
  * an RFC 9421 signature tagged `web-bot-auth` that covers `@authority` or
  * `@target-uri`, and its own `Signature-Agent` member when the request sends
  * that header. With several tagged signatures the first that verifies names the
@@ -256,14 +253,12 @@ async function lookUpKey(
 ): Promise<{ readonly key: WebBotAuthJwk; readonly agent?: string }> {
   const lookup =
     typeof options.keys === "function" ? options.keys : options.keys.lookup;
-  const claimed = claimedAgent(request, signature);
   let match: WebBotAuthKeyMatch;
   try {
     match = await lookup({
       request,
       keyid,
-      agent: claimed?.url,
-      ...(claimed === undefined ? {} : { agentType: claimed.type }),
+      agent: claimedAgent(request, signature),
     });
   } catch {
     throw reject("Web Bot Auth key lookup failed");
@@ -293,12 +288,12 @@ function profileViolation(
  * The `Signature-Agent` member this signature covers (sections 5.2.1 and
  * 5.2.2): the one under its own label, or the only one it covers. A bare string
  * is the form earlier drafts sent. A member the signature does not cover is
- * never used.
+ * never used, and neither is one with parameters.
  */
 function claimedAgent(
   request: Request,
   { label, components }: MessageSignature,
-): { readonly url: string; readonly type: string } | undefined {
+): string | undefined {
   const header = request.headers.get("Signature-Agent");
   const covered = components.filter(({ name }) => name === SIGNATURE_AGENT);
   if (header === null || covered.length === 0) {
@@ -306,28 +301,16 @@ function claimedAgent(
   }
   const bare = stringOf(parseItemField(header)?.bare);
   if (bare !== undefined) {
-    return { url: bare, type: "directory" };
+    return bare;
   }
   const keys = covered.map(({ params }) => stringOf(params.get("key")));
   const own = keys.includes(label) || keys.includes(undefined);
   const key = own ? label : keys.length === 1 ? keys[0] : undefined;
   const member =
     key === undefined ? undefined : parseDictionary(header)?.get(key);
-  return member === undefined || "items" in member
+  return member === undefined || "items" in member || member.params.size > 0
     ? undefined
-    : agentOf(member);
-}
-
-function agentOf({
-  bare,
-  params,
-}: Item): { readonly url: string; readonly type: string } | undefined {
-  const url = stringOf(bare);
-  const type = params.get("type");
-  if (url === undefined || (type !== undefined && type.kind !== "token")) {
-    return undefined;
-  }
-  return { url, type: type === undefined ? "directory" : String(type.value) };
+    : stringOf(member.bare);
 }
 
 function reject(detail: string): InvalidSignatureError {

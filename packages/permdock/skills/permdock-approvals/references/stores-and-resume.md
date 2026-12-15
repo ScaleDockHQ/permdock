@@ -86,18 +86,18 @@ Pass `approvalDelegations` (`memoryApprovalDelegationSource` or your table) and 
 
 ## Surfaces
 
-| Runtime                                 | Ask                                                                                             | Resume                                                                                  |
-| --------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| AI SDK `generateText` / `ToolLoopAgent` | `toolApproval` returns `'user-approval'`                                                        | The SDK's re-check of the same call is denied unless the store holds an approved record |
-| AI SDK `WorkflowAgent`                  | `needsApproval(permission)` suspends the workflow                                               | The workflow resumes; the token is recomputed                                           |
-| Claude Agent SDK                        | `canUseTool` denies with the token and records the request                                      | The retry consumes the approved record once                                             |
-| Eve                                     | `approval.request` returns `user-approval`                                                      | `approval.response` checks the responder                                                |
-| OpenAI Agents SDK                       | `needsApproval` pauses the run with `interruptions`                                             | `resolveInterruptions` applies the store's verdict                                      |
-| MCP                                     | `input_required` URL elicitation to `approval.at`, otherwise an `isError` result with the token | The retried call re-runs `decide` and consumes                                          |
-| HTTP adapters                           | `403` Problem Details, type `.../approval-required`, with `token`                               | Retry with `PermDock-Approval`                                                          |
-| A2A                                     | The task enters input-required with the token                                                   | The caller continues the task                                                           |
-| WebMCP                                  | The handler is not run; `onApprovalRequired` opens the page's dialog                            | The page calls the guarded route with the token                                         |
-| Chat UI over AG-UI                      | The backend emits the request as an AG-UI human-in-the-loop or custom event                     | The answer returns on the stream; the backend recomputes the token                      |
+| Runtime                                 | Ask                                                                                             | Resume                                                                                                    |
+| --------------------------------------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| AI SDK `generateText` / `ToolLoopAgent` | `toolApproval` returns `'user-approval'`                                                        | The SDK's re-check of the same call is denied unless the store holds an approved record                   |
+| AI SDK `WorkflowAgent`                  | `needsApproval(permission)` suspends the workflow                                               | The workflow resumes; the token is recomputed                                                             |
+| Claude Agent SDK                        | `canUseTool` denies with the token and records the request                                      | The retry consumes the approved record once                                                               |
+| Eve                                     | `approval.request` returns `user-approval`                                                      | `approval.response` checks the responder                                                                  |
+| OpenAI Agents SDK                       | `needsApproval` pauses the run with `interruptions`                                             | `resolveInterruptions` applies the store's verdict                                                        |
+| MCP                                     | `input_required` URL elicitation to `approval.at`, otherwise an `isError` result with the token | The retried call re-runs `decide` and consumes                                                            |
+| HTTP adapters                           | `403` Problem Details, type `.../approval-required`, with `token`                               | Retry with `PermDock-Approval`                                                                            |
+| A2A                                     | The task enters input-required with the token                                                   | The caller continues the task                                                                             |
+| WebMCP                                  | The handler is not run; `onApprovalRequired` opens the page's dialog                            | The page calls the guarded route with the token                                                           |
+| Chat UI over AG-UI                      | `interruptedRun(run, [approvalInterrupt(request)])` from `permdock/ag-ui` ends the run          | `resumeInterrupts(store, input.resume, { subject })`; decide again with the token of an `approved` answer |
 
 For AG-UI event shapes, defer to the `ag-ui` spec skill (`npx skills add ScaleDockHQ/scaledock-skills --skill ag-ui`).
 
@@ -108,6 +108,10 @@ Send the prompt with `approvalPrompt` and `permdock/delivery`: `approvalEmail` f
 ## Approvers
 
 `by` takes roles, `user(id)`, `relation()`, `manager({ levels? })` (whoever holds `manager` on the requester's `user` record, up to `levels` steps; with better-supabase, set `rls.approvals.managers: { table, user, manager }` so SQL matches it too), `holder(permission)` and `anyOf(...)`. A list is all-of; use `anyOf(user(id), holder(permissions.x.approve))` for "this person or anyone who holds the permission". `holder()` needs `approvalsHandler(store, { permdockFor: (approver, request) => createPermDock(policy, approver, { customRoles }) })`, so custom roles count. Stages may carry their own `escalation`.
+
+## Payment evidence
+
+For an agent that pays, record what the payer signed: `paymentEvidence({ protocol: "ap2", mandate }, { amount, currency, payee, reference })` from `permdock/approvals`, then pass `evidence: [checked.evidence]` to `requestApproval` or `resumeDecision`. It reads AP2 v0.2 payment mandates, ACP allowances and x402 v2 payments. Verify the signature first, take the terms from your own order row, show the approver `unsignedTerms` when the evidence has it (an x402 payment whose terms could not be compared with the signature), and never treat a match as an approval: the grant and its approver still apply.
 
 ## Operation fingerprints
 

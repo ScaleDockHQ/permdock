@@ -801,53 +801,85 @@ describe("revocations", () => {
     expect(seen).toStrictEqual([]);
   });
 
-  it.each(["account-disabled", "account-purged", "credential-compromise"])(
-    "ends every session and cancels approvals on RISC %s",
+  it.each([
+    "account-disabled",
+    "account-purged",
+    "credential-compromise",
+    "identifier-recycled",
+  ])("ends every session and cancels approvals on RISC %s", async (name) => {
+    const feed = memoryRevocationFeed();
+    const seen: unknown[] = [];
+    feed.subscribe((event) => {
+      seen.push(event);
+    });
+    const store = memoryApprovalStore();
+    const now = Temporal.Now.instant();
+    void store.create({
+      v: 1,
+      id: `apr-${name}`,
+      token: `pd1.${name}`,
+      permission: "post.delete",
+      scope: "post:delete",
+      resource: { type: "post", id: "1" },
+      subject: {
+        principal: { id: "user-1", roles: ["member"] },
+        session: "sess-other",
+      },
+      detail: "pending",
+      createdAt: now.toString(),
+      expiresAt: now.add({ minutes: 1 }).toString(),
+      status: "pending",
+    });
+    const handled: string[] = [];
+    const { receiver } = createPermDock(policy, {
+      issuer: ISSUER,
+      audience: AUDIENCE,
+      verifier: verifier(claimsFor(`${RISC}${name}`, `risc-${name}`)),
+      subject: (setSubject) =>
+        setSubject.format === "iss_sub" ? String(setSubject["sub"]) : null,
+      revocations: feed,
+      approvals: store,
+      onEvent: {
+        [name]: ({ type }: { type: string }) => {
+          handled.push(type);
+        },
+      },
+    });
+    expect((await receiver.push(setRequest(`set-${name}`))).status).toBe(202);
+    expect(handled).toStrictEqual([name]);
+    expect(seen).toStrictEqual([
+      { principal: "user-1", kind: "session-revoked" },
+    ]);
+    expect((await store.get(`pd1.${name}`))?.status).toBe("rejected");
+  });
+
+  it.each([
+    "account-enabled",
+    "identifier-changed",
+    "account-credential-change-required",
+  ])(
+    "revalidates on RISC %s, and neither revokes nor restores anything",
     async (name) => {
       const feed = memoryRevocationFeed();
       const seen: unknown[] = [];
       feed.subscribe((event) => {
         seen.push(event);
       });
-      const store = memoryApprovalStore();
-      const now = Temporal.Now.instant();
-      void store.create({
-        v: 1,
-        id: `apr-${name}`,
-        token: `pd1.${name}`,
-        permission: "post.delete",
-        scope: "post:delete",
-        resource: { type: "post", id: "1" },
-        subject: {
-          principal: { id: "user-1", roles: ["member"] },
-          session: "sess-other",
-        },
-        detail: "pending",
-        createdAt: now.toString(),
-        expiresAt: now.add({ minutes: 1 }).toString(),
-        status: "pending",
-      });
-      const handled: string[] = [];
+      const cancelled: unknown[] = [];
       const { receiver } = createPermDock(policy, {
         issuer: ISSUER,
         audience: AUDIENCE,
         verifier: verifier(claimsFor(`${RISC}${name}`, `risc-${name}`)),
-        subject: (setSubject) =>
-          setSubject.format === "iss_sub" ? String(setSubject["sub"]) : null,
+        subject: () => "user-1",
         revocations: feed,
-        approvals: store,
-        onEvent: {
-          [name]: ({ type }: { type: string }) => {
-            handled.push(type);
-          },
-        },
+        approvals: memoryApprovalStore(),
+      });
+      receiver.on("event", (event) => {
+        if (event.type === "approvals-cancelled") cancelled.push(event);
       });
       expect((await receiver.push(setRequest(`set-${name}`))).status).toBe(202);
-      expect(handled).toStrictEqual([name]);
-      expect(seen).toStrictEqual([
-        { principal: "user-1", kind: "session-revoked" },
-      ]);
-      expect((await store.get(`pd1.${name}`))?.status).toBe("rejected");
+      expect(seen).toStrictEqual([{ principal: "user-1", kind: "changed" }]);
+      expect(cancelled).toStrictEqual([]);
     },
   );
 });

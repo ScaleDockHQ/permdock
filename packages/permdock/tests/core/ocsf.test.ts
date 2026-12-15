@@ -42,8 +42,9 @@ describe(toOcsf, () => {
       user: { uid: "u_1" },
       actor: { user: { uid: "u_1" }, application: { uid: "agent_1" } },
       ai_agent: { uid: "agent_1" },
+      ai_status: { permission_result_id: 2, permission_result: "Denied" },
       metadata: {
-        version: "1.9.0",
+        version: "1.10.0",
         profiles: ["ai_operation"],
         product: {
           name: "PermDock",
@@ -103,11 +104,15 @@ describe(toOcsf, () => {
   it("names the credential an agent acted with as its delegation", () => {
     const event = toOcsf({
       ...base,
-      subject: { ...base.subject, credential: { id: "key_1", kind: "user" } },
+      subject: {
+        ...base.subject,
+        credential: { id: "key_1", kind: "user" },
+        delegation: { scope: "post:read post:update" },
+      },
     });
     expect(event).toMatchObject({
       ai_agent: { uid: "agent_1" },
-      delegation: { uid: "key_1" },
+      delegation: { uid: "key_1", scopes: ["post:read", "post:update"] },
     });
   });
 

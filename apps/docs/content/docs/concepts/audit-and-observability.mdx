@@ -99,10 +99,57 @@ Sinks for Sentry, PostHog, Datadog, Axiom, Better Stack, a Postgres table or a q
 
 Two things make those recipes interchangeable:
 
-- **An OCSF projection.** The [Open Cybersecurity Schema Framework](https://schema.ocsf.io/) is the vendor-neutral schema SIEMs ingest. PermDock ships one mapping from a decision event onto the OCSF 1.9.0 Authorize Session class: `outcome` to `status_id` and `status`, `denials[].reason` to `status_detail`, `permission` to `privileges`, `subject.principal` to `user` and `actor.user`, `subject.actor` to `actor.application`, and for an AI agent to `ai_agent` under the `ai_operation` profile, `adapter` to `metadata.product.feature`, and the fields OCSF has no slot for under `unmapped`. The projection is the pure function `toOcsf(event)` from `permdock`, specified on [wire formats](/docs/concepts/wire-formats); a sink that wants SIEM-ready output applies it before `write`, and the Cloud's SIEM connector runs the same function. A break-glass decision is raised to high severity with `breakGlass`, `purpose` and `reason` under `unmapped`, and `accessToOcsf(event)` projects a support-access lifecycle event onto the OCSF User Management class (3007, which replaces the deprecated Account Change) ([elevated access](/docs/concepts/elevated-access)). The event format itself does not change.
+- **An OCSF projection.** The [Open Cybersecurity Schema Framework](https://schema.ocsf.io/) is the vendor-neutral schema SIEMs ingest. PermDock ships one mapping from a decision event onto the OCSF 1.10.0 Authorize Session class: `outcome` to `status_id` and `status`, `denials[].reason` to `status_detail`, `permission` to `privileges`, `subject.principal` to `user` and `actor.user`, `subject.actor` to `actor.application`, and for an AI agent to `ai_agent` and `ai_status` under the `ai_operation` profile, `adapter` to `metadata.product.feature`, and the fields OCSF has no slot for under `unmapped`. The projection is the pure function `toOcsf(event)` from `permdock`, specified on [wire formats](/docs/concepts/wire-formats); a sink that wants SIEM-ready output applies it before `write`, and the Cloud's SIEM connector runs the same function. A break-glass decision is raised to high severity with `breakGlass`, `purpose` and `reason` under `unmapped`, and `accessToOcsf(event)` projects a support-access lifecycle event onto the OCSF User Management class (3007, which replaces the deprecated Account Change) ([elevated access](/docs/concepts/elevated-access)). The event format itself does not change.
 - **A CloudEvents envelope.** When events leave the process over HTTP or a queue, wrap each in a [CloudEvents 1.0](https://cloudevents.io/) envelope with `toCloudEvent(event, { source })`: `type` `com.permdock.decision` or `com.permdock.approval.<phase>`, `source` an absolute URI naming the service, `subject` the permission key, `dataschema` the event family's JSON Schema, `traceparent` when the request carried one, `data` the event ([CloudEvents](/docs/standards/cloudevents)). Every broker and function platform accepts it, and the PermDock Cloud sink uses the same envelope on the wire.
 
 The PermDock Cloud ingest reads the same envelope, so both are part of the wire contract. Neither is a dependency; the projection and the envelope are plain objects.
+
+### Records for the EU AI Act
+
+`aiRecordSink` from `permdock/server` writes the decisions of a high-risk AI system, and who approved them, as records with a purpose and a retention date ([guide](/docs/guides/ai-act-records)).
+
+### Attested OCSF events
+
+A signed batch proves where an export came from. `ocsfAttestor` from `permdock/server` gives each OCSF event its own proof, in the form OCSF 1.10 defines (the `record_integrity` profile), so a SIEM or an auditor can find a changed, removed or reordered event without PermDock's formats.
+
+```ts
+import { toOcsf } from "permdock";
+import { ocsfAttestor, verifyOcsfChain } from "permdock/server";
+
+const previous = await readHead("audit-eu-1");
+const attestor = ocsfAttestor({
+  key: auditKey, // a private P-256 JWK
+  authority: "https://app.example.com",
+  chain: "audit-eu-1",
+  ...(previous === undefined ? {} : { previous }),
+});
+
+const sink = {
+  async write(events) {
+    for (const event of events) {
+      const ocsf = event.type === "decision" ? toOcsf(event) : undefined;
+      if (ocsf !== undefined) {
+        await append(await attestor.attest(ocsf), attestor.head());
+      }
+    }
+  },
+};
+
+const result = await verifyOcsfChain(storedEvents, {
+  jwks,
+  authority: "https://app.example.com",
+  chain: "audit-eu-1",
+});
+// { ok: false, index: 41, reason: "broken-link" }
+```
+
+- **One writer per chain.** Give each instance that writes at the same time its own `chain`, and store `head()` with the event, so a restart continues the chain through `previous`.
+- **Write every attested event, in order.** An event that was attested and never stored looks like a removed one.
+- **The end needs a witness.** Events cut from the end leave a valid chain. Keep a copy of the head where the log's writer cannot change it, and compare it with the `head` that `verifyOcsfChain` returns.
+- **A bad event is a result, never an exception.** An event nested too deeply to read is reported as `altered`.
+- **P-256 only.** ECDSA with SHA-256 signs the fingerprint itself, which is what OCSF asks for. `signatures[].value` is the raw signature in base64, not a JWS.
+
+The signature shows that the holder of the key wrote the event. It does not show that the event is true, or who the key holder is in law.
 
 ### What is not logged
 
@@ -129,7 +176,7 @@ The event never includes the resource object itself, the parsed schema output, t
 Evidence leaves the log in three forms, all documented here so a reader in another trust domain can verify and ingest without PermDock code:
 
 - **Signed batches** (`vnd.permdock.evidence+jwt`, above): provenance for an auditor or a compliance tool; the Cloud's export endpoint serves them and a self-hosted sink can sign its own.
-- **OCSF**: the projection below for SIEMs and security lakes.
+- **OCSF**: the projection above for SIEMs and security lakes, with an optional [attestation](#attested-ocsf-events) per event.
 - **CSV** with one row per event, for compliance platforms (Vanta, Drata, Secureframe) that collect access-review evidence from connected systems and for spreadsheets in an audit. The columns are fixed, in this order: `time` (the event's `at`, RFC 3339), `principal` (`subject.principal.id`, empty for anonymous), `actor` (`subject.actor.id`), `tenant`, `permission` (the key), `outcome`, `matched.role`, `via`, `denials.reason` (the reasons joined with `;`), `token`. A list inside a cell never uses commas, so the file parses with any RFC 4180 reader. `toCsvRow(event)` from `permdock` writes one row (a field is quoted only when it contains a comma, a double quote, CR or LF) and `CSV_COLUMNS` is the header; rows are joined with CRLF. The Cloud export and a self-hosted sink use the same helper, so their files are identical. Columns beyond these belong in the signed batch, not in the CSV.
 
 ### Access-review template

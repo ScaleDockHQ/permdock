@@ -1,0 +1,36 @@
+---
+title: AG-UI
+description: How permdock/ag-ui maps an approval request onto the interrupt outcome of AG-UI 1.0 and reads the answers of a resumed run.
+---
+
+## What it is
+
+[AG-UI](https://docs.ag-ui.com/) is an open protocol between an agent backend and a user interface. The client posts a `RunAgentInput`, and the backend answers with a stream of events that ends in `RUN_FINISHED` or `RUN_ERROR`. Version 1.0 publishes a [JSON Schema](https://docs.ag-ui.com/spec/1.0/schema.json) and defines interrupts: a run can finish with the outcome `interrupt` and a list of questions, and the next run on the thread answers them in `resume`.
+
+## Why it matters for PermDock
+
+`approval-required` needs a place in a chat UI. Before 1.0 each backend invented a custom event for it. The interrupt outcome gives it one shape that every AG-UI client can render.
+
+## How PermDock uses it
+
+[`permdock/ag-ui`](/docs/adapters/ag-ui) builds the interrupt from the stored request and reads the answers back. It has no dependency on `@ag-ui/core`: the events are plain JSON, and `tests/standards` validates them against the published schema.
+
+## Mapping table
+
+| AG-UI 1.0                           | PermDock                                                                  |
+| ----------------------------------- | ------------------------------------------------------------------------- |
+| `RUN_FINISHED`, outcome `interrupt` | `approval-required`                                                       |
+| `Interrupt.id`                      | `ApprovalRequest.id`, never the token                                     |
+| `Interrupt.reason`                  | `approval-required`                                                       |
+| `Interrupt.message`                 | `ApprovalRequest.detail`                                                  |
+| `Interrupt.responseSchema`          | Present when the requester may confirm                                    |
+| `Interrupt.expiresAt`               | `ApprovalRequest.expiresAt`                                               |
+| `Interrupt.metadata`                | `permdock`: the permission, the scope and the resource                    |
+| `ResumeEntry` `resolved`            | The caller's verdict, when the payload has one and the caller is eligible |
+| `ResumeEntry` `cancelled`           | The call is abandoned; the request stays open                             |
+
+`editedArgs` is not supported. A changed argument is another action and needs its own decision.
+
+## Sources
+
+- [AG-UI 1.0 specification and schema](https://docs.ag-ui.com/spec/1.0/schema.json).

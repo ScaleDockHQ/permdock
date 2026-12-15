@@ -87,6 +87,10 @@ await delivery.deliver(
 
 `approvalEmail(prompt, { approvalUrl, product? })` from `permdock/resend` returns an `EmailMessage` with category `approval`. The subject is `Approval needed: <title>`; the body names the requester, the permission and resource, the risk and the expiry, and has one link to the approval page. It has no approve or reject link. Send it with `resendTransport`, or with your own `EmailTransport` for another provider. `resendWebhook` turns Resend bounces and complaints into delivery events ([Resend adapter](https://permdock.com/docs/adapters/resend)).
 
+### CIBA
+
+To ask someone on their own device through an OpenID Provider, spread `cibaAuthenticationRequest(request)` into the provider client's request and pass the tokens it returns to `resolveCibaApproval(store, { token, authReqId, tokens }, { verifier, issuer, clientId, delivery, subject, permdockFor })` from `permdock/approvals` ([approval through CIBA](https://permdock.com/docs/adapters/approvals#approval-through-ciba)). It checks the ID token and then the same eligibility rules as `approvalsHandler`. Pass only the token endpoint's own response (`poll`, `ping`) or an authenticated push callback, never an ID token from a browser. In poll and ping mode also pass `replay`, a shared `ReplayStore`, so one ID token cannot approve two requests.
+
 ### Chat
 
 `permdock/chat-sdk` renders and applies approval cards on the Chat SDK ([Chat SDK adapter](https://permdock.com/docs/adapters/chat-sdk)):

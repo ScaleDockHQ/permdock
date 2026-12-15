@@ -55,38 +55,29 @@ describe(discoverViaSignatureAgent, () => {
     expect(transport.calls.map((call) => call.url)).toStrictEqual([DIRECTORY]);
   });
 
-  it("reads a jwks_uri as sent and leaves its query out of the identifier", async () => {
+  it("reads a key set as sent and leaves its query out of the identifier", async () => {
     const transport = serving(okp);
     const { lookup } = discovery(transport);
     const keyid = await calculateJwkThumbprint(okp);
     expect(
-      await lookup({
-        request,
-        keyid,
-        agent: `${AGENT}/keys.json?v=1#x`,
-        agentType: "jwks_uri",
-      }),
+      await lookup({ request, keyid, agent: `${AGENT}/keys.json?v=1#x` }),
     ).toMatchObject({ agent: `${AGENT}/keys.json` });
     expect(transport.calls[0]?.url).toBe(`${AGENT}/keys.json?v=1`);
   });
 
-  it.each<[string, string | undefined, string?]>([
+  it.each<[string, string | undefined]>([
     ["no agent", undefined],
     ["an invalid URL", "not a url"],
     ["plain http", "http://bots.example"],
     ["credentials in the URL", "https://a:b@bots.example"],
     ["a host outside the allow list", "https://evil.example"],
-    ["a directory that is not an origin", `${AGENT}/keys.json`],
-    ["a directory with a query", `${AGENT}/?a=1`],
-    ["a type it does not support", AGENT, "cimd"],
-  ])("finds no key for %s and never fetches", async (_, agent, agentType) => {
+  ])("finds no key for %s and never fetches", async (_, agent) => {
     const transport = serving(okp);
     expect(
       await discovery(transport).lookup({
         request,
         keyid: await calculateJwkThumbprint(okp),
         agent,
-        ...(agentType === undefined ? {} : { agentType }),
       }),
     ).toBeUndefined();
     expect(transport.calls).toStrictEqual([]);
@@ -187,12 +178,7 @@ describe(discoverViaSignatureAgent, () => {
     const keyid = await calculateJwkThumbprint(okp);
     const at = (index: number): Promise<unknown> =>
       Promise.resolve(
-        lookup({
-          request,
-          keyid,
-          agent: `${AGENT}/${String(index)}`,
-          agentType: "jwks_uri",
-        }),
+        lookup({ request, keyid, agent: `${AGENT}/${String(index)}` }),
       );
     await Promise.all([at(0), at(0), at(0)]);
     expect(transport.calls).toHaveLength(1);

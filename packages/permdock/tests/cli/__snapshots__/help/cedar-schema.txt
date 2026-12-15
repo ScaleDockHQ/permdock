@@ -1,0 +1,19 @@
+permdock cedar schema: Write the Cedar schema of the permissions
+
+Usage  permdock cedar schema [flags]
+
+Flags
+  --permissions <module>  Module exporting the permissions (default permissions in the config)
+  --namespace <name>      Cedar namespace of the schema (default none)
+  --out <file>            File to write
+  --check                 Exit 1 when a file on disk is stale; write nothing
+
+Global flags
+  --cwd --config --json --format --yes --effects-digest --agent --debug --color --help; see permdock --help
+
+Examples
+  permdock cedar schema --out schema.cedarschema.json
+  permdock cedar schema --out schema.cedarschema.json --check
+
+Side effects  files
+Docs  https://permdock.com/docs/cli/cedar

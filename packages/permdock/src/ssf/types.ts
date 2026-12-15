@@ -14,10 +14,14 @@ export type CaepEventName =
   | "session-presented"
   | "risk-level-change";
 
-/** The RISC 1.0 event types PermDock treats as a revocation of every session. */
+/** The RISC 1.0 event types PermDock acts on. */
 export type RiscEventName =
+  | "account-credential-change-required"
   | "account-disabled"
+  | "account-enabled"
   | "account-purged"
+  | "identifier-changed"
+  | "identifier-recycled"
   | "credential-compromise";
 
 export type SsfEventName = CaepEventName | RiscEventName;
@@ -129,9 +133,9 @@ export type SsfPermDockOptions = {
   readonly replay?: ReplayStore;
   readonly approvals?: ApprovalStore;
   /**
-   * Publishes `session-revoked` for a revoked session and `changed` for
-   * credential, assurance and claims changes, so open connections end or
-   * revalidate.
+   * Publishes `session-revoked` for a revoked session or account, and `changed`
+   * for credential, assurance, claims, identifier and account changes, so open
+   * connections end or revalidate.
    */
   readonly revocations?: RevocationFeed;
   readonly clockTolerance?: number;

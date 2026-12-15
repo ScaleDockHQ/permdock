@@ -9,6 +9,17 @@ export type {
   CiOidcProvider,
   CiOidcSubjectOptions,
 } from "./ci-oidc.ts";
+export { delegationRequest } from "./delegation-request.ts";
+export type {
+  DelegationAccess,
+  DelegationNeed,
+  DelegationRequest,
+  DelegationRequestOptions,
+  ExchangedToken,
+  TokenExchangeOptions,
+  TokenType,
+  TokenTypeName,
+} from "./delegation-request.ts";
 export { verifyDpopProof } from "./dpop.ts";
 export type { DpopProofOptions } from "./dpop.ts";
 export { memoryReplayStore } from "../ssf/replay.ts";
@@ -20,6 +31,8 @@ export type {
   VerifyIdTokenOptions,
   VerifyIdTokenResult,
 } from "./id-token.ts";
+export { subjectFromJwtSvid } from "./jwt-svid.ts";
+export type { JwtSvidSubjectOptions } from "./jwt-svid.ts";
 export { subjectFromIntrospection } from "./introspection.ts";
 export { joseTokenSigner } from "./signer.ts";
 export { jwtSubjectResolver, subjectFromJwt } from "./subject.ts";
@@ -57,3 +70,12 @@ export type {
   VercelPassportSubjectOptions,
 } from "./vercel.ts";
 export { joseTokenVerifier } from "./verifier.ts";
+export { subjectFromWimse } from "./wimse.ts";
+export type { WimseSubjectOptions } from "./wimse.ts";
+export { workloadTrust } from "./workload-trust.ts";
+export type {
+  VerifiedWorkload,
+  WorkloadPrincipal,
+  WorkloadTrust,
+  WorkloadTrustOptions,
+} from "./workload-trust.ts";

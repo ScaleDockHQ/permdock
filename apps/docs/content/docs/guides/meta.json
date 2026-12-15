@@ -1,6 +1,7 @@
 {
   "title": "Guides",
   "pages": [
+    "ai-act-records",
     "plugins",
     "extending",
     "merge-resources",

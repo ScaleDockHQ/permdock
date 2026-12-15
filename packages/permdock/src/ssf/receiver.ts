@@ -34,8 +34,8 @@ import {
 import {
   BACKCHANNEL_LOGOUT_EVENT,
   VERIFICATION_EVENT,
+  effectOf,
   eventName,
-  revokesAccount,
 } from "./events.ts";
 import { pollOnce } from "./poll.ts";
 import {
@@ -66,12 +66,6 @@ type ReceiverConfig = {
 
 /** Seconds a SET without `exp` stays acceptable after its `iat`. */
 export const DEFAULT_SET_MAX_AGE = 86_400;
-
-const CHANGED_EVENTS: ReadonlySet<string> = new Set([
-  "credential-change",
-  "assurance-level-change",
-  "token-claims-change",
-]);
 
 /**
  * When the replay record of a SET may be dropped: its `exp`, or for a SET
@@ -235,14 +229,8 @@ export function createReceiver(config: ReceiverConfig): SsfReceiver {
     if (feed === undefined) {
       return;
     }
-    const account = revokesAccount(input.type);
-    const kind =
-      input.type === "session-revoked" || account
-        ? "session-revoked"
-        : CHANGED_EVENTS.has(input.type)
-          ? "changed"
-          : undefined;
-    if (kind === undefined) {
+    const effect = effectOf(input.type);
+    if (effect === "none") {
       return;
     }
     try {
@@ -250,10 +238,8 @@ export function createReceiver(config: ReceiverConfig): SsfReceiver {
         compact({
           principal: input.subject.id,
           session:
-            kind === "session-revoked" && !account
-              ? input.subject.session
-              : undefined,
-          kind,
+            effect === "revoke-session" ? input.subject.session : undefined,
+          kind: effect === "revalidate" ? "changed" : "session-revoked",
         }),
       );
     } catch {
@@ -262,10 +248,10 @@ export function createReceiver(config: ReceiverConfig): SsfReceiver {
   }
 
   async function cancelSessionApprovals(input: SsfEventInput): Promise<void> {
-    const account = revokesAccount(input.type);
+    const effect = effectOf(input.type);
     if (
       config.approvals === undefined ||
-      (input.type !== "session-revoked" && !account)
+      (effect !== "revoke-session" && effect !== "revoke-account")
     ) {
       return;
     }
@@ -273,7 +259,8 @@ export function createReceiver(config: ReceiverConfig): SsfReceiver {
       config.approvals,
       compact({
         principalId: input.subject.id,
-        session: account ? undefined : input.subject.session,
+        session:
+          effect === "revoke-session" ? input.subject.session : undefined,
       }),
       { by: "ssf", note: input.jti },
     );

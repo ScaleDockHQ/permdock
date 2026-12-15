@@ -116,6 +116,32 @@ export type {
   WebBotAuthResolvedKey,
   WebBotAuthVerifier,
 } from "./web-bot-auth.ts";
+export { AI_RECORD_MIN_DAYS, aiRecordSink } from "./ai-record-sink.ts";
+export type {
+  AiOversight,
+  AiRecord,
+  AiRecordPurpose,
+  AiRecorder,
+  AiRecordSinkOptions,
+  AiSystem,
+} from "./ai-record-sink.ts";
+export { ocsfAttestor, verifyOcsfChain } from "./ocsf-attestation.ts";
+export type {
+  AttestedOcsfEvent,
+  OcsfAttestation,
+  OcsfAttestor,
+  OcsfAttestorOptions,
+  OcsfChainHead,
+  OcsfEvent,
+  OcsfFingerprint,
+  VerifyOcsfChainOptions,
+  VerifyOcsfChainResult,
+} from "./ocsf-attestation.ts";
+export { webBotAuthSigner } from "./web-bot-auth-signer.ts";
+export type {
+  WebBotAuthSigner,
+  WebBotAuthSignerOptions,
+} from "./web-bot-auth-signer.ts";
 export { webhookSigner, webhookVerifier } from "./standard-webhooks.ts";
 export type {
   VerifiedWebhookMessage,

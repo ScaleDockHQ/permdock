@@ -443,7 +443,8 @@ describe("web bot auth", () => {
       };
       for (const header of [
         '"https://bots.example"',
-        'other="https://x.example", sig1="https://bots.example/jwks";type=jwks_uri',
+        'other="https://x.example", sig1="https://bots.example/jwks"',
+        'sig1="https://bots.example/jwks";type=jwks_uri',
         'first="https://first.example"',
         "sig1=https://plain.example",
         "garbage",
@@ -460,6 +461,7 @@ describe("web bot auth", () => {
       expect(agents).toStrictEqual([
         "https://bots.example",
         "https://bots.example/jwks",
+        undefined,
         undefined,
         undefined,
         undefined,
