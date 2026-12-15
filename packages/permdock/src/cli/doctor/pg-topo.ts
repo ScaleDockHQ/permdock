@@ -47,7 +47,7 @@ function configTables(input: DoctorInput): ReadonlySet<string> {
  */
 const TOPO_FACTS: FactsKind<TopoFacts> = {
   name: "pg-topo",
-  version: 1,
+  version: 2,
   revive: (value) => (isTopoFacts(value) ? value : undefined),
 };
 
@@ -68,14 +68,6 @@ function duplicates(
   const findings: DoctorFinding[] = [];
   for (const [key, ref] of refs) {
     const producers = facts.producers[key] ?? [];
-    // Workaround for supabase/pg-toolbelt#598: remove once pg-topo stops
-    // reporting repeated `create schema if not exists` as DUPLICATE_PRODUCER.
-    if (
-      producers.length > 0 &&
-      producers.every((producer) => producer.repeatable)
-    ) {
-      continue;
-    }
     const where = [
       ...new Set(
         producers.map((producer) => rel(cwd, fileOf(files, producer.filePath))),
@@ -219,9 +211,10 @@ export function prestartPd125(input: DoctorInput): void {
 /**
  * PD125: pg-topo's dependency analysis of the declarative schema directory. It
  * reports cycles, an object two statements create, and a table `rls.tables`
- * names that no schema file creates. A schema that only `create schema if not
- * exists` statements create is left out (supabase/pg-toolbelt#598). Under
- * better-supabase's doctor, BS722 and BS723 report cycles and duplicates.
+ * names that no schema file creates. A `create ... if not exists` statement
+ * that every file repeats is one object to pg-topo 1.0.0-alpha.10 and later, so
+ * it is no duplicate. Under better-supabase's doctor, BS722 and BS723 report
+ * cycles and duplicates.
  */
 export async function pd125(
   input: DoctorInput,

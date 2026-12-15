@@ -146,7 +146,7 @@ console.log(JSON.stringify(await pd125({ cwd: ${JSON.stringify(cwd)}, config: {}
     expect(await run()).toStrictEqual(["table:public:t:"]);
     const kinds = join(cacheDir, "sql-facts");
     const [version] = readdirSync(kinds);
-    const dir = join(kinds, version ?? "", "pg-topo-1");
+    const dir = join(kinds, version ?? "", "pg-topo-2");
     const [file] = readdirSync(dir);
     writeFileSync(
       join(dir, file ?? ""),

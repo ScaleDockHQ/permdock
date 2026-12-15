@@ -147,8 +147,10 @@ describe("PD121", () => {
       pd121({
         rls: { memberships: { scopes: { organization } } },
         supabase: { hook: sources },
-      }),
-    ).toStrictEqual([]);
+      }).map((finding) => finding.message),
+    ).toStrictEqual([
+      expect.stringContaining("restates what the membership sources"),
+    ]);
     expect(
       pd121({
         rls: {
@@ -166,7 +168,10 @@ describe("PD121", () => {
         },
         supabase: { hook: sources },
       }).map((finding) => finding.target),
-    ).toStrictEqual(["rls.memberships.scopes.customer"]);
+    ).toStrictEqual([
+      "rls.memberships.scopes.customer",
+      "rls.memberships.scopes.organization",
+    ]);
   });
 
   it("reports a restated table and suspension, which the prune removes", () => {
@@ -193,5 +198,42 @@ describe("PD121", () => {
       "rls.memberships.scopes.organization",
       "rls.suspension",
     ]);
+  });
+
+  it("finds a restated scope although another source has no table form", () => {
+    const contacts = junctionMembershipSource({
+      table: "customer_contacts",
+      scope: "customer",
+      id: "customer_id",
+      roles: ["customer"],
+      user: {
+        column: "user_id",
+        on: { contact_profile_id: "id" },
+        through: "contact_profiles",
+      },
+      within: { organization: "organization_id" },
+    });
+    expect(
+      restatedFacts({
+        rls: {
+          memberships: {
+            scopes: {
+              organization: {
+                ...table,
+                table: "organization_users",
+                role: through,
+              },
+              customer: {
+                table: "customer_contacts",
+                user: "user_id",
+                role: "role",
+                columns: { customer: "customer_id" },
+              },
+            },
+          },
+        },
+        supabase: { hook: { memberships: [...hook.memberships, contacts] } },
+      }),
+    ).toStrictEqual([["rls", "memberships", "scopes", "organization"]]);
   });
 });
