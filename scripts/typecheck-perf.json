@@ -1,4 +1,5 @@
 {
+  "platform": "darwin-arm64",
   "src": {
     "instantiations": 416798,
     "maxCheckSeconds": 3
