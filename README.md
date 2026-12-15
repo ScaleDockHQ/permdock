@@ -83,7 +83,7 @@ Every entry has a page under [`apps/docs/content/docs/adapters`](./apps/docs/con
 
 - Node.js 26 or later (`.node-version` pins 26, which CI runs).
 - pnpm 12.18.0 exactly: `devEngines` fails any other version.
-- Docker, only for `pnpm test:integration` and `pnpm rls-bench`.
+- Docker, only for `pnpm test:integration`, `pnpm rls-bench`, `pnpm gen:check` and `pnpm run doctor`, which start a Postgres container.
 - Bun on `PATH`, only for `pnpm test:runtimes`.
 
 ### First run
@@ -126,7 +126,7 @@ In a git worktree the branch is prefixed: `https://<branch>.permdock.localhost`.
 | `pnpm runtime:perf`                    | The quick runtime and token matrix against `scripts/runtime-perf.json`, failing 10% above it                                                                                                                    |
 | `pnpm size`                            | Per-entry gzip; fails when an entry grows more than 1% past the record                                                                                                                                          |
 | `pnpm typecheck:entries`               | Every published entry's declarations with `skipLibCheck: false` after `pnpm build`; `--typescript <version>` runs another TypeScript through `pnpm dlx`, and errors in other packages' declarations only report |
-| `pnpm gen:check` / `pnpm doctor`       | Generated catalogs and SQL are current; `permdock doctor` (and `better-supabase doctor`) in every example                                                                                                       |
+| `pnpm gen:check` / `pnpm run doctor`   | Generated catalogs and SQL are current; `permdock doctor` (and `better-supabase doctor`) in every example                                                                                                       |
 | `pnpm check:publish`                   | publint on the published package                                                                                                                                                                                |
 | `pnpm docs:drift`                      | Docs mention every doctor code and package entry; every page is in `meta.json`. CLI flags are checked against their pages by `packages/permdock/tests/cli/docs-flags.test.ts`                                   |
 | `pnpm dev:portless`                    | Marketing and docs at the Portless URLs above, with `.env.development.local`, then `.env.local` loaded                                                                                                          |

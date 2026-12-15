@@ -8,7 +8,7 @@ paths:
 
 # Source map
 
-`packages/permdock/src` has 63 folders. Each is a subpath export or a layer behind one. Tests mirror the folder under `packages/permdock/tests/<folder>`.
+`packages/permdock/src` has 65 folders. Each is a subpath export or a layer behind one. Tests mirror the folder under `packages/permdock/tests/<folder>`.
 
 ## Layers
 
@@ -19,7 +19,7 @@ paths:
 - Identity and tokens: `jwt`, `clerk`, `better-auth`, `scim`, `ssf`, `authzen`, `pdp`, `botid` (BotID verdict for `bot()` grantees).
 - Chat, delivery and cloud: `chat`, `chat-sdk`, `delivery`, `resend`, `cloud`, `workflow`, `workflow-sdk`, `convex`, `terminal`.
 - Data layers: `supabase`, `better-supabase` (RLS, hooks, stores), `drizzle`, `kysely`, `prisma` (ORM `where` compilers), `openapi`, `otel`.
-- Tooling: `cli` (the `permdock` bin; 343 files; commands load on demand), `testing` (`permdock/testing`), `unplugin`.
+- Tooling: `cli` (the `permdock` bin; commands load on demand), `testing` (`permdock/testing`), `unplugin`.
 
 ## Trace: a protected Hono route to its RLS policy
 
