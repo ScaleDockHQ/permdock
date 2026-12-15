@@ -101,7 +101,7 @@ catalog:
   fumadocs-typescript: 5.5.2
   fumadocs-ui: npm:@fumadocs/base-ui@16.17.3
   hono: 4.13.23
-  jose: 6.3.0
+  jose: 6.3.1
   knip: 6.53.0
   lefthook: 2.3.2
   lucide-react: 1.89.0
@@ -192,7 +192,7 @@ catalog:
   resend: 6.42.0
   workflow: 5.10.1
   "@solidjs/start": 2.2.4
-  "@sveltejs/kit": 3.5.1
+  "@sveltejs/kit": 3.5.2
   "@tanstack/react-start": 1.170.1
   astro: 7.4.14
   h3: 2.0.8
