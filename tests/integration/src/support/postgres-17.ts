@@ -1,9 +1,17 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { execFileSync } from "node:child_process";
-import { chownSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import {
+  chownSync,
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { getContainerRuntimeClient } from "testcontainers";
 import { inject } from "vitest";
 
@@ -20,8 +28,15 @@ function nativeBins(major: Major): readonly string[] {
   ];
 }
 
-/** A native Postgres and the `initdb` data folder each of its clusters copies. */
-export type NativeServer = { readonly bin: string; readonly template: string };
+/**
+ * A native Postgres, the `initdb` data folder each of its clusters copies, and
+ * the run's folder that holds every cluster, so teardown can stop them all.
+ */
+export type NativeServer = {
+  readonly bin: string;
+  readonly template: string;
+  readonly run: string;
+};
 
 /** How this run starts Postgres; the global setup decides once and provides it. */
 export type Database = {
@@ -107,9 +122,9 @@ function pg(
   });
 }
 
-/** A new folder under the temp dir that `owner` can write. */
-function ownedDir(prefix: string, owner: Owner | null): string {
-  const dir = mkdtempSync(join(tmpdir(), prefix));
+/** A new folder in `parent` that `owner` can write. */
+function ownedDir(prefix: string, owner: Owner | null, parent: string): string {
+  const dir = mkdtempSync(join(parent, prefix));
   if (owner !== null) {
     chownSync(dir, owner.uid, owner.gid);
   }
@@ -186,10 +201,11 @@ export async function probeDatabase(): Promise<Database> {
     return { containers, native: null };
   }
   const owner = clusterOwner();
+  const run = ownedDir("permdock-pg-", owner, tmpdir());
   const server = (serverBin: string): NativeServer => {
-    const template = join(ownedDir("permdock-pg-template-", owner), "data");
+    const template = join(ownedDir("template-", owner, run), "data");
     initdb(serverBin, template, owner);
-    return { bin: serverBin, template };
+    return { bin: serverBin, template, run };
   };
   const native17 = server(bin);
   const bin16 = findNative(16);
@@ -203,9 +219,10 @@ export async function probeDatabase(): Promise<Database> {
 export async function startNative({
   bin,
   template,
+  run,
 }: NativeServer): Promise<Postgres17> {
   const owner = clusterOwner();
-  const dir = ownedDir("permdock-pg-", owner);
+  const dir = ownedDir("cluster-", owner, run);
   const data = join(dir, "data");
   // `cp -a` keeps the owner and the 0700 mode Postgres checks.
   execFileSync("cp", ["-a", template, data]);
@@ -234,6 +251,40 @@ export async function startNative({
       return Promise.resolve();
     },
   };
+}
+
+/**
+ * Stops every cluster still running in `run` and removes it. A suite whose
+ * setup throws never calls `stop`, and pg_ctl detaches the server from the
+ * worker, so the global teardown ends what the suites left.
+ */
+export async function stopRun(run: string): Promise<void> {
+  const pids: number[] = [];
+  for (const entry of readdirSync(run)) {
+    const pidFile = join(run, entry, "data", "postmaster.pid");
+    if (existsSync(pidFile)) {
+      const pid = Number(readFileSync(pidFile, "utf8").split("\n")[0]);
+      try {
+        // SIGINT is the fast shutdown `pg_ctl -m fast` sends.
+        process.kill(pid, "SIGINT");
+        pids.push(pid);
+      } catch {
+        // The server already exited.
+      }
+    }
+  }
+  const alive = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (let wait = 0; wait < 100 && pids.some(alive); wait += 1) {
+    await setTimeout(100);
+  }
+  rmSync(run, { recursive: true, force: true });
 }
 
 /**
