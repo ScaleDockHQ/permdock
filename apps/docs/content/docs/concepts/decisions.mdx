@@ -168,6 +168,54 @@ A denied decision is `anonymous`, `no-tenant`, `suspended` or `no-membership` wh
 
 `AccessOutcome` and `DenialReason` are closed, so an exhaustive `switch` with a `never` default stops compiling when a member is added. `suspended` joined both in the release that introduced it.
 
+### Checking access
+
+`permdock.check(permission, { tenant?, data? })` makes the check a page guard, a Server Action and an API route each repeat: it decides once and answers `{ outcome, decision }`, where `outcome` is the `AccessOutcome` with a tenant check classified by the subject's membership there.
+
+```ts
+const { outcome } = permdock.check(permissions.invoice.update, {
+  tenant: params.organizationId,
+});
+switch (outcome) {
+  case "anonymous":
+    return redirect("/sign-in");
+  case "no-tenant":
+    return redirect("/organisations");
+  case "suspended":
+    return redirect("/suspended");
+  case "no-membership":
+    return notFound();
+  case "denied":
+  case "approval-required":
+    return forbidden();
+  case "granted":
+    break;
+  default: {
+    const never: never = outcome;
+    return never;
+  }
+}
+```
+
+- The check runs in the tenant the call names, or the active tenant. A permission only global roles allow (`isGlobalPermission`) and one the policy's `selfData` covers are checked without a tenant.
+- A denial of a tenant permission with no tenant is `no-tenant`. A denial in a tenant is `no-membership` when the subject holds no live membership there and `denied` when it does, an explicit `deny` included. `anonymous`, `suspended` and `approval-required` stay as `accessOutcome` names them.
+- `definePolicy({ memberVia })` lists the membership `via` values that count: with `memberVia: ["staff"]`, a portal contact denied a staff permission is `no-membership`, not `denied`. Without it, any membership counts.
+- `definePolicy({ selfData })` gives a permission on the subject's own row its data, built from the principal, when the call passes none: `selfData: [{ permissions: [permissions.profile], data: (user) => ({ user_id: user.id }) }]`. That row is trusted; `data` the call passes is validated unless it also passes `trusted: true`.
+- `check` never throws: a `selfData` mapper that throws denies with reason `validation`. On `permdock/pdp` it answers a promise and asks the PDP for a delegated permission. A snapshot-built instance has no policy, so it applies neither option and answers `accessOutcome` of the decision in the tenant asked for.
+
+`permdock.grantedKeySets({ tenants?, scope? })` lists the keys `check` grants without a row in every tenant of the subject and without a tenant, as plain JSON (`{ sets, tenants, noTenant }`, each distinct list stored once). Client code reads it with `permdock/keys`, which imports nothing at run time:
+
+```ts
+import { grantedKeysFor } from "permdock/keys";
+
+import { permissions } from "./permdock/client.ts"; // permdock gen --kind client
+
+const granted = grantedKeysFor(sets, organizationId);
+granted.has(permissions.invoice.update);
+```
+
+`grantedKeysFor` answers nothing for a tenant the sets do not list and for a value that is not `GrantedKeySets`; `isGrantedKeySets` checks JSON that crossed the network.
+
 ### alternatives
 
 `alternatives` lists permissions on the same resource that the subject does hold for this data (or for the collection). A model that was refused `post.delete` sees that `post.read` and `post.update` are available and can re-plan instead of retrying the same call. `alternatives` is computed lazily and only for `denied`; on hot paths use `can`, which skips it. Each alternative is evaluated the way `simulate` is: a quota grant is listed when it has `remaining` and never spends it. The [MCP adapter](/docs/adapters/mcp) puts alternatives in `structuredContent`; HTTP adapters put them in Problem Details.
@@ -292,4 +340,6 @@ Each adapter page documents its exact translation; the [wire formats](/docs/conc
 
 - **Three outcomes, closed reasons.** A fourth outcome (`not-applicable`) is how a fail-open bug enters a policy engine; a permission with no grant is `denied`. Reasons are a closed list so adapters, Problem Details and agent refusals can map them without parsing text.
 - **One `app` obligation kind.** Applications needed to steer on a grant (watermark this export, re-prompt for MFA) without PermDock learning what that means. A new `kind` per need would break every exhaustive `switch` over `Obligation` in user code. One namespaced variant, `{ kind: 'app', name, detail? }`, keeps the list closed and lets the application own the names.
+- **`check` classifies by membership.** `accessOutcome` reads only the denial reasons, and a decision in a tenant the subject is not in carries `no-grant` like a member's. Every application that shows "not a member" apart from "ask for access" wrote the same switch: build the tenant instance, decide, then look for a membership of the right kind. `check` does it once, with the kinds that count (`memberVia`) and the subject's own rows (`selfData`) declared on the policy instead of in each guard. The result keeps the `Decision` beside the outcome, so Problem Details and audit still read the reasons.
+- **`grantedKeySets` answers keys.** `grantedPermissionSets` answers `Permission` references, which a client can only compare against the policy it would have to load. The key form crosses the network as JSON, and `permdock/keys` still takes a reference (a `gen --kind client` handle) on the client, so application code never writes a key string.
 - **`explain` is a method, with the trace off by default.** `decide` was first documented as enough on its own: `denials` names every consulted role and `describe(decision)` turns it into prose, so `explain` was a reserved word. That left one question unanswered: which deny won, and which allows it overrode, when several roles carry grants for the same permission. Putting that on every `Decision` would cost every `can` an allocation and would push grant internals into the decision log, so the trace is opt-in (`explain: true`, or `explain`), computed in process, and never emitted. The name follows what every other engine calls it.
