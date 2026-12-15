@@ -27,10 +27,20 @@ export type OcsfAuthorizeSession = {
   readonly user: { readonly uid: string } | { readonly name: "anonymous" };
   readonly actor?: {
     readonly user?: { readonly uid: string };
-    readonly app_name?: string;
+    /** `subject.actor`, whatever its kind. */
+    readonly application?: { readonly uid: string };
   };
+  /** The `ai_operation` profile: the agent that acted. */
+  readonly ai_agent?: { readonly uid: string };
+  /**
+   * The `ai_operation` profile: the credential the agent acted with. OCSF
+   * requires an identifier an authority issued, so a delegation without a
+   * credential has none.
+   */
+  readonly delegation?: { readonly uid: string };
   readonly metadata: {
     readonly version: typeof OCSF_VERSION;
+    readonly profiles?: readonly ["ai_operation"];
     readonly product: {
       readonly name: "PermDock";
       readonly vendor_name: "PermDock";
@@ -57,6 +67,30 @@ export type OcsfAuthorizeSession = {
     readonly reason?: string;
   };
 };
+
+/** The `actor.kind`s that are an AI agent rather than a client or a person. */
+const AI_AGENT_KINDS: ReadonlySet<string> = new Set([
+  "agent",
+  "ai-sdk",
+  "claude-agent",
+  "openai-agent",
+  "eve",
+  "a2a-agent",
+]);
+
+/** The `ai_operation` attributes of an event an AI agent caused. */
+function aiOperation(
+  subject: DecisionEvent["subject"],
+): Pick<OcsfAuthorizeSession, "ai_agent" | "delegation"> | undefined {
+  const { actor, credential } = subject;
+  if (actor === undefined || !AI_AGENT_KINDS.has(actor.kind)) {
+    return undefined;
+  }
+  return {
+    ai_agent: { uid: actor.id },
+    ...(credential === undefined ? {} : { delegation: { uid: credential.id } }),
+  };
+}
 
 function status(
   outcome: DecisionEvent["outcome"],
@@ -119,6 +153,7 @@ export function toOcsf(event: DecisionEvent): OcsfAuthorizeSession | undefined {
   }
   const principal = event.subject.principal;
   const actor = event.subject.actor;
+  const agent = aiOperation(event.subject);
   const breakGlass = event.matched?.breakGlass === true;
   const detail =
     event.outcome === "approval-required"
@@ -144,10 +179,12 @@ export function toOcsf(event: DecisionEvent): OcsfAuthorizeSession | undefined {
         ? undefined
         : compact({
             user: principal === null ? undefined : { uid: principal.id },
-            app_name: actor.id,
+            application: { uid: actor.id },
           }),
+    ...agent,
     metadata: compact({
       version: OCSF_VERSION,
+      profiles: agent === undefined ? undefined : (["ai_operation"] as const),
       product: compact({
         name: "PermDock" as const,
         vendor_name: "PermDock" as const,
