@@ -1,6 +1,7 @@
 import type { Arbitrary, LetrecTypedTie } from "fast-check";
 
 import {
+  anything,
   array,
   boolean,
   constant,
@@ -15,13 +16,24 @@ import {
   string,
   tuple,
 } from "fast-check";
+import { z } from "zod";
 
 import type {
   Condition,
   ConditionRef,
   ConditionValue,
 } from "../../src/conditions/ast.ts";
+import type { Policy } from "../../src/core/policy-types.ts";
 import type { Subject } from "../../src/core/subject.ts";
+
+import {
+  allow,
+  definePermissions,
+  definePolicy,
+  deny,
+  resource,
+  role,
+} from "../../src/index.ts";
 
 /**
  * Generators shared by the property tests. Conditions are generated over one
@@ -294,13 +306,25 @@ type Tie = LetrecTypedTie<Trees>;
 type Tree = keyof Trees;
 
 /**
+ * `minChildren` 0 lets `and` and `or` be empty, as the engine builds them; a
+ * policy refuses an empty one, so policy conditions take 1.
+ */
+type TreeShape = { readonly minChildren: 0 | 1 };
+
+/**
  * How each operator is generated, or why it is not. The record is keyed by
  * every `Condition["op"]`, so a new operator fails the typecheck until it is
  * generated here or its reason is written down.
  */
 export const OPERATORS: {
   readonly [Op in Condition["op"]]:
-    | { readonly generate: (tie: Tie, tree: Tree) => Arbitrary<Condition> }
+    | {
+        readonly generate: (
+          tie: Tie,
+          tree: Tree,
+          shape: TreeShape,
+        ) => Arbitrary<Condition>;
+      }
     | { readonly skip: string };
 } = {
   eq: { generate: () => compare("eq") },
@@ -325,18 +349,16 @@ export const OPERATORS: {
       ),
   },
   and: {
-    generate: (tie, tree) =>
-      array(tie(tree), { maxLength: 3 }).map((conditions): Condition => ({
-        op: "and",
-        conditions,
-      })),
+    generate: (tie, tree, shape) =>
+      array(tie(tree), { minLength: shape.minChildren, maxLength: 3 }).map(
+        (conditions): Condition => ({ op: "and", conditions }),
+      ),
   },
   or: {
-    generate: (tie, tree) =>
-      array(tie(tree), { maxLength: 3 }).map((conditions): Condition => ({
-        op: "or",
-        conditions,
-      })),
+    generate: (tie, tree, shape) =>
+      array(tie(tree), { minLength: shape.minChildren, maxLength: 3 }).map(
+        (conditions): Condition => ({ op: "or", conditions }),
+      ),
   },
   not: {
     generate: (tie, tree) =>
@@ -373,17 +395,22 @@ export const GENERATED_OPS: readonly Condition["op"][] = Object.entries(
   "generate" in entry ? [op as Condition["op"]] : [],
 );
 
+const ANY_SHAPE: TreeShape = { minChildren: 0 };
+
 /**
  * Condition trees over `TABLE_COLUMNS`, built from `OPERATORS`. `maxDepth`
  * bounds the nesting of `and`, `or`, `not` and `sqlFunction`.
  */
-export function conditionArbitrary(maxDepth = 4): Arbitrary<Condition> {
+export function conditionArbitrary(
+  maxDepth = 4,
+  shape: TreeShape = ANY_SHAPE,
+): Arbitrary<Condition> {
   const pick = (tie: Tie, tree: Tree): Arbitrary<Condition> =>
     oneof(
       { depthSize: "small", maxDepth },
       ...Object.entries(OPERATORS).flatMap(([op, entry]) =>
         "generate" in entry && (tree === "condition" || op !== "sqlFunction")
-          ? [entry.generate(tie, tree)]
+          ? [entry.generate(tie, tree, shape)]
           : [],
       ),
     );
@@ -423,4 +450,183 @@ export function opsOf(condition: Condition): Condition["op"][] {
       return exhaustive;
     }
   }
+}
+
+/** One generated grant, before it becomes an `allow` or a `deny`. */
+export type GrantSpec = {
+  readonly effect: "allow" | "deny";
+  readonly action: "read" | "update";
+  readonly where?: Condition;
+  /** A closure in place of `where`: one that answers, or one that throws. */
+  readonly closure?: boolean | "throws";
+  readonly approval?: true;
+};
+
+/** Roles `r0`, `r1`, ... in order, each with its grants. */
+export type PolicySpec = readonly (readonly GrantSpec[])[];
+
+export const ACTIONS = ["read", "update"] as const;
+
+export const grantSpecArbitrary: Arbitrary<GrantSpec> = record(
+  {
+    effect: constantFrom("allow", "deny"),
+    action: constantFrom(...ACTIONS),
+    body: oneof(
+      { weight: 3, arbitrary: constant(undefined) },
+      { weight: 4, arbitrary: conditionArbitrary(3, { minChildren: 1 }) },
+      {
+        weight: 1,
+        arbitrary: constantFrom<boolean | "throws">(true, false, "throws"),
+      },
+    ),
+    approval: boolean(),
+  },
+  { requiredKeys: ["effect", "action", "body", "approval"] },
+).map(({ effect, action, body, approval }): GrantSpec => ({
+  effect,
+  action,
+  ...(body === undefined
+    ? {}
+    : typeof body === "object"
+      ? { where: body }
+      : { closure: body }),
+  ...(approval && effect === "allow" ? { approval: true as const } : {}),
+}));
+
+export const policySpecArbitrary: Arbitrary<PolicySpec> = array(
+  array(grantSpecArbitrary, { maxLength: 4 }),
+  { minLength: 1, maxLength: 4 },
+);
+
+/**
+ * The roles a user holds: some of the policy's, maybe repeated, maybe one the
+ * policy does not define.
+ */
+export function heldRolesArbitrary(
+  spec: PolicySpec,
+): Arbitrary<readonly string[]> {
+  return array(
+    oneof(
+      {
+        weight: 5,
+        arbitrary: integer({ min: 0, max: spec.length - 1 }).map(
+          (index) => `r${String(index)}`,
+        ),
+      },
+      { weight: 1, arbitrary: constant("ghost") },
+    ),
+    { maxLength: 4 },
+  );
+}
+
+/**
+ * Values that are not a valid row: wrong types, prototype keys, a cycle,
+ * getters and proxies that throw, deep nesting, symbols and bigints.
+ */
+export const malformedDataArbitrary: Arbitrary<unknown> = oneof(
+  anything({ maxDepth: 3, withBigInt: true, withNullPrototype: true }),
+  constant(JSON.parse('{"id":"r0","__proto__":{"s":"a","b":true}}')),
+  constant(JSON.parse('{"id":"r0","constructor":{"prototype":{"b":true}}}')),
+  constant(Object.create({ id: "r0", s: "a", b: true, n: 1 })),
+  constant(Symbol("row")),
+  constant(() => true),
+  constant(1n),
+  constant("r0"),
+  constant(undefined),
+  rowsArbitrary.map(([row]) => {
+    const cyclic: Record<string, unknown> = { ...row };
+    cyclic["self"] = cyclic;
+    cyclic["tags"] = [cyclic];
+    return cyclic;
+  }),
+  rowsArbitrary.map(([row]) =>
+    Object.defineProperty({ ...row }, "s", {
+      enumerable: true,
+      get: () => {
+        throw new Error("getter throws");
+      },
+    }),
+  ),
+  constant(
+    new Proxy(
+      {},
+      {
+        get: () => {
+          throw new Error("proxy get throws");
+        },
+        has: () => {
+          throw new Error("proxy has throws");
+        },
+        ownKeys: () => {
+          throw new Error("proxy ownKeys throws");
+        },
+        getOwnPropertyDescriptor: () => {
+          throw new Error("proxy descriptor throws");
+        },
+        getPrototypeOf: () => {
+          throw new Error("proxy prototype throws");
+        },
+      },
+    ),
+  ),
+  integer({ min: 1000, max: 5000 }).map((depth) => {
+    let nested: unknown = { id: "r0", s: "a" };
+    for (let level = 0; level < depth; level += 1) {
+      nested = { id: "r0", tags: [nested] };
+    }
+    return nested;
+  }),
+  rowsArbitrary.map(([row]) => ({ ...row, [Symbol("extra")]: true })),
+  rowsArbitrary.map(([row]) => ({ ...row, n: Number.NaN })),
+  rowsArbitrary.map(([row]) => ({ ...row, at: new Date(Number.NaN) })),
+);
+
+const Doc = z.object({
+  id: z.string(),
+  s: z.string().nullable(),
+  n: z.number().nullable(),
+  b: z.boolean().nullable(),
+  at: z.date().nullable(),
+  tags: z.array(z.string().nullable()).nullable(),
+});
+
+/** The resource the generated policies grant on; its fields are `Row`'s. */
+export const docPermissions = definePermissions({
+  doc: resource(Doc, { id: "id", actions: [...ACTIONS] }),
+});
+
+export type DocUser = {
+  readonly id: string;
+  readonly roles: readonly string[];
+};
+
+function grantOf(spec: GrantSpec): ReturnType<typeof allow> {
+  const permission = docPermissions.doc[spec.action];
+  const build = spec.effect === "allow" ? allow : deny;
+  if (spec.closure !== undefined) {
+    const answer = spec.closure;
+    return build(permission, (): boolean => {
+      if (answer === "throws") {
+        throw new Error("closure throws");
+      }
+      return answer;
+    });
+  }
+  return build(permission, {
+    ...(spec.where === undefined ? {} : { where: spec.where }),
+    ...(spec.approval === true ? { approval: "human" as const } : {}),
+  });
+}
+
+/** The policy `spec` describes: role `rN` holds the grants at index N. */
+export function buildPolicy(spec: PolicySpec): Policy<DocUser> {
+  return definePolicy(docPermissions, {
+    roles: spec.map((grants, index) =>
+      role(
+        `r${String(index)}`,
+        grants.flatMap((grant) => grantOf(grant)),
+      ),
+    ),
+    subject: (user: DocUser) => ({ id: user.id, roles: [...user.roles] }),
+  });
 }
