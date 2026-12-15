@@ -1,7 +1,6 @@
 export const DRAFT_PINS = {
-  oas: "3.3-dev@2026-09-01",
+  oas: "3.3-dev@aa2f6c0",
   securityProfiles: "oai-discussion-5304@2026-09-01",
-  overlay: "1.2-dev@edd4adea",
 } as const;
 
 export const PROFILE_NAMES = { fapi2: "fapi-20-security-profile" } as const;

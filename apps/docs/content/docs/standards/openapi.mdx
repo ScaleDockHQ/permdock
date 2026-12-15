@@ -3,7 +3,7 @@ title: OpenAPI 3.2 and 3.3
 description: How PermDock emits OpenAPI 3.2 security schemes, per-operation security and x-permdock-permissions (with registered fallbacks for 3.1), imports documents into a catalog, and builds the pinned OpenAPI 3.3 Security Profile draft next to the stable x-permdock-securityProfile twin.
 ---
 
-Draft posture: build for 3.3 (pinned to OAI Discussion #5304 expanded design notes, September 2026; `v3.3-dev` at the commit recorded in `x-permdock-catalog.drafts.oas`). OpenAPI 3.2 is released and is the default target.
+Draft posture: build for 3.3 (pinned to OAI Discussion #5304 expanded design notes, September 2026; `v3.3-dev` at commit `aa2f6c0`, 24 September 2026, recorded in `x-permdock-catalog.drafts.oas`). OpenAPI 3.2 is released (3.2.1, 10 September 2026, is the current text) and is the default target.
 
 An OpenAPI document is the one artefact that gateways, SDK generators, API portals and agents all read. If a route is guarded with `protect(permissions.post.delete, ...)`, that requirement should be visible in the document as an OAuth scope, not only in application code. In reverse, a document that already has scopes is a permission catalog in disguise, and PermDock imports it. The adapter API and toolchain recipes are on the [OpenAPI adapter](/docs/adapters/openapi); flags are on [CLI: openapi](/docs/cli/openapi).
 
@@ -80,7 +80,7 @@ PermDock never coins an `x-oai-*` name, because `oai` is reserved for the OpenAP
 
 ## OpenAPI 3.3
 
-OpenAPI 3.3 is the security-focused next minor, declared strictly compatible with 3.1 and 3.2. As of the pin, the `v3.3-dev` text is still the 3.2 specification with a new version line, and the `v3.3.0` milestone has no target date. The Initiative is investigating the FAPI 2.0 Security Profile and GNAP, and Standardized API Features (features defined by an external specification, with cookies as the example).
+OpenAPI 3.3 is the security-focused next minor, declared strictly compatible with 3.1 and 3.2. As of the pin, the `v3.3-dev` text adds `security` on the Path Item Object, a 3.3 dialect URI and more multipart guidance to the 3.2 specification, and it has no release date. It does not hold Security Profiles, which are a proposal in the discussion. PermDock writes `security` on each operation, so the Path Item field changes nothing it emits. The Initiative is investigating the FAPI 2.0 Security Profile and GNAP, and Standardized API Features (features defined by an external specification, with cookies as the example).
 
 A native **Security Profile** gives a document a standard place to say "this API's OAuth deployment follows FAPI 2.0", so a client can discover that tokens must be sender-constrained and query-parameter tokens are refused, which is what PermDock's [FAPI 2.0](/docs/standards/fapi-2) alignment enforces on the server. It is the construct agents will read first, which is why PermDock builds the draft with a stable twin instead of waiting. Adoption is additive: everything emitted for 3.2 stays present, and the profile construct appears only with `--target 3.3`.
 
@@ -173,7 +173,7 @@ Rules:
 
 ### The pin
 
-`x-permdock-catalog.drafts` records every draft revision the output depends on: `oas` is the `v3.3-dev` commit, `securityProfiles` the discussion and date of the implemented design, and `overlay` joins it with `--overlay 1.2`. `permdock openapi emit --check` fails when a committed document's `drafts` differ from what the installed CLI would write, and `permdock doctor` warns on the same condition ([CLI: doctor](/docs/cli/doctor)). Bumping the pin updates this page, the emitter's name map and patch schema, the `permdock/testing` fixtures, and a changeset.
+`x-permdock-catalog.drafts` records every draft revision the output depends on: `oas` is the `v3.3-dev` commit, and `securityProfiles` the discussion and date of the implemented design. `permdock openapi emit --check` fails when a committed document's `drafts` differ from what the installed CLI would write, and `permdock doctor` warns on the same condition ([CLI: doctor](/docs/cli/doctor)). Bumping the pin updates this page, the emitter's name map and patch schema, the `permdock/testing` fixtures, and a changeset.
 
 When 3.3.0 is released, `--target 3.3` emits the released construct in the next minor and drops the draft shape. If field names changed, the importer reads both forms for one minor and `--check` flags documents still carrying the draft. `x-permdock-securityProfile` stays on 3.1 and 3.2 output and remains the 3.3 twin for one minor, then becomes opt-in there. The default target moves to 3.3 no earlier than one minor after release. If the Initiative drops Security Profiles, `--target 3.3` falls back to the 3.2 shape plus the extension, and documents already emitted keep validating against the pinned patch schema.
 
@@ -187,7 +187,7 @@ Standardized API Features need no action unless one touches security; cookies wo
 
 ## Sources
 
-- [OpenAPI 3.2.0 release](https://github.com/OAI/OpenAPI-Specification/releases/tag/3.2.0), the [`v3.3-dev` branch](https://github.com/OAI/OpenAPI-Specification/tree/v3.3-dev) and [milestones](https://github.com/OAI/OpenAPI-Specification/milestones).
+- [OpenAPI 3.2.1](https://spec.openapis.org/oas/v3.2.1.html), the [`v3.3-dev` branch](https://github.com/OAI/OpenAPI-Specification/tree/v3.3-dev) and [milestones](https://github.com/OAI/OpenAPI-Specification/milestones).
 - [Discussion #5304: Security Profiles](https://github.com/OAI/OpenAPI-Specification/discussions/5304), including the expanded design notes.
 - [OpenAPI Initiative newsletter, June 2026](https://www.openapis.org/blog/2026/06/09/openapi-initiative-newsletter-june-2026).
 - [OAI Extension Registry](https://spec.openapis.org/registry/extension/) and [Namespace Registry](https://spec.openapis.org/registry/namespace/).

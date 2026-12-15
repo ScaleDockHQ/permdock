@@ -507,7 +507,7 @@ permdock openapi emit --doc public/openapi.json --kind overlay --out permdock.ov
 pnpm exec openapi-gen generate
 ```
 
-next-openapi-gen accepts Overlay 1.0 to 1.2, so this recipe is where `--overlay 1.2` (the pinned Overlay 1.2 draft with reusable actions, [OpenAPI Overlay](/docs/standards/openapi-overlay)) can be used first; the default `1.1` output works identically.
+next-openapi-gen accepts Overlay 1.0 to 1.2, so the default [Overlay 1.2](/docs/standards/openapi-overlay) output and `--overlay 1.1` both work here.
 
 Rules: `operationId` is the join key, and `--check` fails on a handler without one. Do not use next-openapi-gen's `@auth` JSDoc tag or `authPresets` on handlers PermDock covers; two sources of `security` on one operation is the failure mode the recipe exists to avoid. PermDock owns `security`; the producer owns paths and schemas. The Overlay is the documented default here because the description is generated on every build ([Overlay](/docs/standards/openapi-overlay)).
 

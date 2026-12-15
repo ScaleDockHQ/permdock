@@ -23,7 +23,7 @@ import {
   resource,
   role,
 } from "../../src/index.ts";
-import { createPermDock, DRAFT_PINS } from "../../src/openapi/index.ts";
+import { createPermDock } from "../../src/openapi/index.ts";
 import { openapiEmit } from "../cli/rls-call.ts";
 
 const permissions = definePermissions({
@@ -131,7 +131,7 @@ function select(document: Json, target: string): Json[] {
     .filter((operation) => operation["operationId"] === id);
 }
 
-/** Overlay 1.1 `update`: a recursive merge into every selected object. */
+/** An Overlay `update`: a recursive merge into every selected object. */
 function merge(into: Json, update: Json): void {
   for (const [key, value] of Object.entries(update)) {
     const current = into[key];
@@ -191,14 +191,16 @@ function operationNamed(document: Json, operationId: string): Json {
 
 describe("OpenAPI Overlay", () => {
   const factory = createPermDock(policy, config);
-  const v11 = factory.overlay({ extends: "./openapi.json", operations });
-  const v12 = factory.overlay({
+  const v12 = factory.overlay({ extends: "./openapi.json", operations });
+  const v11 = factory.overlay({
     extends: "./openapi.json",
-    version: "1.2",
+    version: "1.1",
     operations,
   });
 
-  it("validates against the official Overlay 1.1 schema", () => {
+  it("validates against the official schema of its version, 1.2 by default", () => {
+    expect([v12["overlay"], v11["overlay"]]).toStrictEqual(["1.2.0", "1.1.0"]);
+    expect(validateOverlay(v12)).toStrictEqual({ ok: true });
     expect(validateOverlay(v11)).toStrictEqual({ ok: true });
     expect(validateOverlay(factory.overlay())).toStrictEqual({ ok: true });
     expect(
@@ -288,7 +290,7 @@ describe("OpenAPI Overlay", () => {
     expect(isJson(grownInfo) && grownInfo["version"]).not.toBe(info["version"]);
   });
 
-  describe("Overlay 1.2 (pinned draft)", () => {
+  describe("Overlay 1.2", () => {
     const components = isJson(v12["components"]) ? v12["components"] : {};
     const reusable = isJson(components["actions"]) ? components["actions"] : {};
     const actions = (
@@ -321,7 +323,7 @@ describe("OpenAPI Overlay", () => {
       ).toBe("#/components/actions/post.update");
     });
 
-    it("pins the draft only on 1.2", () => {
+    it("pins no draft in either version", () => {
       const pin = (overlay: Json): unknown => {
         const root = (
           Array.isArray(overlay["actions"]) ? overlay["actions"] : []
@@ -335,7 +337,7 @@ describe("OpenAPI Overlay", () => {
         return catalog["drafts"];
       };
       expect(v12["overlay"]).toBe("1.2.0");
-      expect(pin(v12)).toStrictEqual({ overlay: DRAFT_PINS.overlay });
+      expect(pin(v12)).toBeUndefined();
       expect(pin(v11)).toBeUndefined();
     });
   });

@@ -954,14 +954,13 @@ Output of `permdock collect` and `permdock catalog --kind catalog`. The same lis
     "catalog": "sha-256:...",
     "drafts": {
       "oas": "3.3-dev@<commit>",
-      "securityProfiles": "oai-discussion-5304@2026-09-01",
-      "overlay": "1.2-dev@<commit>"
+      "securityProfiles": "oai-discussion-5304@2026-09-01"
     }
   }
 }
 ```
 
-`drafts` appears only when the output depends on an unfinished specification, today `--target 3.3` (`oas`, `securityProfiles`; [OpenAPI 3.3](/docs/standards/openapi)) and `--overlay 1.2` (`overlay`; [OpenAPI Overlay](/docs/standards/openapi-overlay)), and carries only the keys that apply; each value names the pinned revision. `permdock openapi emit --check` fails when a committed document's `drafts` differ from the installed CLI's pins. The shape is versioned by `v` like every other extension.
+`drafts` appears only when the output depends on an unfinished specification, today `--target 3.3` (`oas`, `securityProfiles`; [OpenAPI 3.3](/docs/standards/openapi)); each value names the pinned revision. `permdock openapi emit --check` fails when a committed document's `drafts` differ from the installed CLI's pins. The shape is versioned by `v` like every other extension.
 
 ## Catalog push response
 

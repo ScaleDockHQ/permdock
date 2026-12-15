@@ -14,7 +14,6 @@ import {
   securityProfileRequirementsOf,
   securitySchemesOf,
 } from "./emit.ts";
-import { DRAFT_PINS } from "./pins.ts";
 
 function pointerEscape(value: string): string {
   return value.replaceAll("~", "~0").replaceAll("/", "~1");
@@ -49,7 +48,7 @@ export function overlayOf(
   options: OpenApiPermDockOptions,
   overlayOptions: OpenApiOverlayOptions = {},
 ): Record<string, unknown> {
-  const version = overlayOptions.version ?? "1.1";
+  const version = overlayOptions.version ?? "1.2";
   const operations: readonly OverlayOperation[] = (
     overlayOptions.operations ??
     listPermissions(policy.permissions).map((leaf) => ({
@@ -68,8 +67,6 @@ export function overlayOf(
     ),
   );
   const catalogPin = fingerprint(policy);
-  const drafts =
-    version === "1.2" ? { overlay: DRAFT_PINS.overlay } : undefined;
   const info = {
     title: "PermDock authorization metadata",
     version: catalogPin,
@@ -91,7 +88,7 @@ export function overlayOf(
   const catalogAction = {
     target: "$",
     description: "PermDock catalog pin",
-    update: { "x-permdock-catalog": catalogOf(options, drafts) },
+    update: { "x-permdock-catalog": catalogOf(options) },
   };
   const bodies = operations.map((operation) => {
     const keys = operation.permissions.map((leaf) => leaf.key);

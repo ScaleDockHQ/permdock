@@ -1,10 +1,33 @@
 {
-  "overlay": "1.1.0",
+  "overlay": "1.2.0",
   "info": {
     "title": "PermDock authorization metadata",
     "version": "sha-256:UjZftf0KacYWYxrI3kyutJ3cn2H5Kh_N0y8ia31PMAI"
   },
   "extends": "openapi.json",
+  "components": {
+    "actions": {
+      "quotes.list,quotes.read": {
+        "description": "quotes.list,quotes.read",
+        "fields": {
+          "update": {
+            "security": [
+              {
+                "permdockOAuth": [
+                  "quotes:list",
+                  "quotes:read"
+                ]
+              }
+            ],
+            "x-permdock-permissions": [
+              "quotes.list",
+              "quotes.read"
+            ]
+          }
+        }
+      }
+    }
+  },
   "actions": [
     {
       "target": "$.components.securitySchemes",
@@ -71,22 +94,9 @@
       }
     },
     {
+      "$ref": "#/components/actions/quotes.list,quotes.read",
       "target": "$.paths.*[?@.operationId == 'listQuotes']",
-      "description": "quotes.list,quotes.read",
-      "update": {
-        "security": [
-          {
-            "permdockOAuth": [
-              "quotes:list",
-              "quotes:read"
-            ]
-          }
-        ],
-        "x-permdock-permissions": [
-          "quotes.list",
-          "quotes.read"
-        ]
-      }
+      "description": "listQuotes"
     },
     {
       "target": "$",

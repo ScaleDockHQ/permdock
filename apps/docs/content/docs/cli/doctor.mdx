@@ -314,7 +314,7 @@ Fires when `claims.tenant` names a claim the issuer emits only for some accounts
 
 ### PD012: stale draft pin
 
-Reads `x-permdock-catalog.drafts` from every OpenAPI document and Overlay `permdock openapi emit` has written in the repository (found through the `openapi` section of the config or the paths passed to `--doc`) and compares each pin with the revision the installed CLI emits ([OpenAPI 3.3](/docs/standards/openapi), [watch list](/docs/standards/watch-list)). A mismatch means the document carries an older draft shape than a regeneration would produce, which is a warning here and an error in `permdock openapi emit --check`; the fix is to regenerate. Documents and Overlays without `drafts` (targets `3.1` and `3.2`, Overlay `1.1`) are not checked; a `--overlay 1.2` Overlay carries `drafts.overlay` ([OpenAPI Overlay](/docs/standards/openapi-overlay)).
+Reads `x-permdock-catalog.drafts` from every OpenAPI document and Overlay `permdock openapi emit` has written in the repository (found through the `openapi` section of the config or the paths passed to `--doc`) and compares each pin with the revision the installed CLI emits ([OpenAPI 3.3](/docs/standards/openapi), [watch list](/docs/standards/watch-list)). A mismatch means the document carries an older draft shape than a regeneration would produce, which is a warning here and an error in `permdock openapi emit --check`; the fix is to regenerate. Documents and Overlays without `drafts` (targets `3.1` and `3.2`) are not checked. An Overlay carries `drafts.overlay` only when an older CLI wrote it from the 1.2 draft ([OpenAPI Overlay](/docs/standards/openapi-overlay)).
 
 ### PD013: polymorphic `EdDSA`
 

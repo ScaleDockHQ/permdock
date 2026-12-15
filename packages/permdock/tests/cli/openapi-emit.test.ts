@@ -60,7 +60,7 @@ describe("openapi emit", () => {
       from: undefined,
       target: "3.2",
       format: "document",
-      overlay: "1.1",
+      overlay: "1.2",
       check: false,
       profile: undefined,
       profileScheme: undefined,
@@ -441,7 +441,7 @@ describe("openapi emit", () => {
       expect(result).toStrictEqual({ code: 0, output: "wrote overlay.json" });
       expect(readFileSync(path.join(cwd, "openapi.json"), "utf8")).toBe(before);
       expect(readJson(cwd, "overlay.json")).toMatchObject({
-        overlay: "1.1.0",
+        overlay: "1.2.0",
         extends: "openapi.json",
       });
     });

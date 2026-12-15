@@ -169,12 +169,12 @@ describe("permdock/openapi", () => {
         flows: { authorizationCode: {} },
       },
     });
-    const v11 = overlay({ extends: "./openapi.json" });
+    const v11 = overlay({ extends: "./openapi.json", version: "1.1" });
     expect(v11["overlay"]).toBe("1.1.0");
     expect(v11["extends"]).toBe("./openapi.json");
     expect(JSON.stringify(v11)).not.toContain("targetFormat");
 
-    const v12 = overlay({ extends: "./openapi.json", version: "1.2" });
+    const v12 = overlay({ extends: "./openapi.json" });
     expect(v12["overlay"]).toBe("1.2.0");
     // SAFETY: overlay 1.2 output holds reusable actions under components.actions.
     const components = v12["components"] as {

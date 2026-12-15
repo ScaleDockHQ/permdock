@@ -10,6 +10,7 @@ const SCHEMAS = {
   "oas-3.1.json": "https://spec.openapis.org/oas/3.1/schema/2022-10-07",
   "oas-3.2.json": "https://spec.openapis.org/oas/3.2/schema/2025-09-17",
   "overlay-1.1.json": "https://spec.openapis.org/overlay/1.1/schema/2026-04-01",
+  "overlay-1.2.json": "https://spec.openapis.org/overlay/1.2/schema/2026-08-08",
 } as const;
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");

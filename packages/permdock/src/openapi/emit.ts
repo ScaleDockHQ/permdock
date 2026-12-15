@@ -242,18 +242,12 @@ export function describeOf(
 
 export function catalogOf(
   options: OpenApiPermDockOptions,
-  extraDrafts?: Readonly<Record<string, string>>,
 ): Record<string, unknown> {
   const target = options.target ?? "3.2";
   const drafts: Record<string, string> = {};
   if (target === "3.3") {
     drafts["oas"] = DRAFT_PINS.oas;
     drafts["securityProfiles"] = DRAFT_PINS.securityProfiles;
-  }
-  if (extraDrafts !== undefined) {
-    for (const [key, value] of Object.entries(extraDrafts)) {
-      drafts[key] = value;
-    }
   }
   return compact({
     v: 1,
