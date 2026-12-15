@@ -239,16 +239,17 @@ export function withSourcedRls(config: PermDockConfig): PermDockConfig {
 /**
  * The `rls.memberships.scopes` entries and the `rls.suspension` block that say
  * what the membership sources and `supabase.hook.suspension` already say, as
- * config paths.
+ * config paths. Each scope is compared apart, so a source the table form cannot
+ * describe does not hide a restated entry of another scope.
  */
 export function restatedFacts(
   config: PermDockConfig,
 ): readonly (readonly string[])[] {
   const paths: (readonly string[])[] = [];
   const written = config.rls?.memberships?.scopes ?? {};
-  const derived = membershipsFromSources(config)?.scopes ?? {};
+  const derived = tablesByScope(config);
   for (const [scope, table] of Object.entries(written)) {
-    const from = derived[scope];
+    const from = derived.get(scope);
     if (
       from !== undefined &&
       isDeepStrictEqual(normalisedTable(table), normalisedTable(from))

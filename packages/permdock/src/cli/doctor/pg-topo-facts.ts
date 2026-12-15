@@ -5,7 +5,6 @@ import { Worker } from "node:worker_threads";
 
 import { isRecord } from "../../core/compact.ts";
 import { importFromApp, resolveFromApp } from "../shared/app-peer.ts";
-import { SqlSyntaxError, parseSqlFile } from "../sql/ast.ts";
 
 export const PG_TOPO = "@supabase/pg-topo";
 
@@ -96,36 +95,13 @@ export function refKey(ref: TopoRef): string {
 }
 
 /**
- * Whether `sql` is `create schema if not exists`. Producers that all are can
- * run in any order; next to a plain `create schema` one may run first and make
- * it fail.
- */
-async function repeatable(sql: string): Promise<boolean> {
-  try {
-    const [node] = await parseSqlFile(sql);
-    return (
-      node?.kind === "CreateSchemaStmt" && node.node["if_not_exists"] === true
-    );
-  } catch (error) {
-    if (error instanceof SqlSyntaxError) {
-      return false;
-    }
-    throw error;
-  }
-}
-
-/**
  * What PD125 keeps of one `analyzeAndSort` result: the diagnostics it reports
- * on, and for each object two statements create, the statements' inputs and
- * whether each is a repeatable `create schema if not exists`.
+ * on, and for each object two statements create, the statements' inputs.
  */
 export type TopoFacts = {
   readonly diagnostics: readonly TopoDiagnostic[];
   readonly producers: Readonly<
-    Record<
-      string,
-      readonly { readonly filePath: string; readonly repeatable: boolean }[]
-    >
+    Record<string, readonly { readonly filePath: string }[]>
   >;
 };
 
@@ -144,28 +120,21 @@ export function duplicateRef(diagnostic: TopoDiagnostic): TopoRef | undefined {
     : undefined;
 }
 
-async function topoFacts(result: TopoResult): Promise<TopoFacts> {
+function topoFacts(result: TopoResult): TopoFacts {
   const diagnostics = result.diagnostics.filter((diagnostic) =>
     REPORTED.has(diagnostic.code),
   );
-  const producers: Record<
-    string,
-    { readonly filePath: string; readonly repeatable: boolean }[]
-  > = {};
+  const producers: Record<string, { readonly filePath: string }[]> = {};
   for (const diagnostic of diagnostics) {
     const ref = duplicateRef(diagnostic);
     if (ref === undefined || Object.hasOwn(producers, refKey(ref))) {
       continue;
     }
     const key = refKey(ref);
-    const list: { readonly filePath: string; readonly repeatable: boolean }[] =
-      [];
+    const list: { readonly filePath: string }[] = [];
     for (const node of result.ordered) {
       if (node.provides.some((provided) => refKey(provided) === key)) {
-        list.push({
-          filePath: node.id.filePath,
-          repeatable: await repeatable(node.sql),
-        });
+        list.push({ filePath: node.id.filePath });
       }
     }
     producers[key] = list;
@@ -186,9 +155,7 @@ export function isTopoFacts(value: unknown): value is TopoFacts {
         Array.isArray(list) &&
         list.every(
           (item: unknown) =>
-            isRecord(item) &&
-            typeof item["filePath"] === "string" &&
-            typeof item["repeatable"] === "boolean",
+            isRecord(item) && typeof item["filePath"] === "string",
         ),
     )
   );

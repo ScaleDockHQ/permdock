@@ -743,8 +743,8 @@ catalogs:
       specifier: '>=1.0.0-alpha.62 <1.0.0'
       version: 1.0.0-alpha.62
     '@supabase/pg-topo':
-      specifier: '>=1.0.0-alpha.9 <1.0.0'
-      version: 1.0.0-alpha.9
+      specifier: '>=1.0.0-alpha.10 <1.0.0'
+      version: 1.0.0-alpha.10
   ts59:
     typescript:
       specifier: 5.9.3
@@ -2758,10 +2758,10 @@ importers:
         version: 1.1.0
       '@supabase/pg-delta':
         specifier: catalog:peers
-        version: 1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)
+        version: 1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)
       '@supabase/pg-topo':
         specifier: catalog:peers
-        version: 1.0.0-alpha.9(supports-color@11.0.0)
+        version: 1.0.0-alpha.10
       libpg-query:
         specifier: 'catalog:'
         version: 18.3.0
@@ -7219,8 +7219,14 @@ packages:
   '@pgsql/quotes@18.2.6':
     resolution: {integrity: sha512-sSgfoskjN0aJ3Jk4q9y8j0UEICXrk74GCPJJAbbhI5+VLkWR24+494y9KQPg1h+O8Juf2FMAmEIc1MUAPxD+UQ==}
 
+  '@pgsql/quotes@18.2.7':
+    resolution: {integrity: sha512-XChWDlMX4VxrlfDcO78loHJre5fHDN+u14gUK9scvUX3ZqX7ZuCEqdulnBr/6MNBRkb764zBkXxKDtdkGur0wQ==}
+
   '@pgsql/traverse@17.2.6':
     resolution: {integrity: sha512-BLOE9DUcvd3y3Ogf56mmpTONPylnMuFCo9PvHQA9SXavcRPhRtvIZ/sRO2ja+bUWK/3KTLJ1Hb61CbbdPkcHoA==}
+
+  '@pgsql/traverse@18.8.17':
+    resolution: {integrity: sha512-RKPEm2stzEPiKhj+1+TLFrejEOQLsdwZ5z/VejR0BL2qklPMdgXCkGkRSZpLLbZFvN3H1hMX3roNQKONtyJnvg==}
 
   '@pgsql/types@17.6.2':
     resolution: {integrity: sha512-1UtbELdbqNdyOShhrVfSz3a1gDi0s9XXiQemx+6QqtsrXe62a6zOGU+vjb2GRfG5jeEokI1zBBcfD42enRv0Rw==}
@@ -8470,6 +8476,9 @@ packages:
 
   '@supabase/pg-parser@0.1.7':
     resolution: {integrity: sha512-NSf8e0dwQjLr0QFMwUI04reFzi+XA8eYo4neEfHM/InbS68N91z5bvOvg+ikXNqHFj+6nsBfckLdt7DZsnptzg==}
+
+  '@supabase/pg-topo@1.0.0-alpha.10':
+    resolution: {integrity: sha512-La/mK31hfuKE8QOkbuKtMB2taBrcEDTMuBBt6nqrlIwRcKmc/yO0TC4weFQPGaYxSNcC5EkfQD4YAKAVsIaJog==}
 
   '@supabase/pg-topo@1.0.0-alpha.9':
     resolution: {integrity: sha512-A7EhHkUGDPfF6t18F5oVfEWUSe59XR+XV2zlma4m2BhiaL1fymVNFjIBErjd2CkGmNc/62/lyZyMG1dG1GmutA==}
@@ -14444,6 +14453,9 @@ packages:
   pgsql-deparser@17.18.5:
     resolution: {integrity: sha512-C23etz+aWjp5d09SQwrByisCIV0Zy1dPI0IdBPBaRiMRrDQ2MH8O9txvqpxPyWiXEGRU+MMvZqk48UHxWWbODg==}
 
+  pgsql-deparser@18.5.10:
+    resolution: {integrity: sha512-hHkpP7n22TMLy8r6DjGcuih4CEF6OQyhR20GrjtGYxfutf0CAoIPuHkGHnMpwlV1CqkAv6SbmzyxLbVSj5tHGw==}
+
   pgsql-deparser@18.5.9:
     resolution: {integrity: sha512-EbBq5ONVgvc+3y9DDCJXajblsg5CcqfeDJYL24GSftxpjwJS3g3xqGMRyeBkhDXnz4af+Iqd8Dw4xwt/LHFhPQ==}
 
@@ -14505,8 +14517,14 @@ packages:
   plpgsql-deparser@0.7.13:
     resolution: {integrity: sha512-vigoLMQL4NdMx4FjP6Q1IEIiThL+mt483ETFtcBoFJJOMxLg8h29k/NMi79XMahqDu3QvQiQnQ8JNK4hPC74Tw==}
 
+  plpgsql-deparser@18.3.16:
+    resolution: {integrity: sha512-kfinULr7R+39T8q+xMh1S/rl9ACLRENAQ+AOzv7Y98Ic/PPL4IJhWf52br6EYtMwM1qg2fJ8yHjFIzAvpElSsg==}
+
   plpgsql-parser@0.5.16:
     resolution: {integrity: sha512-zMHt7xLNW//88KzoKSDyhbDvQeEISzllZKYLl5VcpUlKy/v/EA2SnRkBQz2L6Rv+cOMNv/mzckOpyBUdUMjPdA==}
+
+  plpgsql-parser@18.6.17:
+    resolution: {integrity: sha512-HJAVFN3b0Hd8AZjsdSSbN36QH7MDXufzz7aYTSn8c+euYRNw/1d3+KQBTKaYzpPkSR4ZcxK84l8SOtLBVPuY1Q==}
 
   pngjs@3.4.0:
     resolution: {integrity: sha512-NCrCHhWmnQklfH4MtJMRjZ2a8c80qXeMlQMv2uVp9ISJMTt562SbGd6n2oq0PaPgKm7Z6pL9E2UlLIhC+SHL3w==}
@@ -20296,12 +20314,19 @@ snapshots:
 
   '@pgsql/quotes@18.2.6': {}
 
+  '@pgsql/quotes@18.2.7': {}
+
   '@pgsql/traverse@17.2.6(supports-color@11.0.0)':
     dependencies:
       '@pgsql/types': 17.6.2
       pg-proto-parser: 1.30.6(supports-color@11.0.0)
     transitivePeerDependencies:
       - supports-color
+
+  '@pgsql/traverse@18.8.17':
+    dependencies:
+      '@pgsql/types': 18.0.0
+      plpgsql-deparser: 18.3.16
 
   '@pgsql/types@17.6.2': {}
 
@@ -21532,6 +21557,17 @@ snapshots:
     optionalDependencies:
       typescript: 7.0.2
 
+  '@supabase/pg-delta@1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.10)(supports-color@11.0.0)':
+    dependencies:
+      debug: 4.4.3(supports-color@11.0.0)
+      pg: 8.23.1
+      pg-connection-string: 2.14.1
+    optionalDependencies:
+      '@supabase/pg-topo': 1.0.0-alpha.10
+    transitivePeerDependencies:
+      - pg-native
+      - supports-color
+
   '@supabase/pg-delta@1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)':
     dependencies:
       debug: 4.4.3(supports-color@11.0.0)
@@ -21544,6 +21580,10 @@ snapshots:
       - supports-color
 
   '@supabase/pg-parser@0.1.7': {}
+
+  '@supabase/pg-topo@1.0.0-alpha.10':
+    dependencies:
+      plpgsql-parser: 18.6.17
 
   '@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0)':
     dependencies:
@@ -28077,6 +28117,11 @@ snapshots:
       '@pgsql/quotes': 17.1.0
       '@pgsql/types': 17.6.2
 
+  pgsql-deparser@18.5.10:
+    dependencies:
+      '@pgsql/quotes': 18.2.7
+      '@pgsql/types': 18.0.0
+
   pgsql-deparser@18.5.9:
     dependencies:
       '@pgsql/quotes': 18.2.6
@@ -28151,6 +28196,12 @@ snapshots:
       '@pgsql/types': 17.6.2
       pgsql-deparser: 17.18.5
 
+  plpgsql-deparser@18.3.16:
+    dependencies:
+      '@pgsql/types': 18.0.0
+      libpg-query: 18.3.0
+      pgsql-deparser: 18.5.10
+
   plpgsql-parser@0.5.16(supports-color@11.0.0):
     dependencies:
       '@libpg-query/parser': 17.6.10
@@ -28160,6 +28211,14 @@ snapshots:
       plpgsql-deparser: 0.7.13
     transitivePeerDependencies:
       - supports-color
+
+  plpgsql-parser@18.6.17:
+    dependencies:
+      '@pgsql/traverse': 18.8.17
+      '@pgsql/types': 18.0.0
+      libpg-query: 18.3.0
+      pgsql-deparser: 18.5.10
+      plpgsql-deparser: 18.3.16
 
   pngjs@3.4.0: {}
 
