@@ -48,8 +48,8 @@ export type SupabaseConfig = {
   /**
    * Whether the project runs on the Supabase CLI's stack backend:
    * `[experimental] stack = true` (CLI 3.5.0 and older) or
-   * `[experimental.stack] enabled = true` (the table form later releases
-   * write). `undefined` when neither is set.
+   * `[experimental.stack] enabled = true` (3.6.0 and later). `undefined` when
+   * neither is set.
    */
   readonly stack?: boolean;
   /**
