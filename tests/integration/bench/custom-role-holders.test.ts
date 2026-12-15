@@ -4,11 +4,12 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import type { Postgres } from "./support/postgres.ts";
+import type { Postgres } from "../src/support/postgres.ts";
 
-import { defined } from "./support/defined.ts";
-import { startPostgres } from "./support/postgres.ts";
-import { generated, hookGenerate } from "./support/rls.ts";
+import { defined } from "../src/support/defined.ts";
+import { startPostgres } from "../src/support/postgres.ts";
+import { generated, hookGenerate } from "../src/support/rls.ts";
+import { timing } from "./timing.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const HOLDERS = 10_000;
@@ -127,7 +128,9 @@ insert into organization values ('T', null), ('B', null), ('X', now());
         ).rows[0]?.n,
       ),
     ).toBe(0);
-    expect(elapsed).toBeLessThan(2000);
+    timing("custom role edit", () => {
+      expect(elapsed).toBeLessThan(2000);
+    });
   });
 });
 
@@ -203,6 +206,8 @@ create table public.organization_users (organization_id text not null, user_id u
       high: "1",
     });
     expect(Number(sent.rows[0]?.n)).toBe(2 * HOLDERS);
-    expect(elapsed).toBeLessThan(30_000);
+    timing("role key rename", () => {
+      expect(elapsed).toBeLessThan(30_000);
+    });
   });
 });
