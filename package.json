@@ -31,7 +31,7 @@
     "format:check": "oxfmt --check .",
     "gen:check": "env -u TURBO_CACHE_DIR turbo run gen:check",
     "generate:perf": "node scripts/generate-perf.ts",
-    "knip": "knip --config knip.mts --cache",
+    "knip": "knip --config knip.mts",
     "lint": "pnpm run lint:root && env -u TURBO_CACHE_DIR turbo run lint",
     "lint:root": "oxlint commitlint.config.ts knip.mts oxfmt.config.ts oxlint.config.ts scripts vitest.config.ts",
     "openapi:check": "node scripts/fetch-openapi-schemas.ts --check",
