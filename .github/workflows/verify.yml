@@ -61,7 +61,7 @@ jobs:
           # Includes the public types under TypeScript 5.9, 6 (typecheck:compat) and 7 (tests/types).
           - name: Workspace tasks
             run: >-
-              pnpm exec turbo run lint typecheck typecheck:compat typecheck:tooling knip docs:drift openapi:check
+              pnpm exec turbo run lint typecheck typecheck:compat typecheck:tooling knip test:scripts docs:drift openapi:check
               gen:check gen:check:database doctor size check:publish audit:high $AFFECTED
           - name: Format
             run: pnpm run format:check
