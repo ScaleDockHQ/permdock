@@ -217,6 +217,7 @@ export function testAgentAdapter(options: AgentAdapterOptions): void {
 
     for (const scenario of SCENARIOS) {
       const reason = options.skip?.[scenario.name];
+
       it.skipIf(reason !== undefined)(
         reason === undefined ? scenario.title : `${scenario.title} (${reason})`,
         async () => {

@@ -24,7 +24,7 @@ const config: KnipConfig = {
       // The @permdock recipes are registry sources shadcn build reads.
       entry: ["registry/**/*.tsx"],
       // The -native recipes import React Native Reusables, stubbed by registry/types.
-      ignoreUnresolved: ["@/components/ui/button", "@/components/ui/text"],
+      ignoreUnresolved: ["@/components/ui/text"],
     },
     "apps/examples/*": {
       // Example sources are read as documentation; their exports show the shape.
@@ -102,8 +102,6 @@ const config: KnipConfig = {
         // The scale baseline generates from this project in a temporary directory.
         "bench/fixtures/scale/project/*.ts",
       ],
-      // The gitignored client `prisma generate` writes to src/support/prisma imports its runtime.
-      ignoreDependencies: ["@prisma/client"],
     },
     "tests/nest-11": {
       // The suites live in packages/permdock and tests/integration; vitest.config.ts

@@ -153,6 +153,7 @@ describe("powersync suspension", () => {
       ),
     ).toBe(true);
   });
+
   for (const mapped of [false, true]) {
     for (const keep of [false, true]) {
       it(`filters suspended memberships in ${mapped ? "mapped tables" : "sources"}, keep=${String(keep)}`, () => {
@@ -181,6 +182,7 @@ describe("powersync suspension", () => {
         }
       });
     }
+
     it(`retains expiry gaps for ${mapped ? "mapped tables" : "sources"}, even with keep`, () => {
       const plan = powersyncPlan(policy, configOf(true, mapped, true));
       expect(plan.streams).toStrictEqual([]);

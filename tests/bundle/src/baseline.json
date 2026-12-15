@@ -80,7 +80,7 @@
   "./cli/plugins/schemas": 339487,
   "./cli/plugins/ui": 339429,
   "./cli/plugins/app": 339665,
-  "./unplugin": 107077,
-  "./next/plugin": 107183,
+  "./unplugin": 108536,
+  "./next/plugin": 108645,
   "./next/client": 3001
 }
