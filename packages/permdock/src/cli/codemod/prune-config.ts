@@ -233,7 +233,7 @@ function removeKeys(
  * default. It regenerates every output in memory with and without the keys and
  * writes nothing when a byte differs; such a key is reported and kept.
  */
-export async function pruneConfig(options: {
+async function pruneConfig(options: {
   readonly cwd: string;
   readonly check: boolean;
   readonly dryRun: boolean;
