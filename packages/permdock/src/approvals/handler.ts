@@ -4,11 +4,7 @@ import type { PermissionTree } from "../core/permission-types.ts";
 import type { Subject } from "../core/subject.ts";
 import type { ApproverDirectory } from "./directory.ts";
 import type { IdempotencyStore, IdempotentCall } from "./idempotency.ts";
-import type {
-  ApprovalRequest,
-  ApprovalStore,
-  ApprovalVerdict,
-} from "./types.ts";
+import type { ApprovalRequest, ApprovalStore } from "./types.ts";
 import type { ApprovalDelegationSource } from "./types.ts";
 
 import { compact } from "../core/compact.ts";
@@ -22,10 +18,9 @@ import {
   unauthenticatedProblem,
   validationProblem,
 } from "../server/problem.ts";
-import { matchDelegation } from "./delegation.ts";
-import { countOtherApprovers } from "./directory.ts";
+import { actingApprover, actingVerdict } from "./acting.ts";
 import { approvalEntityTag, approvalView } from "./entity-tag.ts";
-import { ApprovalError, isApprovalError } from "./errors.ts";
+import { isApprovalError } from "./errors.ts";
 import {
   idempotencyRecord,
   idempotencyRecordKey,
@@ -33,10 +28,7 @@ import {
   memoryIdempotencyStore,
 } from "./idempotency.ts";
 import { listAllApprovals } from "./page.ts";
-import { heldPermissions } from "./permissions.ts";
-import { approverRelations } from "./relations.ts";
 import { signApproval } from "./signature.ts";
-import { assertApprover } from "./store.ts";
 import { belongsToTenant, membershipTenants } from "./tenancy.ts";
 
 export type ApprovalsHandlerOptions = {
@@ -255,95 +247,6 @@ async function resolveSubject(
   } catch {
     return null;
   }
-}
-
-type Acting =
-  | {
-      readonly kind: "self";
-      readonly relations: readonly string[];
-      readonly permissions: readonly string[];
-      readonly otherApprovers: number | undefined;
-    }
-  | {
-      readonly kind: "delegated";
-      readonly delegation: string;
-      readonly delegator: Subject;
-      readonly relations: readonly string[];
-      readonly permissions: readonly string[];
-      /** The covering delegate's own facts, for `excludes`. */
-      readonly delegateRelations: readonly string[];
-    };
-
-async function factsFor(
-  request: ApprovalRequest,
-  subject: Subject,
-  options: ApprovalsHandlerOptions,
-): Promise<{
-  readonly relations: readonly string[];
-  readonly permissions: readonly string[];
-}> {
-  return {
-    relations: await approverRelations(request, subject, options),
-    permissions: await heldPermissions(request, subject, options.permdockFor),
-  };
-}
-
-/**
- * The caller as themselves, or the first delegation that makes them an
- * approver.
- */
-async function actingApprover(
-  request: ApprovalRequest,
-  subject: Subject,
-  requireDistinct: boolean,
-  options: ApprovalsHandlerOptions,
-): Promise<Acting> {
-  const facts = await factsFor(request, subject, options);
-  try {
-    const otherApprovers = await countOtherApprovers(
-      request,
-      subject,
-      options.approverDirectory,
-    );
-    assertApprover(
-      request,
-      subject,
-      requireDistinct,
-      undefined,
-      facts.relations,
-      facts.permissions,
-      otherApprovers,
-    );
-    return { kind: "self", ...facts, otherApprovers };
-  } catch (error) {
-    if (!isApprovalError(error) || error.code !== "approver-not-eligible") {
-      throw error;
-    }
-  }
-  const match = await matchDelegation(request, subject, {
-    ...(options.approvalDelegations === undefined
-      ? {}
-      : { approvalDelegations: options.approvalDelegations }),
-    ...(options.subjectFor === undefined
-      ? {}
-      : { subjectFor: options.subjectFor }),
-    requireDistinct,
-    factsFor: (delegator) => factsFor(request, delegator, options),
-  });
-  if (match === undefined) {
-    throw new ApprovalError(
-      "approver-not-eligible",
-      "approver does not hold an eligible role",
-    );
-  }
-  return {
-    kind: "delegated",
-    delegation: match.delegation.id,
-    delegator: match.delegator,
-    relations: match.relations,
-    permissions: match.permissions,
-    delegateRelations: facts.relations,
-  };
 }
 
 async function mayResolve(
@@ -591,24 +494,10 @@ export function approvalsHandler(
     );
     const resolved = await store.resolve(
       current.token,
-      compact<ApprovalVerdict>({
+      actingVerdict(acting, {
         status: route.kind === "approve" ? "approved" : "rejected",
         by: subject,
         note: read.note,
-        relations:
-          acting.kind === "self" ? acting.relations : acting.delegateRelations,
-        permissions: acting.kind === "self" ? acting.permissions : undefined,
-        otherApprovers:
-          acting.kind === "self" ? acting.otherApprovers : undefined,
-        onBehalfOf:
-          acting.kind === "delegated"
-            ? {
-                subject: acting.delegator,
-                delegation: acting.delegation,
-                relations: acting.relations,
-                permissions: acting.permissions,
-              }
-            : undefined,
       }),
     );
     return json(200, approvalView(resolved), {

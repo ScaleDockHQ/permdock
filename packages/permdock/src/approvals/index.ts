@@ -33,6 +33,14 @@ export type {
   AccessReviewStatus,
   AccessReviewStore,
 } from "./access-reviews/types.ts";
+export { cibaAuthenticationRequest, resolveCibaApproval } from "./ciba.ts";
+export type {
+  CibaApprovalOptions,
+  CibaAuthenticationRequest,
+  CibaAuthenticationRequestOptions,
+  CibaConfirmation,
+  CibaTokens,
+} from "./ciba.ts";
 export {
   matchDelegation,
   memoryApprovalDelegationSource,
