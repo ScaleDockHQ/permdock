@@ -982,6 +982,7 @@
     "testClientStore",
     "testCloudApi",
     "testConnectedClientSource",
+    "testContext",
     "testCredentialVerifier",
     "testCustomRoleSource",
     "testDecisionProvider",
