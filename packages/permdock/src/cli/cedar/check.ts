@@ -32,11 +32,11 @@ export type CedarFinding = {
   readonly message: string;
 };
 
-/**
- * Whether a holder of `role` can match the grant: no grantee names another
- * role.
- */
-function reaches(grant: Grant, role: string): boolean {
+/** A declared role, or `undefined` for a principal that holds none. */
+type Holder = string | undefined;
+
+/** Whether `role` can match the grant: no grantee names another role. */
+function reaches(grant: Grant, role: Holder): boolean {
   return [grant.to]
     .flat()
     .every((grantee) => grantee.kind !== "role" || grantee.role === role);
@@ -54,7 +54,7 @@ type Answer = "denied" | "approval" | "rows" | "allowed";
  */
 function answerFor(
   policy: Policy,
-  role: string,
+  role: Holder,
   permission: Permission,
 ): Answer {
   const grants = (policy.index.grantsByKey.get(permission.key) ?? []).filter(
@@ -87,7 +87,7 @@ function covers(rule: CedarRule, permission: Permission, type: string) {
 /** The roles a `forbid` without conditions always stops for this permission. */
 function forbidden(
   rules: readonly CedarRule[],
-  role: string,
+  role: Holder,
   permission: Permission,
   type: string,
 ): boolean {
@@ -99,7 +99,8 @@ function forbidden(
       rule.reach.entity === undefined &&
       (rule.principalType === undefined ||
         rule.principalType === CEDAR_PRINCIPAL) &&
-      (rule.reach.roles === undefined || rule.reach.roles.has(role)) &&
+      (rule.reach.roles === undefined ||
+        (role !== undefined && rule.reach.roles.has(role))) &&
       covers(rule, permission, type),
   );
 }
@@ -130,13 +131,30 @@ function unknownNames(
   ];
 }
 
+/** A permit to everyone also reaches a principal without a role. */
+function reached(
+  { reach }: CedarRule,
+  roles: ReadonlySet<string>,
+): readonly Holder[] {
+  const named = reach.roles;
+  return named === undefined
+    ? [...roles, undefined]
+    : [...roles].filter((role) => named.has(role));
+}
+
+const declared = (found: readonly Holder[]): readonly string[] =>
+  found.filter((role) => role !== undefined);
+
+const holders = (found: readonly Holder[]): string =>
+  found.map((role) => role ?? "a principal without a role").join(", ");
+
 function permitFindings(
   rule: CedarRule,
   permission: Permission,
-  answers: ReadonlyMap<string, Answer>,
+  answers: ReadonlyMap<Holder, Answer>,
 ): readonly CedarFinding[] {
   const base = { policy: rule.id, permission: permission.key };
-  const named = (answer: Answer): readonly string[] =>
+  const named = (answer: Answer): readonly Holder[] =>
     [...answers].filter(([, given]) => given === answer).map(([role]) => role);
   const denied = named("denied");
   if (rule.reach.entity !== undefined) {
@@ -156,7 +174,7 @@ function permitFindings(
               ...base,
               reason: "unresolved",
               severity: "warning",
-              message: `permits '${permission.key}' to ${rule.reach.entity}, whose roles PermDock cannot know; it denies ${denied.join(", ")}`,
+              message: `permits '${permission.key}' to ${rule.reach.entity}, whose roles PermDock cannot know; it denies ${holders(denied)}`,
             },
           ];
   }
@@ -170,8 +188,8 @@ function permitFindings(
             ...base,
             reason: "denied" as const,
             severity: "error" as const,
-            roles: denied,
-            message: `permits '${permission.key}' to ${denied.join(", ")}; PermDock denies it`,
+            roles: declared(denied),
+            message: `permits '${permission.key}' to ${holders(denied)}; PermDock denies it`,
           },
         ]),
     ...(approval.length === 0
@@ -181,8 +199,8 @@ function permitFindings(
             ...base,
             reason: "approval" as const,
             severity: "warning" as const,
-            roles: approval,
-            message: `permits '${permission.key}' to ${approval.join(", ")}; PermDock asks for an approval first`,
+            roles: declared(approval),
+            message: `permits '${permission.key}' to ${holders(approval)}; PermDock asks for an approval first`,
           },
         ]),
     ...(rows.length === 0
@@ -192,8 +210,8 @@ function permitFindings(
             ...base,
             reason: "unconditional" as const,
             severity: "warning" as const,
-            roles: rows,
-            message: `permits '${permission.key}' to ${rows.join(", ")} on every resource; PermDock allows it under a condition`,
+            roles: declared(rows),
+            message: `permits '${permission.key}' to ${holders(rows)} on every resource; PermDock allows it under a condition`,
           },
         ]),
   ];
@@ -224,13 +242,9 @@ export function cedarFindings(
         continue;
       }
       const answers = new Map(
-        [...roles]
-          .filter(
-            (role) =>
-              (rule.reach.roles === undefined || rule.reach.roles.has(role)) &&
-              !forbidden(rules, role, permission, type),
-          )
-          .map((role): [string, Answer] => [
+        reached(rule, roles)
+          .filter((role) => !forbidden(rules, role, permission, type))
+          .map((role): [Holder, Answer] => [
             role,
             answerFor(policy, role, permission),
           ]),
