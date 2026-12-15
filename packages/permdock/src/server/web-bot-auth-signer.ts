@@ -3,6 +3,7 @@ import type { WebBotAuthJwk } from "./web-bot-auth.ts";
 
 import { compact } from "../core/compact.ts";
 import { secondsAt } from "../core/time.ts";
+import { encodeBase64 } from "./base64.ts";
 import {
   importSigningKey,
   parseSignatureInput,
@@ -67,9 +68,6 @@ function publicJwk(key: WebBotAuthJwk, kid: string): WebBotAuthJwk {
   );
 }
 
-const base64 = (bytes: Uint8Array): string =>
-  btoa(String.fromCodePoint(...bytes));
-
 /** The RFC 9530 `Content-Digest` of the body, or nothing without a body. */
 async function contentDigest(request: Request): Promise<string | undefined> {
   if (request.body === null) {
@@ -79,7 +77,7 @@ async function contentDigest(request: Request): Promise<string | undefined> {
     "SHA-256",
     await request.clone().arrayBuffer(),
   );
-  return `sha-256=:${base64(new Uint8Array(hash))}:`;
+  return `sha-256=:${encodeBase64(new Uint8Array(hash))}:`;
 }
 
 /**
@@ -127,7 +125,9 @@ export function webBotAuthSigner(
       components.push(`"content-digest"`);
     }
     const created = secondsAt(options.now?.());
-    const nonce = base64(crypto.getRandomValues(new Uint8Array(NONCE_BYTES)));
+    const nonce = encodeBase64(
+      crypto.getRandomValues(new Uint8Array(NONCE_BYTES)),
+    );
     const input = `${LABEL}=(${components.join(" ")});created=${String(created)};expires=${String(created + ttl)};keyid="${keyid}";alg="${alg}";nonce="${nonce}";tag="${WEB_BOT_AUTH_TAG}"`;
     const [signature] = parseSignatureInput(input) ?? [];
     const base =
@@ -138,7 +138,7 @@ export function webBotAuthSigner(
     signed.headers.set("Signature-Input", input);
     signed.headers.set(
       "Signature",
-      `${LABEL}=:${base64(await signBytes(base))}:`,
+      `${LABEL}=:${encodeBase64(await signBytes(base))}:`,
     );
     return signed;
   }

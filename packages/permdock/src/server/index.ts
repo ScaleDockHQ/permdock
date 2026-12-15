@@ -116,6 +116,18 @@ export type {
   WebBotAuthResolvedKey,
   WebBotAuthVerifier,
 } from "./web-bot-auth.ts";
+export { ocsfAttestor, verifyOcsfChain } from "./ocsf-attestation.ts";
+export type {
+  AttestedOcsfEvent,
+  OcsfAttestation,
+  OcsfAttestor,
+  OcsfAttestorOptions,
+  OcsfChainHead,
+  OcsfEvent,
+  OcsfFingerprint,
+  VerifyOcsfChainOptions,
+  VerifyOcsfChainResult,
+} from "./ocsf-attestation.ts";
 export { webBotAuthSigner } from "./web-bot-auth-signer.ts";
 export type {
   WebBotAuthSigner,

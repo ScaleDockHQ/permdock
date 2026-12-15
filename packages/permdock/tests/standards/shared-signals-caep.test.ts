@@ -320,7 +320,7 @@ describe("shared signals caep", () => {
     });
   });
 
-  describe("Audit path: CloudEvents 1.0.2 and OCSF 1.9.0", () => {
+  describe("Audit path: CloudEvents 1.0.2 and OCSF 1.10.0", () => {
     async function decisionEvents(): Promise<DecisionEvent[]> {
       const events: DecisionEvent[] = [];
       for (const user of [{ id: "u_1" }, null]) {
@@ -379,7 +379,7 @@ describe("shared signals caep", () => {
     });
 
     it("toOcsf fills every required Authorize Session attribute with a defined enum value", async () => {
-      const fixture = standardsFixture("ocsf-1.9.0-authorize_session.json");
+      const fixture = standardsFixture("ocsf-1.10.0-authorize_session.json");
       for (const event of await decisionEvents()) {
         const ocsf: Record<string, unknown> = toOcsf(event) ?? {};
         expect(
@@ -405,7 +405,7 @@ describe("shared signals caep", () => {
     });
 
     it("toOcsf writes only attributes the class and its ai_operation profile define", async () => {
-      const fixture = standardsFixture("ocsf-1.9.0-authorize_session.json");
+      const fixture = standardsFixture("ocsf-1.10.0-authorize_session.json");
       const [event] = await decisionEvents();
       if (event === undefined) {
         throw new Error("no decision event");
@@ -419,14 +419,16 @@ describe("shared signals caep", () => {
         },
       });
       expect(ocsf).toHaveProperty("ai_agent");
+      expect(ocsf).toHaveProperty("ai_status");
       expect(ocsf).toHaveProperty("delegation");
+      expect(fixture.attributes).toHaveProperty("attestation_list");
       expect(
         Object.keys(ocsf ?? {}).filter((name) => !(name in fixture.attributes)),
       ).toStrictEqual([]);
     });
 
     it("accessToOcsf uses User Management Enable and Disable", () => {
-      const fixture = standardsFixture("ocsf-1.9.0-user_management.json");
+      const fixture = standardsFixture("ocsf-1.10.0-user_management.json");
       for (const [operation, expected] of [
         ["started", "Enable"],
         ["ended", "Disable"],

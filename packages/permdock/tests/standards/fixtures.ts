@@ -81,8 +81,8 @@ type Fixtures = {
   readonly "rfc8037-ed25519.json": Rfc8037Vector;
   readonly "rfc7520-jws.json": Rfc7520Vector;
   readonly "rfc7643-schemas.json": Rfc7643Vector;
-  readonly "ocsf-1.9.0-authorize_session.json": OcsfClass;
-  readonly "ocsf-1.9.0-user_management.json": OcsfClass;
+  readonly "ocsf-1.10.0-authorize_session.json": OcsfClass;
+  readonly "ocsf-1.10.0-user_management.json": OcsfClass;
   readonly "cloudevents-1.0.2.schema.json": Readonly<Record<string, unknown>>;
   readonly "a2a-1.0.0.schema.json": Readonly<Record<string, unknown>>;
   readonly "ag-ui-1.0.schema.json": Readonly<Record<string, unknown>>;
