@@ -60,7 +60,7 @@ jobs:
           - name: Workspace tasks
             run: >-
               pnpm exec turbo run lint typecheck typecheck:compat typecheck:tooling knip docs:drift openapi:check
-              gen:check doctor size check:publish audit:high $AFFECTED
+              gen:check gen:check:database doctor size check:publish audit:high $AFFECTED
           - name: Format
             run: pnpm run format:check
           - name: Root lint

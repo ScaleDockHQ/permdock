@@ -191,6 +191,11 @@
       "inputs": ["$TURBO_DEFAULT$"],
       "outputs": []
     },
+    "gen:check:database": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$"],
+      "outputs": []
+    },
     "doctor": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$"],

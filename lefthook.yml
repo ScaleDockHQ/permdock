@@ -35,4 +35,4 @@ pre-push:
     - name: affected
       env:
         TURBO_SCM_BASE: origin/main
-      run: env -u TURBO_CACHE_DIR node_modules/.bin/turbo run lint:root lint typecheck --affected --filter=!@permdock/example-prisma --filter=!@permdock/integration --cache=local:rw,remote:r --output-logs=errors-only --continue=dependencies-successful
+      run: env -u TURBO_CACHE_DIR node_modules/.bin/turbo run lint:root lint typecheck gen:check size knip docs:drift --affected --filter=!@permdock/example-prisma --filter=!@permdock/integration --cache=local:rw,remote:r --output-logs=errors-only --continue=dependencies-successful
