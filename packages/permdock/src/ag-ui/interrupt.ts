@@ -86,6 +86,18 @@ export function interruptedRun(
 }
 
 /**
+ * Whether a resume entry's `payload` says no. Read apart from `confirmationOf`,
+ * so a refusal counts even when the rest of the payload is malformed.
+ */
+export function refusesCall(payload: unknown): boolean {
+  return (
+    isRecord(payload) &&
+    Object.hasOwn(payload, "approved") &&
+    payload["approved"] === false
+  );
+}
+
+/**
  * The verdict in a resume entry's `payload`, or `undefined` for a payload that
  * does not match `responseSchema`.
  */

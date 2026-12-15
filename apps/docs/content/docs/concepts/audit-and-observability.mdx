@@ -146,6 +146,7 @@ const result = await verifyOcsfChain(storedEvents, {
 - **One writer per chain.** Give each instance that writes at the same time its own `chain`, and store `head()` with the event, so a restart continues the chain through `previous`.
 - **Write every attested event, in order.** An event that was attested and never stored looks like a removed one.
 - **The end needs a witness.** Events cut from the end leave a valid chain. Keep a copy of the head where the log's writer cannot change it, and compare it with the `head` that `verifyOcsfChain` returns.
+- **A bad event is a result, never an exception.** An event nested too deeply to read is reported as `altered`.
 - **P-256 only.** ECDSA with SHA-256 signs the fingerprint itself, which is what OCSF asks for. `signatures[].value` is the raw signature in base64, not a JWS.
 
 The signature shows that the holder of the key wrote the event. It does not show that the event is true, or who the key holder is in law.

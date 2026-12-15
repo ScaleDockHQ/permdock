@@ -34,18 +34,19 @@ Writes a Cedar schema in the [JSON schema format](https://docs.cedarpolicy.com/s
 
 Compares each `permit` policy with the PermDock policy, one role and one permission at a time.
 
-| Reason           | Severity | When                                                                                   |
-| ---------------- | -------- | -------------------------------------------------------------------------------------- |
-| `denied`         | error    | The policy permits a role an action PermDock never allows that role                    |
-| `unknown-action` | error    | The action is not a permission of the catalog, often after a rename                    |
-| `unknown-role`   | error    | The policy names a role the PermDock policy does not declare                           |
-| `approval`       | warning  | PermDock asks for an [approval](/docs/adapters/approvals) first, and Cedar does not    |
-| `unconditional`  | warning  | PermDock allows some rows, and the Cedar policy has no condition                       |
-| `unresolved`     | warning  | The policy names one user or a group, and PermDock denies some roles the user may have |
+| Reason           | Severity | When                                                                                      |
+| ---------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `denied`         | error    | The policy permits a role, or a principal without one, an action PermDock never allows it |
+| `unknown-action` | error    | The action is not a permission of the catalog, often after a rename                       |
+| `unknown-role`   | error    | The policy names a role the PermDock policy does not declare                              |
+| `approval`       | warning  | PermDock asks for an [approval](/docs/adapters/approvals) first, and Cedar does not       |
+| `unconditional`  | warning  | PermDock allows some rows, and the Cedar policy has no condition                          |
+| `unresolved`     | warning  | The policy names one user or a group, and PermDock denies some roles the user may have    |
 
 How it reads a policy:
 
 - `principal in Role::"editor"` limits a policy to a role, in the scope or as a `when` test joined with `&&`. Any other condition is not evaluated, so a conditional permit counts as a permit.
+- A permit that names no role also reaches a principal without any role. PermDock must allow that principal too, for example with a grant to `authenticated()`.
 - A `forbid` removes a finding only when it has no condition and covers every resource of the type.
 - A template counts once it is linked.
 - A grant to a plan, a relation or an actor counts as a possible allow, so `denied` is certain.
@@ -65,7 +66,7 @@ A clean run says that Cedar does not permit a role more than PermDock. It does n
 | `--check`                 | none                    | off                     | `schema`: exit 1 when the file is stale; write nothing |
 | `--fail-on <severity>`    | `error`, `warning`      | `error`                 | `check`: the lowest severity that exits 1              |
 
-`--cwd`, `--config`, `--json` and `--format` are shared ([CLI](/docs/cli)). With `--json`, the `data` of `check` is `{ policies, findings }`, and each finding has `policy`, `reason`, `severity`, `permission` and `roles`.
+`--cwd`, `--config`, `--json` and `--format` are shared ([CLI](/docs/cli)). With `--json`, the `data` of `check` is `{ policies, findings }`, and each finding has `policy`, `reason`, `severity`, `permission` and `roles`. `roles` lists declared roles only; the message also names a principal without a role.
 
 ## Side effects
 

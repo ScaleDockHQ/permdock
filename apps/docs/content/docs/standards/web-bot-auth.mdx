@@ -117,6 +117,7 @@ const transport = webhookTransport(standardWebhooksSigner, {
 
 - The signature covers the method, the authority, the full target URL, its own `Signature-Agent` member and the `Content-Digest` of the body. It is good for that request alone, for 60 seconds unless you set `ttl`.
 - `agent.sign(request)` returns a signed copy for a client that does not take a `fetch`. It refuses a request that already has a `Signature-Input`.
+- **Redirects are not followed.** Without this, `fetch` would send the signature and the body on to whatever address the redirect names, and that server could replay them at yours. `agent.fetch` returns the `3xx` response, and a request from `agent.sign` does the same. Check `Location`, then call `agent.fetch` with the new URL to sign for it. A request with `redirect: "error"` keeps that setting.
 - A signature says who sent the request, not that its payload is meant for the receiver. A webhook keeps its [Standard Webhooks](/docs/standards/standard-webhooks) signature.
 - To rotate, serve the old and the new public key together, switch the signer, then remove the old one.
 

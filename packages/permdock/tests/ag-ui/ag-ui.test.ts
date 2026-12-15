@@ -146,6 +146,66 @@ describe(resumeInterrupts, () => {
     ).toStrictEqual([{ interruptId: "apr_1", status: "abandoned" }]);
   });
 
+  describe("when the user says no to an approved request", () => {
+    const no = { ...yes, payload: { approved: false } };
+    const byCfo = {
+      status: "approved",
+      by: { principal: { id: "u_cfo", roles: [] }, context: {} },
+    } as const;
+    const refused = [
+      { interruptId: "apr_1", status: "refused", cause: "approval-rejected" },
+    ];
+
+    it.each([
+      ["a plain no", [no]],
+      [
+        "a no with an oversized note",
+        [{ ...yes, payload: { approved: false, note: "x".repeat(2001) } }],
+      ],
+      ["a yes and then a no", [yes, no]],
+      ["a no and then a yes", [no, yes]],
+      ["a yes and a cancellation", [yes, { ...no, status: "cancelled" }]],
+      [
+        "a no after a hundred other entries",
+        [
+          ...Array.from({ length: 100 }, (_, index) => ({
+            ...yes,
+            interruptId: `apr_x${String(index)}`,
+          })),
+          no,
+        ],
+      ],
+    ])("refuses after %s", async (_name, resume) => {
+      const store = stored(request(needsCfo));
+      await store.resolve("pd1.token", byCfo);
+      expect(
+        await answer(store, resume, { interruptIds: ["apr_1"] }),
+      ).toStrictEqual(refused);
+    });
+
+    it("refuses when the approval lands between the read and the resolve", async () => {
+      for (const overrides of [{}, needsCfo]) {
+        const store = stored(request(overrides));
+        const racing: ApprovalStore = {
+          ...store,
+          // The first read of a round still says pending.
+          getById: async (id) => {
+            const before = (await store.getById?.(id)) ?? null;
+            await store.resolve("pd1.token", {
+              ...byCfo,
+              ...(overrides === needsCfo ? {} : { by: ada }),
+            });
+            return before;
+          },
+        };
+        expect(await answer(racing, [no])).toStrictEqual(refused);
+        expect(await store.get("pd1.token")).toMatchObject({
+          status: "approved",
+        });
+      }
+    });
+  });
+
   it("hands back the token once another person approved", async () => {
     const store = stored(request(needsCfo));
     await store.resolve("pd1.token", {

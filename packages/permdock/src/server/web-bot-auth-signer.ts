@@ -35,9 +35,16 @@ export type WebBotAuthSignerOptions = {
 export type WebBotAuthSigner = {
   /** The public key set to serve at `agent`. */
   readonly jwks: { readonly keys: readonly WebBotAuthJwk[] };
-  /** A copy of `request` with the signature fields. */
+  /**
+   * A copy of `request` with the signature fields. The copy does not follow
+   * redirects: a signature is for one target, and a redirect would hand it and
+   * the body to another one.
+   */
   readonly sign: (request: Request) => Promise<Request>;
-  /** `fetch` that signs each request; pass it where an API takes a `fetch`. */
+  /**
+   * `fetch` that signs each request; pass it where an API takes a `fetch`. It
+   * returns a redirect response instead of following it.
+   */
   readonly fetch: typeof fetch;
 };
 
@@ -100,7 +107,9 @@ export function webBotAuthSigner(
       throw new TypeError("PermDock: the request already has a signature");
     }
     const { alg, sign: signBytes } = await signing;
-    const signed = request.clone();
+    const signed = new Request(request.clone(), {
+      redirect: request.redirect === "error" ? "error" : "manual",
+    });
     const digest = await contentDigest(signed);
     const components = [
       `"@method"`,

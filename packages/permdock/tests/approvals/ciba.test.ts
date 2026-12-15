@@ -15,7 +15,7 @@ import {
   resolveCibaApproval,
 } from "../../src/approvals/index.ts";
 import { user } from "../../src/core/approvers.ts";
-import { joseTokenVerifier } from "../../src/jwt/index.ts";
+import { joseTokenVerifier, memoryReplayStore } from "../../src/jwt/index.ts";
 
 const OP = "https://login.example.com";
 const CLIENT = "backoffice";
@@ -178,6 +178,66 @@ describe(resolveCibaApproval, () => {
     await expect(
       confirm({ id_token: await idToken({ [AUTH_REQ_ID_CLAIM]: "other" }) }),
     ).rejects.toMatchObject(unauthenticated);
+  });
+
+  describe("with a replay store", () => {
+    const other = { id: "apr_two", token: "pd1.two" };
+    const eligible = { approvers: { by: user("u_cfo") } };
+
+    it.each(["poll", "ping"] as const)(
+      "approves one request per ID token in %s mode",
+      async (delivery) => {
+        const options = { delivery, replay: memoryReplayStore() };
+        const id_token = await idToken();
+        await expect(confirm({ id_token }, options)).resolves.toMatchObject({
+          status: "approved",
+        });
+        await expect(
+          confirm({ id_token }, options, request({ ...other, ...eligible })),
+        ).rejects.toMatchObject(unauthenticated);
+        await expect(
+          confirm({ id_token: await idToken({ jti: "2" }) }, options),
+        ).resolves.toMatchObject({ status: "approved" });
+      },
+    );
+
+    it("knows the token by what was signed, not by its signature", async () => {
+      const replay = memoryReplayStore();
+      const trusting: CibaApprovalOptions["verifier"] = {
+        verify: () =>
+          Promise.resolve({
+            ok: true,
+            header: { alg: "ES256" },
+            claims: {
+              iss: OP,
+              aud: CLIENT,
+              sub: "u_cfo",
+              iat: NOW,
+              exp: NOW + 300,
+            },
+          }),
+      };
+      const options = { replay, verifier: trusting };
+      await confirm({ id_token: "h.p.one" }, options);
+      await expect(
+        confirm({ id_token: "h.p.two" }, options, request(other)),
+      ).rejects.toMatchObject(unauthenticated);
+    });
+
+    it("keeps the token usable when somebody else's request refuses it", async () => {
+      const options = { replay: memoryReplayStore() };
+      const id_token = await idToken();
+      await expect(
+        confirm(
+          { id_token },
+          options,
+          request({ ...other, approvers: { by: user("u_ceo") } }),
+        ),
+      ).rejects.toMatchObject({ code: "approver-not-eligible" });
+      await expect(confirm({ id_token }, options)).resolves.toMatchObject({
+        status: "approved",
+      });
+    });
   });
 
   it("approves as the person who confirmed", async () => {

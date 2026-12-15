@@ -111,7 +111,7 @@ Send the prompt with `approvalPrompt` and `permdock/delivery`: `approvalEmail` f
 
 ## Payment evidence
 
-For an agent that pays, record what the payer signed: `paymentEvidence({ protocol: "ap2", mandate }, { amount, currency, payee, reference })` from `permdock/approvals`, then pass `evidence: [checked.evidence]` to `requestApproval` or `resumeDecision`. It reads AP2 v0.2 payment mandates, ACP allowances and x402 v2 payments. Verify the signature first, take the terms from your own order row, and never treat a match as an approval: the grant and its approver still apply.
+For an agent that pays, record what the payer signed: `paymentEvidence({ protocol: "ap2", mandate }, { amount, currency, payee, reference })` from `permdock/approvals`, then pass `evidence: [checked.evidence]` to `requestApproval` or `resumeDecision`. It reads AP2 v0.2 payment mandates, ACP allowances and x402 v2 payments. Verify the signature first, take the terms from your own order row, show the approver `unsignedTerms` when the evidence has it (an x402 payment whose terms could not be compared with the signature), and never treat a match as an approval: the grant and its approver still apply.
 
 ## Operation fingerprints
 

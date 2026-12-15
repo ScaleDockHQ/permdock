@@ -6,6 +6,7 @@ import { cedarRules } from "../../src/cli/cedar/policies.ts";
 import { cedarSchema } from "../../src/cli/cedar/schema.ts";
 import {
   allow,
+  authenticated,
   definePermissions,
   definePolicy,
   deny,
@@ -105,6 +106,46 @@ describe(cedarFindings, () => {
     expect(find({ p0: permit({ action: act("post.publish") }) })).toStrictEqual(
       ["denied post.publish admin+member+guest"],
     );
+  });
+
+  it("reports a permit to everybody when only holders of a role are allowed", () => {
+    const only = definePermissions({
+      post: resource({ id: "id", actions: ["delete"] }),
+    });
+    const open = cedarRules({ staticPolicies: { p0: permit({}) } }, "");
+    const user = cedarRules(
+      {
+        staticPolicies: {
+          p0: permit({
+            principal: { op: "==", entity: { type: "User", id: "u1" } },
+          }),
+        },
+      },
+      "",
+    );
+    for (const roles of [[], [role("admin", [allow(only.post.delete)])]]) {
+      const checked = definePolicy(only, {
+        roles,
+        subject: (person: { readonly id: string }) => person,
+      });
+      expect(cedarFindings(checked, open)).toMatchObject([
+        {
+          reason: "denied",
+          severity: "error",
+          roles: [],
+          message: expect.stringContaining("a principal without a role"),
+        },
+      ]);
+      expect(cedarFindings(checked, user)).toMatchObject([
+        { reason: roles.length === 0 ? "denied" : "unresolved" },
+      ]);
+    }
+    const everyone = definePolicy(only, {
+      roles: [],
+      grants: [allow(only.post.delete, { to: authenticated() })],
+      subject: (person: { readonly id: string }) => person,
+    });
+    expect(cedarFindings(everyone, open)).toStrictEqual([]);
   });
 
   it("reports a permit for a role an unconditional deny stops", () => {

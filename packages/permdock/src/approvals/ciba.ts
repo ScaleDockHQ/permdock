@@ -2,14 +2,16 @@ import type { JwtClaims, TokenVerifier } from "../core/interfaces.ts";
 import type { Subject } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
 import type { IdTokenClaims, VerifyIdTokenResult } from "../jwt/id-token.ts";
+import type { ReplayStore } from "../ssf/types.ts";
 import type { ActingApproverOptions } from "./acting.ts";
 import type { ApprovalRequest, ApprovalStore } from "./types.ts";
 
 import { DEFAULT_CLOCK_TOLERANCE_SECONDS } from "../core/clock-tolerance.ts";
 import { compact } from "../core/compact.ts";
-import { bytesToBase64Url } from "../core/sha256.ts";
+import { bytesToBase64Url, sha256Digest } from "../core/sha256.ts";
 import { dateAt } from "../core/time.ts";
 import { checkIdToken } from "../jwt/id-token-check.ts";
+import { claimOnce } from "../ssf/replay.ts";
 import { actingApprover, actingVerdict } from "./acting.ts";
 import { ApprovalError } from "./errors.ts";
 
@@ -87,6 +89,12 @@ export type CibaApprovalOptions = ActingApproverOptions & {
   /** Accepted `acr` values; another or a missing one refuses. */
   readonly acr?: readonly string[];
   readonly requireDistinctApprover?: boolean;
+  /**
+   * Makes each ID token approve one request. Set it in `poll` and `ping` mode:
+   * there the token need not name its `auth_req_id`, so nothing else tells it
+   * from the token of another prompt. Share the store between processes.
+   */
+  readonly replay?: ReplayStore;
   readonly clockTolerance?: number;
 };
 
@@ -198,8 +206,8 @@ function pollViolation(
  * Approves a request with the ID token of a CIBA Core 1.0 authentication. The
  * token proves who confirmed and when; whether that person may approve is
  * decided as in `approvalsHandler`. A token issued before the approval request
- * is refused, so an earlier sign-in never counts as a confirmation. Throws an
- * `ApprovalError`.
+ * is refused, so an earlier sign-in never counts as a confirmation, and with
+ * `replay` a token approves one request. Throws an `ApprovalError`.
  */
 export async function resolveCibaApproval(
   store: ApprovalStore,
@@ -255,6 +263,20 @@ export async function resolveCibaApproval(
     options.requireDistinctApprover === true,
     options,
   );
+  // Last, so a refusal does not use the token up. The signature is left out of
+  // the key: an ECDSA signature has a second valid form.
+  const signed = idToken.slice(0, idToken.lastIndexOf("."));
+  if (
+    options.replay !== undefined &&
+    (claims.exp === undefined ||
+      !(await claimOnce(
+        options.replay,
+        `ciba:${sha256Digest(signed)}`,
+        claims.exp + tolerance,
+      )))
+  ) {
+    throw refuse("the ID token was already used, or never expires");
+  }
   return store.resolve(
     request.token,
     actingVerdict(acting, { status: "approved", by, note: confirmation.note }),

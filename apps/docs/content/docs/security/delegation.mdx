@@ -253,7 +253,7 @@ await fetch(tokenEndpoint, {
 
 `carrier` picks between `scope` and `authorization_details`. The two are never sent together for one request: PermDock reads them as a union, so a scope next to a detail for one invoice would cover every invoice. A GNAP client puts `access` in the `access_token` member of its signed grant request.
 
-The builder throws for an empty list, because a request without a scope gets the server's default, for an `interactiveOnly` permission, and for a resource id on a collection action. It does not authenticate your client, send the request or mint a token. The issued token still goes through `subjectFromJwt` or `subjectFromIntrospection`, and the authorization server may grant less than you asked for.
+The builder throws for an empty list, because a request without a scope gets the server's default, for an `interactiveOnly` permission, and for a resource id on a collection action. A need written as `{ permission, id }` throws when `id` is missing, empty or not a string, so a lost id never becomes a request for every row. It does not authenticate your client, send the request or mint a token. The issued token still goes through `subjectFromJwt` or `subjectFromIntrospection`, and the authorization server may grant less than you asked for.
 
 ## RAR metadata and error remediation
 

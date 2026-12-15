@@ -26,6 +26,12 @@ export type PaymentEvidence = {
   /** The checkout hash, the checkout session id or the paid resource's URL. */
   readonly reference?: string;
   readonly expiresAt?: string;
+  /**
+   * The terms are what the payload says it accepted, and PermDock could not
+   * compare them with what the payer signed. x402 only: a network other than
+   * `eip155`, and an ERC-7710 delegation.
+   */
+  readonly unsignedTerms?: true;
   readonly checkedAt: string;
 };
 
@@ -80,6 +86,7 @@ type Read = {
   readonly network?: string;
   readonly reference?: string;
   readonly expiresAt?: number;
+  readonly unsignedTerms?: true;
   readonly digestOf: unknown;
 };
 
@@ -182,7 +189,76 @@ function readAcp(
   };
 }
 
-/** An x402 v2 `PaymentPayload`, read from the requirements it accepted. */
+/** EVM addresses are hex, with an optional checksum in the letter case. */
+const sameAddress = (signed: unknown, accepted: string): boolean =>
+  typeof signed === "string" && signed.toLowerCase() === accepted.toLowerCase();
+
+/**
+ * Holds the `accepted` terms of an x402 payment on `eip155` to what the payer
+ * signed: an EIP-3009 authorization (`exact` only) or a Permit2 one. Returns
+ * the instant the authorization ends.
+ */
+function signedEvmTerms(
+  accepted: {
+    readonly scheme: "exact" | "upto";
+    readonly amount: bigint;
+    readonly asset: string;
+    readonly payTo: string;
+  },
+  payload: Readonly<Record<string, unknown>>,
+): number | "unsigned" | PaymentEvidenceRefusal {
+  const eip3009 = payload["authorization"];
+  const permit2 = payload["permit2Authorization"];
+  const exact = accepted.scheme === "exact";
+  if (eip3009 === undefined && permit2 === undefined) {
+    return exact && text(payload["permissionContext"]) !== undefined
+      ? "unsigned"
+      : "malformed";
+  }
+  if (eip3009 !== undefined && (permit2 !== undefined || !exact)) {
+    return "malformed";
+  }
+  const signed = eip3009 ?? permit2;
+  if (!isRecord(signed)) {
+    return "malformed";
+  }
+  const { permitted, witness } = signed;
+  const permit = isRecord(permitted) ? permitted : {};
+  const ends = wholeAmount(
+    text(permit2 === undefined ? signed["validBefore"] : signed["deadline"]),
+  );
+  const value = wholeAmount(
+    text(permit2 === undefined ? signed["value"] : permit["amount"]),
+  );
+  if (
+    ends === undefined ||
+    ends > BigInt(MAX_EPOCH_SECONDS) ||
+    value === undefined
+  ) {
+    return "malformed";
+  }
+  if (permit2 !== undefined && !sameAddress(permit["token"], accepted.asset)) {
+    return "currency-mismatch";
+  }
+  if (value !== accepted.amount) {
+    return "amount-not-covered";
+  }
+  const to =
+    permit2 === undefined
+      ? signed["to"]
+      : isRecord(witness)
+        ? witness["to"]
+        : undefined;
+  return sameAddress(to, accepted.payTo)
+    ? Number(ends) * 1000
+    : "payee-mismatch";
+}
+
+/**
+ * An x402 v2 `PaymentPayload`. Its `accepted` requirements are a copy the payer
+ * did not sign, so they are held to the signed authorization where there is one
+ * to read.
+ */
 function readX402(payment: unknown): Read | PaymentEvidenceRefusal {
   if (!isRecord(payment)) {
     return "malformed";
@@ -190,8 +266,8 @@ function readX402(payment: unknown): Read | PaymentEvidenceRefusal {
   if (payment["x402Version"] !== 2) {
     return "unsupported";
   }
-  const { accepted, resource } = payment;
-  if (!isRecord(accepted) || !isRecord(payment["payload"])) {
+  const { accepted, payload, resource } = payment;
+  if (!isRecord(accepted) || !isRecord(payload)) {
     return "malformed";
   }
   const scheme = accepted["scheme"];
@@ -210,6 +286,12 @@ function readX402(payment: unknown): Read | PaymentEvidenceRefusal {
   ) {
     return "malformed";
   }
+  const signed = network.startsWith("eip155:")
+    ? signedEvmTerms({ scheme, amount, asset: currency, payTo: payee }, payload)
+    : "unsigned";
+  if (typeof signed === "string" && signed !== "unsigned") {
+    return signed;
+  }
   return compact<Read>({
     amount,
     ceiling: scheme === "upto",
@@ -217,6 +299,8 @@ function readX402(payment: unknown): Read | PaymentEvidenceRefusal {
     payee,
     network,
     reference: isRecord(resource) ? text(resource["url"]) : undefined,
+    expiresAt: signed === "unsigned" ? undefined : signed,
+    unsignedTerms: signed === "unsigned" ? true : undefined,
     digestOf: payment,
   });
 }
@@ -298,6 +382,7 @@ export function paymentEvidence(
         reference: found.reference,
         expiresAt:
           found.expiresAt === undefined ? undefined : isoAt(found.expiresAt),
+        unsignedTerms: found.unsignedTerms,
         checkedAt: now.toISOString(),
       }),
     ),

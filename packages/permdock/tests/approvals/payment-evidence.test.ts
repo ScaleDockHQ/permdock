@@ -64,13 +64,41 @@ const accepted = {
   payTo: "0x209693Bc6afc0C5328bA36FaF03C514EF312287C",
   maxTimeoutSeconds: 60,
 };
+const authorization = {
+  from: "0x857b06519E91e3A54538791bDbb0E22373e36b66",
+  to: accepted.payTo.toLowerCase(),
+  value: accepted.amount,
+  validAfter: "0",
+  validBefore: String(at(60)),
+  nonce: "0x01",
+};
+const permit2 = {
+  from: authorization.from,
+  permitted: { token: accepted.asset, amount: accepted.amount },
+  spender: "0x402085c248EeA27D92E8b30b2C58ed07f9E20001",
+  deadline: String(at(60)),
+  nonce: "1",
+  witness: { to: accepted.payTo, validAfter: "0" },
+};
+const signed = (over: object): object => ({
+  payload: {
+    signature: "0xsecret",
+    authorization: { ...authorization, ...over },
+  },
+});
+const permitted = (over: object): object => ({
+  payload: {
+    signature: "0xsecret",
+    permit2Authorization: { ...permit2, ...over },
+  },
+});
 const x402 = (over: object = {}, outer: object = {}): VerifiedPayment => ({
   protocol: "x402",
   payment: {
     x402Version: 2,
     resource: { url: "https://api.example.com/report" },
     accepted: { ...accepted, ...over },
-    payload: { signature: "0xsecret" },
+    payload: { signature: "0xsecret", authorization },
     ...outer,
   },
 });
@@ -198,6 +226,93 @@ describe(paymentEvidence, () => {
       { ...call, amount: "9999" },
       "amount-not-covered",
     ],
+    [
+      "an authorization to another address",
+      x402({}, signed({ to: "0xATTACKER" })),
+      call,
+      "payee-mismatch",
+    ],
+    [
+      "an authorization of another value",
+      x402({}, signed({ value: "1" })),
+      call,
+      "amount-not-covered",
+    ],
+    [
+      "an authorization that ended",
+      x402({}, signed({ validBefore: String(at(0)) })),
+      call,
+      "expired",
+    ],
+    [
+      "an authorization without an end",
+      x402({}, signed({ validBefore: undefined })),
+      call,
+      "malformed",
+    ],
+    [
+      "an authorization beyond a date",
+      x402({}, signed({ validBefore: "9".repeat(60) })),
+      call,
+      "malformed",
+    ],
+    [
+      "a permit for another address",
+      x402({}, permitted({ witness: { to: "0xATTACKER" } })),
+      call,
+      "payee-mismatch",
+    ],
+    [
+      "a permit without a witness",
+      x402({}, permitted({ witness: undefined })),
+      call,
+      "payee-mismatch",
+    ],
+    [
+      "a permit for another token",
+      x402({}, permitted({ permitted: { token: "0xOTHER", amount: "10000" } })),
+      call,
+      "currency-mismatch",
+    ],
+    [
+      "a permit with another ceiling",
+      x402(
+        { scheme: "upto" },
+        permitted({ permitted: { token: accepted.asset, amount: "5" } }),
+      ),
+      { ...call, amount: 1 },
+      "amount-not-covered",
+    ],
+    [
+      "a permit that ended",
+      x402({ scheme: "upto" }, permitted({ deadline: String(at(-1)) })),
+      { ...call, amount: 1 },
+      "expired",
+    ],
+    [
+      "an upto payment with an exact authorization",
+      x402({ scheme: "upto" }),
+      { ...call, amount: 1 },
+      "malformed",
+    ],
+    [
+      "two authorizations",
+      x402({}, { payload: { authorization, permit2Authorization: permit2 } }),
+      call,
+      "malformed",
+    ],
+    [
+      "an EVM payload with nothing signed",
+      x402({}, { payload: { signature: "0xsecret" } }),
+      call,
+      "malformed",
+    ],
+    [
+      "an authorization that is no object",
+      x402({}, { payload: { authorization: "0x" } }),
+      call,
+      "malformed",
+    ],
   ])("refuses %s", (_name, payment, terms, reason) => {
     expect(paymentEvidence(payment, terms, { now })).toStrictEqual({
       ok: false,
@@ -227,11 +342,38 @@ describe(paymentEvidence, () => {
     });
     expect(
       paymentEvidence(
-        x402({ scheme: "upto" }),
+        x402({ scheme: "upto" }, permitted({})),
         { ...call, amount: 1 },
         { now },
       ),
     ).toMatchObject({ ok: true, evidence: { network: "eip155:8453" } });
+  });
+
+  it("takes the expiry of an x402 payment from what the payer signed", () => {
+    for (const outer of [{}, permitted({})]) {
+      const result = paymentEvidence(x402({}, outer), call, { now });
+      expect(result).toMatchObject({
+        ok: true,
+        evidence: { expiresAt: "2026-12-15T12:01:00.000Z" },
+      });
+      expect(result).not.toHaveProperty("evidence.unsignedTerms");
+    }
+  });
+
+  it("says when it could not compare x402 terms with a signature", () => {
+    const network = "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp";
+    for (const [payment, terms] of [
+      [
+        x402({ network }, { payload: { transaction: "AQ" } }),
+        { ...call, network },
+      ],
+      [x402({}, { payload: { permissionContext: "0x01" } }), call],
+    ] as const) {
+      expect(paymentEvidence(payment, terms, { now })).toMatchObject({
+        ok: true,
+        evidence: { unsignedTerms: true },
+      });
+    }
   });
 
   it("keeps no credential in the evidence", () => {

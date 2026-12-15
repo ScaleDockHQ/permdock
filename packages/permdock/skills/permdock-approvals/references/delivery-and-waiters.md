@@ -89,7 +89,7 @@ await delivery.deliver(
 
 ### CIBA
 
-To ask someone on their own device through an OpenID Provider, spread `cibaAuthenticationRequest(request)` into the provider client's request and pass the tokens it returns to `resolveCibaApproval(store, { token, authReqId, tokens }, { verifier, issuer, clientId, delivery, subject, permdockFor })` from `permdock/approvals` ([approval through CIBA](https://permdock.com/docs/adapters/approvals#approval-through-ciba)). It checks the ID token and then the same eligibility rules as `approvalsHandler`. Pass only the token endpoint's own response (`poll`, `ping`) or an authenticated push callback, never an ID token from a browser.
+To ask someone on their own device through an OpenID Provider, spread `cibaAuthenticationRequest(request)` into the provider client's request and pass the tokens it returns to `resolveCibaApproval(store, { token, authReqId, tokens }, { verifier, issuer, clientId, delivery, subject, permdockFor })` from `permdock/approvals` ([approval through CIBA](https://permdock.com/docs/adapters/approvals#approval-through-ciba)). It checks the ID token and then the same eligibility rules as `approvalsHandler`. Pass only the token endpoint's own response (`poll`, `ping`) or an authenticated push callback, never an ID token from a browser. In poll and ping mode also pass `replay`, a shared `ReplayStore`, so one ID token cannot approve two requests.
 
 ### Chat
 

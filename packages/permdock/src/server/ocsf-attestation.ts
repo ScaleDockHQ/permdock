@@ -102,11 +102,20 @@ export type OcsfAttestor = {
 };
 
 /**
- * The text an attestation covers: the event in RFC 8785 form, without the
+ * What an attestation covers, signed in RFC 8785 form: the event without the
  * attestation's own fingerprint and signatures.
  */
-function attestedText(event: object, covered: object): string {
-  return canonicalJson({ ...event, attestation_list: [covered] });
+function attestedContent(event: object, covered: object): object {
+  return { ...event, attestation_list: [covered] };
+}
+
+/** RFC 8785 text, or `undefined` for a value nested too deeply to write. */
+function canonicalOf(value: unknown): string | undefined {
+  try {
+    return canonicalJson(value);
+  } catch {
+    return undefined;
+  }
 }
 
 function fingerprintOf(text: string): OcsfFingerprint {
@@ -162,7 +171,7 @@ export function ocsfAttestor(options: OcsfAttestorOptions): OcsfAttestor {
       chain_uid: chain,
       ...(head === undefined ? {} : { prev_event: head }),
     };
-    const text = attestedText(content, covered);
+    const text = canonicalJson(attestedContent(content, covered));
     const fingerprint = fingerprintOf(text);
     const value = encodeBase64(await sign(new TextEncoder().encode(text)));
     head = Object.freeze({ uid, type_uid: event.type_uid, fingerprint });
@@ -283,14 +292,17 @@ async function verifyLink(
     return "wrong-chain";
   }
   if (
-    canonicalJson(covered["prev_event"] ?? null) !==
+    canonicalOf(covered["prev_event"] ?? null) !==
     canonicalJson(previous ?? null)
   ) {
     return "broken-link";
   }
-  const text = attestedText(event, covered);
+  const text = canonicalOf(attestedContent(event, covered));
+  if (text === undefined) {
+    return "altered";
+  }
   const expected = fingerprintOf(text);
-  if (canonicalJson(fingerprint ?? null) !== canonicalJson(expected)) {
+  if (canonicalOf(fingerprint ?? null) !== canonicalJson(expected)) {
     return "altered";
   }
   const signature: unknown =

@@ -12,6 +12,7 @@ AP2 v0.2, the Agentic Commerce Protocol (2026-04-17) and x402 v2 each let a paye
 - `ApprovalRequest.evidence` is an optional list of `PaymentEvidence` on the v1 wire format. No decision, eligibility check or store reads it.
 - `paymentEvidence(payment, terms)` compares an authority the app already verified with the app's own order, and answers with a typed reason when they differ.
 - The evidence holds the terms and a digest. It never holds the mandate, the token or the payload, because an x402 payload and an ACP token can be spent by whoever reads the approval.
+- The `accepted` part of an x402 payload is unsigned. On `eip155` it must equal the signed EIP-3009 or Permit2 authorization, which also gives the expiry. Where the signed part is opaque, the evidence says `unsignedTerms`.
 - PermDock verifies no signature here. AP2 has its own chain of open and closed mandates, ACP tokens live at the payment provider, and x402 payloads are checked by a facilitator. Authentication stays upstream.
 
 ## Consequences
