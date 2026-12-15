@@ -1,3 +1,4 @@
+import type { ApprovalErrorCode } from "../approvals/errors.ts";
 import type {
   ApprovalListQuery,
   ApprovalPage,
@@ -17,6 +18,7 @@ import type { PermissionTree } from "../core/permission-types.ts";
 import type { ApprovalOption } from "../core/policy-types.ts";
 
 import { ApprovalError } from "../approvals/errors.ts";
+import { pageApprovals } from "../approvals/page.ts";
 import { parseApprovalRequest } from "../approvals/parse-request.ts";
 import { applyApprovalVerdict } from "../approvals/store.ts";
 import { decisionTenant } from "../core/approval-state.ts";
@@ -110,6 +112,7 @@ export type BlockApprovalsClient<I extends BlockInstant> = {
     readonly status?: BlockStatus | null;
     readonly pageSize?: number;
     readonly before?: I;
+    readonly beforeId?: string;
     readonly tenantless?: boolean;
   }) => BlockResult<readonly BlockApprovalRecord<I>[]>;
   readonly consume: (args: {
@@ -201,6 +204,41 @@ async function unwrap<T>(result: BlockResult<T>, call: string): Promise<T> {
   return awaited.data;
 }
 
+/** The `hint` codes the block's decide functions raise, as `ApprovalError`s. */
+const DECISION_HINTS: ReadonlyMap<
+  string,
+  readonly [ApprovalErrorCode, string]
+> = new Map([
+  [
+    "ACTOR_APPROVAL_FORBIDDEN",
+    [
+      "approver-not-eligible",
+      "an agent or a client acting for a user cannot approve",
+    ],
+  ],
+  [
+    "APPROVAL_FORBIDDEN",
+    ["approver-not-eligible", "approver is not eligible for this request"],
+  ],
+  [
+    "APPROVAL_STEP_UP_REQUIRED",
+    ["approver-unauthenticated", "approver must sign in again to decide"],
+  ],
+  ["APPROVAL_CLOSED", ["approval-not-pending", "approval is not pending"]],
+  ["APPROVAL_EXPIRED", ["approval-expired", "approval has expired"]],
+  ["APPROVAL_NOT_FOUND", ["approval-not-found", "approval was not found"]],
+]);
+
+/** The `ApprovalError` of a refused approve or reject; any other error as is. */
+function decisionError(error: unknown): unknown {
+  const cause: unknown = error instanceof Error ? error.cause : undefined;
+  const hint = isRecord(cause) ? cause["hint"] : undefined;
+  const known = typeof hint === "string" ? DECISION_HINTS.get(hint) : undefined;
+  return known === undefined
+    ? error
+    : new ApprovalError(known[0], known[1], { cause });
+}
+
 /** Every block record carrying a PermDock request, newest first, capped. */
 async function scan<I extends BlockInstant>(
   approvals: BlockApprovalsClient<I>,
@@ -219,14 +257,16 @@ async function scan<I extends BlockInstant>(
     readonly record: BlockApprovalRecord<I>;
     readonly request: ApprovalRequest;
   }[] = [];
-  let before: I | undefined;
+  let last: BlockApprovalRecord<I> | undefined;
   for (let scanned = 0; scanned < MAX_SCANNED; scanned += PAGE) {
     // oxlint-disable-next-line no-await-in-loop -- each page starts before the last record of the previous one
     const page = await unwrap(
       approvals.list({
         status: null,
         pageSize: PAGE,
-        ...(before === undefined ? {} : { before }),
+        ...(last === undefined
+          ? {}
+          : { before: last.createdAt, beforeId: last.id }),
         ...(tenantless ? { tenantless } : {}),
       }),
       "list",
@@ -241,11 +281,10 @@ async function scan<I extends BlockInstant>(
         }
       }
     }
-    const last = page.at(-1);
-    if (page.length < PAGE || last === undefined) {
+    last = page.at(-1);
+    if (page.length < PAGE) {
       break;
     }
-    before = last.createdAt;
   }
   return out;
 }
@@ -290,8 +329,10 @@ type Pair<I extends BlockInstant> = {
  * checks the verdict against the PermDock request, then calls the block's
  * `approve` or `reject` with `decidedBy` set to the approver, so a service-role
  * client records the user who decided; without `approve` and `reject` on the
- * client it throws. `expire` answers 0, since the block expires requests
- * itself.
+ * client it throws. A decision the block refuses is the `ApprovalError` a
+ * built-in store throws for it. `list` pages by position, so a request filed or
+ * decided between two pages moves no other. `expire` answers 0, since the block
+ * expires requests itself.
  */
 export function blockApprovalStore<I extends BlockInstant>(
   approvals: BlockApprovalsClient<I>,
@@ -368,7 +409,9 @@ export function blockApprovalStore<I extends BlockInstant>(
           }),
         ),
         verdict.status === "approved" ? "approve" : "reject",
-      );
+      ).catch((error: unknown) => {
+        throw decisionError(error);
+      });
       const next = requestOf(decided);
       if (next === null) {
         throw new ApprovalError("approval-not-found", "approval was not found");
@@ -376,20 +419,13 @@ export function blockApprovalStore<I extends BlockInstant>(
       return next;
     },
     async list(query: ApprovalListQuery): Promise<ApprovalPage> {
-      const limit = Math.min(Math.max(query.limit ?? 50, 1), 200);
-      const offset = query.cursor === undefined ? 0 : Number(query.cursor);
-      if (!Number.isSafeInteger(offset) || offset < 0) {
-        return { items: [] };
-      }
-      const all = (await scanAll(() => false))
-        .map(({ request }) => request)
-        .filter((request) => matchesQuery(request, query))
-        .toReversed()
-        .toSorted((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
-      const items = all.slice(offset, offset + limit);
-      return offset + limit < all.length
-        ? { items, next: String(offset + limit) }
-        : { items };
+      const all = await scanAll(() => false);
+      return pageApprovals(
+        all
+          .map(({ request }) => request)
+          .filter((request) => matchesQuery(request, query)),
+        query,
+      );
     },
     expire(): number {
       return 0;

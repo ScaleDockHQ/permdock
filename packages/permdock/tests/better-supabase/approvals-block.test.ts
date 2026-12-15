@@ -262,10 +262,19 @@ describe(blockApprovalStore, () => {
     const page = await store.list({ limit: 1 });
     expect(page.items.map((item) => item.id)).toStrictEqual([first.id]);
     expect(page.items[0]?.status).toBe("rejected");
-    expect(page.next).toBe("1");
+    const [filed] = block.records;
+    if (filed !== undefined) {
+      // A decision between two pages does not shift the next one.
+      block.decide(filed.id, "approved");
+    }
+    const rest = await store.list({ limit: 1, cursor: page.next ?? "" });
+    expect(rest.items).toHaveLength(1);
+    expect(rest.items[0]?.id).not.toBe(first.id);
+    expect(rest.next).toBeUndefined();
+    expect(await store.list({ cursor: "1" })).toStrictEqual({ items: [] });
     expect(
       (await store.list({ status: "pending" })).items.map((item) => item.id),
-    ).toHaveLength(1);
+    ).toHaveLength(0);
   });
 
   it("decides through the block's approve and reject as the approver", async () => {
@@ -306,6 +315,68 @@ describe(blockApprovalStore, () => {
     await expect(
       stripped.resolve(third.token, { status: "approved", by: bob }),
     ).rejects.toThrow("approval was not found");
+  });
+
+  it.each([
+    ["ACTOR_APPROVAL_FORBIDDEN", "approver-not-eligible"],
+    ["APPROVAL_FORBIDDEN", "approver-not-eligible"],
+    ["APPROVAL_STEP_UP_REQUIRED", "approver-unauthenticated"],
+    ["APPROVAL_CLOSED", "approval-not-pending"],
+    ["APPROVAL_EXPIRED", "approval-expired"],
+    ["APPROVAL_NOT_FOUND", "approval-not-found"],
+  ])("reports the block's %s as %s", async (hint, code) => {
+    const error = { kind: "forbidden", hint };
+    const store = blockApprovalStore({
+      ...fakeBlock(),
+      approve: () => Promise.resolve({ ok: false as const, error }),
+    });
+    const request = await openRequest(store);
+    await expect(
+      store.resolve(request.token, { status: "approved", by: bob }),
+    ).rejects.toMatchObject({ name: "ApprovalError", code, cause: error });
+  });
+
+  it("keeps an error it does not know", async () => {
+    const error = { kind: "network" };
+    const store = blockApprovalStore({
+      ...fakeBlock(),
+      approve: () => Promise.resolve({ ok: false as const, error }),
+    });
+    const request = await openRequest(store);
+    await expect(
+      store.resolve(request.token, { status: "approved", by: bob }),
+    ).rejects.toMatchObject({
+      name: "Error",
+      message: "PermDock: the approvals block's approve failed",
+      cause: error,
+    });
+  });
+
+  it("names the last record of a page by time and id", async () => {
+    const block = fakeBlock();
+    const asked: unknown[] = [];
+    const at = instant("2026-10-28T09:00:00.000Z");
+    const store = blockApprovalStore({
+      ...block,
+      list: (options = {}) => {
+        asked.push([options.before, options.beforeId]);
+        return ok(
+          options.beforeId === undefined
+            ? Array.from({ length: 100 }, (_, index) => ({
+                id: `r${String(index)}`,
+                status: "pending" as const,
+                payload: {},
+                createdAt: at,
+              }))
+            : [],
+        );
+      },
+    });
+    expect(await store.list({})).toStrictEqual({ items: [] });
+    expect(asked).toStrictEqual([
+      [undefined, undefined],
+      [at, "r99"],
+    ]);
   });
 
   it("files a request without a tenant tenantless and reads it back", async () => {
