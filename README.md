@@ -83,7 +83,7 @@ Every entry has a page under [`apps/docs/content/docs/adapters`](./apps/docs/con
 
 - Node.js 26 or later (`.node-version` pins 26, which CI runs).
 - pnpm 12.18.0 exactly: `devEngines` fails any other version.
-- Docker, only for `pnpm test:integration`, `pnpm rls-bench`, `pnpm gen:check` and `pnpm run doctor`, which start a Postgres container.
+- Docker, only for `pnpm test:integration`, `pnpm rls-bench`, the `gen:check:database` task and `pnpm run doctor`, which start a Postgres container.
 - Bun on `PATH`, only for `pnpm test:runtimes`.
 
 ### First run
