@@ -430,7 +430,7 @@ describe("core units", () => {
       const result = await run(["rls", "verify", "--help", "--json"]);
       expect(result.code).toBe(0);
       expect(JSON.parse(result.stdout)).toMatchObject({
-        $schema: "https://permdock.com/schemas/cli-commands-v1.json",
+        $schema: "https://permdock.com/schemas/cli-commands-v2.json",
       });
     });
 

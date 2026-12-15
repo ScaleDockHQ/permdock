@@ -1,13 +1,18 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://permdock.com/schemas/cli-commands-v1.json",
-  "title": "PermDock CLI commands v1",
-  "description": "What `permdock --help --json` prints: every command with its arguments, options, examples, side effects and docs page, read from the same manifest the parser uses. `permdock <command> --help --json` prints the same document with that command only. The shape follows better-supabase's `cli-commands-v1`; `docs` and `config` are PermDock's own. Fields are only added within v1.",
+  "$id": "https://permdock.com/schemas/cli-commands-v2.json",
+  "title": "PermDock CLI commands v2",
+  "description": "What `permdock --help --json` prints: every command with its arguments, options, examples, side effects and docs page, read from the same manifest the parser uses. `permdock <command> --help --json` prints the same document with that command only. The shape follows better-supabase's `cli-commands-v2`; `config` is PermDock's own. Fields are only added within v2.",
   "type": "object",
-  "required": ["$schema", "name", "version", "options", "commands"],
+  "required": ["$schema", "result", "name", "version", "options", "commands"],
   "properties": {
     "$schema": {
-      "const": "https://permdock.com/schemas/cli-commands-v1.json"
+      "const": "https://permdock.com/schemas/cli-commands-v2.json"
+    },
+    "result": {
+      "type": "string",
+      "format": "uri",
+      "description": "The schema of the document each command prints under `--json`."
     },
     "name": {
       "const": "permdock"
@@ -156,6 +161,10 @@
         },
         "valueHint": {
           "type": "string"
+        },
+        "secret": {
+          "const": true,
+          "description": "Takes a secret: a `--*-stdin` option reads it from stdin, and no option takes one as an argument."
         }
       },
       "additionalProperties": false

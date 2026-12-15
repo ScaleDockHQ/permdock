@@ -3,6 +3,7 @@
 - Status: accepted
 - Date: 2026-11-11
 - Amends: the exit codes, missing input, envelope and consent of 0037
+- Amended by: [0111](./0111-cli-commands-v2.md) (`--help --json` prints `cli-commands-v2`, 2026-12-15)
 
 ## Context
 
