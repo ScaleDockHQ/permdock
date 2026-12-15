@@ -43,7 +43,7 @@ import { snapshotReads } from "./snapshot-reads.ts";
 import { signSnapshot } from "./snapshot-sign.ts";
 import { subjectFromSnapshot } from "./snapshot-subject.ts";
 import { parseSnapshot } from "./snapshot.ts";
-import { thrownDecision } from "./thrown-decision.ts";
+import { unreadableDecision } from "./unreadable-decision.ts";
 import { subjectInTenant } from "./where-scope.ts";
 
 function resourceRef(
@@ -143,8 +143,10 @@ function scopedInstance(
         within,
         decideOptions,
       );
-    } catch (error) {
-      return thrownDecision(error, decideOptions.explain === true);
+    } catch {
+      // A snapshot holds no schema, so nothing here is a configuration
+      // mistake: every throw is an input that cannot be read.
+      return unreadableDecision(decideOptions.explain === true);
     }
   };
 
