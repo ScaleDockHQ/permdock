@@ -30,7 +30,7 @@ import {
 import {
   BACKCHANNEL_LOGOUT_EVENT,
   eventName,
-  revokesAccount,
+  effectOf,
 } from "../../src/ssf/events.ts";
 import { createPermDock, memoryReplayStore } from "../../src/ssf/index.ts";
 import { DEFAULT_SET_MAX_AGE } from "../../src/ssf/receiver.ts";
@@ -669,7 +669,7 @@ describe("receiver", () => {
       expect(events).toHaveLength(1);
     });
 
-    it("names only CAEP 1.0 and the revoking RISC event types", () => {
+    it("names only the CAEP 1.0 and RISC event types it acts on", () => {
       const risc = "https://schemas.openid.net/secevent/risc/event-type/";
       expect(eventName(`${CAEP}session-revoked`)).toBe("session-revoked");
       expect(eventName(`${CAEP}session-established`)).toBe(
@@ -682,13 +682,13 @@ describe("receiver", () => {
       expect(eventName(`${risc}credential-compromise`)).toBe(
         "credential-compromise",
       );
-      expect(eventName(`${risc}account-enabled`)).toBeUndefined();
+      expect(eventName(`${risc}opt-in`)).toBeUndefined();
       expect(eventName(`${CAEP}made-up`)).toBeUndefined();
       expect(
         eventName("https://other.example/session-revoked"),
       ).toBeUndefined();
-      expect(revokesAccount("account-purged")).toBe(true);
-      expect(revokesAccount("session-revoked")).toBe(false);
+      expect(effectOf("account-purged")).toBe("revoke-account");
+      expect(effectOf("session-revoked")).toBe("revoke-session");
     });
   });
 

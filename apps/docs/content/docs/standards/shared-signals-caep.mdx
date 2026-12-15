@@ -45,7 +45,7 @@ What the [ssf adapter](/docs/adapters/ssf) does:
 - **Invalidates.** Each handler receives the resolved subject and the raw event. The typical action is `updateTag(snapshotTag(user))` in Next.js, or calling the client `invalidate()` channel so `usePermDock()` refetches. Snapshots scoped with `include` share the same tag, so one event clears all of a user's scoped snapshots.
 - **Feeds audit.** Events are emitted on the same observability path as decisions (see [audit and observability](/docs/concepts/audit-and-observability)) so a `session-revoked` followed by a `denied` decision is traceable.
 
-- **Revokes the account on RISC.** `account-disabled`, `account-purged` and `credential-compromise` end every session of the principal on the `revocations` feed and cancel its pending approvals in the `approvals` store, because each one means the account itself can no longer be trusted.
+- **Revokes the account on RISC.** `account-disabled`, `account-purged`, `credential-compromise` and `identifier-recycled` end every session of the principal on the `revocations` feed and cancel its pending approvals in the `approvals` store, because each one means the account itself, or who is behind it, can no longer be trusted. `identifier-changed`, `account-enabled` and `account-credential-change-required` revalidate open connections. The `opt-*` and `recovery-*` events reach the `*` handler only.
 - **Answers stream verification.** A `verification` event runs `onEvent.verification` with its `state` and is recorded on the audit path; it never touches a snapshot.
 - **Asks for a retry on its own failures.** A handler that throws gets `500` back to the transmitter, so RFC 8935 push redelivers; `400` stays for a SET that can never succeed.
 
@@ -82,22 +82,23 @@ CAEP does not replace the TTL; it shortens the window. Snapshots still expire so
 
 ## Mapping table
 
-| SSF / CAEP concept                                                 | PermDock concept                                                                                                                             |
-| ------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Transmitter (Entra, Okta, Auth0, Keycloak)                         | Configured issuer whose SETs `receiver` accepts                                                                                              |
-| Receiver                                                           | `receiver` from `createPermDock` in `permdock/ssf`                                                                                           |
-| RFC 8935 push delivery                                             | `receiver` mounted as an HTTP endpoint                                                                                                       |
-| RFC 8936 poll delivery                                             | `receiver` run as a poller with the stream's poll endpoint                                                                                   |
-| SET (Security Event Token)                                         | Verified, then dispatched to `onEvent` by event type                                                                                         |
-| `session-revoked`                                                  | Invalidate the subject's snapshot and client caches                                                                                          |
-| `credential-change`                                                | Invalidate the subject's snapshot (roles may depend on MFA state)                                                                            |
-| `assurance-level-change`                                           | Invalidate only. The next `subjectFrom*` carries the new `acr` / `amr`; `assurance()` on the grant decides. The event never raises a policy. |
-| Other CAEP 1.0 events                                              | Dispatched to `onEvent` by name; `token-claims-change` also revalidates open connections                                                     |
-| RISC `account-disabled`, `account-purged`, `credential-compromise` | With `revocations` and `approvals` set, revoke every session of the principal and cancel its pending approvals                               |
-| SSF `verification` event                                           | `onEvent.verification({ state, jti, issuer })` and a `verification` audit event                                                              |
-| Subject identifier formats                                         | Adapter option mapping to the application's `principal.id`                                                                                   |
-| Transmitter role                                                   | `ssfTransmitter` and `fanOutSet` over an `SsfStreamStore` and a `SetQueue`; `signSet`, `pushSet` and `setPollHandler` underneath             |
-| Unverifiable SET                                                   | Dropped and logged; no invalidation, no grant change                                                                                         |
+| SSF / CAEP concept                                                                        | PermDock concept                                                                                                                             |
+| ----------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| Transmitter (Entra, Okta, Auth0, Keycloak)                                                | Configured issuer whose SETs `receiver` accepts                                                                                              |
+| Receiver                                                                                  | `receiver` from `createPermDock` in `permdock/ssf`                                                                                           |
+| RFC 8935 push delivery                                                                    | `receiver` mounted as an HTTP endpoint                                                                                                       |
+| RFC 8936 poll delivery                                                                    | `receiver` run as a poller with the stream's poll endpoint                                                                                   |
+| SET (Security Event Token)                                                                | Verified, then dispatched to `onEvent` by event type                                                                                         |
+| `session-revoked`                                                                         | Invalidate the subject's snapshot and client caches                                                                                          |
+| `credential-change`                                                                       | Invalidate the subject's snapshot (roles may depend on MFA state)                                                                            |
+| `assurance-level-change`                                                                  | Invalidate only. The next `subjectFrom*` carries the new `acr` / `amr`; `assurance()` on the grant decides. The event never raises a policy. |
+| Other CAEP 1.0 events                                                                     | Dispatched to `onEvent` by name; `token-claims-change` also revalidates open connections                                                     |
+| RISC `account-disabled`, `account-purged`, `credential-compromise`, `identifier-recycled` | With `revocations` and `approvals` set, revoke every session of the principal and cancel its pending approvals                               |
+| RISC `identifier-changed`, `account-enabled`, `account-credential-change-required`        | With `revocations` set, revalidate every open connection of the principal; nothing is restored                                               |
+| SSF `verification` event                                                                  | `onEvent.verification({ state, jti, issuer })` and a `verification` audit event                                                              |
+| Subject identifier formats                                                                | Adapter option mapping to the application's `principal.id`                                                                                   |
+| Transmitter role                                                                          | `ssfTransmitter` and `fanOutSet` over an `SsfStreamStore` and a `SetQueue`; `signSet`, `pushSet` and `setPollHandler` underneath             |
+| Unverifiable SET                                                                          | Dropped and logged; no invalidation, no grant change                                                                                         |
 
 ## Sources
 

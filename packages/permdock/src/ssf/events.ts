@@ -12,22 +12,42 @@ export const CAEP_PREFIX =
 export const RISC_PREFIX =
   "https://schemas.openid.net/secevent/risc/event-type/";
 
-const CAEP_NAMES: readonly CaepEventName[] = [
-  "session-revoked",
-  "credential-change",
-  "assurance-level-change",
-  "token-claims-change",
-  "device-compliance-change",
-  "session-established",
-  "session-presented",
-  "risk-level-change",
-];
+/** What each event does to the subject's open sessions. */
+type Effect = "revoke-account" | "revoke-session" | "revalidate" | "none";
 
-const RISC_NAMES: readonly RiscEventName[] = [
-  "account-disabled",
-  "account-purged",
-  "credential-compromise",
-];
+const CAEP_EFFECTS: ReadonlyMap<CaepEventName, Effect> = new Map([
+  ["session-revoked", "revoke-session"],
+  ["credential-change", "revalidate"],
+  ["assurance-level-change", "revalidate"],
+  ["token-claims-change", "revalidate"],
+  ["device-compliance-change", "none"],
+  ["session-established", "none"],
+  ["session-presented", "none"],
+  ["risk-level-change", "none"],
+]);
+
+/**
+ * A recycled identifier belongs to somebody else now, so every session opened
+ * under it ends. `account-enabled` only revalidates: an event never restores
+ * access by itself.
+ */
+const RISC_EFFECTS: ReadonlyMap<RiscEventName, Effect> = new Map([
+  ["account-credential-change-required", "revalidate"],
+  ["account-disabled", "revoke-account"],
+  ["account-enabled", "revalidate"],
+  ["account-purged", "revoke-account"],
+  ["identifier-changed", "revalidate"],
+  ["identifier-recycled", "revoke-account"],
+  ["credential-compromise", "revoke-account"],
+]);
+
+const EFFECTS: ReadonlyMap<string, Effect> = new Map<string, Effect>([
+  ...CAEP_EFFECTS,
+  ...RISC_EFFECTS,
+]);
+
+const CAEP_NAMES = [...CAEP_EFFECTS.keys()];
+const RISC_NAMES = [...RISC_EFFECTS.keys()];
 
 /** The CAEP or RISC name of an event URI PermDock knows, else `undefined`. */
 export function eventName(uri: string): SsfEventName | undefined {
@@ -50,7 +70,7 @@ export function knownEventTypes(): readonly string[] {
   ];
 }
 
-/** RISC events that end every session of the subject. */
-export function revokesAccount(name: string): boolean {
-  return RISC_NAMES.some((known) => known === name);
+/** What the event named `name` does to open sessions; nothing when unknown. */
+export function effectOf(name: string): Effect {
+  return EFFECTS.get(name) ?? "none";
 }
