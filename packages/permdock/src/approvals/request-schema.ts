@@ -102,6 +102,11 @@ export const APPROVAL_REQUEST_SCHEMA: JsonSchemaNode = {
         network: { type: "string" },
         reference: { type: "string" },
         expiresAt: { $ref: "#/$defs/instant" },
+        unsignedTerms: {
+          const: true,
+          description:
+            "The terms are what the payload states; they were not compared with what the payer signed.",
+        },
         checkedAt: { $ref: "#/$defs/instant" },
       },
     },

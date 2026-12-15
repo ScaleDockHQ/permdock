@@ -664,23 +664,26 @@ await resolveCibaApproval(
     issuer: "https://login.example.com",
     clientId: CIBA_CLIENT_ID,
     delivery: "poll",
+    replay, // a shared ReplayStore: one ID token approves one request
     subject: (claims) => loadSubjectByIssuerSub(claims.iss, claims.sub),
     permdockFor, // and relations, approverDirectory, approvalDelegations as on approvalsHandler
   },
 );
 ```
 
-| Check                                                | Refused with                                 |
-| ---------------------------------------------------- | -------------------------------------------- |
-| Signature, `iss`, `aud`, `exp`, `azp` and `typ`      | `approver-unauthenticated`                   |
-| `iat` is not before the request's `createdAt`        | `approver-unauthenticated`                   |
-| `acr` is one of `acr`, when that option is set       | `approver-unauthenticated`                   |
-| `subject(claims)` answers a known person             | `approver-unauthenticated`                   |
-| Eligibility and separation of duties                 | The same codes as [`approvalsHandler`](#api) |
-| `auth_req_id`, `at_hash` and `rt_hash`, in push mode | `approver-unauthenticated`                   |
+| Check                                                      | Refused with                                 |
+| ---------------------------------------------------------- | -------------------------------------------- |
+| Signature, `iss`, `aud`, `exp`, `azp` and `typ`            | `approver-unauthenticated`                   |
+| `iat` is not before the request's `createdAt`              | `approver-unauthenticated`                   |
+| `acr` is one of `acr`, when that option is set             | `approver-unauthenticated`                   |
+| `subject(claims)` answers a known person                   | `approver-unauthenticated`                   |
+| Eligibility and separation of duties                       | The same codes as [`approvalsHandler`](#api) |
+| `auth_req_id`, `at_hash` and `rt_hash`, in push mode       | `approver-unauthenticated`                   |
+| The ID token approved nothing before, when `replay` is set | `approver-unauthenticated`                   |
 
 - `subject` maps the verified token to the approver with the roles and memberships the app holds for them. An ID token rarely carries either, and a request with a tenant needs a membership there.
 - With `delivery: "poll"` or `"ping"`, pass only the token endpoint's own response. Nothing in that ID token ties it to the approval, so a token from a browser, a message or another sign-in must never reach this call. With `"push"` the ID token binds `auth_req_id` and every delivered token, and the check is required. Compare the callback's bearer token with your `client_notification_token` first.
+- **Set `replay` in poll and ping mode.** There the ID token need not name its `auth_req_id`, so one token passed with two approvals would approve both. `replay` takes the `ReplayStore` of [`permdock/jwt`](/docs/adapters/jwt), remembers each token until it expires, and refuses a second use. `memoryReplayStore()` protects one process. The token is used up just before the store resolves the request, so when the store fails, ask the approver again.
 - CIBA carries no authenticated "no": `access_denied` comes without an ID token, so it cannot resolve the request as `rejected`. Leave the request pending until its `expiresAt`, and tell the agent the user declined. An expired `auth_req_id` (`expired_token`) also leaves it pending.
 - CIBA often asks the user the agent acts for. That user is the request's principal, who may approve only when the grant sets `approval: { mode: "confirm" }` ([approvals](/docs/security/approvals)).
 - `binding_message` is shown on both devices. The default is `Approve`, the permission and the resource id, cut to 64 characters of printable ASCII. A `bindingMessage` of your own comes from the stored request, never from model output.
@@ -722,7 +725,8 @@ const decision = await resumeDecision({
 - **Evidence is not an approval.** No decision reads it. The payment still needs its grant, and a grant with `approval` still needs its approver.
 - **Verify the signature first.** `paymentEvidence` reads terms and trusts what you pass. Never give it a mandate, an allowance or a payload that came from the agent unchecked.
 - **The terms come from your own row.** The amount is a whole number in minor units, or in atomic units for x402. An AP2 mandate and an x402 `exact` payment must match it exactly. An ACP allowance and an x402 `upto` payment are a ceiling.
-- **`reference` ties it to one checkout**: the AP2 `transaction_id`, the ACP `checkout_session_id` or the x402 `resource.url`. An x402 payload may leave the resource out, and then the evidence has no `reference`.
+- **`reference` ties it to one checkout**: the AP2 `transaction_id`, the ACP `checkout_session_id` or the x402 `resource.url`. An x402 payload may leave the resource out, and then the evidence has no `reference`. The payer does not sign the resource.
+- **x402 terms are held to the signature.** The `accepted` part of a payload is a copy the payer did not sign. On an `eip155` network, `paymentEvidence` compares it with the signed EIP-3009 `authorization` or `permit2Authorization`: the recipient, the amount, the Permit2 token, and the expiry. For an ERC-7710 delegation and for other networks the signed part is opaque, and the evidence says so with `unsignedTerms: true`. Show that to the approver, and rely on your facilitator for those terms.
 - **No credential is stored.** The evidence holds the terms and a digest of what was checked. Whoever reads the approval cannot spend it.
 - **Refusals**: `malformed`, `unsupported`, `expired`, `amount-not-covered`, `currency-mismatch`, `payee-mismatch`, `network-mismatch` and `reference-mismatch`. An open AP2 mandate is `unsupported`, because it names no payment yet.
 
