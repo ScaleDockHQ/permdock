@@ -175,14 +175,52 @@ function dataOf(resource: AuthorizationResource): {
 }
 
 /**
- * The verified claims better-supabase passes in `subject.properties.claims`,
- * for a user or a delegated agent.
+ * The `act` level of the actor better-supabase names in `context.actor` on a
+ * session whose own claims name none: the agent of an in-app AI run. A client
+ * the token was issued to stays in the chain. `read_only` follows the actor's
+ * `readOnly`, which better-supabase does not send yet; without it the policy
+ * delegation to the actor is the only limit on writes.
+ */
+function actLevelOf(
+  actor: NonNullable<AuthorizationRequest["context"]["actor"]>,
+  claims: Readonly<Record<string, unknown>>,
+): Readonly<Record<string, unknown>> {
+  // SAFETY: both fields are optional and unknown; readActor refuses a malformed one.
+  const { kind, id, readOnly, tools } = actor as typeof actor & {
+    readonly readOnly?: unknown;
+    readonly tools?: unknown;
+  };
+  const client = claims["client_id"];
+  return {
+    sub: id,
+    ...(kind === "oauth-client" ? {} : { kind }),
+    ...(kind === "agent"
+      ? {
+          read_only: readOnly ?? false,
+          ...(tools === undefined ? {} : { tools }),
+        }
+      : {}),
+    ...(typeof client === "string" ? { act: { sub: client } } : {}),
+  };
+}
+
+/**
+ * The verified claims better-supabase passes in `subject.properties.claims`.
+ * The subject is always the principal; the actor is the claims' own `act`
+ * chain, else `context.actor`, which better-supabase's server sets and a model
+ * cannot.
  */
 function claimsOf(request: AuthorizationRequest<Permission>): unknown {
-  const { subject } = request;
-  if (subject.type !== "user" && subject.type !== "agent") return undefined;
+  const { subject, context } = request;
+  if (subject.type !== "user") return undefined;
   const claims = subject.properties?.["claims"];
-  return isRecord(claims) ? claims : undefined;
+  if (!isRecord(claims)) return undefined;
+  const { actor } = context;
+  return actor === undefined ||
+    claims["act"] !== undefined ||
+    (actor.kind === "oauth-client" && actor.id === claims["client_id"])
+    ? claims
+    : { ...claims, act: actLevelOf(actor, claims) };
 }
 
 /**
@@ -227,12 +265,15 @@ const keyOf = (request: AuthorizationRequest<Permission>): string | null => {
  * guard and MCP tool that declares a `permission` is decided with `decide`. The
  * subject is mapped from the verified claims with `subjectFromBetterSupabase`;
  * the request's `context.tenant` selects the active tenant only among the
- * memberships the claims hold. A caller without claims is anonymous, and a
- * throw denies. With better-supabase's runtime `memo`, the checks of one
- * request scope share an instance per claims, tenant and intent; with its
- * `sessionKey` the session, `sub`, `act` and `iat` stand for the claims. An
- * `action` may be a key of the policy, which is how better-supabase names a
- * tool's permission, and `context.untrusted: true` is `decide`'s `untrusted`.
+ * memberships the claims hold. `context.actor` is the subject's actor when the
+ * claims name none, so an in-app agent run needs a policy delegation to
+ * `actor("agent")` and its approvals and decision events name the agent. A
+ * caller without claims is anonymous, and a throw denies. With
+ * better-supabase's runtime `memo`, the checks of one request scope share an
+ * instance per claims, tenant and intent; with its `sessionKey` the session,
+ * `sub`, `act` and `iat` stand for the claims. An `action` may be a key of the
+ * policy, which is how better-supabase names a tool's permission, and
+ * `context.untrusted: true` is `decide`'s `untrusted`.
  */
 export function authorizer<V extends PolicyVocabulary = PolicyVocabulary>(
   options: AuthorizerOptions<V>,

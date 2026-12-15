@@ -463,7 +463,8 @@ export const GET = bsb.route(
 
 The adapter maps the request this way:
 
-- The subject is `subjectFromBetterSupabase` over `subject.properties.claims`, the verified access-token claims. A `user` or a delegated `agent` subject maps through them. `anon`, `service`, a missing `claims` and anything else is the anonymous subject, so every check denies.
+- The subject is `subjectFromBetterSupabase` over `subject.properties.claims`, the verified access-token claims. It is always the principal. `anon`, `service`, a missing `claims` and anything else is the anonymous subject, so every check denies.
+- `context.actor` is who acts for the user. The claims' own `act` chain wins; without one, the actor better-supabase's server names there becomes the subject's actor, so an agent run inside the app (`createAgentRuntime`, `agentPermittedTools`) is decided as the agent and not as the user alone. An actor reaches only what is delegated to it: declare a policy delegation to `actor("agent")` with the permissions an in-app agent may use, or every check of the run denies with `no-delegation`. better-supabase does not send the agent's `readOnly` yet, so this list is the only limit on its writes; when the actor carries `readOnly: true`, only read-only permissions remain. Approvals are bound to the actor, and decision events name it.
 - `context.tenant` selects the active tenant only among the memberships the claims hold. A tenant with no membership is no tenant.
 - `resource.properties` is the row, and `decide` treats it as untrusted data: a `claims` or `memberships` key in it changes nothing. A row better-supabase loaded itself (`source: "loaded"`) skips schema validation; a row from the request (`source: "input"`, or no `source`) is validated against the resource schema.
 - `resource.change` is a write. A create (`{ next }`) decides on the new values. An update (`{ current, next }`) decides on the stored row and on the stored row with `next` over it, so a condition must hold before and after the write. Both are validated.
@@ -1604,7 +1605,7 @@ Three claims shape what an agent or a team member reaches. PermDock and better-s
 - **Tools.** An agent token without `tools` has no tools. Neither check exists in SQL. A delegated tool list stops an agent at the tool call, in the server; a token that reaches the Data API directly keeps its user's row access, narrowed only by `read_only`.
 - **Teams.** `team_ids` is a PermDock claim, and only process-side conditions read it; RLS on team rows joins the membership table instead. `authorizationProvider` fills `teamIdsOf` with `member_team_ids_of(user)`: from the membership sources of a `team` scope, or else from `supabase.hook.teams`. With a team scope, keep `supabase.hook.teams` on the same membership table, so `team_ids_of()` and the claim list the same teams.
 
-An agent token also needs a policy delegation to `actor("agent")`; without one, `permdock/ai-sdk` denies every tool with `no-delegation`. The example delegates its owner's `quotes` permissions:
+An agent token, and an agent run inside the app on the user's own session, also needs a policy delegation to `actor("agent")`; without one, `permdock/ai-sdk` denies every tool with `no-delegation`. The example delegates its owner's `quotes` permissions:
 
 ```ts
 delegations: [

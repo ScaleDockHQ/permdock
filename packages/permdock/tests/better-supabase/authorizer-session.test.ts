@@ -175,7 +175,7 @@ describe("authorizer with better-supabase's runtime.sessionKey", () => {
     await pd.evaluate(
       {
         ...request(quote.read),
-        subject: { type: "agent", id: USER, properties: { claims: acting } },
+        subject: { type: "user", id: USER, properties: { claims: acting } },
       },
       runtime,
     );

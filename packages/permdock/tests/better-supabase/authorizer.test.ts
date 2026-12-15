@@ -205,7 +205,6 @@ describe(authorizer, () => {
   it("keeps an agent's act chain", async () => {
     const outcome = await pd.evaluate(
       request(quote.list, {
-        type: "agent",
         tenant: ORG,
         claims: { ...claims(), act: { sub: "agent-1" } },
       }),
