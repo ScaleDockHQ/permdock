@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { Delegation } from "../../src/core/subject.ts";
+import type { DelegationNeed } from "../../src/jwt/delegation-request.ts";
 
 import { getPermDockSync } from "../../src/core/permdock.ts";
 import { definePermissions, resource } from "../../src/index.ts";
@@ -38,13 +39,29 @@ describe(delegationRequest, () => {
     );
   });
 
-  it("refuses a resource id on a collection action, and an empty id", () => {
+  it("refuses a resource id on a collection action", () => {
     expect(() =>
       delegationRequest([{ permission: permissions.post.create, id: "p1" }]),
     ).toThrow("cannot be limited");
+  });
+
+  it.each([undefined, null, "", 7, ["post_1"]])(
+    "refuses the id %j, which would widen the need to every row",
+    (id) => {
+      const need = { permission: permissions.post.update, id };
+      // SAFETY: a JavaScript caller can pass any id.
+      expect(() => delegationRequest([need as DelegationNeed])).toThrow(
+        "has no resource id",
+      );
+    },
+  );
+
+  it("refuses a need whose id has another name", () => {
+    const need = { permission: permissions.post.update, identifier: "post_1" };
+    // SAFETY: a JavaScript caller can misspell the member.
     expect(() =>
-      delegationRequest([{ permission: permissions.post.update, id: "" }]),
-    ).toThrow("cannot be limited");
+      delegationRequest([need as unknown as DelegationNeed]),
+    ).toThrow("has no resource id");
   });
 
   it("never widens a need for one resource into a scope", () => {

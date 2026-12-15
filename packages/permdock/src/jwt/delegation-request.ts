@@ -87,13 +87,33 @@ type Entry = {
   readonly identifier?: string;
 };
 
+/**
+ * Splits a need. An `id` that is missing or empty throws: without it the need
+ * would cover every row.
+ */
+function readNeed(need: DelegationNeed): {
+  readonly permission: Permission;
+  readonly id?: string;
+} {
+  if (!("permission" in need)) {
+    return { permission: need };
+  }
+  const id: unknown = need.id;
+  if (typeof id !== "string" || id === "") {
+    throw new TypeError(
+      `PermDock: the need for ${need.permission.key} has no resource id; pass the permission itself to ask for every row`,
+    );
+  }
+  return { permission: need.permission, id };
+}
+
 function assertDelegable(permission: Permission, id: string | undefined): void {
   if (permission.meta.interactiveOnly === true) {
     throw new TypeError(
       `PermDock: ${permission.key} is interactiveOnly, so no token can delegate it`,
     );
   }
-  if (id !== undefined && (id.length === 0 || permission.kind !== "instance")) {
+  if (id !== undefined && permission.kind !== "instance") {
     throw new TypeError(
       `PermDock: ${permission.key} cannot be limited to one resource id`,
     );
@@ -131,8 +151,8 @@ function appendAll(
  * The authority a run asks its authorization server for: exactly `needs`, in
  * the forms PermDock later reads from the issued token. It signs nothing, sends
  * nothing and mints nothing. Throws when `needs` is empty, because a request
- * without a scope gets the server's default, and for a permission no token can
- * delegate.
+ * without a scope gets the server's default, when a need has an `id` that is
+ * not a non-empty string, and for a permission no token can delegate.
  */
 export function delegationRequest(
   needs: readonly DelegationNeed[],
@@ -141,11 +161,9 @@ export function delegationRequest(
   if (needs.length === 0) {
     throw new TypeError("PermDock: delegationRequest needs a permission");
   }
-  const list = needs.map((need) =>
-    "permission" in need ? need : { permission: need },
-  );
+  const list = needs.map(readNeed);
   for (const need of list) {
-    assertDelegable(need.permission, "id" in need ? need.id : undefined);
+    assertDelegable(need.permission, need.id);
   }
   const entries = grouped(list);
   const pinned = entries.some((entry) => entry.identifier !== undefined);
