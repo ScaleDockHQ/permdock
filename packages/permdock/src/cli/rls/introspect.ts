@@ -713,7 +713,7 @@ function unguardedWrites(
             "write-unguarded",
             table,
             command,
-            `${table}: ${command} policies for authenticated do not call ${fn}(), so a read-only support or impersonation session can write (rls.readOnlyActors)`,
+            `${table}: ${command} policies for authenticated do not call ${fn}(), so a read-only agent, support or impersonation session can write (rls.readOnlyActors)`,
           ),
         );
       }

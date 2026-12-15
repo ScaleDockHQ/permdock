@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:369093ecfccfa4bbf47863162398b3bbbf649887bf006340278fc09fc04c27bd
+-- @bsb-hash sha256:46a1e99b36c81be26f72e28b0447d71199c381ac5b041b578afff66bb31382e2
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -147,7 +147,7 @@ declare
   created "better_supabase"."invitations";
   platform_created "better_supabase"."platform_invitations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if valid_for is null or valid_for <= interval '0' or valid_for > '30 days'::interval then
@@ -279,7 +279,7 @@ declare
   updated "better_supabase"."invitations";
   platform_updated "better_supabase"."platform_invitations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if valid_for is null or valid_for <= interval '0' or valid_for > '30 days'::interval then
@@ -425,7 +425,7 @@ declare
   platform_current "better_supabase"."platform_invitations";
   platform_updated "better_supabase"."platform_invitations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if invitee_email is not null and btrim(invitee_email) = '' then
@@ -578,7 +578,7 @@ as $$
 declare
   tenant text;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   update "better_supabase"."invitations" i set "revoked_at" = now() where i."id" = invitation_id and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.member_can(auth.uid(), i."tenant_id", 'members.invite'), false)) and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
@@ -621,7 +621,7 @@ declare
   declined_id uuid;
   tenant text;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   update "better_supabase"."invitations" i set "declined_at" = now() where i."token_hash" = encode(extensions.digest(token, 'sha256'), 'hex') and i."expires_at" >= now() and i."accepted_at" is null and i."declined_at" is null and i."revoked_at" is null
@@ -665,7 +665,7 @@ declare
   tenant text;
   invitee_email text;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select lower(u.email) into invitee_email
@@ -788,7 +788,7 @@ declare
   invite "better_supabase"."invitations";
   pinvite "better_supabase"."platform_invitations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if me is null then
@@ -934,7 +934,7 @@ declare
   invite "better_supabase"."invitations";
   pinvite "better_supabase"."platform_invitations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if me is null then

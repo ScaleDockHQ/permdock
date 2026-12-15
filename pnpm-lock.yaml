@@ -459,8 +459,8 @@ catalogs:
       specifier: 3.0.1
       version: 3.0.1
     better-supabase:
-      specifier: 0.108.0
-      version: 0.108.0
+      specifier: 0.111.0
+      version: 0.111.0
     botid:
       specifier: 1.5.14
       version: 1.5.14
@@ -1771,7 +1771,7 @@ importers:
         version: 3.14.29(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.108.0(ce9dea7dc64bc9e19c8ea38d6d46491a)
+        version: 0.111.0(5b940986e9f4399d4a528df75a851d87)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -2845,10 +2845,10 @@ importers:
         version: 1.0.0
       better-supabase:
         specifier: 'catalog:'
-        version: 0.108.0(21fe046a9b2915755f0eb894c4c02ac9)
+        version: 0.111.0(21fe046a9b2915755f0eb894c4c02ac9)
       better-supabase-floor:
-        specifier: npm:better-supabase@0.107.0
-        version: better-supabase@0.107.0(21fe046a9b2915755f0eb894c4c02ac9)
+        specifier: npm:better-supabase@0.109.0
+        version: better-supabase@0.109.0(21fe046a9b2915755f0eb894c4c02ac9)
       chat:
         specifier: 'catalog:'
         version: 4.48.0(ai@7.1.5(zod@4.6.7))(supports-color@11.0.0)(workflow@5.10.1(@aws-sdk/credential-provider-web-identity@3.972.49)(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nestjs/core@12.6.3)(@nuxt/kit@4.6.4(@nuxt/schema@4.5.2)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.161.0)(rolldown@1.3.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.3.2)(rollup@4.63.5)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))))(@opentelemetry/api@1.10.0)(@swc/helpers@0.5.24)(next@16.5.1(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)(ws@8.23.1))(zod@4.6.7)
@@ -3172,7 +3172,7 @@ importers:
         version: 7.1.5(zod@4.6.7)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.108.0(ce9dea7dc64bc9e19c8ea38d6d46491a)
+        version: 0.111.0(28490da98c3f68837b471365582a8a0e)
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@electric-sql/pglite@0.5.10)(@opentelemetry/api@1.10.0)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(arktype@2.2.10)(effect@3.22.6)(mysql2@3.24.5(@types/node@26.6.11))(pg@8.23.1)(postgres@3.4.7)(valibot@1.5.0(typescript@7.0.2))(zod@4.6.7)
@@ -10118,8 +10118,8 @@ packages:
   better-result@3.0.1:
     resolution: {integrity: sha512-rnCeqEXkKPHmz5MO5ZroPRDyHe4YvlNPyy7qj8cVcWs/GnvSvC3086G74/220W+wWcIWlXgzvcjskFV0A4blUQ==}
 
-  better-supabase@0.107.0:
-    resolution: {integrity: sha512-Cjbgm4114LGnwEc+XB8MsphDRxaIQmUw7DMg8nb5BA+vc9QhhR9kzJy8q7QeVEEN/cqLbh8q/+0achMTeh5DSw==}
+  better-supabase@0.109.0:
+    resolution: {integrity: sha512-bu05Vfjae2WTKONnA+LXxxNGLv8Hxjc9iez3YGUo8zeGF9HIO74Sc2ErOLbF87TqmJOYLnuS/KIaAosW+hAXdg==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -10348,8 +10348,8 @@ packages:
       zod:
         optional: true
 
-  better-supabase@0.108.0:
-    resolution: {integrity: sha512-nqWjKTbKyGqC9GdE8WnSfgC7GSVoAMvfP5R1bpltp64dh7kvP2d7+mfJsNIFToTioXRlIsrtO7J3YrxsvGX3Yw==}
+  better-supabase@0.111.0:
+    resolution: {integrity: sha512-q6jHYXYh/D0mF+4vZvqkpsJW7q4sQWvUvULQpBozLX55NjsPIrWbE4n7ZhChWS25tS0Nh8fblxgZy5T2pRUfKg==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -10380,12 +10380,12 @@ packages:
       '@tanstack/query-core': ^5.108.4
       '@tanstack/react-start': '>=1.169.7 <2'
       '@vercel/blob': '>=2.9.0 <3'
-      '@vercel/connect': '>=2.9.6 <3'
-      '@vercel/firewall': '>=1.2.6 <2'
-      '@vercel/functions': '>=3.12.0 <4'
-      '@vercel/kms': '>=0.3.13 <0.4'
-      '@vercel/passport': '>=1.2.0 <2'
-      '@vercel/queue': '>=0.11.0 <0.12'
+      '@vercel/connect': '>=2.9.6 <4'
+      '@vercel/firewall': '>=1.2.6 <3'
+      '@vercel/functions': '>=3.12.0 <5'
+      '@vercel/kms': '>=0.3.13 <2'
+      '@vercel/passport': '>=1.2.0 <3'
+      '@vercel/queue': '>=0.11.0 <0.13'
       '@vercel/sandbox': '>=4.1.0 <6'
       '@vercel/schedules': '>=0.0.3 <0.1'
       '@vercel/sdk': '>=1.28.69 <2'
@@ -23495,7 +23495,7 @@ snapshots:
 
   better-result@3.0.1: {}
 
-  better-supabase@0.107.0(21fe046a9b2915755f0eb894c4c02ac9):
+  better-supabase@0.109.0(21fe046a9b2915755f0eb894c4c02ac9):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
@@ -23555,7 +23555,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.108.0(21fe046a9b2915755f0eb894c4c02ac9):
+  better-supabase@0.111.0(21fe046a9b2915755f0eb894c4c02ac9):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
@@ -23615,7 +23615,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.108.0(ce9dea7dc64bc9e19c8ea38d6d46491a):
+  better-supabase@0.111.0(28490da98c3f68837b471365582a8a0e):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.0.2)
@@ -23642,6 +23642,65 @@ snapshots:
       '@supabase/postgrest-typegen': 0.9.0(oxfmt@0.78.0(@astrojs/compiler-rs@0.5.3)(svelte@5.59.2(@typescript-eslint/types@8.71.0)))
       '@tanstack/react-start': 1.170.0(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.3.2)(rollup@4.63.5)(supports-color@11.0.0)(vite-plugin-solid@2.11.17(solid-js@1.9.19)(supports-color@11.0.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
       '@vercel/firewall': 1.2.6
+      '@vercel/functions': 3.12.1(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.23.1)
+      '@vercel/queue': 0.11.1(@opentelemetry/api@1.10.0)
+      '@workflow/world': 5.4.5
+      ai: 7.1.5(zod@4.6.7)
+      astro: 7.4.13(@types/node@26.6.11)(@vercel/functions@3.12.1(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.23.1))(db0@0.4.1)(esbuild@0.28.2)(ioredis@5.11.1(supports-color@11.0.0))(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)
+      better-result: 3.0.1
+      botid: 1.5.14(next@16.5.1(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(react@19.3.1)
+      chat: 4.48.0(ai@7.1.5(zod@4.6.7))(supports-color@11.0.0)(workflow@5.10.1(@aws-sdk/credential-provider-web-identity@3.972.49)(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nestjs/core@12.6.3)(@nuxt/kit@4.6.4(@nuxt/schema@4.5.2)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.160.0)(rolldown@1.3.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.3.2)(rollup@4.63.5)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))))(@opentelemetry/api@1.10.0)(@swc/helpers@0.5.24)(next@16.5.1(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)(ws@8.23.1))(zod@4.6.7)
+      elysia: 1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2)
+      eve: 1.11.0(ac837f8c8e1c6fb06c00455e82b2ee6d)
+      expo-server: 58.1.0
+      express: 5.3.0(supports-color@11.0.0)
+      fastify: 5.12.8
+      h3: 2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)
+      hono: 4.13.23
+      next: 16.5.1(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      oxfmt: 0.78.0(@astrojs/compiler-rs@0.5.3)(svelte@5.59.2(@typescript-eslint/types@8.71.0))
+      pg: 8.23.1
+      react: 19.3.1
+      react-router: 8.5.3(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      solid-js: 1.9.19
+      svelte: 5.59.2(@typescript-eslint/types@8.71.0)
+      temporal-polyfill: 1.0.9
+      typescript: 7.0.2
+      valibot: 1.5.0(typescript@7.0.2)
+      vue: 3.5.46(typescript@7.0.2)
+      workflow: 5.10.1(@aws-sdk/credential-provider-web-identity@3.972.49)(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nestjs/core@12.6.3)(@nuxt/kit@4.6.4(@nuxt/schema@4.5.2)(confbox@0.3.1)(dotenv@17.4.2)(giget@3.3.1)(jiti@2.7.0)(magic-string@1.4.5)(mlly@1.8.2)(oxc-parser@0.160.0)(rolldown@1.3.2)(unplugin@3.7.0(esbuild@0.28.2)(rolldown@1.3.2)(rollup@4.63.5)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))))(@opentelemetry/api@1.10.0)(@swc/helpers@0.5.24)(next@16.5.1(@babel/core@8.1.4)(@opentelemetry/api@1.10.0)(@playwright/test@1.65.1)(@types/node@26.6.11)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(typescript@7.0.2)(ws@8.23.1)
+      zod: 4.6.7
+    transitivePeerDependencies:
+      - pg-native
+      - supports-color
+
+  better-supabase@0.111.0(5b940986e9f4399d4a528df75a851d87):
+    dependencies:
+      '@standard-schema/spec': 1.1.0
+      '@supabase/middleware': 1.0.0(typescript@7.0.2)
+      '@supabase/pg-delta': 1.0.0-alpha.62(@supabase/pg-topo@1.0.0-alpha.9(supports-color@11.0.0))(supports-color@11.0.0)
+      '@supabase/pg-parser': 0.1.7
+      '@supabase/pg-topo': 1.0.0-alpha.9(supports-color@11.0.0)
+      '@supabase/postgrest-js': 2.120.0
+      '@supabase/server': 1.10.0(@nestjs/common@12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))(elysia@1.4.32(@sinclair/typebox@0.34.52)(exact-mirror@0.2.9(@sinclair/typebox@0.34.52))(file-type@22.3.0(supports-color@11.0.0))(openapi-types@12.1.3)(typescript@7.0.2))(h3@2.0.8(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2))(hono@4.13.23)(pg@8.23.1)(typescript@7.0.2)
+      '@supabase/ssr': 0.12.7(@supabase/supabase-js@2.120.0(@opentelemetry/api@1.10.0))
+      '@supabase/supabase-js': 2.120.0(@opentelemetry/api@1.10.0)
+      oxc-parser: 0.161.0
+    optionalDependencies:
+      '@ai-sdk/mcp': 2.0.115(zod@4.6.7)
+      '@ai-sdk/react': 4.0.201(react@19.3.1)(zod@4.6.7)
+      '@chat-adapter/catalog': 4.48.0
+      '@modelcontextprotocol/server': 2.5.0
+      '@nestjs/common': 12.6.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0)
+      '@next/playwright': 16.5.1(@playwright/test@1.65.1)
+      '@openfeature/server-sdk': 1.23.0(@openfeature/core@1.12.0)
+      '@opentelemetry/api': 1.10.0
+      '@orpc/server': 2.0.0-beta.54(crossws@0.4.17(srvx@1.0.8))(fastify@5.12.8)
+      '@solidjs/start': 2.2.3(@solidjs/router@1.0.1(solid-js@1.9.19))(crossws@0.4.17(srvx@1.0.8))(ocache@0.3.2)(solid-js@1.9.19)(supports-color@11.0.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
+      '@supabase-labs/middleware-openfeature': 0.2.0(typescript@7.0.2)
+      '@supabase/postgrest-typegen': 0.9.0(oxfmt@0.78.0(@astrojs/compiler-rs@0.5.3)(svelte@5.59.2(@typescript-eslint/types@8.71.0)))
+      '@tanstack/react-start': 1.170.0(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.3.2)(rollup@4.63.5)(supports-color@11.0.0)(vite-plugin-solid@2.11.17(solid-js@1.9.19)(supports-color@11.0.0)(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1)))(vite@8.4.0(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.2)(yaml@2.9.1))
+      '@vercel/firewall': 2.0.0
       '@vercel/functions': 3.12.1(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.23.1)
       '@vercel/queue': 0.11.1(@opentelemetry/api@1.10.0)
       '@workflow/world': 5.4.5

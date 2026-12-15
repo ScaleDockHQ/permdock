@@ -1,6 +1,6 @@
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:9a1a6af548d65353204310a91a68e887f7951d24d409e18ba9c1693e7c2de80c
+-- @bsb-hash sha256:a64d205481e487b43d9b209bac8b25a0b99100c10accf67699652c101ab7a03f
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -30,7 +30,8 @@ from (values
     ('expire_support_sessions', '"better_supabase"."expire_support_sessions"', interval '5 minutes'),
     ('prune_auth_tables', 'better_supabase.prune_auth_tables', interval '1 hour'),
     ('purge_cron_run_details', 'better_supabase.purge_cron_run_details', interval '1 hour'),
-    ('purge_usage_events', '"better_supabase"."purge_usage_events"', interval '1 day')
+    ('purge_usage_events', '"better_supabase"."purge_usage_events"', interval '1 day'),
+    ('send_approval_digest', '"better_supabase"."send_approval_digest"', interval '1 day')
   ) j (job, fn, every_interval)
 left join "better_supabase"."maintenance_state" s on s."job" = j.job;
 revoke all on "better_supabase"."maintenance_jobs" from public, anon, authenticated;

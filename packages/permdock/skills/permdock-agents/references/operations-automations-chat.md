@@ -69,7 +69,8 @@ import { createPermDock } from "permdock/agent";
 
 const agent = createPermDock(policy, {
   subject: (ctx: Context) => ctx.user,
-  actor: (ctx) => ({ id: ctx.agentId, kind: "agent" }),
+  // An agent without `tools` calls no tool.
+  actor: (ctx) => ({ id: ctx.agentId, kind: "agent", tools: ctx.tools }),
   delegation: (ctx) => ({ scopes: ctx.scopes }),
   operations,
   models: {

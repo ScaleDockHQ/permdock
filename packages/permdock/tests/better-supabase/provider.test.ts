@@ -109,6 +109,11 @@ describe(authorizationProvider, () => {
         args: "uuid",
         role: "supabase_auth_admin",
       },
+      { function: "permdock.permdock_actor_may_write", role: "authenticated" },
+      {
+        function: "better_supabase.support_session_live",
+        role: "authenticated",
+      },
       {
         function: "permdock.reachable_tenant_ids_by_permission",
         args: "text",
@@ -408,7 +413,8 @@ describe(authorizationProvider, () => {
     expect(provider.functions).toMatchObject({
       holdersOf:
         "permdock.permitted_organization_users({permission}, {tenant})",
-      actorMayWrite: "permdock.permdock_actor_may_write()",
+      actorMayWrite:
+        "permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())",
     });
     expect(provider.requires).toContainEqual({
       function: "permdock.permitted_organization_users",
@@ -426,9 +432,34 @@ describe(authorizationProvider, () => {
     );
   });
 
-  it("leaves holdersOf and actorMayWrite unset without their helpers", () => {
+  it("leaves the live support session check to PermDock's function with rls.supportSessions", () => {
     const provider = authorizationProvider({
-      manifest: supabaseHookManifestFixture,
+      manifest: {
+        ...supabaseHookManifestFixture,
+        rls: {
+          ...supabaseHookManifestFixture.rls,
+          supportSessions: "better-supabase",
+        },
+      },
+      catalog: emptyCatalog,
+    });
+    expect(provider.functions.actorMayWrite).toBe(
+      "permdock.permdock_actor_may_write()",
+    );
+  });
+
+  it("leaves holdersOf and actorMayWrite unset without their helpers", () => {
+    const { rls } = supabaseHookManifestFixture;
+    const provider = authorizationProvider({
+      manifest: {
+        ...supabaseHookManifestFixture,
+        rls: {
+          ...rls,
+          helpers: rls.helpers.filter(
+            ({ name }) => name !== "permdock_actor_may_write",
+          ),
+        },
+      },
       catalog: emptyCatalog,
     });
     expect(provider.functions).not.toHaveProperty("holdersOf");

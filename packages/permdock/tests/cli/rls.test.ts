@@ -562,6 +562,20 @@ export const policy = definePolicy(permissions, {
         /^policy_select \w+ \{\n {2}target = \w+\n {2}roles {2}= \[/mu,
       );
       expect(prismaText).not.toMatch(/^model /mu);
+      // Prisma blocks are permissive only: the actor guards go in the migration.
+      expect(prismaText).not.toContain("_read_only_actors");
+      const prismaMigration = readFileSync(
+        join(cwd, "prisma/policies.migration.sql"),
+        "utf8",
+      );
+      const guard = prismaMigration.search(
+        /create policy "\w+_read_only_actors"\n.*\n {2}as restrictive/u,
+      );
+      expect(guard).toBeGreaterThan(
+        prismaMigration.indexOf(
+          'create or replace function "permdock".permdock_actor_may_write()',
+        ),
+      );
     });
 
     it("emits sqlFunction calls and can inline the twin", async () => {

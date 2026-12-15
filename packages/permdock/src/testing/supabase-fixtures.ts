@@ -555,6 +555,12 @@ export const supabaseHookManifestFixture: SupabaseHookManifest = {
         returns: "setof uuid",
         execute: ["authenticated"],
       },
+      {
+        name: "permdock_actor_may_write",
+        args: "",
+        returns: "boolean",
+        execute: ["authenticated"],
+      },
     ],
     memberships: [
       {

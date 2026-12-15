@@ -120,7 +120,7 @@ describe("rls.readOnlyActors", () => {
     });
   });
 
-  it("lets a session the token marks read_only false write, and leaves other actor kinds alone", async () => {
+  it("lets a session the token marks read_only false write, and an OAuth client chain with it", async () => {
     expect(
       await as({
         sub: STAFF,
@@ -129,10 +129,34 @@ describe("rls.readOnlyActors", () => {
         read_only: false,
       }),
     ).toStrictEqual({ read: 1, updated: 1 });
-    expect(await as({ sub: "agent-1", kind: "agent" })).toStrictEqual({
+    expect(await as({ sub: "client-1" })).toStrictEqual({
       read: 1,
       updated: 1,
     });
+  });
+
+  it("makes an agent read-only unless the token says read_only false", async () => {
+    const agent = { sub: "agent-1", kind: "agent" };
+    expect(await as(agent)).toStrictEqual({ read: 1, updated: 0 });
+    expect(await as({ ...agent, read_only: true })).toStrictEqual({
+      read: 1,
+      updated: 0,
+    });
+    // Only the JSON boolean counts; the string is a malformed claim.
+    expect(await as({ ...agent, read_only: "false" })).toStrictEqual({
+      read: 1,
+      updated: 0,
+    });
+    expect(await as({ ...agent, read_only: false })).toStrictEqual({
+      read: 1,
+      updated: 1,
+    });
+  });
+
+  it("refuses a write from an actor kind it does not know", async () => {
+    expect(
+      await as({ sub: "robot-1", kind: "robot", read_only: false }),
+    ).toStrictEqual({ read: 1, updated: 0 });
   });
 });
 

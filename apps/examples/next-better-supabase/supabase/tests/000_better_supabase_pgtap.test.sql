@@ -1,7 +1,7 @@
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:4c1472323ad0305a19747a53cf440a980dde38f0a3b25956710c67587f4b553b
--- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
+-- @bsb-hash sha256:822e3361803fccd427806653d1845c537d7d01fceb154af1cfcb8be33801e553
+-- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -102,7 +102,8 @@ $$;
 
 -- Runs as this user with the claims your custom access token hook issues, as a
 -- real sign-in does. The hook defaults to auth.hook.custom_access_token of
--- config.toml at the time of gen; pass another as 'public.my_hook'.
+-- the Supabase config (config.toml, config.json or config.jsonc) at the time of
+-- gen; pass another as 'public.my_hook'.
 create or replace function tests.authenticate_as_issued(user_id uuid, hook text default 'permdock.custom_access_token_hook')
 returns void
 language plpgsql
@@ -113,7 +114,7 @@ declare
   base_claims jsonb;
 begin
   if hook is null then
-    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in config.toml, or pass the hook';
+    raise exception 'tests.authenticate_as_issued: set auth.hook.custom_access_token in the Supabase config, or pass the hook';
   end if;
   select jsonb_build_object('sub', u.id, 'role', 'authenticated', 'email', u.email, 'aud', 'authenticated', 'app_metadata', u.raw_app_meta_data, 'user_metadata', u.raw_user_meta_data)
     into base_claims from auth.users u where u.id = authenticate_as_issued.user_id;
@@ -123,6 +124,32 @@ begin
   execute format('select (%s(%L::jsonb)) -> ''claims''', hook, jsonb_build_object('user_id', user_id, 'claims', base_claims, 'authentication_method', 'password')::text) into issued;
   perform set_config('request.jwt.claims', issued::text, true);
   set local role authenticated;
+end;
+$$;
+
+-- The size in bytes of the claims your custom access token hook issues for
+-- this user, to keep tokens under a budget (an 8 KiB cookie holds about 4 KiB
+-- of claims):
+-- select ok(tests.issued_claims_bytes('<uuid>') < 4096, 'claims fit a cookie');
+create or replace function tests.issued_claims_bytes(user_id uuid, hook text default 'permdock.custom_access_token_hook')
+returns integer
+language plpgsql
+set search_path = ''
+as $$
+declare
+  issued jsonb;
+  base_claims jsonb;
+begin
+  if hook is null then
+    raise exception 'tests.issued_claims_bytes: set auth.hook.custom_access_token in config.toml, or pass the hook';
+  end if;
+  select jsonb_build_object('sub', u.id, 'role', 'authenticated', 'email', u.email, 'aud', 'authenticated', 'app_metadata', u.raw_app_meta_data, 'user_metadata', u.raw_user_meta_data)
+    into base_claims from auth.users u where u.id = issued_claims_bytes.user_id;
+  if base_claims is null then
+    raise exception 'tests.issued_claims_bytes: no user %', user_id;
+  end if;
+  execute format('select (%s(%L::jsonb)) -> ''claims''', hook, jsonb_build_object('user_id', user_id, 'claims', base_claims, 'authentication_method', 'password')::text) into issued;
+  return octet_length(issued::text);
 end;
 $$;
 

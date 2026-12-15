@@ -523,12 +523,15 @@ export type RlsConfig = {
    */
   readonly tenantAuthentication?: RlsTenantAuthentication;
   /**
-   * Make a session acting for a user read-only in the database: one restrictive
-   * policy per table and write command the generated policies allow, refusing
-   * the write when the token's `act` claim names one of these actor kinds,
-   * unless `act.read_only` is `false`. `true` is `['support',
-   * 'impersonation']`; with `support`, an `act` with a `session_id` and no
-   * `kind` counts too. Off by default.
+   * Who may write for a user in the database: one restrictive policy per table
+   * and write command the generated policies allow, which calls
+   * `permdock_actor_may_write()`. An agent writes only with the claim
+   * `act.read_only: false`, and an unknown `act.kind` never does. On by default
+   * as `true`, which is `['support', 'impersonation']`: a support session
+   * writes only with `read_only: false`, and an impersonation never. A list
+   * names the kinds besides `agent` to restrict; a kind of your own in it
+   * writes only with `read_only: false`. `false` writes no policy and no
+   * function, so every actor writes what its user may.
    */
   readonly readOnlyActors?: boolean | readonly string[];
   readonly apiKeys?: true | RlsApiKeys;

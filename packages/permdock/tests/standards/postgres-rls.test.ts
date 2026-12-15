@@ -226,9 +226,12 @@ describe("postgres rls", () => {
       expect(generated[dialect]).not.toMatch(/\bservice_role\b/u);
     });
 
-    it("leaves each role one permissive and one restrictive policy per table and command", async () => {
+    it("leaves each role one permissive and one deny policy per table and command, beside the actor guard", async () => {
       const seen = new Map<string, string>();
       for (const policy of await policies(dialect)) {
+        if (policy.name.endsWith("_read_only_actors")) {
+          continue;
+        }
         for (const role of policy.roles) {
           const id = `${policy.table} ${policy.cmd} ${role} ${policy.permissive ? "permissive" : "restrictive"}`;
           expect({ id, other: seen.get(id) }).toStrictEqual({
@@ -242,7 +245,8 @@ describe("postgres rls", () => {
 
     it("negates the deny condition in each restrictive policy", async () => {
       const restrictive = (await policies(dialect)).filter(
-        (policy) => !policy.permissive,
+        (policy) =>
+          !policy.permissive && !policy.name.endsWith("_read_only_actors"),
       );
       expect(restrictive.map((policy) => policy.name)).toStrictEqual([
         "deny_post_delete",

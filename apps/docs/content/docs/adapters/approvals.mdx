@@ -282,7 +282,7 @@ const permdock = await getPermDock(policy, user, {
 
 - A row is `{ tenant, name, body, enabled }`, with `body` an `ApprovalPolicy` without `tenant`. The function sets `tenant` from the column.
 - A row with `tenant` null is a platform floor: it applies in every tenant, every member reads it, and only the table owner writes it, from a migration or the dashboard.
-- A member reads their tenants' rows. A holder of the `manage` permission key in a tenant inserts, updates and deletes that tenant's rows. With `rls.readOnlyActors`, an agent cannot write them.
+- A member reads their tenants' rows. A holder of the `manage` permission key in a tenant inserts, updates and deletes that tenant's rows. A [read-only actor](/docs/cli/rls#read-only-actors), such as an agent without `read_only: false`, cannot write them.
 - `permdock_approval_policies_for` answers the enabled bodies of the given tenants and every floor, floors first. Only the owner executes it, so `query` runs on the server connection.
 - Tenant policies tighten through the same rules as any entry above: their stages are added after the code's, `authorize` wins over `confirm`, `confirm` needs every part to set it, and the shortest `ttl` wins. Check a body with `validateApprovalPolicy` before saving it; an invalid row denies every call an allow would grant until it is fixed.
 

@@ -46,6 +46,7 @@ import {
   emitSql,
   migrationOut,
   migrationSql,
+  policySql,
 } from "./emit.ts";
 import { fieldWriteGuards, fieldWritesSql } from "./field-writes.ts";
 import { rowBranches } from "./fields.ts";
@@ -65,7 +66,11 @@ import { lookupViews, lookupViewsSql } from "./lookups.ts";
 import { ownershipSql } from "./ownership.ts";
 import { permissionHoldersSql } from "./permission-holders.ts";
 import { permissionHelpersSql } from "./permission-keys.ts";
-import { actorMayWriteSql, readOnlyActorKinds } from "./policies.ts";
+import {
+  actorMayWriteSql,
+  isReadOnlyActorPolicy,
+  readOnlyActorKinds,
+} from "./policies.ts";
 import { rbacScaffold } from "./rbac.ts";
 import { reachableHelperSql } from "./reachable.ts";
 import { storageResources } from "./realtime-storage.ts";
@@ -588,13 +593,21 @@ function emitTarget(
   const { ctx } = built;
   const { policies, force, views, helperTables, actorGuards } = generated;
   const outRel = input.out ?? rls?.out ?? defaultOut(input.target);
+  // Prisma policy blocks are permissive only, so the restrictive guards go in the migration.
+  const prismaGuards =
+    input.target === "prisma" ? policies.filter(isReadOnlyActorPolicy) : [];
   const migration =
     input.target === "sql"
       ? ""
       : dialectRoles(
           migrationSql(
             policies,
-            withHelperTables(preamble, helperTables),
+            withHelperTables(
+              withHelperTables(preamble, helperTables),
+              prismaGuards.length === 0
+                ? undefined
+                : prismaGuards.map((item) => policySql(item)).join("\n"),
+            ),
             force,
             views,
           ),
@@ -630,7 +643,7 @@ function emitTarget(
       break;
     case "prisma":
       text = emitPrisma(
-        policies,
+        policies.filter((item) => !isReadOnlyActorPolicy(item)),
         compact({ models: rls?.prisma?.models, helpers }),
       );
       break;

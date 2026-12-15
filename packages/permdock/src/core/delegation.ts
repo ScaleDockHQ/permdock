@@ -102,17 +102,17 @@ export function interactiveOnlyRefuses(
 
 /**
  * Whether an `agent` actor may call the tool `name`: its `tools` list names it.
- * An agent without a `tools` list and any other actor kind are not restricted
- * here; a `tools` value that is not a list of strings refuses every tool.
+ * An agent without a list, or with a `tools` value that is not one, calls no
+ * tool. Any other actor kind is not restricted here.
  */
 export function actorMayCallTool(
   actor: Actor | undefined,
   name: string,
 ): boolean {
-  if (actor?.kind !== "agent" || !Object.hasOwn(actor, "tools")) {
+  if (actor?.kind !== "agent") {
     return true;
   }
-  const tools = actor["tools"];
+  const tools = Object.hasOwn(actor, "tools") ? actor["tools"] : undefined;
   return (
     Array.isArray(tools) &&
     tools.some((tool: unknown) => typeof tool === "string" && tool === name)

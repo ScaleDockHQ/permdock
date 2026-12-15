@@ -1,6 +1,6 @@
 -- better-supabase module: prelude
 -- @bsb-block prelude@1 managed
--- @bsb-hash sha256:7883cb4847f4666810b767f12b8f61f0dec76a89bad6509b5c69da7c9e02794d
+-- @bsb-hash sha256:483167eba5912a0cafca967c2b393dea0ef9a7f0755d4a770cea3991510d3ba7
 -- The schema, the blocks table and the helper functions every block calls, each defined once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -162,7 +162,7 @@ as $$
       then (select better_supabase.support_session_live())
         and coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
     when auth.jwt() -> 'act' ->> 'kind' = 'agent'
-      then coalesce(auth.jwt() -> 'act' -> 'read_only', 'false'::jsonb) = 'false'::jsonb
+      then coalesce(auth.jwt() -> 'act' -> 'read_only' = 'false'::jsonb, false)
     when auth.jwt() -> 'act' ->> 'kind' is not null then false
     when auth.jwt() -> 'act' ->> 'session_id' is not null
       and auth.jwt() -> 'act' ->> 'kind' is null then false
@@ -184,6 +184,19 @@ end;
 $$;
 revoke execute on function better_supabase.raise_actor_readonly() from public;
 grant execute on function better_supabase.raise_actor_readonly() to anon, authenticated, service_role;
+
+create or replace function better_supabase.caller_is_principal()
+returns boolean
+language sql
+stable
+security invoker
+set search_path = ''
+as $$
+  select coalesce(auth.jwt() -> 'act', 'null'::jsonb) = 'null'::jsonb
+    and nullif(auth.jwt() ->> 'client_id', '') is null
+$$;
+revoke execute on function better_supabase.caller_is_principal() from public;
+grant execute on function better_supabase.caller_is_principal() to anon, authenticated, service_role;
 
 create or replace function better_supabase.as_column_type(value text, target anyelement)
 returns anyelement

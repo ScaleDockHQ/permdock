@@ -1276,6 +1276,24 @@ revoke execute on function "permdock".permitted_tenant_users(text, uuid) from pu
 
 -- team: no memberships table or table source, so permitted_team_users is not written
 
+-- rls.readOnlyActors: false for a token whose act claim is a read-only agent, support, impersonation or unknown actor; hand-written write policies call it
+create or replace function "permdock".permdock_actor_may_write()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when ((select auth.jwt()) -> 'act') ->> 'kind' is null and not coalesce(((select auth.jwt()) -> 'act') ? 'session_id', false) then true
+    when ((select auth.jwt()) -> 'act') ->> 'kind' = 'agent' then coalesce(((select auth.jwt()) -> 'act') -> 'read_only' = 'false'::jsonb, false)
+    when coalesce(((select auth.jwt()) -> 'act') ->> 'kind', 'support') = 'support' then coalesce(((select auth.jwt()) -> 'act') ->> 'session_id', '') <> '' and coalesce(((select auth.jwt()) -> 'act') -> 'read_only' = 'false'::jsonb, false)
+    when ((select auth.jwt()) -> 'act') ->> 'kind' = 'impersonation' then false
+    else false
+  end
+$$;
+revoke execute on function "permdock".permdock_actor_may_write() from public, anon;
+grant execute on function "permdock".permdock_actor_may_write() to authenticated;
+
 alter table "public"."note" enable row level security;
 revoke all on table "public"."note" from anon, authenticated;
 grant select on table "public"."note" to authenticated;

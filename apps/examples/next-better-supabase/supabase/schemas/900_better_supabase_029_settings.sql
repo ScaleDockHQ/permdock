@@ -1,6 +1,6 @@
 -- better-supabase module: settings
 -- @bsb-block settings@1 managed
--- @bsb-hash sha256:039b41663ca3f088c553a557804b58f62a4138e7cfc13248f3db6aaa3b2ab161
+-- @bsb-hash sha256:e1ae21a6d567e1f28614768f8fbd77b6f1481ab2d88ec9250b38877957bd6063
 -- Per-user, per-organization and platform-wide settings as key-value jsonb rows. Users read and write their own; organization settings check settings.read and settings.update; platform settings check a platform permission per key. Keys with a JSON Schema in options.schemas get a pg_jsonschema check.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -25,14 +25,14 @@ create policy bsb_user_settings_own_read on "better_supabase"."user_settings"
   using ("user_id" = (select auth.uid()));
 create policy bsb_user_settings_own_insert on "better_supabase"."user_settings"
   for insert to authenticated
-  with check (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write()));
+  with check (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 create policy bsb_user_settings_own_update on "better_supabase"."user_settings"
   for update to authenticated
-  using (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write()))
-  with check (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write()));
+  using (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())))
+  with check (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 create policy bsb_user_settings_own_delete on "better_supabase"."user_settings"
   for delete to authenticated
-  using (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write()));
+  using (("user_id" = (select auth.uid())) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 
 create table "better_supabase"."organization_settings" (
   "tenant_id" uuid not null,
@@ -52,14 +52,14 @@ create policy bsb_organization_settings_read on "better_supabase"."organization_
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.read'))));
 create policy bsb_organization_settings_insert on "better_supabase"."organization_settings"
   for insert to authenticated
-  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write()));
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 create policy bsb_organization_settings_update on "better_supabase"."organization_settings"
   for update to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write()))
-  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())))
+  with check (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 create policy bsb_organization_settings_delete on "better_supabase"."organization_settings"
   for delete to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write()));
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update')))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 
 -- Platform settings: one row per key for the whole product, such as fee
 -- rates or feature switches an admin console edits. Each key's permission
@@ -84,14 +84,14 @@ create policy bsb_platform_settings_read_public on "better_supabase"."platform_s
   using (false);
 create policy bsb_platform_settings_insert on "better_supabase"."platform_settings"
   for insert to authenticated
-  with check (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write()));
+  with check (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 create policy bsb_platform_settings_update on "better_supabase"."platform_settings"
   for update to authenticated
-  using (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write()))
-  with check (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write()));
+  using (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())))
+  with check (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 create policy bsb_platform_settings_delete on "better_supabase"."platform_settings"
   for delete to authenticated
-  using (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write()));
+  using (((select coalesce(better_supabase.is_platform('settings.manage'), false))) and (select permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())));
 
 -- The functions run as the caller, so the policies above decide. set_*
 -- takes the value inside an envelope, { "value": ... }, so strings and
@@ -351,3 +351,13 @@ create policy bsb_tenant_scope_delete on "better_supabase"."organization_setting
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('settings.update'))))
   );
+
+create trigger bsb_updated_at before update on "better_supabase"."user_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."organization_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."platform_settings"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');

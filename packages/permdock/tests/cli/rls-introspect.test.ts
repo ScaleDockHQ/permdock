@@ -835,7 +835,7 @@ describe("diffMixed", () => {
     expect(
       diffMixed({ ...mixed, readOnlyActors: true }, actual).drift,
     ).toStrictEqual([
-      "public.quote: delete policies for authenticated do not call permdock_actor_may_write(), so a read-only support or impersonation session can write (rls.readOnlyActors)",
+      "public.quote: delete policies for authenticated do not call permdock_actor_may_write(), so a read-only agent, support or impersonation session can write (rls.readOnlyActors)",
     ]);
   });
 

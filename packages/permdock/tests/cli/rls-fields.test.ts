@@ -134,7 +134,11 @@ describe("rls fields", () => {
       expect(sql).toContain(
         "('auditor', 'invoice.read', 'invoice.read#5', 'global', 'deny')",
       );
-      expect(sql).not.toContain("as restrictive");
+      expect(
+        [
+          ...sql.matchAll(/create policy "(\w+)"\n.*\n {2}as restrictive/gu),
+        ].map(([, name]) => name),
+      ).toStrictEqual(["invoice_update_read_only_actors"]);
       expect(policyOf(sql, "invoice_select")).toContain("'invoice.read#2'");
     });
 

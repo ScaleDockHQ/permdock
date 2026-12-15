@@ -1023,6 +1023,24 @@ end
 $$;
 revoke execute on function "permdock".permitted_organization_users(text, text) from public, anon, authenticated;
 
+-- rls.readOnlyActors: false for a token whose act claim is a read-only agent, support, impersonation or unknown actor; hand-written write policies call it
+create or replace function "permdock".permdock_actor_may_write()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when ((select auth.jwt()) -> 'act') ->> 'kind' is null and not coalesce(((select auth.jwt()) -> 'act') ? 'session_id', false) then true
+    when ((select auth.jwt()) -> 'act') ->> 'kind' = 'agent' then coalesce(((select auth.jwt()) -> 'act') -> 'read_only' = 'false'::jsonb, false)
+    when coalesce(((select auth.jwt()) -> 'act') ->> 'kind', 'support') = 'support' then coalesce(((select auth.jwt()) -> 'act') ->> 'session_id', '') <> '' and coalesce(((select auth.jwt()) -> 'act') -> 'read_only' = 'false'::jsonb, false)
+    when ((select auth.jwt()) -> 'act') ->> 'kind' = 'impersonation' then false
+    else false
+  end
+$$;
+revoke execute on function "permdock".permdock_actor_may_write() from public, anon;
+grant execute on function "permdock".permdock_actor_may_write() to authenticated;
+
 -- approval store: ApprovalRequest bodies, opened, resolved and consumed through the functions below; supabaseApprovalStore calls them
 create table "permdock".approval_requests (
   token text primary key,
@@ -1383,14 +1401,14 @@ create policy "approval_delegations_read" on "permdock".approval_delegations
   using (delegator = (select "permdock".permdock_user_id())::uuid or delegate = (select "permdock".permdock_user_id())::uuid);
 create policy "approval_delegations_insert" on "permdock".approval_delegations
   for insert to authenticated
-  with check (delegator = (select "permdock".permdock_user_id())::uuid and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
+  with check (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()) and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
 create policy "approval_delegations_update" on "permdock".approval_delegations
   for update to authenticated
-  using (delegator = (select "permdock".permdock_user_id())::uuid)
-  with check (delegator = (select "permdock".permdock_user_id())::uuid and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
+  using (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()))
+  with check (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()) and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
 create policy "approval_delegations_delete" on "permdock".approval_delegations
   for delete to authenticated
-  using (delegator = (select "permdock".permdock_user_id())::uuid);
+  using (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()));
 
 -- approval delegations: whether a delegator's own rights match approvers.by; only permdock_is_approver calls it
 create or replace function "permdock".permdock_cover_approves(p_delegator uuid, p_approvers jsonb, p_tenant text, p_requester text)
