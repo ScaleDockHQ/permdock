@@ -20,7 +20,15 @@ Over 40 successful pull request runs, the wall time was p50 293 s and p95 1,040 
 
 - `isolate: false` for the unit suite: 79 s against 44 s locally, and six files failed on shared state.
 - One Postgres per shard with a database per file: 112 setups create cluster-level roles, and the change cannot be verified without Docker here. Not done.
-- A merge queue, Redis work-stealing and paid runners.
+- Redis work-stealing and paid runners.
+
+## Amendment, 2026-12-15: a merge queue
+
+A merge queue now guards `main`, because two pull requests that each pass can fail together: on 6 December `#440` and `#441` merged 28 seconds apart and `main` stayed red on the size baseline for two pushes. The repository side is in place and the queue itself is a ruleset the owner creates.
+
+- `ci.yml` runs on `merge_group`, so the required `CI` check reports on every queue entry. No other workflow provides a required check.
+- A queue entry runs the pull request selection, not the full run: `--affected` against `origin/main` (`TURBO_SCM_BASE`, because `merge_group.base_sha` names the entry ahead of it) and `scripts/select-tests.ts`, which already takes the merge base with `origin/main`. Both therefore cover every entry stacked below it. Only a push to `main`, the nightly run and the `ci:full` label run everything.
+- A queue entry is never cancelled, and its concurrency group holds the queue ref, which is unique per entry. `release.yml` still publishes only after a `push` run.
 
 ## Consequences
 
