@@ -678,3 +678,46 @@ export function buildPolicy(spec: PolicySpec): Policy<DocUser> {
     subject: (user: DocUser) => ({ id: user.id, roles: [...user.roles] }),
   });
 }
+
+/**
+ * How a hosted store, sink or source misbehaves: it throws, rejects, never
+ * settles, or answers a value of the wrong shape.
+ */
+export type Fault =
+  | { readonly kind: "throws" }
+  | { readonly kind: "rejects" }
+  | { readonly kind: "hangs" }
+  | { readonly kind: "garbage"; readonly value: Malformed };
+
+export const faultArbitrary: Arbitrary<Fault> = oneof(
+  constant({ kind: "throws" } as const),
+  constant({ kind: "rejects" } as const),
+  constant({ kind: "hangs" } as const),
+  malformedDataArbitrary.map((value) => ({ kind: "garbage", value }) as const),
+);
+
+/** A method that misbehaves as `fault` says, whatever it is called with. */
+export function faulty(fault: Fault): () => unknown {
+  return () => {
+    switch (fault.kind) {
+      case "throws": {
+        throw new Error("store throws");
+      }
+      case "rejects": {
+        return Promise.reject(new Error("store rejects"));
+      }
+      case "hangs": {
+        return new Promise(() => {
+          // Never settles.
+        });
+      }
+      case "garbage": {
+        return fault.value.make();
+      }
+      default: {
+        const exhausted: never = fault;
+        return exhausted;
+      }
+    }
+  };
+}
