@@ -8,13 +8,11 @@ import type {
 
 import {
   InvalidSignatureError,
-  discoverViaSignatureAgent,
   invalidSignatureProblem,
   invalidSignatureResponse,
   verifyMessageSignature,
   webBotAuthVerifier,
 } from "../../src/server/web-bot-auth.ts";
-import { fakeFetch, json } from "../fakes/fetch.ts";
 
 const NOW = 1_800_000_000;
 const SIGNED_URL = "https://shop.example/api/items?page=2";
@@ -89,7 +87,7 @@ describe("web bot auth", () => {
       "@method": request.method,
       "@authority": url.host,
       "@path": url.pathname,
-      "@query": url.search,
+      "@query": url.search === "" ? "?" : url.search,
       "@target-uri": url.href,
       "@scheme": url.protocol.replace(":", ""),
       "@request-target": `${url.pathname}${url.search}`,
@@ -174,7 +172,11 @@ describe("web bot auth", () => {
         const request = await signed(signer, { components, headers });
         expect(
           await webBotAuthVerifier(options(() => signer.jwk)).verify(request),
-        ).toStrictEqual({ id: signer.jwk.kid, kind: "web-bot-auth" });
+        ).toStrictEqual({
+          id: signer.jwk.kid,
+          kind: "web-bot-auth",
+          keyid: signer.jwk.kid,
+        });
       }
     });
 
@@ -237,13 +239,15 @@ describe("web bot auth", () => {
       ],
       [
         "no Signature header",
-        { "Signature-Input": `sig1=("@method");created=${NOW}` },
+        {
+          "Signature-Input": `sig1=("@authority");created=${NOW};tag="web-bot-auth"`,
+        },
         "Signature-Input could not be parsed",
       ],
       [
         "a Signature for another label",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW}`,
+          "Signature-Input": `sig1=("@authority");created=${NOW};tag="web-bot-auth"`,
           Signature: "sig2=:AA==:",
         },
         "Signature could not be parsed",
@@ -251,7 +255,7 @@ describe("web bot auth", () => {
       [
         "a Signature that is not a byte sequence",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW}`,
+          "Signature-Input": `sig1=("@authority");created=${NOW};tag="web-bot-auth"`,
           Signature: 'sig1="AA=="',
         },
         "Signature could not be parsed",
@@ -259,7 +263,7 @@ describe("web bot auth", () => {
       [
         "a Signature with bad base64",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW}`,
+          "Signature-Input": `sig1=("@authority");created=${NOW};tag="web-bot-auth"`,
           Signature: "sig1=:!!!:",
         },
         "Signature could not be parsed",
@@ -267,7 +271,7 @@ describe("web bot auth", () => {
       [
         "a missing created",
         {
-          "Signature-Input": 'sig1=("@method");keyid="k"',
+          "Signature-Input": 'sig1=("@authority");keyid="k";tag="web-bot-auth"',
           Signature: "sig1=:AA==:",
         },
         "Signature-Input created is required",
@@ -275,7 +279,8 @@ describe("web bot auth", () => {
       [
         "a non-numeric created",
         {
-          "Signature-Input": 'sig1=("@method");created=soon;keyid="k"',
+          "Signature-Input":
+            'sig1=("@authority");created=soon;keyid="k";tag="web-bot-auth"',
           Signature: "sig1=:AA==:",
         },
         "Signature-Input created is required",
@@ -283,7 +288,7 @@ describe("web bot auth", () => {
       [
         "a future created",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW + 61};keyid="k"`,
+          "Signature-Input": `sig1=("@authority");created=${NOW + 61};keyid="k";tag="web-bot-auth"`,
           Signature: "sig1=:AA==:",
         },
         "Signature-Input created is in the future",
@@ -291,7 +296,7 @@ describe("web bot auth", () => {
       [
         "an old created",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW - 301};keyid="k"`,
+          "Signature-Input": `sig1=("@authority");created=${NOW - 301};keyid="k";tag="web-bot-auth"`,
           Signature: "sig1=:AA==:",
         },
         "Signature-Input created is too old",
@@ -299,7 +304,7 @@ describe("web bot auth", () => {
       [
         "a past expires",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW};expires=${NOW - 1};keyid="k"`,
+          "Signature-Input": `sig1=("@authority");created=${NOW};expires=${NOW - 1};keyid="k";tag="web-bot-auth"`,
           Signature: "sig1=:AA==:",
         },
         "Signature-Input expires is in the past",
@@ -307,7 +312,7 @@ describe("web bot auth", () => {
       [
         "no keyid",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW}`,
+          "Signature-Input": `sig1=("@authority");created=${NOW};tag="web-bot-auth"`,
           Signature: "sig1=:AA==:",
         },
         "Signature-Input keyid is required",
@@ -315,10 +320,10 @@ describe("web bot auth", () => {
       [
         "an unterminated quoted keyid",
         {
-          "Signature-Input": `sig1=("@method");created=${NOW};keyid="k`,
+          "Signature-Input": `sig1=("@authority");created=${NOW};keyid="k`,
           Signature: "sig1=:AA==:",
         },
-        "Signature-Input keyid is required",
+        "Signature-Input could not be parsed",
       ],
     ])("rejects %s", async (_label, headers, detail) => {
       const request = new Request(SIGNED_URL, { headers });
@@ -421,9 +426,9 @@ describe("web bot auth", () => {
       ).toBe("HTTP Message Signature did not verify");
     });
 
-    it("accepts a signature whose expiry is still ahead and ignores junk parameters", async () => {
+    it("accepts a signature whose expiry is still ahead and ignores parameters it does not know", async () => {
       const request = await signed(ed, {
-        params: `;created=${NOW};expires=${NOW + 60};keyid="ed-key";;nonce;tag="web-bot-auth"`,
+        params: `;created=${NOW};expires=${NOW + 60};keyid="ed-key";nonce;tag="web-bot-auth"`,
       });
       expect(
         await webBotAuthVerifier(options(() => ed.jwk)).verify(request),
@@ -438,11 +443,13 @@ describe("web bot auth", () => {
       };
       for (const header of [
         '"https://bots.example"',
-        'other="https://x.example", sig1="https://bots.example/dir"',
+        'other="https://x.example", sig1="https://bots.example/jwks";type=jwks_uri',
         'first="https://first.example"',
         "sig1=https://plain.example",
         "garbage",
         'sig1="broken',
+        'sig1=("https://list.example")',
+        'sig1="https://bots.example";type="directory"',
       ]) {
         const request = await signed(ed, {
           components: ["@method", "@authority", "@path", "signature-agent"],
@@ -452,9 +459,11 @@ describe("web bot auth", () => {
       }
       expect(agents).toStrictEqual([
         "https://bots.example",
-        "https://bots.example/dir",
-        "https://first.example",
-        "https://plain.example",
+        "https://bots.example/jwks",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
         undefined,
         undefined,
       ]);
@@ -476,7 +485,7 @@ describe("web bot auth", () => {
       [
         "@authority not covered",
         { components: ["@method", "@path"] },
-        "Signature-Input must cover @authority",
+        "Signature-Input must cover @authority or @target-uri",
       ],
       [
         "Signature-Agent sent but not covered",
@@ -492,6 +501,84 @@ describe("web bot auth", () => {
       ).toBe(detail);
     });
 
+    it("@target-uri alone binds the signature to this origin too", async () => {
+      const request = await signed(ed, { components: ["@target-uri"] });
+      expect(
+        await webBotAuthVerifier(options(() => ed.jwk)).verify(request),
+      ).toBeDefined();
+    });
+
+    it("picks the signature by tag and label, and one that fails does not hide one that verifies", async () => {
+      const good = await signed(ed, { label: "bot" });
+      const input = String(good.headers.get("Signature-Input"));
+      const signature = String(good.headers.get("Signature"));
+      const other = `proxy=("@method");created=${NOW};keyid="p"`;
+      const stale = `old=("@authority");created=1;keyid="ed-key";tag="web-bot-auth"`;
+      const send = (
+        signatureInput: string,
+        signatures: string,
+      ): Promise<unknown> =>
+        webBotAuthVerifier(options(() => ed.jwk)).verify(
+          new Request(SIGNED_URL, {
+            headers: {
+              "Signature-Input": signatureInput,
+              Signature: signatures,
+            },
+          }),
+        );
+      expect(
+        await send(
+          `${other}, ${stale}, ${input}`,
+          `proxy=:AA==:, old=:AA==:, ${signature}`,
+        ),
+      ).toMatchObject({ keyid: "ed-key" });
+      expect(
+        await detailOf(send(`${other}, ${stale}`, "proxy=:AA==:, old=:AA==:")),
+      ).toBe("Signature-Input created is too old");
+    });
+
+    it("checks at most five tagged signatures", async () => {
+      const good = await signed(ed, { label: "last" });
+      const bad = Array.from({ length: 5 }, (_, index) => `s${String(index)}`);
+      const request = new Request(SIGNED_URL, {
+        headers: {
+          "Signature-Input": [
+            ...bad.map(
+              (label) =>
+                `${label}=("@authority");created=${NOW};keyid="k";tag="web-bot-auth"`,
+            ),
+            good.headers.get("Signature-Input"),
+          ].join(", "),
+          Signature: [
+            ...bad.map((label) => `${label}=:AA==:`),
+            good.headers.get("Signature"),
+          ].join(", "),
+        },
+      });
+      expect(
+        await detailOf(
+          webBotAuthVerifier(options(() => ed.jwk)).verify(request),
+        ),
+      ).toBe("HTTP Message Signature did not verify");
+    });
+
+    it("names the actor by the URL only when the lookup read the key there", async () => {
+      const request = await signed(ed, {
+        components: ["@authority", "signature-agent"],
+        headers: { "Signature-Agent": '"https://bots.example"' },
+      });
+      const actorOf = (keys: WebBotAuthOptions["keys"]): Promise<unknown> =>
+        webBotAuthVerifier(options(keys)).verify(request);
+      expect(await actorOf(() => ed.jwk)).toMatchObject({ id: "ed-key" });
+      expect(
+        await actorOf(() => ({ key: ed.jwk, agent: "https://bots.example" })),
+      ).toStrictEqual({
+        id: "https://bots.example",
+        kind: "web-bot-auth",
+        keyid: "ed-key",
+      });
+    });
+
     it("verifyMessageSignature checks RFC 9421 alone", async () => {
       const request = await signed(ed, {
         components: ["@method", "@path"],
@@ -503,94 +590,7 @@ describe("web bot auth", () => {
           request,
           options(() => ed.jwk),
         ),
-      ).toStrictEqual({ id: "ed-key", kind: "web-bot-auth" });
-    });
-  });
-
-  describe(discoverViaSignatureAgent, () => {
-    const directory = {
-      keys: [{ kty: "OKP", crv: "Ed25519", kid: "k1", x: "abc" }, "junk"],
-    };
-
-    it("fetches the well-known directory of an allowed agent once and finds the key", async () => {
-      const transport = fakeFetch(() => json(directory));
-      const { lookup } = discoverViaSignatureAgent({
-        allow: ["bots.example"],
-        fetch: transport.fetch,
-      });
-      const request = new Request(SIGNED_URL);
-      expect(
-        await lookup({ request, keyid: "k1", agent: "https://bots.example" }),
-      ).toMatchObject({ kid: "k1" });
-      expect(
-        await lookup({ request, keyid: "k2", agent: "https://bots.example/" }),
-      ).toBeUndefined();
-      expect(transport.calls.map((call) => call.url)).toStrictEqual([
-        "https://bots.example/.well-known/http-message-signatures-directory",
-      ]);
-      await lookup({
-        request,
-        keyid: "k1",
-        agent: "https://bots.example/keys.json",
-      });
-      expect(transport.calls.at(-1)?.url).toBe(
-        "https://bots.example/keys.json",
-      );
-    });
-
-    it.each<[string, string | undefined]>([
-      ["no agent", undefined],
-      ["an invalid URL", "not a url"],
-      ["plain http", "http://bots.example"],
-      ["a host outside the allow list", "https://evil.example"],
-    ])("finds no key for %s and never fetches", async (_label, agent) => {
-      const transport = fakeFetch(() => json(directory));
-      const { lookup } = discoverViaSignatureAgent({
-        allow: ["bots.example"],
-        fetch: transport.fetch,
-      });
-      expect(
-        await lookup({ request: new Request(SIGNED_URL), keyid: "k1", agent }),
-      ).toBeUndefined();
-      expect(transport.calls).toStrictEqual([]);
-    });
-
-    it.each<[string, () => Response]>([
-      ["a non-object body", () => json(["k1"])],
-      ["a body without a key list", () => json({ keys: "k1" })],
-      ["a null body", () => json(null)],
-    ])("finds no key in %s", async (_label, reply) => {
-      const { lookup } = discoverViaSignatureAgent({
-        allow: ["bots.example"],
-        fetch: fakeFetch(reply).fetch,
-      });
-      expect(
-        await lookup({
-          request: new Request(SIGNED_URL),
-          keyid: "k1",
-          agent: "https://bots.example",
-        }),
-      ).toBeUndefined();
-    });
-
-    it("retries the directory after a failed fetch", async () => {
-      let fail = true;
-      const transport = fakeFetch(() =>
-        fail ? json({}, 500) : json(directory),
-      );
-      const { lookup } = discoverViaSignatureAgent({
-        allow: ["bots.example"],
-        fetch: transport.fetch,
-      });
-      const input = {
-        request: new Request(SIGNED_URL),
-        keyid: "k1",
-        agent: "https://bots.example",
-      };
-      expect(await lookup(input)).toBeUndefined();
-      fail = false;
-      expect(await lookup(input)).toMatchObject({ kid: "k1" });
-      expect(transport.calls).toHaveLength(2);
+      ).toStrictEqual({ id: "ed-key", kind: "web-bot-auth", keyid: "ed-key" });
     });
   });
 

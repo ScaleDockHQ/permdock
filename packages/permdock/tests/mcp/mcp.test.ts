@@ -146,6 +146,9 @@ describe("permdock/mcp on @modelcontextprotocol/server 2", () => {
     });
     expect(denied.isError).toBe(true);
     expect(denied.structuredContent).toMatchObject({
+      type: "https://permdock.com/problems/denied",
+      title: "Permission denied",
+      status: 403,
       outcome: "denied",
       permission: "post.update",
       resource: { type: "post", id: "p2" },
@@ -231,6 +234,8 @@ describe("permdock/mcp on @modelcontextprotocol/server 2", () => {
     });
     expect(refused.isError).toBe(true);
     expect(refused.structuredContent).toMatchObject({
+      type: "https://permdock.com/problems/denied",
+      status: 403,
       outcome: "denied",
       error: "insufficient_scope",
       scope: "post:update",

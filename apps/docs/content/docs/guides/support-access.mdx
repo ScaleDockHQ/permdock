@@ -49,16 +49,9 @@ A support level without `read_only` is read-only, as better-supabase reads it. A
 
 ## Enforce it in Postgres
 
-PermDock's generated RLS helpers read memberships, not `act`. A support token sent straight to the Data API is the user to Postgres and writes whatever the user may write. Set `rls.readOnlyActors` so `permdock generate --only rls` adds one restrictive policy per table and write command it grants, and the database applies the same read-only default:
+PermDock's generated RLS helpers read memberships, not `act`. To the helpers alone, a support token sent straight to the Data API is the user. `permdock generate --only rls` therefore adds one restrictive policy per table and write command it grants, so the database applies the same read-only default.
 
-```ts title="permdock.config.ts"
-rls: {
-  dialect: "supabase",
-  readOnlyActors: true, // support and impersonation sessions
-},
-```
-
-Each policy (`quotes_update_read_only_actors`, `quotes_insert_read_only_actors`, ...) refuses the write when `act.kind` is `support` or `impersonation`, or when `act` carries a `session_id` and no `kind` (better-supabase 0.5.0 tokens), unless `act.read_only` is `false`. A restrictive policy is combined with `and`, so it only ever removes rows the permissive policies allow, and reads are untouched. The policies do not narrow a session to the delegation's permissions; Postgres sees only the user's grants, so keep writable tables behind the server where the delegation applies, or add the delegation's limits to the policy. [Read-only actors](/docs/cli/rls#read-only-actors) has the generated SQL and the options. A table whose policies are hand-written (`--helpers-only`) gets no generated policies: its write policies call the generated `permdock_actor_may_write()`, and `rls verify --introspect` names each write that does not.
+Each policy (`quotes_update_read_only_actors`, `quotes_insert_read_only_actors`, ...) lets a support session write only with a `session_id` and `act.read_only: false`, and refuses every impersonation. A restrictive policy is combined with `and`, so it only ever removes rows the permissive policies allow, and reads are untouched. The policies do not narrow a session to the delegation's permissions; Postgres sees only the user's grants, so keep writable tables behind the server where the delegation applies, or add the delegation's limits to the policy. [Read-only actors](/docs/cli/rls#read-only-actors) has the generated SQL and the options. A table whose policies are hand-written (`--helpers-only`) gets no generated policies: its write policies call the generated `permdock_actor_may_write()`, and `rls verify --introspect` names each write that does not.
 
 ## Audit
 

@@ -257,8 +257,8 @@ const sources = readdirSync(SOURCE)
   }));
 
 describe("better-supabase peer floor", () => {
-  it("declares a 0.107 floor and installs it as better-supabase-floor", () => {
-    expect(peerFloor()).toBe("0.107.0");
+  it("declares a 0.109 floor and installs it as better-supabase-floor", () => {
+    expect(peerFloor()).toBe("0.109.0");
     const floor: unknown = JSON.parse(
       readFileSync(path.join(floorRoot(), "package.json"), "utf8"),
     );

@@ -171,6 +171,8 @@ const TEAM_IDS_OF = "member_{scope}_ids_of";
 /** The scope names better-supabase reads as its teams (doctor BS417). */
 const TEAM_SCOPE = /^teams?$/u;
 const ACTOR_MAY_WRITE = "permdock_actor_may_write";
+/** better-supabase writes it for every layout, true for any other token. */
+const SUPPORT_SESSION_LIVE = "better_supabase.support_session_live";
 const MANAGED_USERS = "permdock_managed_user_ids";
 const REQUEST_APPROVERS = "permdock_request_approver_ids";
 /**
@@ -442,9 +444,15 @@ export function providerFunctions(
           "authenticated",
           argTypes(teamHelper.args),
         );
-  const actorMayWrite = helpers.has(ACTOR_MAY_WRITE)
+  let actorMayWrite = helpers.has(ACTOR_MAY_WRITE)
     ? call(ACTOR_MAY_WRITE, "", "authenticated")
     : undefined;
+  // The template replaces better-supabase's own check, which refuses an ended support session.
+  // PermDock's function does so only with rls.supportSessions.
+  if (actorMayWrite !== undefined && rls.supportSessions === undefined) {
+    requires.push({ function: SUPPORT_SESSION_LIVE, role: "authenticated" });
+    actorMayWrite = `${actorMayWrite} and (select ${SUPPORT_SESSION_LIVE}())`;
+  }
   const permitted = listed("idsWith", tenantScope)
     ? permittedTemplate(
         schema,

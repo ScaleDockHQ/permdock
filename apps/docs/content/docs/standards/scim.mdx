@@ -5,6 +5,8 @@ description: The SCIM 2.0 core schema and protocol, why it is the write side of 
 
 The System for Cross-domain Identity Management defines a schema ([RFC 7643](https://www.rfc-editor.org/rfc/rfc7643.html)) and an HTTP protocol ([RFC 7644](https://www.rfc-editor.org/rfc/rfc7644.html)) for provisioning users and groups from an identity provider into an application. Two core resources matter: `User` (`id`, `externalId`, `userName`, `active`, `emails`, `name`) and `Group` (`id`, `externalId`, `displayName`, `members[].value`). Extension schemas add attributes under their own URN; IdPs send the Enterprise User extension by default. The protocol is REST over `application/scim+json` with filters, `PATCH` operations, `ListResponse` paging, an error body with `status`, `scimType` and `detail`, and discovery endpoints. [RFC 9865](https://www.rfc-editor.org/rfc/rfc9865.html) adds cursor pagination.
 
+Two later RFCs update both: [RFC 9865](https://www.rfc-editor.org/rfc/rfc9865.html) adds cursor pagination, which PermDock implements, and [RFC 9967](https://www.rfc-editor.org/rfc/rfc9967.html) describes provisioning changes as security event tokens, which it does not. The [Shared Signals receiver](/docs/standards/shared-signals-caep) reads CAEP and RISC events only.
+
 The RFCs leave authentication out of scope. Every IdP supports a static bearer per connection, and the IPSIE AL1 SCIM profile prescribes RFC 7523 JWT bearers so the credential can be scoped and short-lived ([watch list](/docs/standards/watch-list)). SCIM has no tenant attribute, so tenancy is per endpoint or per credential.
 
 ## Why it matters for PermDock

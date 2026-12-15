@@ -208,7 +208,7 @@ describe("managing-scope RLS, hook and manifest", () => {
     expect(sql).toContain('"billing.manage"');
     // No policy on tenant table `invoices` may call partner or managed helpers.
     const invoicePolicies = sql.match(
-      /create policy [\s\S]*?on "public"\."invoices"[\s\S]*?;/gu,
+      /create policy "\w+"\n {2}on "public"\."invoices"[\s\S]*?;/gu,
     );
     expect(invoicePolicies?.length ?? 0).toBeGreaterThan(0);
     for (const stmt of invoicePolicies ?? []) {

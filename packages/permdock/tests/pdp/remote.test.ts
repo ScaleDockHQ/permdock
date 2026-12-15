@@ -10,6 +10,7 @@ import { definePermissions } from "../../src/core/permissions.ts";
 import { definePolicy } from "../../src/core/policy.ts";
 import { role } from "../../src/core/role-builder.ts";
 import { getPermDockSync, remotePdp } from "../../src/pdp/index.ts";
+import { authzenMetadata } from "../../src/server/evaluations.ts";
 import { fakeFetch, json } from "../fakes/fetch.ts";
 import { reasonOf } from "../fixtures/decisions.ts";
 
@@ -52,6 +53,7 @@ describe("remotePdp discovery", () => {
     const fake = fakeFetch((call) => {
       if (call.url.endsWith("/.well-known/authzen-configuration")) {
         return json({
+          policy_decision_point: "https://pdp.test",
           access_evaluation_endpoint: "https://eval.test/evaluate",
           access_evaluations_endpoint: "https://eval.test/batch",
           search_resource_endpoint: "https://eval.test/search",
@@ -65,7 +67,11 @@ describe("remotePdp discovery", () => {
       }
       return undefined;
     });
-    const provider = remotePdp({ url: "https://pdp.test", fetch: fake.fetch });
+    const provider = remotePdp({
+      url: "https://pdp.test",
+      endpointOrigins: ["https://eval.test"],
+      fetch: fake.fetch,
+    });
     const decision = await provider.decide({
       permission: permissions.post.read,
       data: { id: "p1" },
@@ -84,19 +90,117 @@ describe("remotePdp discovery", () => {
     ).toBe(1);
   });
 
-  it("joins the default path onto policy_decision_point", async () => {
+  it("puts the well-known path between the host and the PDP's path", async () => {
     const fake = fakeFetch((call) =>
       call.url.includes(".well-known")
-        ? json({ policy_decision_point: "https://other.test/" })
+        ? json({ policy_decision_point: "https://pdp.test/tenant1" })
         : json({ decision: true }),
     );
-    await decideWith({ url: "https://pdp.test", fetch: fake.fetch });
-    expect(fake.calls[1]?.url).toBe("https://other.test/access/v1/evaluation");
+    const decision = await decideWith({
+      url: "https://pdp.test/tenant1",
+      fetch: fake.fetch,
+    });
+    expect(decision.outcome).toBe("granted");
+    expect(fake.calls.map((call) => call.url)).toStrictEqual([
+      "https://pdp.test/.well-known/authzen-configuration/tenant1",
+      "https://pdp.test/tenant1/access/v1/evaluation",
+    ]);
+  });
+
+  it("reads the metadata after the path when the standard place has none", async () => {
+    const pdp = "https://pdp.test/v1/environments/prod";
+    const fake = fakeFetch((call) => {
+      if (call.url === `${pdp}/.well-known/authzen-configuration`) {
+        return json({ policy_decision_point: pdp });
+      }
+      return call.url.includes(".well-known")
+        ? json({}, 404)
+        : json({ decision: true });
+    });
+    const decision = await decideWith({ url: pdp, fetch: fake.fetch });
+    expect(decision.outcome).toBe("granted");
+    expect(fake.calls[2]?.url).toBe(`${pdp}/access/v1/evaluation`);
+  });
+
+  it("discovers the metadata permdock/authzen serves under a path", async () => {
+    const pdp = "https://pdp.test/tenant1";
+    const fake = fakeFetch((call) =>
+      call.url.includes(".well-known")
+        ? json(
+            authzenMetadata(pdp, {
+              action: true,
+              resource: true,
+              subject: false,
+            }),
+          )
+        : json({ decision: true }),
+    );
+    expect((await decideWith({ url: pdp, fetch: fake.fetch })).outcome).toBe(
+      "granted",
+    );
+  });
+
+  it.each([
+    ["no policy_decision_point", {}],
+    [
+      "another PDP's identifier",
+      { policy_decision_point: "https://other.test" },
+    ],
+    [
+      "another path of the same PDP",
+      { policy_decision_point: "https://pdp.test/tenant2" },
+    ],
+    [
+      "an evaluation endpoint on another origin",
+      {
+        policy_decision_point: "https://pdp.test",
+        access_evaluation_endpoint: "https://evil.test/evaluate",
+      },
+    ],
+    [
+      "a search endpoint on another origin",
+      {
+        policy_decision_point: "https://pdp.test",
+        search_resource_endpoint: "https://evil.test/search",
+      },
+    ],
+    [
+      "a plain http endpoint",
+      {
+        policy_decision_point: "https://pdp.test",
+        access_evaluation_endpoint: "http://pdp.test/evaluate",
+      },
+    ],
+  ])("refuses metadata with %s and sends no evaluation", async (_, body) => {
+    const fake = fakeFetch(() => json(body));
+    const decision = await decideWith({
+      url: "https://pdp.test",
+      fetch: fake.fetch,
+    });
+    expect(reasonOf(decision)).toBe("pdp-unavailable");
+    expect(fake.calls).toHaveLength(1);
+  });
+
+  it("refuses a url it cannot discover safely, unless endpoints are given", () => {
+    for (const url of [
+      "http://pdp.test",
+      "pdp.test",
+      "https://pdp.test/?tenant=1",
+      "https://pdp.test/#a",
+    ]) {
+      expect(() => remotePdp({ url })).toThrow(TypeError);
+      expect(() => remotePdp({ url, endpoints: { evaluation } })).not.toThrow();
+    }
+    for (const url of ["http://localhost:4000", "http://pdp.localhost/a"]) {
+      expect(() => remotePdp({ url })).not.toThrow();
+    }
   });
 
   it("falls back to the default path on the configured url", async () => {
     const fake = fakeFetch((call) =>
-      call.url.includes(".well-known") ? json({}) : json({ decision: true }),
+      call.url.includes(".well-known")
+        ? json({ policy_decision_point: "https://pdp.test/" })
+        : json({ decision: true }),
     );
     const provider = remotePdp({ url: "https://pdp.test", fetch: fake.fetch });
     await provider.decide({

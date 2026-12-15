@@ -1159,6 +1159,24 @@ $$;
 revoke execute on function "permdock".permitted_team_ids_by_permission(text, boolean) from public, anonymous;
 grant execute on function "permdock".permitted_team_ids_by_permission(text, boolean) to authenticated;
 
+-- rls.readOnlyActors: false for a token whose act claim is a read-only agent, support, impersonation or unknown actor; hand-written write policies call it
+create or replace function "permdock".permdock_actor_may_write()
+returns boolean
+language sql
+stable
+set search_path = ''
+as $$
+  select case
+    when ((select auth.session()) -> 'act') ->> 'kind' is null and not coalesce(((select auth.session()) -> 'act') ? 'session_id', false) then true
+    when ((select auth.session()) -> 'act') ->> 'kind' = 'agent' then coalesce(((select auth.session()) -> 'act') -> 'read_only' = 'false'::jsonb, false)
+    when coalesce(((select auth.session()) -> 'act') ->> 'kind', 'support') = 'support' then coalesce(((select auth.session()) -> 'act') ->> 'session_id', '') <> '' and coalesce(((select auth.session()) -> 'act') -> 'read_only' = 'false'::jsonb, false)
+    when ((select auth.session()) -> 'act') ->> 'kind' = 'impersonation' then false
+    else false
+  end
+$$;
+revoke execute on function "permdock".permdock_actor_may_write() from public, anonymous;
+grant execute on function "permdock".permdock_actor_may_write() to authenticated;
+
 alter table "public"."note" enable row level security;
 revoke all on table "public"."note" from anonymous, authenticated;
 grant select on table "public"."note" to authenticated;

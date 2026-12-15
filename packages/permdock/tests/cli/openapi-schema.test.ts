@@ -239,8 +239,15 @@ describe("openapi schema", () => {
       expect(missing.ok ? "" : missing.error).toContain(
         "required property 'info'",
       );
-      const overlay = validateOverlay({ overlay: "1.1.0", actions: [] });
-      expect(overlay.ok).toBe(false);
+      for (const [version, minor] of [
+        ["1.1.0", "1.1"],
+        ["1.2.0", "1.2"],
+      ]) {
+        const overlay = validateOverlay({ overlay: version, actions: [] });
+        expect(overlay.ok ? "" : overlay.error).toContain(
+          `not a valid Overlay ${String(minor)}`,
+        );
+      }
     });
 
     it.each([

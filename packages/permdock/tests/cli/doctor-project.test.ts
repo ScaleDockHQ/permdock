@@ -14,6 +14,7 @@ import {
   pd028,
 } from "../../src/cli/doctor/project.ts";
 import { sqlFiles } from "../../src/cli/files.ts";
+import { DRAFT_PINS } from "../../src/openapi/pins.ts";
 import { junctionMembershipSource } from "../../src/supabase/sources.ts";
 import { project, removeProjects } from "./doctor-kit.ts";
 
@@ -151,10 +152,21 @@ describe("doctor project", () => {
   });
 
   describe("PD012 draft pins", () => {
-    it("warns on a document with drafts and no overlay, and skips missing ones", () => {
+    it("warns on a pin the CLI does not emit, and skips missing documents", () => {
+      const pinned = (drafts: Readonly<Record<string, string>>): string =>
+        JSON.stringify({ "x-permdock-catalog": { v: 1, drafts } }, null, 2);
       const cwd = project({
-        "stale.json": '{"x-permdock-catalog":{"drafts":{}}}',
-        "overlay.json": '{"overlay":"1.1","drafts":{}}',
+        "stale.json": pinned({ ...DRAFT_PINS, oas: "3.3-dev@2026-09-01" }),
+        "overlay.json": JSON.stringify({
+          overlay: "1.2.0",
+          actions: [
+            {
+              target: "$",
+              update: JSON.parse(pinned({ overlay: "1.2-dev@edd4adea" })),
+            },
+          ],
+        }),
+        "current.json": pinned(DRAFT_PINS),
         "clean.json": "{}",
       });
       const config: PermDockConfig = {
@@ -162,13 +174,15 @@ describe("doctor project", () => {
           doc: [
             "./stale.json",
             "./overlay.json",
+            "./current.json",
             "./clean.json",
             "./absent.json",
           ],
         },
       };
       expect(messages(pd012(cwd, config))).toStrictEqual([
-        "./stale.json carries a draft pin the CLI no longer emits",
+        "./stale.json carries a draft pin the CLI no longer emits: 3.3-dev@2026-09-01",
+        "./overlay.json carries a draft pin the CLI no longer emits: 1.2-dev@edd4adea",
       ]);
       expect(pd012(cwd, {})).toStrictEqual([]);
     });

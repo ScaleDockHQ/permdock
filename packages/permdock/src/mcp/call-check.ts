@@ -146,9 +146,12 @@ function credentialRefusal(
 ): Refusal | undefined {
   if (authInfo === undefined) {
     return checks.options.requireAuthInfo === true
-      ? plainRefusal(permission, "Denied: no verified credentials.", {
-          error: "invalid_token",
-        })
+      ? plainRefusal(
+          permission,
+          "Denied: no verified credentials.",
+          { error: "invalid_token" },
+          401,
+        )
       : undefined;
   }
   if (!forThisServer(checks, authInfo)) {
@@ -156,6 +159,7 @@ function credentialRefusal(
       permission,
       "Denied: the token was not issued for this server.",
       { error: "invalid_token" },
+      401,
     );
   }
   if (scoped(checks, authInfo, reach)) {

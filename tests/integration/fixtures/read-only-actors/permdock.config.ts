@@ -1,6 +1,6 @@
 /**
- * Support and impersonation sessions are read-only in the database unless the
- * token says otherwise.
+ * `rls.readOnlyActors` is left out: agents, support and impersonation sessions
+ * are read-only in the database by default.
  */
 export default {
   permissions: "../assignments/policy.ts",
@@ -10,7 +10,6 @@ export default {
     scopeTypes: { tenant: "text" },
     authorize: "database",
     actions: { assignRole: "none" },
-    readOnlyActors: true,
     memberships: {
       scopes: {
         tenant: {

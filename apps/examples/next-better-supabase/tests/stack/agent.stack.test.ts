@@ -50,7 +50,7 @@ async function hookClaims(user: string): Promise<Record<string, unknown>> {
   return rows[0].event.claims;
 }
 
-type Act = { readonly read_only: boolean; readonly tools: readonly string[] };
+type Act = { readonly read_only?: boolean; readonly tools?: readonly string[] };
 
 /**
  * Olivia's hook claims plus `act`, signed, then verified the way the app
@@ -134,7 +134,9 @@ describe("an agent token against the local stack", () => {
     expect(result.status.type).toBe("denied");
     expect(result.status.reason).toContain("agent-tool-not-delegated");
   });
+});
 
+describe("an agent token's writes against the local stack", () => {
   it("refuses a read_only token's write in Postgres even when the tool is delegated", async () => {
     const { agent, query } = await agentFor({
       read_only: true,
@@ -144,7 +146,13 @@ describe("an agent token against the local stack", () => {
     expect(await query(updateQuotes)).toEqual([]);
   });
 
-  it("lets the same token write without read_only", async () => {
+  it("gives a token without tools and read_only no tool and no write", async () => {
+    const { agent, query } = await agentFor({});
+    expect((await agent.call("quotes.read")).ok).toBe(false);
+    expect(await query(updateQuotes)).toEqual([]);
+  });
+
+  it("lets the same token write with read_only false", async () => {
     const { agent, query } = await agentFor({
       read_only: false,
       tools: ["quotes.read", "quotes.update"],

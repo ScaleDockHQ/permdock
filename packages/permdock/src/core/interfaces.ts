@@ -510,7 +510,7 @@ export type LimitConsumeInput = {
   readonly actorId?: string;
   /** The API key's credential id; set when `by` is `'credential'`. */
   readonly credentialId?: string;
-  /** The verified Web Bot Auth key id; set when `by` is `'bot'`. */
+  /** The verified Web Bot Auth actor's id; set when `by` is `'bot'`. */
   readonly botId?: string;
   /**
    * The server-chosen client key (`context.client`); set when `by` is

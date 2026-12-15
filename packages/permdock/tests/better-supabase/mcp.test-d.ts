@@ -25,6 +25,7 @@ describe("better-supabase's createMcp with PermDock permissions as tool meta", (
         defineTool({
           name: "export_customers",
           description: "Export the customers.",
+          permission: null,
           meta: exportCustomers,
           run: () => null,
         }),

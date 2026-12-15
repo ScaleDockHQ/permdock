@@ -335,8 +335,15 @@ export type SupabaseActor =
   | {
       readonly id: string;
       readonly kind: "agent";
-      readonly tools?: readonly string[];
-      /** `act.read_only`, default `false`: a read-only agent never writes. */
+      /**
+       * `act.tools`: the tools the run may call, `[]` when the token names
+       * none.
+       */
+      readonly tools: readonly string[];
+      /**
+       * `act.read_only`, default `true`: only `read_only: false` lets an agent
+       * write.
+       */
       readonly readOnly: boolean;
       readonly chain: SupabaseActClaim;
     };

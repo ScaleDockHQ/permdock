@@ -13,8 +13,9 @@ const PASSWORD = "postgres";
 
 /**
  * What GoTrue's migrations add on a real project and the bare image lacks:
- * `auth.jwt()`, `auth.users.email_confirmed_at` and the `auth.sessions` columns
- * PermDock reads. The image's `auth.users` has `email` and not
+ * `auth.jwt()`, `auth.users.email_confirmed_at`, the `auth.sessions` columns
+ * PermDock reads and `auth.identities`, which better-supabase's sso block puts
+ * a trigger on as `postgres`. The image's `auth.users` has `email` and not
  * `email_confirmed_at`; a trigger `UPDATE OF` that column fails at create.
  */
 const AUTH = `
@@ -32,6 +33,15 @@ create table if not exists auth.sessions (
   user_id uuid not null references auth.users on delete cascade,
   not_after timestamptz
 );
+create table if not exists auth.identities (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users on delete cascade,
+  provider_id text not null,
+  provider text not null,
+  identity_data jsonb not null,
+  unique (provider_id, provider)
+);
+grant all on auth.identities to postgres;
 create role tester login password 'tester' nosuperuser nobypassrls inherit;
 grant anon, authenticated to tester;
 `;

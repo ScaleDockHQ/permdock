@@ -243,6 +243,7 @@ function validationResult(error: PermDockValidationError): WebMcpToolResult {
     isError: true,
     content: [{ type: "text", text: error.message }],
     structuredContent: {
+      ...error.toProblemDetails(),
       outcome: "denied" as const,
       permission: error.permission,
       denials: [{ role: null, reason: "validation" }],

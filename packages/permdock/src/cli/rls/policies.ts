@@ -6,6 +6,7 @@ import { configError } from "../core/errors.ts";
 import { branchClauses, wrapSql } from "../sql/clauses.ts";
 import { qualified } from "../sql/quote.ts";
 import { subjectClaimJsonSql } from "../sql/subject.ts";
+import { supportLiveExpr } from "./support-tenant.ts";
 
 export type PolicyShape = {
   /**
@@ -280,17 +281,24 @@ const DEFAULT_READ_ONLY_ACTORS = ["support", "impersonation"] as const;
 
 const ACTOR_KIND = /^[a-z][a-z0-9_-]*$/u;
 
-/** The actor kinds `rls.readOnlyActors` names, or `undefined` when it is off. */
+/**
+ * The actor kinds `rls.readOnlyActors` names. Unset is `true`, so an agent or a
+ * support session is read-only until its token says otherwise; only `false`
+ * answers `undefined`.
+ */
 export function readOnlyActorKinds(
   setting: boolean | readonly string[] | undefined,
 ): readonly string[] | undefined {
-  if (setting === undefined || setting === false) {
+  if (setting === false) {
     return undefined;
   }
-  const kinds = setting === true ? DEFAULT_READ_ONLY_ACTORS : setting;
+  const kinds =
+    setting === undefined || setting === true
+      ? DEFAULT_READ_ONLY_ACTORS
+      : setting;
   if (kinds.length === 0 || kinds.some((kind) => !ACTOR_KIND.test(kind))) {
     throw configError(
-      "PermDock CLI: rls.readOnlyActors must be true or a non-empty list of actor kinds such as 'support'",
+      "PermDock CLI: rls.readOnlyActors must be a boolean or a non-empty list of actor kinds such as 'support'",
     );
   }
   return [...new Set(kinds)];
@@ -303,23 +311,45 @@ export function readOnlyActorKinds(
 export const ACTOR_MAY_WRITE = "permdock_actor_may_write";
 
 /**
- * True unless the token's `act` claim (`act`, as SQL `jsonb`) is a session of
- * one of `kinds` that is not `read_only: false`, or an agent with `read_only:
- * true` (agents default to writable, as better-supabase reads them).
+ * Whether the token may write by its `act` claim (`act`, as SQL `jsonb`), as
+ * better-supabase's `actor_may_write()` reads it. The user and an OAuth client
+ * chain (no `kind`) write. An agent writes only with the JSON `read_only:
+ * false`, and so does a listed support session, which also needs its
+ * `session_id` and, with `rls.supportSessions`, a live session. A listed
+ * impersonation never writes. A kind PermDock does not know is an invalid
+ * actor, which never writes either.
  */
-function readOnlyActorPasses(act: string, kinds: readonly string[]): string {
-  const list = `array[${kinds.map((kind) => `'${kind}'`).join(", ")}]::text[]`;
-  const session = kinds.includes("support")
-    ? `(${act} ->> 'kind') = any(${list}) or ((${act} ->> 'kind') is null and ${act} ? 'session_id')`
-    : `(${act} ->> 'kind') = any(${list})`;
-  const passes = `(not coalesce(${session}, false) or coalesce((${act} ->> 'read_only') = 'false', false))`;
-  return kinds.includes("agent")
-    ? passes
-    : `${passes} and not coalesce((${act} ->> 'kind') = 'agent' and (${act} ->> 'read_only') = 'true', false)`;
+function actorMayWriteCase(
+  ctx: RlsSqlContext,
+  kinds: readonly string[],
+): string {
+  const act = subjectClaimJsonSql(ctx, "act");
+  const writable = `coalesce(${act} -> 'read_only' = 'false'::jsonb, false)`;
+  const live = supportLiveExpr(ctx);
+  const support = kinds.includes("support")
+    ? `coalesce(${act} ->> 'session_id', '') <> '' and ${writable}${live === undefined ? "" : ` and ${live}`}`
+    : "true";
+  const custom = kinds.filter(
+    (kind) => !["agent", "support", "impersonation"].includes(kind),
+  );
+  return [
+    "case",
+    `    when ${act} ->> 'kind' is null and not coalesce(${act} ? 'session_id', false) then true`,
+    `    when ${act} ->> 'kind' = 'agent' then ${writable}`,
+    `    when coalesce(${act} ->> 'kind', 'support') = 'support' then ${support}`,
+    `    when ${act} ->> 'kind' = 'impersonation' then ${String(!kinds.includes("impersonation"))}`,
+    ...(custom.length === 0
+      ? []
+      : [
+          `    when ${act} ->> 'kind' = any(array[${custom.map((kind) => `'${kind}'`).join(", ")}]::text[]) then ${writable}`,
+        ]),
+    "    else false",
+    "  end",
+  ].join("\n");
 }
 
 /**
- * `permdock_actor_may_write()`: {@link readOnlyActorPasses} as a function, so
+ * `permdock_actor_may_write()`: {@link actorMayWriteCase} as a function, so
  * hand-written write policies apply the same read-only default.
  */
 export function actorMayWriteSql(
@@ -327,14 +357,17 @@ export function actorMayWriteSql(
   kinds: readonly string[],
 ): string {
   const fn = qualified(ctx, ACTOR_MAY_WRITE);
-  return `-- rls.readOnlyActors: false for a token whose act claim is a read-only ${kinds.join(" or ")} session; hand-written write policies call it
+  return `-- rls.readOnlyActors: false for a token whose act claim is a read-only agent${kinds
+    .filter((kind) => kind !== "agent")
+    .map((kind) => `, ${kind}`)
+    .join("")} or unknown actor; hand-written write policies call it
 create or replace function ${fn}()
 returns boolean
 language sql
 stable
 set search_path = ''
 as $$
-  select ${readOnlyActorPasses(subjectClaimJsonSql(ctx, "act"), kinds)}
+  select ${actorMayWriteCase(ctx, kinds)}
 $$;
 revoke execute on function ${fn}() from public, anon;
 grant execute on function ${fn}() to authenticated;
@@ -347,6 +380,15 @@ grant execute on function ${fn}() to authenticated;
  */
 export function actorMayWriteCall(ctx: RlsSqlContext): string {
   return `(select ${qualified(ctx, ACTOR_MAY_WRITE)}())`;
+}
+
+const READ_ONLY_ACTOR_SUFFIX = "_read_only_actors";
+
+/** Whether {@link readOnlyActorPolicies} wrote the policy. */
+export function isReadOnlyActorPolicy(policy: CompiledPolicy): boolean {
+  return (
+    policy.effect === "deny" && policy.name.endsWith(READ_ONLY_ACTOR_SUFFIX)
+  );
 }
 
 /**
@@ -373,7 +415,9 @@ export function readOnlyActorPolicies(
     }
     seen.add(key);
     out.push({
-      name: sanitize(`${policy.table}_${policy.command}_read_only_actors`),
+      name: sanitize(
+        `${policy.table}_${policy.command}${READ_ONLY_ACTOR_SUFFIX}`,
+      ),
       table: policy.table,
       command: policy.command,
       effect: "deny",

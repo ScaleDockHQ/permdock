@@ -322,7 +322,7 @@ describe("RFC 9457 Problem Details", () => {
       permission,
     );
     expect(response.headers.get("Retry-After")).toMatch(/^\d+$/u);
-    expect(response.headers.get("RateLimit")).toMatch(/^"member";r=0;t=\d+$/u);
+    expect(response.headers.get("RateLimit")).toMatch(/^"member";a=0;w=\d+$/u);
     expect(response.headers.get("RateLimit-Policy")).toBe('"member";q=10;w=60');
   });
 

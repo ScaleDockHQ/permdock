@@ -13,6 +13,8 @@ export default {
     scopeTypes: { tenant: "uuid" },
     suspension,
     helpersOnly: true,
+    // The hand-written policies predate the actor guard; these tests read the helper calls.
+    readOnlyActors: false,
     roleValues: { org_member: "member" },
     migrate: {
       helpers: {

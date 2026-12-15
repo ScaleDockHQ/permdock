@@ -10,7 +10,7 @@ import { createPermDock } from "permdock/agent";
 
 const agent = createPermDock(policy, {
   subject: (ctx: Ctx) => ctx.user,
-  actor: (ctx) => ({ id: ctx.agentId, kind: "agent" }),
+  actor: (ctx) => ({ id: ctx.agentId, kind: "agent", tools: ctx.tools }),
   delegation: (ctx) => ({ scopes: ctx.scopes }),
   operations, // defineOperations(permissions, { ... })
   models: {
@@ -20,6 +20,8 @@ const agent = createPermDock(policy, {
   store, // an ApprovalStore, for approval-required operations
 });
 ```
+
+`tools` on the actor is the list of tools this run may call, by operation name. An `agent` actor without the list calls no tool: each call is denied with `agent-tool-not-delegated` and the tool list is empty. Pass `Object.keys(operations)` for an agent that may use every tool its user may.
 
 ## Operations
 
@@ -48,7 +50,7 @@ const agents = memoryAgentSource({
 
 const agent = createPermDock(policy, {
   subject: (ctx: Ctx) => ctx.user,
-  actor: (ctx) => ({ id: ctx.agentId, kind: "agent" }),
+  actor: (ctx) => ({ id: ctx.agentId, kind: "agent", tools: ctx.tools }),
   delegation: (ctx) => ctx.delegation,
   agents,
   operations,
@@ -80,7 +82,11 @@ A run is decided with the grants of the person who started it, met with the agen
 ```ts
 const agent = createPermDock(policy, {
   subject: (ctx: Ctx) => ctx.user, // the requester, or the responder once one answered
-  actor: (ctx) => ({ id: ctx.run.agentId, kind: "agent" }),
+  actor: (ctx) => ({
+    id: ctx.run.agentId,
+    kind: "agent",
+    tools: ctx.run.tools,
+  }),
   run: (ctx) => ({
     requestedBy: ctx.run.requestedBy,
     continuedBy: ctx.run.continuedBy ?? undefined,

@@ -1,6 +1,6 @@
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:7e5fb0f224dd707bce440b0f014fc058399eee95d24246111fd68b39602c7cc2
+-- @bsb-hash sha256:f61372be35659c5b6d2f0f5d65fba16966a913df4b20aacb25ac1298bd60ed8a
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -91,7 +91,7 @@ create table "better_supabase"."automation_evaluations" (
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc);
+create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
 create index "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
 alter table "better_supabase"."automation_evaluations" enable row level security;
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
@@ -807,7 +807,7 @@ declare
   v_timing jsonb;
   v_activated timestamptz;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if jsonb_typeof(rule) is distinct from 'object' then
@@ -1074,7 +1074,7 @@ as $$
 declare
   v_row "better_supabase"."automations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."automations" x where x."id" = set_rule_enabled.id for update;
@@ -1126,7 +1126,7 @@ as $$
 declare
   v_row "better_supabase"."automations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."automations" x where x."id" = rank_rule.id for update;
@@ -1156,7 +1156,7 @@ as $$
 declare
   v_row "better_supabase"."automations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."automations" x where x."id" = delete_rule.id;
@@ -1251,7 +1251,7 @@ declare
   v_rule "better_supabase"."automations";
   v_row "better_supabase"."automation_evaluations";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_rule from "better_supabase"."automations" x where x."id" = record_rule_evaluation.rule;
@@ -1548,7 +1548,7 @@ declare
   v_row "better_supabase"."automations";
   v_default "better_supabase"."automation_defaults";
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_row from "better_supabase"."automations" x where x."id" = reset_default_rule.id for update;
@@ -1592,8 +1592,10 @@ begin
 end;
 $$;
 
--- A rule's evaluation log, newest first.
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, page_size integer default 50)
+-- A rule's evaluation log, newest first; before and before_id (the last
+-- row's evaluatedAt and id) page back.
+
+create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
 returns jsonb
 language plpgsql
 stable
@@ -1612,7 +1614,7 @@ begin
     from (
       select * from "better_supabase"."automation_evaluations" x
       where x."rule_id" = rule_evaluations_list.rule
-        and (rule_evaluations_list.before is null or x."evaluated_at" < rule_evaluations_list.before)
+        and (rule_evaluations_list.before is null or (x."evaluated_at", x."id") < (rule_evaluations_list.before, coalesce(rule_evaluations_list.before_id, 0)))
       order by x."evaluated_at" desc, x."id" desc
       limit least(greatest(coalesce(rule_evaluations_list.page_size, 50), 1), 200)
     ) y
@@ -1676,8 +1678,8 @@ revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, 
 grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
 revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
 grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, integer) to authenticated, service_role;
+revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
+grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
 revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
 grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
 revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
@@ -1690,6 +1692,16 @@ revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text,
 grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
+
+create trigger bsb_updated_at before update on "better_supabase"."automations"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
+create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+  for each row
+  execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
 create constraint trigger bsb_audit after insert or update or delete on better_supabase.automations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');

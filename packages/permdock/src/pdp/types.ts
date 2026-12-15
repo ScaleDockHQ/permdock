@@ -46,13 +46,23 @@ export type RemotePdpCache = {
 };
 
 export type RemotePdpOptions = {
+  /**
+   * The PDP's identifier, exactly as its metadata names it in
+   * `policy_decision_point`. `https`, or `http` on a loopback host.
+   */
   readonly url: string;
   readonly auth?: RemotePdpAuth;
   readonly permissions?: readonly (Permission | PermissionTree)[];
   readonly mapping?: RemotePdpMapping;
   readonly timeout?: number;
   readonly cache?: RemotePdpCache;
+  /** Skips discovery when it names `evaluation`. */
   readonly endpoints?: RemotePdpEndpoints;
+  /**
+   * Origins besides `url`'s own that the PDP's metadata may place its endpoints
+   * on, such as `https://eu.pdp.example.com`.
+   */
+  readonly endpointOrigins?: readonly string[];
   readonly fetch?: typeof fetch;
 };
 

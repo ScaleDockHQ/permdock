@@ -16,7 +16,7 @@ description: "Where PermDock sits in an OpenID Connect deployment: the relying p
 - **Session lifecycle.** [Back-Channel Logout 1.0](https://openid.net/specs/openid-connect-backchannel-1_0.html) delivers a `logout_token` (a JWT with `typ: logout+jwt`, an `events` claim naming `http://schemas.openid.net/event/backchannel-logout`, and `sub` and/or `sid`) to the RP when the OP session ends. The `sid` claim identifies the session the token came from.
 - **Step-up.** [RFC 9470](https://www.rfc-editor.org/rfc/rfc9470.html) lets a resource server answer `WWW-Authenticate: Bearer error="insufficient_user_authentication", acr_values="...", max_age=...` when the token's `acr` or `auth_time` is not good enough, and the client re-authenticates with those parameters.
 
-Around Core sit the specifications the watch list tracks: [OpenID Federation](https://openid.net/specs/openid-federation-1_0.html) (trust without pairwise configuration), the Enterprise Extensions (`session_expiry`), the IPSIE profiles, Identity Assurance (`verified_claims`), the Ephemeral Subject Identifier draft and Key Binding.
+Around Core sit the specifications the watch list tracks: [OpenID Federation](https://openid.net/specs/openid-federation-1_1.html) (trust without pairwise configuration), the Enterprise Extensions (`session_expiry`), the IPSIE profiles, Identity Assurance (`verified_claims`), the Ephemeral Subject Identifier draft and Key Binding.
 
 ## Why it matters for PermDock
 

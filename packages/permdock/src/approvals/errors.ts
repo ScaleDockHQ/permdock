@@ -12,8 +12,12 @@ export class ApprovalError extends Error {
   public override readonly name = "ApprovalError" as const;
   public readonly code: ApprovalErrorCode;
 
-  public constructor(code: ApprovalErrorCode, message: string) {
-    super(message);
+  public constructor(
+    code: ApprovalErrorCode,
+    message: string,
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
     this.code = code;
   }
 }

@@ -151,6 +151,12 @@
         "execute": ["authenticated"]
       },
       {
+        "name": "permdock_actor_may_write",
+        "args": "",
+        "returns": "boolean",
+        "execute": ["authenticated"]
+      },
+      {
         "name": "permdock_is_approver",
         "args": "p_approvers jsonb, p_tenant text, p_requester text, p_resource text",
         "returns": "boolean",

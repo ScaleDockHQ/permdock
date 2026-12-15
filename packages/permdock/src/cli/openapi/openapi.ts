@@ -205,12 +205,8 @@ function outputConformance(
   source: Record<string, unknown>,
   result: Record<string, unknown>,
   format: "document" | "overlay",
-  overlay: "1.1" | "1.2",
 ): string | undefined {
   if (format === "overlay") {
-    if (overlay !== "1.1") {
-      return undefined;
-    }
     const checked = validateOverlay(result);
     return checked.ok ? undefined : `openapi emit: ${checked.error}`;
   }
@@ -333,12 +329,7 @@ export async function runOpenapi(input: {
           version: input.overlay,
           operations: covered.operations,
         });
-  const conformance = outputConformance(
-    parsed,
-    result,
-    input.format,
-    input.overlay,
-  );
+  const conformance = outputConformance(parsed, result, input.format);
   if (conformance !== undefined) {
     return { code: 1, output: conformance };
   }

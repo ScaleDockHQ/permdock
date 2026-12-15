@@ -179,11 +179,12 @@ describe("rls.tokenScopes", () => {
         rowsRead: 1,
         rowsUpdated: 0,
       },
+      // member_can answers for the permission; the app table also has the read-only actor guard.
       support: {
         moduleRead: true,
         moduleUpdate: true,
         rowsRead: 1,
-        rowsUpdated: 1,
+        rowsUpdated: 0,
       },
     });
   });

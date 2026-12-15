@@ -1,3 +1,6 @@
+import type { JWK } from "jose";
+
+import { calculateJwkThumbprint } from "jose";
 import { describe, expect, it } from "vitest";
 
 import type { WebBotAuthJwk } from "../../src/server/index.ts";
@@ -419,6 +422,7 @@ describe("permdock/server webBotAuth", () => {
     expect(permdock.subject.actor).toStrictEqual({
       id: "bot-1",
       kind: "web-bot-auth",
+      keyid: "bot-1",
     });
   });
 
@@ -521,15 +525,19 @@ describe("permdock/server webBotAuth", () => {
             expect(requestUrl(input)).toBe(
               "https://agents.example.com/.well-known/http-message-signatures-directory",
             );
-            return Response.json({ keys: [{ ...publicJwk, kid: "bot-1" }] });
+            return Response.json({ keys: [publicJwk] });
           },
         }),
       }),
     });
-    const permdock = await permdockFor(
-      await signedRequest(privateKey, "bot-1"),
-    );
-    expect(permdock.subject.actor?.id).toBe("bot-1");
+    // SAFETY: an exported Ed25519 public key always has these members.
+    const keyid = await calculateJwkThumbprint(publicJwk as JWK);
+    const permdock = await permdockFor(await signedRequest(privateKey, keyid));
+    expect(permdock.subject.actor).toStrictEqual({
+      id: "https://agents.example.com/.well-known/http-message-signatures-directory",
+      kind: "web-bot-auth",
+      keyid,
+    });
   });
 });
 

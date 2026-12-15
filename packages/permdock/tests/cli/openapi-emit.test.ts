@@ -489,7 +489,7 @@ describe("openapi emit", () => {
       ).toStrictEqual({ code: 0, output: "wrote overlay.json" });
     });
 
-    it("writes the 1.2 draft without validating it", async () => {
+    it("writes an Overlay 1.2 when asked", async () => {
       const cwd = app(OVERLAY_DOC);
       const result = await emit(cwd, {
         format: "overlay",

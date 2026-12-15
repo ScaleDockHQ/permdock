@@ -112,7 +112,7 @@ describe("RateLimit header fields (draft-ietf-httpapi-ratelimit-headers)", () =>
     });
     expect(limitItem).toStrictEqual({
       name: "member",
-      params: { r: 0, t: Number(retryAfter) },
+      params: { a: 0, w: Number(retryAfter) },
     });
   });
 
@@ -142,13 +142,26 @@ describe("RateLimit header fields (draft-ietf-httpapi-ratelimit-headers)", () =>
       { name: "default", params: { q: 10, w: 60 } },
     ]);
     expect(parseList(headers["RateLimit"] ?? "")).toStrictEqual([
-      { name: "member", params: { r: 0, t: 3600 } },
-      { name: "default", params: { r: 0, t: 20 } },
+      { name: "member", params: { a: 0, w: 3600 } },
+      { name: "default", params: { a: 0, w: 20 } },
     ]);
     expect(headers["Retry-After"]).toBe("20");
   });
 
-  it("never sends a reset below one second", () => {
+  it("sends one policy for roles whose names differ only in case", () => {
+    const detail = { count: 1, per: 60, resetsAt: at(NOW + 5) };
+    const headers = rateLimitHeaders(
+      limited([
+        { role: "Member", reason: "limit", detail },
+        { role: "member", reason: "limit", detail },
+      ]),
+      CLOCK,
+    );
+    expect(headers["RateLimit"]).toBe('"Member";a=0;w=5');
+    expect(headers["RateLimit-Policy"]).toBe('"Member";q=1;w=60');
+  });
+
+  it("never sends a window below one second", () => {
     const headers = rateLimitHeaders(
       limited([
         {
@@ -160,7 +173,7 @@ describe("RateLimit header fields (draft-ietf-httpapi-ratelimit-headers)", () =>
       CLOCK,
     );
     expect(headers["Retry-After"]).toBe("1");
-    expect(parseList(headers["RateLimit"] ?? "")[0]?.params["t"]).toBe(1);
+    expect(parseList(headers["RateLimit"] ?? "")[0]?.params["w"]).toBe(1);
   });
 
   it("serialises any role name as a valid sf-string", () => {

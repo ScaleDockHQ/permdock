@@ -404,6 +404,27 @@ describe("shared signals caep", () => {
       }
     });
 
+    it("toOcsf writes only attributes the class and its ai_operation profile define", async () => {
+      const fixture = standardsFixture("ocsf-1.9.0-authorize_session.json");
+      const [event] = await decisionEvents();
+      if (event === undefined) {
+        throw new Error("no decision event");
+      }
+      const ocsf = toOcsf({
+        ...event,
+        subject: {
+          ...event.subject,
+          actor: { id: "agent_1", kind: "agent" },
+          credential: { id: "key_1", kind: "user" },
+        },
+      });
+      expect(ocsf).toHaveProperty("ai_agent");
+      expect(ocsf).toHaveProperty("delegation");
+      expect(
+        Object.keys(ocsf ?? {}).filter((name) => !(name in fixture.attributes)),
+      ).toStrictEqual([]);
+    });
+
     it("accessToOcsf uses User Management Enable and Disable", () => {
       const fixture = standardsFixture("ocsf-1.9.0-user_management.json");
       for (const [operation, expected] of [

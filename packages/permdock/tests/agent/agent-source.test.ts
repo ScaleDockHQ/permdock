@@ -79,7 +79,7 @@ function agentWith(agents?: AgentSource) {
     actor: (context: Context) =>
       context.agent === undefined
         ? undefined
-        : { id: context.agent, kind: "agent" },
+        : { id: context.agent, kind: "agent", tools: Object.keys(operations) },
     delegation: (context: Context) => context.delegation,
     tenant: (context: Context) => context.tenant,
     operations,
@@ -158,7 +158,11 @@ describe("agent adapters: the agents option", () => {
         actor: (context: Context) =>
           context.agent === undefined
             ? undefined
-            : { id: context.agent, kind: "agent" },
+            : {
+                id: context.agent,
+                kind: "agent",
+                tools: Object.keys(operations),
+              },
         delegation: (context: Context) => context.delegation,
         operations,
         agents: {
@@ -292,7 +296,7 @@ describe("agent adapters: the agents option", () => {
   it("checks the agent of a full Subject too", async () => {
     const subject: Subject = {
       principal: { id: "u1", roles: ["member"] },
-      actor: { id: "bot", kind: "agent" },
+      actor: { id: "bot", kind: "agent", tools: Object.keys(operations) },
       delegation: everything,
       context: {},
     };
@@ -324,7 +328,7 @@ describe("agent adapters: the agents option", () => {
     const build = (status: AgentRecord["status"]) =>
       createPermDock(delegating, {
         subject: () => user,
-        actor: () => ({ id: "bot", kind: "agent" }),
+        actor: () => ({ id: "bot", kind: "agent", tools: ["read_doc"] }),
         operations: { read_doc: operations.read_doc },
         agents: sourceOf(record({ status })),
       });

@@ -26,6 +26,8 @@ const mcp = createMcp(betterSupabase, {
 }).tool({
   name: "quotes_list",
   description: "List the quotes this caller may read.",
+  // `toolPolicy` decides from `meta`; `permission` is the `authorizer` route.
+  permission: null,
   meta: permissions.quotes.list,
   run: async () => {
     const rows = await postgres.admin.queryRaw(

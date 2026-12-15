@@ -1,6 +1,6 @@
 -- better-supabase module: share-links
 -- @bsb-block share-links@1 managed
--- @bsb-hash sha256:b92d937f9411104e78a053c64420320e8c42ecf81147acf6ca81a170b750a1d6
+-- @bsb-hash sha256:d67e8a493ee17fffa5806c733f54266792005edcdb94ef103730283752080d02
 -- Hashed share links, view counts and per-user state. The token is returned once. Resolving a link hashes the token the caller presents, so a stored plaintext token keeps working after it is hashed. A link can take a password, checked with bcrypt and rate-limited per link, and turn off downloads.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -78,7 +78,7 @@ declare
   v_subject_ok boolean;
   v_password_hash text;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', create_share_link.tenant, 'quotes.update'), false)) then
@@ -126,7 +126,7 @@ declare
   v_tenant uuid;
   v_creator uuid;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select "tenant_id", "created_by" into v_tenant, v_creator
@@ -165,7 +165,7 @@ as $$
 declare
   v_link "better_supabase"."share_links"%rowtype;
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into v_link
@@ -201,7 +201,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   if not (auth.role() = 'service_role' or record_view.tenant in (select better_supabase.member_organization_ids())) then
@@ -246,7 +246,7 @@ set search_path = ''
 as $$
 #variable_conflict use_column
 begin
-  if not (permdock.permdock_actor_may_write()) then
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   insert into "better_supabase"."subject_user_state" ("subject_type", "subject_id", "user_id", "starred_at", "last_opened_at")

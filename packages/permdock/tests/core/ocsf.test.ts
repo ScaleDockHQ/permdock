@@ -40,9 +40,11 @@ describe(toOcsf, () => {
       message: "post.delete denied",
       privileges: ["post.delete"],
       user: { uid: "u_1" },
-      actor: { user: { uid: "u_1" }, app_name: "agent_1" },
+      actor: { user: { uid: "u_1" }, application: { uid: "agent_1" } },
+      ai_agent: { uid: "agent_1" },
       metadata: {
         version: "1.9.0",
+        profiles: ["ai_operation"],
         product: {
           name: "PermDock",
           vendor_name: "PermDock",
@@ -95,8 +97,37 @@ describe(toOcsf, () => {
       subject: { principal: null, actor: { id: "agent_1", kind: "agent" } },
     });
     expect(event?.status_detail).toBeUndefined();
-    expect(event?.actor).toStrictEqual({ app_name: "agent_1" });
+    expect(event?.actor).toStrictEqual({ application: { uid: "agent_1" } });
   });
+
+  it("names the credential an agent acted with as its delegation", () => {
+    const event = toOcsf({
+      ...base,
+      subject: { ...base.subject, credential: { id: "key_1", kind: "user" } },
+    });
+    expect(event).toMatchObject({
+      ai_agent: { uid: "agent_1" },
+      delegation: { uid: "key_1" },
+    });
+  });
+
+  it.each(["mcp-client", "support", "job"])(
+    "leaves the ai_operation profile off for a %s actor",
+    (kind) => {
+      const event = toOcsf({
+        ...base,
+        subject: {
+          principal: base.subject.principal,
+          actor: { id: "a_1", kind },
+          credential: { id: "key_1", kind: "user" },
+        },
+      });
+      expect(event?.actor?.application).toStrictEqual({ uid: "a_1" });
+      expect(event).not.toHaveProperty("ai_agent");
+      expect(event).not.toHaveProperty("delegation");
+      expect(event?.metadata).not.toHaveProperty("profiles");
+    },
+  );
 
   it("maps an outcome it does not know to Unknown", () => {
     // SAFETY: a forged outcome, as a sink could receive from a newer producer.

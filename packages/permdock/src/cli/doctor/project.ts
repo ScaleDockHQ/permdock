@@ -4,6 +4,7 @@ import { dirname, join, resolve } from "node:path";
 import type { DoctorFiles, DoctorFinding } from "../shared/doctor-types.ts";
 import type { PermDockConfig } from "../types.ts";
 
+import { DRAFT_PINS } from "../../openapi/pins.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { FIELD_VIEWS } from "../rls/fields.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
@@ -158,6 +159,18 @@ export function pd009(
   return [];
 }
 
+/** The `x-permdock-catalog.drafts` pins of `text` this CLI does not emit. */
+function stalePins(text: string): readonly string[] {
+  const current: Readonly<Record<string, string>> = DRAFT_PINS;
+  const drafts =
+    /"x-permdock-catalog"\s*:\s*\{[^{}]*"drafts"\s*:\s*\{([^{}]*)\}/u.exec(
+      text,
+    )?.[1] ?? "";
+  return [...drafts.matchAll(/"([^"]+)"\s*:\s*"([^"]*)"/gu)].flatMap(
+    ([, key = "", pin = ""]) => (current[key] === pin ? [] : [pin]),
+  );
+}
+
 export function pd012(
   cwd: string,
   config: PermDockConfig,
@@ -170,12 +183,12 @@ export function pd012(
     if (!files.exists(abs)) {
       continue;
     }
-    const text = files.read(abs);
-    if (text.includes('"drafts"') && !text.includes("overlay")) {
+    const stale = stalePins(files.read(abs));
+    if (stale.length > 0) {
       findings.push({
         code: "PD012",
         severity: "warning",
-        message: `${doc} carries a draft pin the CLI no longer emits`,
+        message: `${doc} carries a draft pin the CLI no longer emits: ${stale.join(", ")}`,
         fix: "regenerate with permdock openapi",
       });
     }

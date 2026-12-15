@@ -181,7 +181,8 @@ function toSubject(input: RlsParitySubject): Subject {
 
 function actorClaim(actor: Actor): Readonly<Record<string, unknown>> {
   return {
-    kind: actor.kind,
+    // An OAuth client chain carries no `kind`; naming one is an invalid actor.
+    ...(actor.kind === "oauth-client" ? {} : { kind: actor.kind }),
     sub: actor.id,
     ...(actor["sessionId"] === undefined
       ? {}
@@ -191,7 +192,7 @@ function actorClaim(actor: Actor): Readonly<Record<string, unknown>> {
       : { session_kind: actor.sessionKind }),
     ...(actor.tenant === undefined ? {} : { tenant_id: actor.tenant }),
     ...(actor.grantRef === undefined ? {} : { grant_ref: actor.grantRef }),
-    ...(actor.readOnly === true ? { read_only: true } : {}),
+    ...(actor.readOnly === undefined ? {} : { read_only: actor.readOnly }),
   };
 }
 

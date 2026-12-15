@@ -1,6 +1,6 @@
 # 0107. better-supabase 0.107.0 is the peer floor and the catalog pin, and skips the release age
 
-- Status: accepted
+- Status: superseded by [0110](./0110-agent-tokens-default-to-no-tools-and-read-only.md)
 - Date: 2026-12-10
 - Supersedes: [0105](./0105-better-supabase-0-104-0-floor-pin-and-release-age.md) and [0106](./0106-better-supabase-0-105-0-pin-and-release-age.md)
 - Amends: [0094](./0094-better-supabase-0-100-0-floor.md) (the floor version; the rule that sets it stays)

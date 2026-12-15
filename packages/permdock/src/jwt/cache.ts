@@ -5,6 +5,7 @@ import type {
   JoseTokenVerifierOptions,
 } from "./types.ts";
 
+import { cacheControlMaxAge, clampTtl } from "../core/cache-control.ts";
 import { nowSeconds } from "../core/time.ts";
 import {
   DEFAULT_JWKS_COOLDOWN,
@@ -32,21 +33,6 @@ export type KeyCache = {
   /** Drops the cached discovery document and keys; the next call fetches. */
   purge: () => void;
 };
-
-function clampTtl(seconds: number, minTtl: number, maxTtl: number): number {
-  return Math.min(maxTtl, Math.max(minTtl, seconds));
-}
-
-function cacheControlMaxAge(header: string | null): number | undefined {
-  if (header === null) {
-    return undefined;
-  }
-  const match = /max-age=(\d+)/iu.exec(header);
-  if (match?.[1] === undefined) {
-    return undefined;
-  }
-  return Math.trunc(Number(match[1]));
-}
 
 function isHttpsUrl(value: unknown): value is string {
   return typeof value === "string" && URL.parse(value)?.protocol === "https:";

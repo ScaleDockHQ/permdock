@@ -170,7 +170,7 @@ describe(rateLimitHeaders, () => {
     );
     expect(headers).toStrictEqual({
       "Retry-After": "10",
-      RateLimit: '"r%C3%A9le \\"x\\"";r=0;t=20, "default";r=0;t=10',
+      RateLimit: '"r%C3%A9le \\"x\\"";a=0;w=20, "default";a=0;w=10',
       "RateLimit-Policy": '"r%C3%A9le \\"x\\"";q=5;w=60, "default";q=1;w=1',
     });
     expect(

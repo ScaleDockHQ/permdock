@@ -139,13 +139,38 @@ describe("better-supabase agentPermittedTools over the PermDock authorizer", () 
           subject: { type: "user", id: UMA, properties: { claims: claims() } },
           action: policy.permissions.invoice.update,
           resource: { type: "ai_tool", id: "update_invoice" },
-          context: { tenant: T1, intent: "write", untrusted: true },
+          context: {
+            tenant: T1,
+            intent: "write",
+            untrusted: true,
+            actor: { kind: "agent", id: AGENT },
+          },
         },
       ],
       { memo: request.memo, sessionKey: request.sessionKey },
     );
     expect(outcomes).toMatchObject([{ outcome: "approval-required" }]);
     expect(pd.builds()).toBe(1);
+  });
+
+  it("hides a tool the policy does not delegate to an agent", async () => {
+    const shown = await agentPermittedTools(
+      counted().authorizer,
+      ["create_invoice", "list_invoices"],
+      {
+        run: agentRunContext(
+          { id: AGENT, organizationId: T1 },
+          { userId: UMA, organizationId: T1 },
+          ["create_invoice", "list_invoices"],
+        ),
+        context: context(scope()),
+        permissions: {
+          create_invoice: "invoice.create",
+          list_invoices: "invoice.read",
+        },
+      },
+    );
+    expect(shown).toStrictEqual([false, true]);
   });
 
   it("builds one instance for a scope that lists the tools again with new claims", async () => {

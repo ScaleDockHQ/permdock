@@ -59,6 +59,8 @@ const operations = defineOperations(permissions, {
   },
 });
 
+const toolNames = Object.keys(operations);
+
 const template: Delegation = {
   scopes: [permissions.invoice.read.scope, permissions.invoice.send.scope],
 };
@@ -89,7 +91,7 @@ function agentWith(
 ) {
   return createPermDock(policy, {
     subject: (context: Context) => users[context.user] ?? null,
-    actor: () => ({ id: "billing-agent", kind: "agent" }),
+    actor: () => ({ id: "billing-agent", kind: "agent", tools: toolNames }),
     delegation: () => template,
     run: options.run ?? ((context: Context) => context.run),
     operations,
@@ -281,6 +283,7 @@ describe("agent adapters: the run option", () => {
       actor: () => ({
         id: "billing-agent",
         kind: "agent",
+        tools: toolNames,
         run: { requestedBy: "someone-else" },
       }),
       delegation: () => template,

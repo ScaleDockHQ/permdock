@@ -46,7 +46,7 @@ const emitFlags = {
     type: "enum",
     options: ["1.1", "1.2"],
     default: "1.1",
-    description: "Overlay version; 1.2 is the pinned reusable-actions draft",
+    description: "Overlay version; 1.2 for an applier that reads it",
   },
   profile: {
     type: "enum",

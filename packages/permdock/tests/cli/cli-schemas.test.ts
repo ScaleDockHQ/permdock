@@ -21,7 +21,7 @@ function schema(name: string): Record<string, unknown> {
 const ajv = new Ajv2020({ allErrors: true, strictRequired: false });
 ajv.addFormat("uri", true);
 const result = ajv.compile(schema("cli-result-v2.json"));
-const commands = ajv.compile(schema("cli-commands-v1.json"));
+const commands = ajv.compile(schema("cli-commands-v2.json"));
 
 function expectDocument(text: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(text);
@@ -90,9 +90,9 @@ describe("schemas/cli-result-v2.json", () => {
   });
 });
 
-describe("schemas/cli-commands-v1.json", () => {
+describe("schemas/cli-commands-v2.json", () => {
   it("has the $id the help names", () => {
-    expect(schema("cli-commands-v1.json")["$id"]).toBe(CLI_COMMANDS_SCHEMA);
+    expect(schema("cli-commands-v2.json")["$id"]).toBe(CLI_COMMANDS_SCHEMA);
   });
 
   it("validates --help --json and lists every visible command", async () => {
@@ -113,6 +113,25 @@ describe("schemas/cli-commands-v1.json", () => {
     const parsed: unknown = JSON.parse(stdout);
     commands(parsed);
     expect(commands.errors ?? []).toStrictEqual([]);
+  });
+
+  it("names the result schema and marks the options that take a secret", async () => {
+    const { stdout } = await run(["rls", "verify", "--help", "--json"]);
+    const parsed: unknown = JSON.parse(stdout);
+    expect(parsed).toMatchObject({
+      result: schema("cli-result-v2.json")["$id"],
+    });
+    // SAFETY: the document validates against the schema in the test above.
+    const { commands: listed } = parsed as {
+      commands: { options: { name: string; secret?: true }[] }[];
+    };
+    expect(
+      listed.flatMap((command) =>
+        command.options
+          .filter((option) => option.secret === true)
+          .map((option) => option.name),
+      ),
+    ).toStrictEqual(["db-url-stdin"]);
   });
 
   it("is printed only when asked for, not by default in agent mode", async () => {

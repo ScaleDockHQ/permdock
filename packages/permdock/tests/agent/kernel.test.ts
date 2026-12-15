@@ -185,16 +185,17 @@ describe(createAgentKernel, () => {
     expect((await malformed.decideTool("list_posts", {}, {})).outcome).toBe(
       "denied",
     );
-    const unrestricted = createAgentKernel(policy, {
+    const unnamed = createAgentKernel(policy, {
       adapter: "test",
       subject: () => memberUser,
       actor: () => ({ id: "agent-7", kind: "agent" }),
       delegation: () => ({ scopes: [permissions.post.list.scope] }),
       tools: tools(),
     });
-    expect((await unrestricted.decideTool("list_posts", {}, {})).outcome).toBe(
-      "granted",
+    expect((await unnamed.decideTool("list_posts", {}, {})).outcome).toBe(
+      "denied",
     );
+    expect([...(await unnamed.allowedToolNames({}))]).toStrictEqual([]);
   });
 
   it("lists tools that have any matching grant", async () => {

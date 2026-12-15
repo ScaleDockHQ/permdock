@@ -139,7 +139,7 @@ export function referencePlatform(options: Options): ReferencePlatform {
         mutation === "no-ratelimit"
           ? {}
           : {
-              RateLimit: '"read";r=59;t=30',
+              RateLimit: '"read";a=59;w=30',
               "RateLimit-Policy": '"read";q=60;w=60',
             },
     });

@@ -1,6 +1,6 @@
 -- better-supabase module: security-events
--- @bsb-block security-events@1 managed
--- @bsb-hash sha256:ed1993fba361dbb47c5e70879098fc4f93a5a0b5ced17cb8c4e982446d5d68b7
+-- @bsb-block security-events@2 managed
+-- @bsb-hash sha256:e10ddbd9a92ba846c3c46bdf6dba957ba805de6cd7021bd0021b0f9ccab2400a
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -72,6 +72,9 @@ declare
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
+  end if;
+  if create_ssf_stream.tenant is null then
+    raise exception 'a stream needs a tenant; set blocks[''security-events''].options.appWideStreams for streams that get every tenant''s events' using errcode = '22023', hint = 'SSF_TENANT_REQUIRED';
   end if;
   insert into "better_supabase"."ssf_streams" ("id", "tenant", "receiver", "audience", "delivery_method", "events_requested", "events_delivered", "description")
   values (create_ssf_stream.id, create_ssf_stream.tenant, create_ssf_stream.receiver, create_ssf_stream.audience,
@@ -337,8 +340,7 @@ $$;
 revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
 grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
 
--- The streams an event of event_type goes to: streams of the tenant and
--- app-wide streams (no tenant) that deliver it and aren't disabled.
+-- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
 create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
 returns jsonb
 language plpgsql
@@ -355,7 +357,7 @@ begin
     from "better_supabase"."ssf_streams" s
     where s."status" <> 'disabled'
       and ssf_streams_for_event.event_type = any (s."events_delivered")
-      and (s."tenant" is null or s."tenant" = ssf_streams_for_event.tenant)
+      and s."tenant" = ssf_streams_for_event.tenant
   ), '[]'::jsonb);
 end;
 $$;

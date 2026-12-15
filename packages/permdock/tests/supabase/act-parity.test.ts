@@ -45,17 +45,18 @@ describe("act claim parity with better-supabase", () => {
     },
   );
 
-  it("defaults an agent run to writable, as actor_may_write reads it", () => {
-    const read = actorOf(agentRun);
-    expect(read.ok && read.actor?.kind === "agent" && read.actor.readOnly).toBe(
-      false,
-    );
-    const readOnly = actorOf(withAgent({ read_only: true }));
-    expect(
-      readOnly.ok &&
-        readOnly.actor?.kind === "agent" &&
-        readOnly.actor.readOnly,
-    ).toBe(true);
+  it("defaults an agent run to read-only and no tools, as better-supabase reads it", () => {
+    const claims: Claims = {
+      sub: agentRun.sub,
+      act: { kind: "agent", sub: "agent-7" },
+    };
+    const agent = { kind: "agent", id: "agent-7", tools: [], readOnly: true };
+    expect(actorOf(claims)).toMatchObject({ ok: true, actor: agent });
+    expect(betterSupabaseActor(claims)).toMatchObject(agent);
+    expect(actorOf(withAgent({ read_only: false }))).toMatchObject({
+      ok: true,
+      actor: { readOnly: false },
+    });
   });
 
   it("reads what agentClaims mints, with the tools it lists", () => {
@@ -65,16 +66,21 @@ describe("act claim parity with better-supabase", () => {
     );
     expect(actorOf(minted)).toMatchObject({
       ok: true,
-      actor: { kind: "agent", id: "agent-7", tools: ["search_knowledge"] },
+      actor: {
+        kind: "agent",
+        id: "agent-7",
+        tools: ["search_knowledge"],
+        readOnly: true,
+      },
     });
-    const everyTool = actorOf(
-      agentClaims({ sub: agentRun.sub }, { agent: "a" }),
-    );
-    expect(everyTool).toMatchObject({
+    expect(
+      actorOf(
+        agentClaims({ sub: agentRun.sub }, { agent: "a", readOnly: false }),
+      ),
+    ).toMatchObject({
       ok: true,
-      actor: { kind: "agent", id: "a" },
+      actor: { kind: "agent", id: "a", tools: [], readOnly: false },
     });
-    expect(everyTool.ok && everyTool.actor).not.toHaveProperty("tools");
   });
 
   const KEPT_DIVERGENCES = new Set(["session_id without kind (0.5.0 support)"]);
@@ -93,9 +99,13 @@ describe("act claim parity with better-supabase", () => {
       expect(
         actor !== undefined && "readOnly" in actor ? actor.readOnly : null,
       ).toBe(actCase.readOnly);
-      expect(
-        actor?.kind === "agent" ? (actor.tools ?? null) : null,
-      ).toStrictEqual(actCase.tools);
+      expect(actor?.kind === "agent" ? actor.tools : null).toStrictEqual(
+        actCase.tools,
+      );
+      // The SQL half of `mayWrite` runs in tests/integration/src/act-parity.test.ts.
+      if (actor?.kind === "agent") {
+        expect(!actor.readOnly).toBe(actCase.mayWrite);
+      }
     },
   );
 

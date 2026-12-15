@@ -179,15 +179,18 @@ export function validateOpenapi(
   return { ok: true, version: minor };
 }
 
-/** Validates an Overlay 1.1 document against the official JSON Schema. */
+/** Validates an Overlay 1.1 or 1.2 document against the official JSON Schema. */
 export function validateOverlay(
   document: unknown,
 ): { readonly ok: true } | { readonly ok: false; readonly error: string } {
-  const validate = validatorFor("overlay-1.1.json");
+  const version = isRecord(document) ? document["overlay"] : undefined;
+  const minor =
+    typeof version === "string" && version.startsWith("1.1.") ? "1.1" : "1.2";
+  const validate = validatorFor(`overlay-${minor}.json`);
   return validate(document)
     ? { ok: true }
     : {
         ok: false,
-        error: `document is not a valid Overlay 1.1:\n${describeErrors(validate.errors)}`,
+        error: `document is not a valid Overlay ${minor}:\n${describeErrors(validate.errors)}`,
       };
 }

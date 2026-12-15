@@ -153,6 +153,13 @@ describe("a block record type's key from the provider's actionKeys", () => {
     client = new Client({ connectionString: database.url });
     await client.connect();
     await client.query(SETUP);
+    // The blocks' policies call this guard, and the RLS SQL after them replaces it.
+    await client.query(
+      `create schema permdock;
+       create function permdock.permdock_actor_may_write() returns boolean
+         language sql stable as 'select true';
+       grant usage on schema permdock to authenticated;`,
+    );
     // The blocks' functions read PermDock's helpers, which the RLS SQL adds
     // after them.
     await client.query("set check_function_bodies = off");

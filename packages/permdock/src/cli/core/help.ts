@@ -5,11 +5,12 @@ import type { Style } from "./style.ts";
 import { GLOBAL_FLAGS } from "./context.ts";
 import { DOCS_BASE } from "./docs-base.ts";
 import { ROOT, SECTIONS, leaves } from "./manifest.ts";
+import { CLI_RESULT_SCHEMA } from "./output.ts";
 import { createStyle } from "./style.ts";
 import { cliVersion } from "./version.ts";
 
 export const CLI_COMMANDS_SCHEMA =
-  "https://permdock.com/schemas/cli-commands-v1.json" as const;
+  "https://permdock.com/schemas/cli-commands-v2.json" as const;
 
 function flagLabel(name: string, flag: Flag): string {
   const alias = flag.alias === undefined ? "" : `-${flag.alias}, `;
@@ -205,6 +206,7 @@ function flagJson(name: string, flag: Flag): Record<string, unknown> {
     ...(flag.type === "string" && flag.valueHint !== undefined
       ? { valueHint: flag.valueHint }
       : {}),
+    ...(name.endsWith("-stdin") ? { secret: true } : {}),
   };
 }
 
@@ -214,7 +216,7 @@ function flagsJson(flags: Flags): Record<string, unknown>[] {
     .map(([name, flag]) => flagJson(name, flag));
 }
 
-/** One leaf as `cli-commands-v1` describes it. */
+/** One leaf as `cli-commands-v2` describes it. */
 export function leafJson(
   path: readonly string[],
   entry: LeafEntry,
@@ -243,6 +245,7 @@ function document(
 ): Record<string, unknown> {
   return {
     $schema: CLI_COMMANDS_SCHEMA,
+    result: CLI_RESULT_SCHEMA,
     name: "permdock",
     version: cliVersion(),
     options: flagsJson(GLOBAL_FLAGS),
@@ -251,7 +254,7 @@ function document(
 }
 
 /**
- * `<command> --help --json`: the `cli-commands-v1` document with that command
+ * `<command> --help --json`: the `cli-commands-v2` document with that command
  * only.
  */
 export function leafDocument(
@@ -262,7 +265,7 @@ export function leafDocument(
   return document([leafJson(path, entry, leaf)]);
 }
 
-/** `--help --json`: the commands under `path` in the `cli-commands-v1` format. */
+/** `--help --json`: the commands under `path` in the `cli-commands-v2` format. */
 export async function commandsJson(
   path: readonly string[],
   group: GroupEntry,

@@ -117,7 +117,7 @@ describe("actorOf and delegationOf", () => {
         id: "agent-7",
         kind: "agent",
         tools: ["search_knowledge"],
-        readOnly: false,
+        readOnly: true,
         chain: act,
       },
     });
@@ -126,7 +126,7 @@ describe("actorOf and delegationOf", () => {
       id: "agent-7",
       kind: "agent",
       tools: ["search_knowledge"],
-      readOnly: false,
+      readOnly: true,
     });
     expect(subject.delegation).toStrictEqual({
       scopes: ["posts:read"],
@@ -149,12 +149,21 @@ describe("actorOf and delegationOf", () => {
     expect(subjectFromSupabase({ sub, act }).principal).toBeNull();
   });
 
-  it("reads act.read_only on an agent run as readOnly", () => {
-    const act = { kind: "agent", sub: "agent-7", read_only: true };
-    expect(subjectFromSupabase({ sub, act }).actor).toStrictEqual({
-      id: "agent-7",
-      kind: "agent",
+  it("lets an agent run write only with act.read_only false, and names no tool it was not given", () => {
+    const actorFor = (extra: Readonly<Record<string, unknown>>) =>
+      subjectFromSupabase({
+        sub,
+        act: { kind: "agent", sub: "agent-7", ...extra },
+      }).actor;
+    const agent = { id: "agent-7", kind: "agent", tools: [] };
+    expect(actorFor({})).toStrictEqual({ ...agent, readOnly: true });
+    expect(actorFor({ read_only: true })).toStrictEqual({
+      ...agent,
       readOnly: true,
+    });
+    expect(actorFor({ read_only: false })).toStrictEqual({
+      ...agent,
+      readOnly: false,
     });
   });
 

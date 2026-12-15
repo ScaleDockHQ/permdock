@@ -16,7 +16,8 @@ describe("rls read only actors", () => {
 
   const ACT = "((select auth.jwt()) -> 'act')";
   const GUARD = '(select "permdock".permdock_actor_may_write())';
-  const READ_ONLY_AGENT = ` and not coalesce((${ACT} ->> 'kind') = 'agent' and (${ACT} ->> 'read_only') = 'true', false)`;
+  const WRITABLE = `coalesce(${ACT} -> 'read_only' = 'false'::jsonb, false)`;
+  const AGENT = `when ${ACT} ->> 'kind' = 'agent' then ${WRITABLE}`;
 
   const allow = (
     table: string,
@@ -106,8 +107,13 @@ describe("rls read only actors", () => {
       expect(defined).toBeGreaterThan(-1);
       expect(guard).toBeGreaterThan(defined);
       expect(used === -1 || guard > defined).toBe(true);
-      expect(sql).toContain(`array['impersonation']::text[]`);
-      expect(sql).toContain(READ_ONLY_AGENT);
+      expect(sql).toContain(
+        `when ${ACT} ->> 'kind' = 'impersonation' then false`,
+      );
+      expect(sql).toContain(
+        `when coalesce(${ACT} ->> 'kind', 'support') = 'support' then true`,
+      );
+      expect(sql).toContain(AGENT);
       expect(sql).toMatch(
         /using \(\(select "permdock"\.permdock_actor_may_write\(\)\)\)/u,
       );
@@ -116,8 +122,11 @@ describe("rls read only actors", () => {
       );
     });
 
-    it("reads true as support and impersonation and refuses an empty or unsafe list", () => {
-      expect(readOnlyActorKinds(undefined)).toBeUndefined();
+    it("reads unset and true as support and impersonation and refuses an empty or unsafe list", () => {
+      expect(readOnlyActorKinds(undefined)).toStrictEqual([
+        "support",
+        "impersonation",
+      ]);
       expect(readOnlyActorKinds(false)).toBeUndefined();
       expect(readOnlyActorKinds(true)).toStrictEqual([
         "support",
@@ -141,9 +150,7 @@ describe("rls read only actors", () => {
           policy: policyPath,
           rls: { dialect: "supabase", ...rls },
         })};\n`;
-      const cwd = project({
-        "permdock.config.ts": config({ readOnlyActors: true }),
-      });
+      const cwd = project({ "permdock.config.ts": config({}) });
       const result = await rlsGenerate(["--out", "rls.sql"], { cwd });
       expect(result.code).toBe(0);
       const sql = readFileSync(path.join(cwd, "rls.sql"), "utf8");
@@ -154,7 +161,7 @@ describe("rls read only actors", () => {
 
       const helpers = project({
         "permdock.config.ts": config({
-          readOnlyActors: ["support"],
+          readOnlyActors: ["support", "partner-desk"],
           helpersOnly: true,
         }),
       });
@@ -171,12 +178,37 @@ language sql
 stable
 set search_path = ''
 as $$
-  select (not coalesce((${ACT} ->> 'kind') = any(array['support']::text[]) or ((${ACT} ->> 'kind') is null and ${ACT} ? 'session_id'), false) or coalesce((${ACT} ->> 'read_only') = 'false', false))${READ_ONLY_AGENT}
+  select case
+    when ${ACT} ->> 'kind' is null and not coalesce(${ACT} ? 'session_id', false) then true
+    ${AGENT}
+    when coalesce(${ACT} ->> 'kind', 'support') = 'support' then coalesce(${ACT} ->> 'session_id', '') <> '' and ${WRITABLE}
+    when ${ACT} ->> 'kind' = 'impersonation' then true
+    when ${ACT} ->> 'kind' = any(array['partner-desk']::text[]) then ${WRITABLE}
+    else false
+  end
 $$;
 revoke execute on function "permdock".permdock_actor_may_write() from public, anon;
 grant execute on function "permdock".permdock_actor_may_write() to authenticated;`,
       );
       expect(sql).toContain('"permdock".permdock_actor_may_write()');
+    });
+
+    it("writes neither the function nor the policies with readOnlyActors false", async () => {
+      const policyPath = path.join(
+        import.meta.dirname,
+        "../fixtures/named-scopes.ts",
+      );
+      const cwd = project({
+        "permdock.config.ts": `export default ${JSON.stringify({
+          permissions: policyPath,
+          policy: policyPath,
+          rls: { dialect: "supabase", readOnlyActors: false },
+        })};\n`,
+      });
+      expect((await rlsGenerate(["--out", "rls.sql"], { cwd })).code).toBe(0);
+      const sql = readFileSync(path.join(cwd, "rls.sql"), "utf8");
+      expect(sql).not.toContain("permdock_actor_may_write");
+      expect(sql).not.toContain("_read_only_actors");
     });
 
     it("guards every table whose schema files let authenticated write, with --helpers-only", async () => {

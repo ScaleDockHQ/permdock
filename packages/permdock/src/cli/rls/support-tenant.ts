@@ -38,7 +38,7 @@ export function hasSupportSessions(ctx: RlsSqlContext): boolean {
  * SQL boolean expression that is false when a support session has ended or
  * expired.
  */
-function supportLiveExpr(ctx: RlsSqlContext): string | undefined {
+export function supportLiveExpr(ctx: RlsSqlContext): string | undefined {
   if (ctx.namedUser === true || !hasSupportSessions(ctx)) {
     return undefined;
   }

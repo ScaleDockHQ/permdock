@@ -91,7 +91,7 @@ const spice = spicedb({
 - `remotePdp(options)` returns a provider that handles `decide` for the listed permissions (or all when `permissions` is omitted). Local roles and grants remain in force; the outcome is the intersection: local `denied` wins, local `granted` still requires the remote `true` when the permission is delegated.
 - `mapping` defaults to `type = permission.resource`, `id = data[resource.id]`, `action.name = permission.action`, `subject.type = 'user'`; override for PDPs with their own naming.
 - `simulate` decides each check through the provider. `filter` decides row by row unless the provider lists ids: `remotePdp` does when the PDP advertises `search/resource` (it follows `page.next_token`, up to 100 pages), and the relation presets always do. Then `filter` keeps the rows whose id field is in the list and that local evaluation does not short-circuit, with one request per call instead of one per row.
-- Discovery reads `.well-known/authzen-configuration` to learn endpoints and supported features; a static `endpoints` object can be supplied when discovery is unavailable.
+- Discovery reads the PDP's metadata to learn its endpoints. The well-known path goes between the host and the path of `url` ([AuthZEN](https://openid.net/specs/authorization-api-1_0.html), section 9.2): `https://pdp.example.com/tenant1` publishes at `https://pdp.example.com/.well-known/authzen-configuration/tenant1`. When that is a `404`, `remotePdp` reads `<url>/.well-known/authzen-configuration`, where PermDock Cloud serves an environment's. `endpoints: { evaluation, searchResource? }` skips discovery.
 - `where` is async on the PDP instance. For a delegated permission whose provider lists ids it returns `in(id, ids)` over the resource's id field, ANDed with the local condition when local grants exist; without local grants it is `partial: true`, because local denies are not in the condition and each row must still pass `decide`. A listing failure returns the always-false condition with `partial: false`. A provider that cannot list returns `{ condition: { op: 'or', conditions: [] }, partial: true }`: filter the rows through `decide` instead.
 
 ### In an HTTP adapter
@@ -118,7 +118,9 @@ Every HTTP adapter and the [server kernel](/docs/adapters/server-kernel) take `p
 
 - Responses are validated against the AuthZEN response schema before mapping; any deviation is `denied` (fail closed). `@ai-sdk/policy-opa` denied unrecognised decisions only from [vercel/ai#19981](https://github.com/vercel/ai/pull/19981); before that fix they ran the tool.
 - `resource.properties` sent to the PDP are validated against the resource schema when they crossed a boundary (`validate: 'boundary'`), so untrusted data is never forwarded unchecked.
-- Discovery documents are validated; a PDP that advertises no `evaluation` endpoint is a configuration error at startup. The provider relies on discovery and does not check the remote PDP's AuthZEN certification.
+- A discovery document is used only when its `policy_decision_point` is the configured `url` (AuthZEN 1.0, section 9.2.3). Each endpoint must be `https` and on `url`'s origin, or on one `endpointOrigins` lists, because evaluations carry the subject's memberships. Anything else denies every check with `pdp-unavailable` and sends nothing.
+- `url` must be `https` without a query or fragment. A loopback host (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) may use `http`. Otherwise `remotePdp` throws a `TypeError`, unless `endpoints.evaluation` is set.
+- The provider does not check the remote PDP's AuthZEN certification.
 - Delegation invariant: an agent can never exceed its user even when the remote PDP grants, because local delegation intersection runs before and after the remote call.
 
 ## How denials surface

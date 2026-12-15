@@ -374,13 +374,13 @@
             "description": "The projects",
             "headers": {
               "RateLimit": {
-                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";r=59;t=30`)",
+                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";a=59;w=30`)",
                 "schema": {
                   "type": "string"
                 }
               },
               "RateLimit-Policy": {
-                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";q=60;w=60`)",
+                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";q=60;w=60`)",
                 "schema": {
                   "type": "string"
                 }
@@ -446,13 +446,13 @@
             "description": "Rate limited; retry after Retry-After seconds",
             "headers": {
               "RateLimit": {
-                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";r=59;t=30`)",
+                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";a=59;w=30`)",
                 "schema": {
                   "type": "string"
                 }
               },
               "RateLimit-Policy": {
-                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";q=60;w=60`)",
+                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";q=60;w=60`)",
                 "schema": {
                   "type": "string"
                 }
@@ -503,13 +503,13 @@
             "description": "The project",
             "headers": {
               "RateLimit": {
-                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";r=59;t=30`)",
+                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";a=59;w=30`)",
                 "schema": {
                   "type": "string"
                 }
               },
               "RateLimit-Policy": {
-                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";q=60;w=60`)",
+                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";q=60;w=60`)",
                 "schema": {
                   "type": "string"
                 }
@@ -573,13 +573,13 @@
             "description": "Rate limited; retry after Retry-After seconds",
             "headers": {
               "RateLimit": {
-                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";r=59;t=30`)",
+                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";a=59;w=30`)",
                 "schema": {
                   "type": "string"
                 }
               },
               "RateLimit-Policy": {
-                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";q=60;w=60`)",
+                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";q=60;w=60`)",
                 "schema": {
                   "type": "string"
                 }
@@ -630,13 +630,13 @@
             "description": "The pushed policy",
             "headers": {
               "RateLimit": {
-                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";r=59;t=30`)",
+                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";a=59;w=30`)",
                 "schema": {
                   "type": "string"
                 }
               },
               "RateLimit-Policy": {
-                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";q=60;w=60`)",
+                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";q=60;w=60`)",
                 "schema": {
                   "type": "string"
                 }
@@ -700,13 +700,13 @@
             "description": "Rate limited; retry after Retry-After seconds",
             "headers": {
               "RateLimit": {
-                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";r=59;t=30`)",
+                "description": "Remaining quota per policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";a=59;w=30`)",
                 "schema": {
                   "type": "string"
                 }
               },
               "RateLimit-Policy": {
-                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-11 (`\"read\";q=60;w=60`)",
+                "description": "The quota policy, draft-ietf-httpapi-ratelimit-headers-12 (`\"read\";q=60;w=60`)",
                 "schema": {
                   "type": "string"
                 }

@@ -126,22 +126,57 @@
       }
     },
     "act": {
-      "description": "RFC 8693 actor chain: the outermost sub is the current actor, each nested act a prior one. The outermost kind names the actor: none is an OAuth client or agent, support a support session (needs session_id), impersonation an admin acting as the user.",
+      "description": "RFC 8693 actor chain: the outermost sub is the current actor, each nested act a prior one. The outermost kind names the actor: agent is an AI agent acting for the user, support a support session (needs session_id), impersonation an admin acting as the user, and none an OAuth client. A level with a session_id and no kind is a support session.",
       "type": "object",
       "required": ["sub"],
       "properties": {
         "sub": { "type": "string", "minLength": 1 },
-        "kind": { "enum": ["support", "impersonation"] },
-        "session_id": { "type": "string", "minLength": 1 },
-        "read_only": { "type": "boolean" },
+        "kind": { "enum": ["agent", "support", "impersonation"] },
+        "session_id": {
+          "description": "The support session. An agent level has none.",
+          "type": "string",
+          "minLength": 1
+        },
+        "read_only": {
+          "description": "An agent or support level writes only with false: absent means read-only. An impersonation level never writes.",
+          "type": "boolean"
+        },
+        "tools": {
+          "description": "The tools an agent may call, by exact name. Absent means none.",
+          "type": "array",
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "session_kind": {
+          "description": "The kind of support session, such as reseller_support.",
+          "type": "string"
+        },
+        "tenant_id": {
+          "description": "The tenant a support session is bound to.",
+          "type": "string"
+        },
+        "grant_ref": {
+          "description": "The grant that opened a support session, such as partners/<id>.",
+          "type": "string"
+        },
         "reason": { "type": "string" },
         "act": { "$ref": "#/$defs/act" }
       },
-      "if": {
-        "required": ["kind"],
-        "properties": { "kind": { "const": "support" } }
-      },
-      "then": { "required": ["session_id"] }
+      "allOf": [
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "support" } }
+          },
+          "then": { "required": ["session_id"] }
+        },
+        {
+          "if": {
+            "required": ["kind"],
+            "properties": { "kind": { "const": "agent" } }
+          },
+          "then": { "properties": { "session_id": false } }
+        }
+      ]
     },
     "membership": {
       "type": "object",

@@ -2,6 +2,18 @@
 
 Requests for the better-supabase repository that a PermDock change waits on. Each entry is written to be pasted as an agent prompt in that repository.
 
+## `tools` and `readOnly` on `AuthorizationActor`
+
+Status: open. Checked on better-supabase 0.111.0.
+
+Needs: better-supabase to send them. Until then `authorizer` gives an in-app agent every permission the policy delegates to `actor("agent")`, also on a read-only run. `actLevelOf` in `src/better-supabase/authorizer.ts` already reads both fields.
+
+```text
+`AuthorizationActor` (the `context.actor` of an authorization request) has `kind`, `id`, `clientId` and `chain`. `createAgentRuntime` and `agentPermittedTools` (src/ai-sdk/agents/authorization.ts) build it from `run.actor`, which drops what `agentRunContext` put on `run.act`: the delegated `tools` and `readOnly`. An authorization provider therefore cannot tell a read-only run from one the user allowed to write, and has to guess.
+
+Add two optional fields to `AuthorizationActor`, set for `kind: "agent"`: `tools?: readonly string[]` and `readOnly?: boolean`. Fill them from `run.act` in `authorizedToolOutcome` and `agentPermittedTools`, and from the `act` level in `authorizationActorOf(claims)`, with the same defaults as `actorOf`: no `tools` claim is `[]`, no `read_only` is `true`. Extend the recorded requests of `testAuthorizer` with an agent actor that is read-only.
+```
+
 ## BS428 and BS429 read the policies the database stores
 
 Status: closed in better-supabase 0.102.0 (better-supabase #1286). The reply: BS428 already accepted `::text`, `::pg_catalog.text` and `::character varying` on main, and the remaining gap was permission literals in parentheses and with chained casts. Checked on 0.102.0 against the next-better-supabase stack: 0.100.0 reports BS428 on `quote_overviews`, whose policy passes `'quotes.list'::text`, and 0.102.0 reports no BS428 finding, so the example no longer ignores the rule (decision 0100).

@@ -2,6 +2,7 @@
   "create or replace function "permdock".grant_keys(p_permission text, p_scope text, p_effect text default 'allow')",
   "create or replace function "permdock".member_team_ids()",
   "create or replace function "permdock".member_tenant_ids()",
+  "create or replace function "permdock".permdock_actor_may_write()",
   "create or replace function "permdock".permdock_bootstrap_permissions(p_tenant text default null)",
   "create or replace function "permdock".permdock_has(p_grant text)",
   "create or replace function "permdock".permdock_has_permission(p_permission text)",
@@ -28,7 +29,9 @@
   "create or replace function "permdock".permitted_tenant_permission_keys_active(p_keys text[])",
   "create or replace function "permdock".reachable_tenant_ids_by_permission(p_permission text)",
   "create policy "post_insert"",
+  "create policy "post_insert_read_only_actors"",
   "create policy "post_select"",
   "create policy "post_update"",
+  "create policy "post_update_read_only_actors"",
   "create table if not exists "permdock".role_permissions (",
 ]

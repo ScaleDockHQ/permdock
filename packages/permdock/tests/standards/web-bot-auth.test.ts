@@ -1,3 +1,6 @@
+import type { JWK } from "jose";
+
+import { calculateJwkThumbprint } from "jose";
 import { beforeAll, describe, expect, it } from "vitest";
 
 import type { Instant } from "../../src/core/time.ts";
@@ -40,6 +43,7 @@ function vectorRequest(
 }
 
 let agentKey: WebBotAuthJwk;
+let keyid: string;
 let agentSign: (data: Uint8Array) => Promise<Uint8Array>;
 
 describe("web bot auth", () => {
@@ -48,10 +52,10 @@ describe("web bot auth", () => {
       "sign",
       "verify",
     ]);
-    agentKey = {
-      ...(await crypto.subtle.exportKey("jwk", pair.publicKey)),
-      kid: "agent-key",
-    };
+    const jwk = await crypto.subtle.exportKey("jwk", pair.publicKey);
+    // SAFETY: an exported Ed25519 public key always has the members jose hashes.
+    keyid = await calculateJwkThumbprint(jwk as JWK);
+    agentKey = { ...jwk, kid: keyid };
     agentSign = async (data) =>
       new Uint8Array(
         // SAFETY: TextEncoder output is backed by a plain ArrayBuffer.
@@ -78,7 +82,7 @@ describe("web bot auth", () => {
     ],
   ): Promise<Request> {
     const url = new URL("https://example.com/foo");
-    const params = `(${components.map((name) => `"${name}"`).join(" ")});created=${String(created)};keyid="agent-key";tag="web-bot-auth"`;
+    const params = `(${components.map((name) => `"${name}"`).join(" ")});created=${String(created)};keyid="${keyid}";tag="web-bot-auth"`;
     const value = (name: string): string =>
       ({ "@method": "GET", "@authority": url.host, "@path": url.pathname })[
         name
@@ -131,6 +135,7 @@ describe("web bot auth", () => {
       expect(actor).toStrictEqual({
         id: "test-key-ed25519",
         kind: "web-bot-auth",
+        keyid: "test-key-ed25519",
       });
     });
 
@@ -226,7 +231,11 @@ describe("web bot auth", () => {
       };
       await expect(
         verifyMessageSignature(request, { keys: () => key, now: at }),
-      ).resolves.toStrictEqual({ id: "p256", kind: "web-bot-auth" });
+      ).resolves.toStrictEqual({
+        id: "p256",
+        kind: "web-bot-auth",
+        keyid: "p256",
+      });
     });
 
     it("section 7.2.2: created is required and bounded by maxAge and future skew", async () => {
@@ -282,7 +291,7 @@ describe("web bot auth", () => {
     });
   });
 
-  describe("draft-meunier-webbotauth-httpsig-protocol-02", () => {
+  describe("draft-ietf-webbotauth-httpsig-protocol-00", () => {
     it("rejects with Problem Details of type invalid-signature, never as anonymous", async () => {
       const failure = await rejection(
         webBotAuthVerifier({ keys: () => publicKey, now: at }).verify(
@@ -316,7 +325,7 @@ describe("web bot auth", () => {
         webBotAuthVerifier({ keys: () => agentKey, now: at }).verify(
           await agentRequest(),
         ),
-      ).resolves.toStrictEqual({ id: "agent-key", kind: "web-bot-auth" });
+      ).resolves.toStrictEqual({ id: keyid, kind: "web-bot-auth", keyid });
     });
 
     it("the tag is web-bot-auth, @authority is covered, and so is a sent Signature-Agent", async () => {
@@ -334,7 +343,7 @@ describe("web bot auth", () => {
         ),
       );
       expect(noAuthority.body["detail"]).toBe(
-        "Signature-Input must cover @authority",
+        "Signature-Input must cover @authority or @target-uri",
       );
       const uncovered = await rejection(
         webBotAuthVerifier({ keys: () => agentKey, now: at }).verify(
@@ -378,13 +387,65 @@ describe("web bot auth", () => {
       });
       const permdock = await permdockFor(await agentRequest());
       expect(permdock.subject.actor).toStrictEqual({
-        id: "agent-key",
+        id: keyid,
         kind: "web-bot-auth",
+        keyid,
       });
     });
   });
 
-  describe("draft-meunier-http-message-signatures-directory-05", () => {
+  describe("draft-ietf-webbotauth-httpsig-protocol-00 appendix E.2", () => {
+    const testKey = "poqkLGiymh_W0uP6PZFw-dvez3QJT5SolqXBCW38r0U";
+    const directoryUrl =
+      "https://signature-agent.test/.well-known/http-message-signatures-directory";
+    const e21 = {
+      "Signature-Agent": 'agent2="https://signature-agent.test"',
+      "Signature-Input": `sig2=("@authority" "signature-agent";key="agent2");created=1735689600;keyid="${testKey}";alg="ed25519";expires=4889289600;nonce="n9p433xm+NJ3ph3upfBIGmsuwHw387YV7Q/F+6BSpGCVjYCqQw6rznNA8PVVLySrAWsv0hQtFioQb6E1YsauiA==";tag="web-bot-auth"`,
+      Signature:
+        "sig2=:RdNFx5Bj6au3YgAMQL/RzmUlZE8QZLIaXGRpw985hWnwPfMxT228NMk6ehRS1PSl4e8PhbNZACSanGdhEwYCCg==:",
+    };
+    const e22 = {
+      "Signature-Agent": '"https://signature-agent.test"',
+      "Signature-Input": `sig2=("@authority" "signature-agent");created=1735689600;keyid="${testKey}";alg="ed25519";expires=1735693200;nonce="e8N7S2MFd/qrd6T2R3tdfAuuANngKI7LFtKYI/vowzk4lAZYadIX6wW25MwG7DCT9RUKAJ0qVkU0mEeLElW1qg==";tag="web-bot-auth"`,
+      Signature:
+        "sig2=:jdq0SqOwHdyHr9+r5jw3iYZH6aNGKijYp/EstF4RQTQdi5N5YYKrD+mCT1HA1nZDsi6nJKuHxUi/5Syp3rLWBA==:",
+    };
+    const verify = (
+      headers: Readonly<Record<string, string>>,
+    ): Promise<unknown> =>
+      webBotAuthVerifier({
+        keys: discoverViaSignatureAgent({
+          allow: ["signature-agent.test"],
+          fetch: fakeFetch(() => json({ keys: [publicKey] })).fetch,
+        }),
+        now: () => instant(1_735_689_610),
+      }).verify(new Request("https://example.com/path", { headers }));
+
+    it.each([
+      ["E.2.1: a dictionary Signature-Agent", e21],
+      ["E.2.2: a bare string Signature-Agent", e22],
+    ])("%s verifies, and the directory names the actor", async (_, headers) => {
+      await expect(verify(headers)).resolves.toStrictEqual({
+        id: directoryUrl,
+        kind: "web-bot-auth",
+        keyid: testKey,
+      });
+    });
+
+    it("E.2.1 fails when another agent is put in the header", async () => {
+      const failure = await rejection(
+        verify({
+          ...e21,
+          "Signature-Agent": 'agent2="https://signature-agent.test/"',
+        }),
+      );
+      expect(failure.body["detail"]).toBe(
+        "HTTP Message Signature did not verify",
+      );
+    });
+  });
+
+  describe("draft-ietf-webbotauth-httpsig-protocol-00 section 5.5 discovery", () => {
     const directory = (): { readonly keys: readonly WebBotAuthJwk[] } => ({
       keys: [agentKey],
     });
@@ -400,7 +461,11 @@ describe("web bot auth", () => {
           "Signature-Agent": '"https://agents.example.com"',
         }),
       );
-      expect(actor?.id).toBe("agent-key");
+      expect(actor).toStrictEqual({
+        id: "https://agents.example.com/.well-known/http-message-signatures-directory",
+        kind: "web-bot-auth",
+        keyid,
+      });
       expect(remote.calls.map((call) => call.url)).toStrictEqual([
         "https://agents.example.com/.well-known/http-message-signatures-directory",
       ]);
@@ -415,14 +480,16 @@ describe("web bot auth", () => {
         allow: ["agents.example.com"],
         fetch: remote.fetch,
       });
-      await expect(
-        webBotAuthVerifier({ keys, now: at }).verify(
-          await agentRequest({
-            "Signature-Agent": 'sig1="https://agents.example.com/keys.json"',
-          }),
-        ),
-      ).resolves.toBeDefined();
-      expect(remote.calls[0]?.url).toBe("https://agents.example.com/keys.json");
+      const actor = await webBotAuthVerifier({ keys, now: at }).verify(
+        await agentRequest({
+          "Signature-Agent":
+            'sig1="https://agents.example.com/keys.json?v=2";type=jwks_uri',
+        }),
+      );
+      expect(actor?.id).toBe("https://agents.example.com/keys.json");
+      expect(remote.calls[0]?.url).toBe(
+        "https://agents.example.com/keys.json?v=2",
+      );
     });
 
     it("the directory is fetched once and reused", async () => {
