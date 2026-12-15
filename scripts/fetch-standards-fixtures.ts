@@ -236,8 +236,6 @@ async function rfc9901(): Promise<void> {
   });
 }
 
-type ReadonlyMatch = { readonly 1?: string; readonly 2?: string };
-
 async function statusList(): Promise<void> {
   const text = await specification(STATUS_LIST_DRAFT);
   const appendix = text.slice(text.lastIndexOf("Appendix C.  Test vectors"));
@@ -251,13 +249,12 @@ async function statusList(): Promise<void> {
         return {
           bits: Number(json?.[1]),
           lst: compact(json?.[2] ?? ""),
-          statuses: Array.from(
-            section.matchAll(/status\[(\d+)\]\s*=\s*0b([01]+)/gu),
-            ({ 1: index, 2: status = "" }: ReadonlyMatch) => [
-              Number(index),
-              Number.parseInt(status, 2),
-            ],
-          ),
+          statuses: [
+            ...section.matchAll(/status\[(\d+)\]\s*=\s*0b([01]+)/gu),
+          ].map(([, index = "", status = ""]: readonly string[]) => [
+            Number(index),
+            Number.parseInt(status, 2),
+          ]),
         };
       }),
   });
