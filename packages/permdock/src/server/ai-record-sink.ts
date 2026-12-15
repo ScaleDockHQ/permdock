@@ -73,7 +73,7 @@ export type AiRecordSinkOptions = {
   readonly include?: (event: DecisionEvent) => boolean;
 };
 
-export type AiRecordSink = DecisionSink & {
+export type AiRecorder = DecisionSink & {
   /**
    * Records how a person answered an approval request. Call it with the request
    * once it is resolved or expired; a pending one throws.
@@ -131,7 +131,7 @@ function oversightOf(
  * Act ask of a high-risk AI system, as far as it concerns what the system was
  * allowed to do. It classifies and dates each record; your `write` stores it.
  */
-export function aiRecordSink(options: AiRecordSinkOptions): AiRecordSink {
+export function aiRecordSink(options: AiRecordSinkOptions): AiRecorder {
   const { system, write } = options;
   if (system.name === "" || system.version === "") {
     throw new TypeError("PermDock: an AI system has a name and a version");

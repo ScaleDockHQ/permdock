@@ -121,7 +121,7 @@ export type {
   AiOversight,
   AiRecord,
   AiRecordPurpose,
-  AiRecordSink,
+  AiRecorder,
   AiRecordSinkOptions,
   AiSystem,
 } from "./ai-record-sink.ts";
