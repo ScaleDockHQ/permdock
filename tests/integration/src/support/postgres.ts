@@ -1,7 +1,8 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { Client } from "pg";
+import { inject } from "vitest";
 
-import { startPostgres17 } from "./postgres-17.ts";
+import { startNative } from "./postgres-17.ts";
 
 export type AsOptions = {
   readonly role?: string;
@@ -86,10 +87,10 @@ async function startServer(): Promise<{
   readonly uri: string;
   readonly stop: () => Promise<void>;
 }> {
-  const bin = process.env["PERMDOCK_POSTGRES_BIN"];
-  if (bin !== undefined && bin !== "") {
-    const native = await startPostgres17();
-    return { uri: native.url, stop: native.stop };
+  const native = inject("database").native;
+  if (native !== null) {
+    const server = await startNative(native[16]);
+    return { uri: server.url, stop: server.stop };
   }
   // Throwaway data: nothing waits on a flush, and the data directory lives in memory.
   const container = await new PostgreSqlContainer("postgres:16-alpine")
@@ -114,8 +115,8 @@ async function startServer(): Promise<{
 
 /**
  * One throwaway Postgres 16 per suite; `setup` runs as superuser, in order, in
- * one simple query. `PERMDOCK_POSTGRES_BIN` runs a local Postgres 17 instead of
- * Docker, as in `startPostgres17`.
+ * one simple query. Where `probeDatabase` chose a native Postgres 17, the suite
+ * gets a cluster of that instead of the container.
  */
 export async function startPostgres(
   setup: readonly string[] = [],

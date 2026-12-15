@@ -12,6 +12,9 @@ const NO_DATABASE = [
   "src/better-supabase-agent-tools.test.ts",
 ];
 
+// The projects that start Postgres; `servers` runs in the unit job without one.
+const GLOBAL_SETUP = ["src/support/global-setup.ts"];
+
 const library = path.resolve(import.meta.dirname, "../../packages/permdock");
 
 // `scripts/select-tests.ts` lists changed tests through the module graph. The tests import the
@@ -76,16 +79,25 @@ export default defineConfig({
           name: "integration",
           include: ["src/**/*.test.ts"],
           exclude: NO_DATABASE,
+          globalSetup: GLOBAL_SETUP,
         },
       },
       { extends: true, test: { name: "servers", include: NO_DATABASE } },
       {
         extends: true,
-        test: { name: "rls-bench", include: ["bench/**/*.test.ts"] },
+        test: {
+          name: "rls-bench",
+          include: ["bench/**/*.test.ts"],
+          globalSetup: GLOBAL_SETUP,
+        },
       },
       {
         extends: true,
-        test: { name: "plan-gate", include: ["gate/**/*.test.ts"] },
+        test: {
+          name: "plan-gate",
+          include: ["gate/**/*.test.ts"],
+          globalSetup: GLOBAL_SETUP,
+        },
       },
     ],
   },

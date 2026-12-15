@@ -1,15 +1,52 @@
 import { PostgreSqlContainer } from "@testcontainers/postgresql";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync } from "node:fs";
+import { chownSync, existsSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getContainerRuntimeClient } from "testcontainers";
+import { inject } from "vitest";
+
+/** The majors of the two images: `startPostgres` runs 16, `startPostgres17` 17. */
+type Major = 16 | 17;
+
+/** Where package managers put the `bin` folder of a Postgres major. */
+function nativeBins(major: Major): readonly string[] {
+  return [
+    `/usr/lib/postgresql/${String(major)}/bin`,
+    `/usr/pgsql-${String(major)}/bin`,
+    `/opt/homebrew/opt/postgresql@${String(major)}/bin`,
+    `/usr/local/opt/postgresql@${String(major)}/bin`,
+  ];
+}
+
+/** A native Postgres and the `initdb` data folder each of its clusters copies. */
+export type NativeServer = { readonly bin: string; readonly template: string };
+
+/** How this run starts Postgres; the global setup decides once and provides it. */
+export type Database = {
+  /** A container runtime testcontainers can reach. */
+  readonly containers: boolean;
+  /** Native servers in place of the 16 and 17 images, or null to use containers. */
+  readonly native: {
+    readonly 16: NativeServer;
+    readonly 17: NativeServer;
+  } | null;
+};
+
+declare module "vitest" {
+  export interface ProvidedContext {
+    readonly database: Database;
+  }
+}
 
 export type Postgres17 = {
   /** A superuser connection string to the `postgres` database. */
   readonly url: string;
   readonly stop: () => Promise<void>;
 };
+
+type Owner = { readonly uid: number; readonly gid: number };
 
 function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -28,34 +65,184 @@ function freePort(): Promise<number> {
   });
 }
 
-/** A fresh cluster from the `initdb` and `pg_ctl` in `bin`. */
-async function startNative(bin: string): Promise<Postgres17> {
-  const dir = mkdtempSync(join(tmpdir(), "permdock-pg-"));
+function idOf(user: string): Owner | null {
+  try {
+    const id = (flag: string): number =>
+      Number(execFileSync("id", [flag, user], { encoding: "utf8" }).trim());
+    return { uid: id("-u"), gid: id("-g") };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * `initdb` and `postgres` refuse to run as root, and cloud sessions run as
+ * root, so a root process runs them as `postgres` or `nobody`. Null when the
+ * process is not root.
+ */
+function clusterOwner(): Owner | null {
+  if (process.getuid?.() !== 0) {
+    return null;
+  }
+  const owner = idOf("postgres") ?? idOf("nobody");
+  if (owner === null) {
+    throw new Error(
+      "PermDock test: running as root with neither a postgres nor a nobody user to own the cluster",
+    );
+  }
+  return owner;
+}
+
+/** Runs a Postgres program from `bin` as `owner` when there is one. */
+function pg(
+  bin: string,
+  program: string,
+  args: readonly string[],
+  owner: Owner | null,
+): string {
+  return execFileSync(join(bin, program), args, {
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "pipe"],
+    ...(owner === null ? {} : { uid: owner.uid, gid: owner.gid }),
+  });
+}
+
+/** A new folder under the temp dir that `owner` can write. */
+function ownedDir(prefix: string, owner: Owner | null): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  if (owner !== null) {
+    chownSync(dir, owner.uid, owner.gid);
+  }
+  return dir;
+}
+
+function initdb(bin: string, data: string, owner: Owner | null): void {
+  pg(
+    bin,
+    "initdb",
+    ["-D", data, "-U", "postgres", "--auth=trust", "-E", "UTF8", "--no-sync"],
+    owner,
+  );
+}
+
+/** The major version of the `postgres` in `bin`, or a reason it has none. */
+function nativeMajor(bin: string): number | string {
+  if (!existsSync(join(bin, "initdb")) || !existsSync(join(bin, "postgres"))) {
+    return `${bin} has no initdb and postgres`;
+  }
+  const version = pg(bin, "postgres", ["--version"], null);
+  const major = /\(PostgreSQL\) (\d+)/u.exec(version)?.[1];
+  return major === undefined ? `${bin}: ${version.trim()}` : Number(major);
+}
+
+function pgConfigBin(): string | null {
+  try {
+    return execFileSync("pg_config", ["--bindir"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+async function hasContainerRuntime(): Promise<boolean> {
+  try {
+    await getContainerRuntimeClient();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const NO_DATABASE = `PermDock integration tests need Postgres 17 and found no way to start it. Provide one of:
+- A container runtime that testcontainers finds, such as a running Docker daemon. CI uses this.
+- A native Postgres 17, found in ${nativeBins(17).join(", ")} or through pg_config, or named by PERMDOCK_POSTGRES_BIN (its bin folder). A native Postgres 16 next to it stands in for the postgres:16 image that most suites use, so plan snapshots match CI. On Debian or Ubuntu, as root:
+    apt-get install -y postgresql-common && /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y && apt-get install -y postgresql-16 postgresql-17
+  On macOS: brew install postgresql@16 postgresql@17`;
+
+function findNative(major: Major): string | null {
+  return (
+    [...nativeBins(major), pgConfigBin()].find(
+      (candidate): candidate is string =>
+        candidate !== null && nativeMajor(candidate) === major,
+    ) ?? null
+  );
+}
+
+/**
+ * Decides once per run how suites start Postgres. `PERMDOCK_POSTGRES_BIN` wins;
+ * otherwise a container runtime, as on CI; otherwise a native Postgres 17 found
+ * on the machine, with a native 16 for the 16 image when there is one. Throws
+ * one message naming both ways when there is neither. Each native server gets a
+ * template cluster that every suite copies.
+ */
+export async function probeDatabase(): Promise<Database> {
+  const containers = await hasContainerRuntime();
+  const override = process.env["PERMDOCK_POSTGRES_BIN"];
+  let bin: string | null = null;
+  if (override !== undefined && override !== "") {
+    const major = nativeMajor(override);
+    if (major !== 17) {
+      throw new Error(
+        `PERMDOCK_POSTGRES_BIN must name the bin folder of Postgres 17; ${typeof major === "number" ? `${override} holds Postgres ${String(major)}` : major}.`,
+      );
+    }
+    bin = override;
+  } else if (!containers) {
+    bin = findNative(17);
+    if (bin === null) {
+      throw new Error(NO_DATABASE);
+    }
+  }
+  if (bin === null) {
+    return { containers, native: null };
+  }
+  const owner = clusterOwner();
+  const server = (serverBin: string): NativeServer => {
+    const template = join(ownedDir("permdock-pg-template-", owner), "data");
+    initdb(serverBin, template, owner);
+    return { bin: serverBin, template };
+  };
+  const native17 = server(bin);
+  const bin16 = findNative(16);
+  return {
+    containers,
+    native: { 16: bin16 === null ? native17 : server(bin16), 17: native17 },
+  };
+}
+
+/** A fresh cluster of `server`, copied from its template. */
+export async function startNative({
+  bin,
+  template,
+}: NativeServer): Promise<Postgres17> {
+  const owner = clusterOwner();
+  const dir = ownedDir("permdock-pg-", owner);
   const data = join(dir, "data");
+  // `cp -a` keeps the owner and the 0700 mode Postgres checks.
+  execFileSync("cp", ["-a", template, data]);
   const port = await freePort();
-  execFileSync(join(bin, "initdb"), [
-    "-D",
-    data,
-    "-U",
-    "postgres",
-    "--auth=trust",
-    "-E",
-    "UTF8",
-  ]);
-  execFileSync(join(bin, "pg_ctl"), [
-    "-D",
-    data,
-    "-o",
-    `-p ${String(port)} -k ${dir} -c listen_addresses=127.0.0.1`,
-    "-l",
-    join(dir, "log"),
-    "-w",
-    "start",
-  ]);
+  // Throwaway data, as in the container: nothing waits on a flush.
+  pg(
+    bin,
+    "pg_ctl",
+    [
+      "-D",
+      data,
+      "-o",
+      `-p ${String(port)} -k ${dir} -c listen_addresses=127.0.0.1 -c fsync=off -c synchronous_commit=off -c full_page_writes=off`,
+      "-l",
+      join(dir, "log"),
+      "-w",
+      "start",
+    ],
+    owner,
+  );
   return {
     url: `postgresql://postgres@127.0.0.1:${String(port)}/postgres`,
     stop: () => {
-      execFileSync(join(bin, "pg_ctl"), ["-D", data, "-m", "fast", "stop"]);
+      pg(bin, "pg_ctl", ["-D", data, "-m", "fast", "stop"], owner);
       rmSync(dir, { recursive: true, force: true });
       return Promise.resolve();
     },
@@ -63,16 +250,26 @@ async function startNative(bin: string): Promise<Postgres17> {
 }
 
 /**
+ * True where a suite that needs an image of its own (`supabase/postgres`,
+ * OpenFGA, SpiceDB) must skip: no container runtime, outside CI. On CI a
+ * missing runtime still fails the suite.
+ */
+export function withoutContainers(): boolean {
+  const ci = process.env["CI"];
+  return !inject("database").containers && (ci === undefined || ci === "");
+}
+
+/**
  * One throwaway Postgres 17 cluster per suite, with no Supabase roles or
  * schemas: the suite installs its own stub. The superuser is `postgres`, as on
- * Supabase, where it owns the migrated functions. `PERMDOCK_POSTGRES_BIN` names
- * a directory with `initdb` and `pg_ctl` to run without Docker; the cluster is
- * new either way, because roles are cluster-wide.
+ * Supabase, where it owns the migrated functions. The cluster is new either
+ * way, because roles are cluster-wide; `probeDatabase` picks native or
+ * container.
  */
 export async function startPostgres17(): Promise<Postgres17> {
-  const bin = process.env["PERMDOCK_POSTGRES_BIN"];
-  if (bin !== undefined && bin !== "") {
-    return startNative(bin);
+  const native = inject("database").native;
+  if (native !== null) {
+    return startNative(native[17]);
   }
   const container = await new PostgreSqlContainer("postgres:17-alpine")
     .withUsername("postgres")

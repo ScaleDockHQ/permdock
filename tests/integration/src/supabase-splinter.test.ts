@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabasePostgres } from "./support/supabase-postgres.ts";
 
+import { withoutContainers } from "./support/postgres-17.ts";
 import { rlsGenerate } from "./support/rls.ts";
 import { generatedFindings, runSplinter } from "./support/splinter.ts";
 import { startSupabasePostgres } from "./support/supabase-postgres.ts";
@@ -126,7 +127,7 @@ const SCENARIOS: readonly Scenario[] = [
   },
 ];
 
-describe("Splinter on the generated RLS", () => {
+describe.skipIf(withoutContainers())("Splinter on the generated RLS", () => {
   const dir = mkdtempSync(join(tmpdir(), "permdock-splinter-"));
   let db: SupabasePostgres | undefined;
 
