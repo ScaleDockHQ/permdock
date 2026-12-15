@@ -56,7 +56,8 @@ function blocksEveryRow(grant: SnapshotGrant): boolean {
   );
 }
 
-function withinDelegation(
+/** The limits a wider token would not lift. */
+function withinCeiling(
   permdock: PermDock,
   permission: Permission,
   ceiling: readonly string[] | undefined,
@@ -64,7 +65,17 @@ function withinDelegation(
   return (
     (ceiling === undefined || ceiling.includes(permission.key)) &&
     !readOnlyActorRefuses(permdock.subject.actor, permission) &&
-    !interactiveOnlyRefuses(permdock.subject, permission) &&
+    !interactiveOnlyRefuses(permdock.subject, permission)
+  );
+}
+
+function withinDelegation(
+  permdock: PermDock,
+  permission: Permission,
+  ceiling: readonly string[] | undefined,
+): boolean {
+  return (
+    withinCeiling(permdock, permission, ceiling) &&
     delegationMayCover(
       permission,
       permdock.subject.delegation,
@@ -120,6 +131,31 @@ export function mayUse(permdock: PermDock, permission: Permission): boolean {
 }
 
 /**
+ * Whether the token's OAuth scopes are all that keeps `permission` from this
+ * subject: the grants reach it for some row, and no other limit on the caller
+ * refuses it. The case for an `insufficient_scope` challenge.
+ */
+export function lacksOnlyScope(
+  permdock: PermDock,
+  permission: Permission,
+): boolean {
+  if (permdock.subject.delegation?.scopes === undefined) {
+    return false;
+  }
+  try {
+    const view = buildView(permdock);
+    const { delegated } = view.snapshot;
+    return (
+      !withinDelegation(permdock, permission, delegated) &&
+      withinCeiling(permdock, permission, delegated) &&
+      grantsReach(permdock, permission, view)
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
  * `mayUse` for one instance, reading the instance snapshot on the first call
  * only: a tool listing asks once per tool.
  */
@@ -142,10 +178,18 @@ function mayUseIn(
   permission: Permission,
   view: UseView,
 ): boolean {
-  const { snapshot, byPermission } = view;
-  if (!withinDelegation(permdock, permission, snapshot.delegated)) {
-    return false;
-  }
+  return (
+    withinDelegation(permdock, permission, view.snapshot.delegated) &&
+    grantsReach(permdock, permission, view)
+  );
+}
+
+/** Whether a grant allows `permission` for some row, whatever the token says. */
+function grantsReach(
+  permdock: PermDock,
+  permission: Permission,
+  { snapshot, byPermission }: UseView,
+): boolean {
   const tenant = permdock.subject.principal?.tenant;
   const scopes = scopeList(snapshot.scopes);
   const grants = (byPermission.get(permission.key) ?? []).filter((grant) => {
