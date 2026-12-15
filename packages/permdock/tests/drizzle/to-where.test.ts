@@ -146,7 +146,10 @@ describe("permdock/drizzle toWhere", () => {
       toWhere({ op: "contains", field: "tags", value: "draft" }, arrays, {
         operators: ops(),
       }),
-    ).toStrictEqual({ op: "sql", args: ["? = any(?)", "draft", arrays.tags] });
+    ).toStrictEqual({
+      op: "sql",
+      args: ["coalesce(? = any(?), false)", "draft", arrays.tags],
+    });
   });
 
   it("binds whole-second expiry and the active tenant in exists joins", () => {

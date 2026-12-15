@@ -153,8 +153,16 @@ function containsSql(
   ops: DrizzleOperators,
 ): unknown {
   if (isArrayColumn(col)) {
+    // `= any` is NULL, not false, when the array holds a NULL and no match, so
+    // a negated `contains` would drop the row that can() keeps.
     return tagged(
-      [{ value }, { text: " = any(" }, { value: col }, { text: ")" }],
+      [
+        { text: "coalesce(" },
+        { value },
+        { text: " = any(" },
+        { value: col },
+        { text: "), false)" },
+      ],
       ops,
     );
   }
