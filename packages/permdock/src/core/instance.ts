@@ -81,6 +81,7 @@ import {
   tenantsOf,
 } from "./tenancy.ts";
 import { ungatedSubject } from "./tenant-authentication.ts";
+import { thrownDecision } from "./thrown-decision.ts";
 import { subjectInTenant, whereFromGrants } from "./where-scope.ts";
 
 /**
@@ -192,15 +193,20 @@ export function buildInstance(
     permission: Permission,
     data?: unknown,
     options?: DecideOptions,
-  ): Decision =>
-    evaluate(
-      policy,
-      subject,
-      permission,
-      data,
-      options ?? {},
-      envFor(options?.call !== "simulate", options?.call === "can"),
-    );
+  ): Decision => {
+    try {
+      return evaluate(
+        policy,
+        subject,
+        permission,
+        data,
+        options ?? {},
+        envFor(options?.call !== "simulate", options?.call === "can"),
+      );
+    } catch (error) {
+      return thrownDecision(error, options?.explain === true);
+    }
+  };
 
   const explainImpl = (
     permission: Permission,
