@@ -7,6 +7,7 @@
   "src/reference-app-adoption.test.ts": 17.3,
   "src/reference-app-parity.test.ts": 17.1,
   "src/reference-app-roles.test.ts": 14.5,
+  "src/custom-role-holders.test.ts": 16.5,
   "src/declarative-jobs.test.ts": 4.2,
   "src/directory-store.test.ts": 6.3,
   "src/hook-token-shape.test.ts": 6.2,
