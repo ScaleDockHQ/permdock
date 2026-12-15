@@ -11,7 +11,7 @@ const BASELINE_PLATFORM = "darwin-arm64";
 const PLATFORM = `${process.platform}-${process.arch}`;
 
 /** Whether this machine is the one the recorded timings come from. */
-export const TIMINGS_ENFORCED = PLATFORM === BASELINE_PLATFORM;
+const TIMINGS_ENFORCED = PLATFORM === BASELINE_PLATFORM;
 
 /**
  * Runs `assertion` and lets its failure fail the test on the baseline platform.
