@@ -403,6 +403,7 @@
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@babel/core": "catalog:",
     "@clack/prompts": "catalog:",
+    "@electric-sql/pglite": "catalog:",
     "@modelcontextprotocol/client": "catalog:",
     "@modelcontextprotocol/server": "catalog:",
     "@nestjs/common": "catalog:",

@@ -98,4 +98,31 @@ describe("snapshot parity", () => {
       expect(permdock.can(permissions.note.read, row)).toBe(false);
     }
   });
+
+  it("grants through a plain allow whatever its order with an approval allow", async () => {
+    for (const grants of [
+      [
+        allow(permissions.note.read, { approval: "human" }),
+        allow(permissions.note.read),
+      ],
+      [
+        allow(permissions.note.read),
+        allow(permissions.note.read, { approval: "human" }),
+      ],
+    ]) {
+      const policy = definePolicy(permissions, {
+        subject: (user: Principal) => user,
+        roles: [role("reader", grants)],
+      });
+      const [server, client] = await both(policy, {
+        id: "u1",
+        roles: ["reader"],
+      });
+      for (const permdock of [server, client]) {
+        expect(permdock.decide(permissions.note.read, {}).outcome).toBe(
+          "granted",
+        );
+      }
+    }
+  });
 });

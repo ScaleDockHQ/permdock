@@ -118,7 +118,7 @@ describe("permdock/drizzle toWhere with drizzle-orm", () => {
     },
     {
       condition: { op: "contains", field: "tags", value: "draft" },
-      sql: '$1 = any("posts"."tags")',
+      sql: 'coalesce($1 = any("posts"."tags"), false)',
       params: ["draft"],
     },
     {

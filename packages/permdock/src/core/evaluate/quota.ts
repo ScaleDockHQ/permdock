@@ -69,7 +69,11 @@ function quotaOf(
   });
 }
 
-/** The first usable allow whose quota admits the call, or the quota denials. */
+/**
+ * The first usable allow whose quota admits the call, or the quota denials.
+ * Allows that need no approval come first: allows OR together, so one that
+ * grants outright wins over one that asks for approval, whatever their order.
+ */
 export function quotaAllow(
   state: EvaluationState,
   usable: readonly Allow[],
@@ -81,8 +85,15 @@ export function quotaAllow(
     }
   | { readonly denials: readonly Denial[] } {
   const denials: Denial[] = [];
-  for (const candidate of usable) {
-    const approval = approvalOf(state, candidate);
+  const withApproval = usable.map((candidate) => ({
+    candidate,
+    approval: approvalOf(state, candidate),
+  }));
+  const ordered = [
+    ...withApproval.filter((item) => !requiresApproval(item.approval)),
+    ...withApproval.filter((item) => requiresApproval(item.approval)),
+  ];
+  for (const { candidate, approval } of ordered) {
     const quota = quotaOf(
       state,
       candidate.grant,

@@ -55,6 +55,19 @@ function unchanged(store: ClientStore, next: Snapshot | string): boolean {
   }
 }
 
+/** A compact JWS for the verifier, or a value that parses as a snapshot. */
+function readable(value: unknown): boolean {
+  if (typeof value === "string" && isJws(value)) {
+    return true;
+  }
+  try {
+    parseSnapshot(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Hydrates `store` from `source` now, on every change it reports and on each
  * return to the foreground. Only the latest read applies; a read with unchanged
@@ -75,7 +88,12 @@ export function connectSource(
       .then(() => source.get())
       .then(
         (snapshot) => {
-          if (active && mine === seq && !unchanged(store, snapshot)) {
+          if (
+            active &&
+            mine === seq &&
+            readable(snapshot) &&
+            !unchanged(store, snapshot)
+          ) {
             store.replace(snapshot);
           }
         },
