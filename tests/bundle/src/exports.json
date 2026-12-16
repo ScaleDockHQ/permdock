@@ -215,6 +215,7 @@
     "APPROVAL_REQUEST_SCHEMA",
     "AccessReviewError",
     "ApprovalError",
+    "DEFAULT_APPROVAL_TIMEOUT",
     "DEFAULT_APPROVAL_TTL",
     "accessReviewerEligible",
     "accessReviewsHandler",

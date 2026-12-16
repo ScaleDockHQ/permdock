@@ -45,6 +45,7 @@ const REASONS: Readonly<Record<DenialReason, string>> = {
   "not-allowed-for-membership": "Not allowed for this membership",
   "conflicting-role": "Conflicts with a role already held",
   approval: "Approval is required",
+  "approval-unavailable": "The approval could not be checked",
   "stale-approval": "The approval is out of date",
   "pdp-denied": "The policy service denied this",
   "pdp-unavailable": "The policy service is unavailable",

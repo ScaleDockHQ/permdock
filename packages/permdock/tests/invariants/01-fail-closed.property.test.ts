@@ -10,13 +10,13 @@ import {
 } from "fast-check";
 import { describe, expect, it } from "vitest";
 
+import type { DecisionEvent } from "../../src/core/event-types.ts";
 import type { Decision, PermDock } from "../../src/index.ts";
 import type { DocUser, Malformed, PolicySpec } from "../support/arbitraries.ts";
 
-import { LOAD_FAILED } from "../../src/core/decision.ts";
 import { fromSnapshot } from "../../src/core/from-snapshot.ts";
 import { parseSnapshot } from "../../src/core/snapshot.ts";
-import { PermDockValidationError, getPermDockSync } from "../../src/index.ts";
+import { getPermDockSync } from "../../src/index.ts";
 import {
   ACTIONS,
   buildPolicy,
@@ -30,8 +30,8 @@ import { assertProperty } from "../support/property.ts";
 
 /**
  * Invariant 1 as a search: whatever the row, the user or the permission, `can`
- * and `decide` never throw, answer one of three outcomes, and a grant whose
- * closure throws never grants.
+ * and `decide` never throw, answer one of three outcomes that a listener hears
+ * once per call, and a grant whose closure throws never grants.
  */
 
 const RUNS = 300;
@@ -91,28 +91,33 @@ function clientOf(permdock: PermDock): PermDock {
   return fromSnapshot(parseSnapshot(JSON.stringify(permdock.snapshot())));
 }
 
-/** `can` and `decide` on one call, checked for the fail-closed contract. */
+/**
+ * `can` and `decide` on one call, checked for the fail-closed contract: neither
+ * throws, `decide` answers one of three outcomes, and a listener hears exactly
+ * one event per call with that outcome, even when the evaluation threw.
+ */
 function expectClosed(
   permdock: PermDock,
   permission: unknown,
   row: unknown,
+  instance: "server" | "client" = "server",
 ): Decision {
   // SAFETY: the permission may be garbage on purpose.
   const reference = permission as typeof docPermissions.doc.read;
-  let decision: Decision;
-  try {
-    decision = permdock.decide(reference, row);
-  } catch (error) {
-    // The one documented throw: Zod answers a getter that throws with its
-    // async path, which PermDock reports as an async schema, a configuration
-    // error. `can` still answers false.
-    expect(error).toBeInstanceOf(PermDockValidationError);
-    expect(error).toHaveProperty("code", "async-schema");
-    expect(permdock.can(reference, row)).toBe(false);
-    return LOAD_FAILED;
-  }
+  const heard: string[] = [];
+  const stop = permdock.on("decision", (event) => {
+    // SAFETY: the instance emits a DecisionEvent on every 'decision' event.
+    heard.push((event as DecisionEvent).outcome);
+  });
+  const decision = permdock.decide(reference, row);
+  const granted = permdock.can(reference, row);
+  stop();
   expect(OUTCOMES).toContain(decision.outcome);
-  expect(permdock.can(reference, row)).toBe(decision.outcome === "granted");
+  expect(granted).toBe(decision.outcome === "granted");
+  // A client instance built from a snapshot emits no events.
+  expect(heard).toStrictEqual(
+    instance === "server" ? [decision.outcome, decision.outcome] : [],
+  );
   return decision;
 }
 
@@ -126,6 +131,7 @@ describe("invariant 1: fail-closed, as a property", () => {
           clientOf(permdock),
           docPermissions.doc[action],
           row.make(),
+          "client",
         );
       }),
       RUNS,
@@ -231,8 +237,9 @@ describe("invariant 1: fail-closed, as a property", () => {
       id: "u1",
       roles: ["r0"],
     });
-    for (const instance of [permdock, clientOf(permdock)]) {
-      expect(expectClosed(instance, undefined, {}).outcome).toBe("denied");
-    }
+    expect(expectClosed(permdock, undefined, {}).outcome).toBe("denied");
+    expect(
+      expectClosed(clientOf(permdock), undefined, {}, "client").outcome,
+    ).toBe("denied");
   });
 });

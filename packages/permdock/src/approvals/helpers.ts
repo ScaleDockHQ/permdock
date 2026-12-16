@@ -24,6 +24,7 @@ import { compact } from "../core/compact.ts";
 import { describe } from "../core/describe.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { dateAt, durationOf, isoAt } from "../core/time.ts";
+import { settleWithin } from "../core/timeout.ts";
 import { toWireDelegation } from "../core/wire-delegation.ts";
 import { countOtherApprovers } from "./directory.ts";
 import { ApprovalError } from "./errors.ts";
@@ -31,7 +32,11 @@ import { listAllApprovals } from "./page.ts";
 import { heldPermissions } from "./permissions.ts";
 import { approverRelations } from "./relations.ts";
 import { assertApprover } from "./store.ts";
-import { APPROVAL_HEADER, DEFAULT_APPROVAL_TTL } from "./types.ts";
+import {
+  APPROVAL_HEADER,
+  DEFAULT_APPROVAL_TIMEOUT,
+  DEFAULT_APPROVAL_TTL,
+} from "./types.ts";
 
 function permissionMeta(
   permission:
@@ -300,6 +305,33 @@ export async function consumeApproval(
   return { ok: true, request: consumed };
 }
 
+/** The longest delay `setTimeout` keeps; a longer one fires at once. */
+const MAX_TIMEOUT = 2_147_483_647;
+
+/**
+ * Milliseconds to wait for `store`: the call's `timeout`, else the store's,
+ * else `DEFAULT_APPROVAL_TIMEOUT`.
+ */
+function approvalTimeout(
+  store: ApprovalStore,
+  timeout: number | undefined,
+): number {
+  const ms = timeout ?? store.timeout ?? DEFAULT_APPROVAL_TIMEOUT;
+  if (!(ms > 0 && ms <= MAX_TIMEOUT)) {
+    throw new RangeError(
+      `PermDock: approval timeout must be a number of milliseconds above 0 and at most ${String(MAX_TIMEOUT)}, got ${String(ms)}`,
+    );
+  }
+  return ms;
+}
+
+const APPROVAL_UNAVAILABLE: Extract<Decision, { readonly outcome: "denied" }> =
+  freezeDeep({
+    outcome: "denied",
+    denials: [{ role: null, reason: "approval-unavailable" }],
+    alternatives: [],
+  });
+
 function approvalDenied(
   detail: string,
 ): Extract<Decision, { readonly outcome: "denied" }> {
@@ -361,9 +393,23 @@ async function isStaleToken(
  * issued; otherwise a new approval is requested. A matching token is consumed
  * unless `consume` is `false`, so an approval resumes exactly one call. Under
  * `staleOn: 'resource-change'`, a token issued for an earlier version of the
- * same row denies with `stale-approval`; the next call without it asks again.
+ * same row denies with `stale-approval`; the next call without it asks again. A
+ * store that has not answered within `timeout` denies with
+ * `approval-unavailable`; one that throws or rejects makes the call reject.
  */
-export async function resumeDecision(input: {
+export async function resumeDecision(input: ResumeInput): Promise<Decision> {
+  const { decision, store } = input;
+  if (decision.outcome !== "approval-required" || store === undefined) {
+    return resumeWith(input);
+  }
+  const settled = await settleWithin(
+    resumeWith(input),
+    approvalTimeout(store, input.timeout),
+  );
+  return settled.done ? settled.value : APPROVAL_UNAVAILABLE;
+}
+
+type ResumeInput = {
   readonly decision: Decision;
   readonly permission:
     | Permission
@@ -391,7 +437,15 @@ export async function resumeDecision(input: {
   readonly ttl?: number;
   /** Recorded on a request this call opens; it approves nothing. */
   readonly evidence?: readonly PaymentEvidence[];
-}): Promise<Decision> {
+  /**
+   * Milliseconds to wait for the store before denying with
+   * `approval-unavailable`; absent means the store's `timeout`, else
+   * `DEFAULT_APPROVAL_TIMEOUT`.
+   */
+  readonly timeout?: number;
+};
+
+async function resumeWith(input: ResumeInput): Promise<Decision> {
   const { decision, store, token } = input;
   if (decision.outcome !== "approval-required") {
     return decision;
@@ -537,19 +591,33 @@ export function resumeFromHeader(
  * counts only with `denyPending: true`, which makes the call deny with
  * `approval-pending` instead of asking again. `undefined` when the decision
  * needs no approval, there is no store, or the store has no unexpired request
- * for the token; a store that throws counts as none.
+ * for the token; a store that throws, or has not answered within its `timeout`,
+ * counts as none.
  */
 export async function storedApprovalToken(
   store: ApprovalStore | undefined,
   decision: Decision,
-  options: { readonly denyPending?: boolean; readonly now?: Instant } = {},
+  options: {
+    readonly denyPending?: boolean;
+    readonly now?: Instant;
+    /** Milliseconds to wait, as on `resumeDecision`. */
+    readonly timeout?: number;
+  } = {},
 ): Promise<string | undefined> {
   if (store === undefined || decision.outcome !== "approval-required") {
     return undefined;
   }
   const now = dateAt(options.now).getTime();
+  const ms = approvalTimeout(store, options.timeout);
   try {
-    const record = await store.get(decision.token);
+    const settled = await settleWithin(
+      Promise.resolve(store.get(decision.token)),
+      ms,
+    );
+    if (!settled.done) {
+      return undefined;
+    }
+    const record = settled.value;
     if (
       record === null ||
       (record.status === "pending" && options.denyPending !== true) ||

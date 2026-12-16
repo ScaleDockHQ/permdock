@@ -144,6 +144,7 @@ function isLocalShortCircuit(decision: Decision): boolean {
       case "not-allowed-for-membership":
       case "conflicting-role":
       case "approval":
+      case "approval-unavailable":
       case "stale-approval":
       case "undocumented":
       case "unsupported":

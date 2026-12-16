@@ -153,6 +153,23 @@ function supportSessionRef(
   return { id: value.id };
 }
 
+/**
+ * The audit id of a row: its id column as text, or `undefined` when the row has
+ * none or reading it throws, so an unreadable row never stops the event.
+ */
+function readId(data: unknown, field: string): string | undefined {
+  if (data === null || typeof data !== "object") {
+    return undefined;
+  }
+  try {
+    const value: unknown = Reflect.get(data, field);
+    // oxlint-disable-next-line typescript/no-base-to-string -- the audit id is the configured id column as text, whatever its type
+    return value === undefined ? undefined : String(value);
+  } catch {
+    return undefined;
+  }
+}
+
 export function finish(
   policy: Policy,
   subject: Subject,
@@ -179,11 +196,7 @@ export function finish(
     return;
   }
   const resource = getResource(policy.permissions, permission.resource);
-  // SAFETY: data is a non-null object checked in the condition; the read value stays unknown.
-  const resourceId =
-    data !== null && typeof data === "object"
-      ? (data as Record<string, unknown>)[resource?.id ?? "id"]
-      : undefined;
+  const resourceId = readId(data, resource?.id ?? "id");
   // SAFETY: only the purpose array is checked; its items are not verified to be strings.
   const event: DecisionEvent = freezeDeep(
     compact<DecisionEvent>({
@@ -194,8 +207,7 @@ export function finish(
       scope: permission.scope,
       resource: compact<DecisionEvent["resource"]>({
         type: permission.resource,
-        // oxlint-disable-next-line typescript/no-base-to-string -- the audit id is the configured id column as text, whatever its type
-        id: resourceId === undefined ? undefined : String(resourceId),
+        id: resourceId,
       }),
       subject: compact<DecisionEvent["subject"]>({
         principal:

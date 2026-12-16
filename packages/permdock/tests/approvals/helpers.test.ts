@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type {
   ApprovalRequest,
@@ -9,6 +9,7 @@ import type { Subject } from "../../src/core/subject.ts";
 import type { Instant } from "../../src/core/time.ts";
 
 import {
+  DEFAULT_APPROVAL_TIMEOUT,
   DEFAULT_APPROVAL_TTL,
   cancelApprovals,
   consumeApproval,
@@ -387,6 +388,140 @@ describe("resumeDecision ttl", () => {
       await expect(openFor(ttl)).rejects.toThrow(RangeError);
     },
   );
+});
+
+describe("resumeDecision timeout", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const never = (): Promise<never> =>
+    new Promise<never>(() => {
+      // Never settles.
+    });
+  const hanging = (overrides: Partial<ApprovalStore> = {}): ApprovalStore => ({
+    create: never,
+    get: never,
+    resolve: never,
+    list: never,
+    expire: never,
+    consume: never,
+    ...overrides,
+  });
+
+  /** What `promise` settles to after `ms` of fake time, or `"hung"`. */
+  const after = async (
+    promise: Promise<Decision>,
+    ms: number,
+  ): Promise<Decision | "hung"> => {
+    let settled: Decision | "hung" = "hung";
+    void promise.then((decision) => {
+      settled = decision;
+    });
+    await vi.advanceTimersByTimeAsync(ms);
+    return settled;
+  };
+
+  const unavailable = {
+    outcome: "denied",
+    denials: [{ role: null, reason: "approval-unavailable" }],
+    alternatives: [],
+  };
+
+  it("denies with approval-unavailable when the store has not answered within the default", async () => {
+    expect(DEFAULT_APPROVAL_TIMEOUT).toBe(5000);
+    for (const token of ["t1", undefined]) {
+      const call = resume({
+        decision: required("t1"),
+        store: hanging(),
+        token,
+      });
+      expect(await after(call, DEFAULT_APPROVAL_TIMEOUT - 1)).toBe("hung");
+      expect(await after(call, 1)).toStrictEqual(unavailable);
+    }
+  });
+
+  it("waits the store's timeout, which the call's timeout overrides", async () => {
+    const store = hanging({ timeout: 200 });
+    const call = resume({ decision: required("t1"), store, token: "t1" });
+    expect(await after(call, 199)).toBe("hung");
+    expect(await after(call, 1)).toStrictEqual(unavailable);
+    const short = resumeDecision({
+      decision: required("t1"),
+      permission: deletePost,
+      subject: requester,
+      store,
+      resource: { type: "post", id: "42" },
+      adapter: "test",
+      token: "t1",
+      timeout: 50,
+    });
+    expect(await after(short, 50)).toStrictEqual(unavailable);
+  });
+
+  it("answers as the store does and leaves no timer behind when it answers in time", async () => {
+    const store = approved("t1");
+    const decision = await resume({
+      decision: required("t1"),
+      store,
+      token: "t1",
+    });
+    expect(decision.outcome).toBe("granted");
+    expect(vi.getTimerCount()).toBe(0);
+    // A resume calls expire twice (to inspect, then to consume): 1998 ms.
+    const slow: ApprovalStore = {
+      ...approved("t2"),
+      timeout: 2000,
+      expire: () =>
+        new Promise<number>((resolve) => {
+          setTimeout(() => {
+            resolve(0);
+          }, 999);
+        }),
+    };
+    const late = resume({ decision: required("t2"), store: slow, token: "t2" });
+    expect(await after(late, 1998)).toMatchObject({ outcome: "granted" });
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("still rejects when the store rejects before the timeout", async () => {
+    const failing = hanging({
+      create: () => Promise.reject(new Error("down")),
+    });
+    await expect(
+      resume({ decision: required("t1"), store: failing, token: undefined }),
+    ).rejects.toThrow("down");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it.each([0, -1, Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31])(
+    "refuses timeout %s",
+    async (timeout) => {
+      await expect(
+        resume({
+          decision: required("t1"),
+          store: { ...memoryApprovalStore(), timeout },
+          token: "t1",
+        }),
+      ).rejects.toThrow(RangeError);
+    },
+  );
+
+  it("answers undefined from storedApprovalToken when the store does not answer in time", async () => {
+    const lookup = storedApprovalToken(
+      hanging({ timeout: 100 }),
+      required("t1"),
+    );
+    let token: string | undefined = "hung";
+    void lookup.then((value) => {
+      token = value;
+    });
+    await vi.advanceTimersByTimeAsync(100);
+    expect(token).toBeUndefined();
+  });
 });
 
 describe(consumeApproval, () => {
