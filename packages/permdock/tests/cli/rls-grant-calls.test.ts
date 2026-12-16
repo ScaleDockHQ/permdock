@@ -11,7 +11,7 @@ import {
   keysIn,
 } from "../../src/cli/rls/grant-calls.ts";
 
-const NONE = JSON.stringify({ results: [] });
+const NONE = JSON.stringify({ issues: [], checks: [] });
 const exec: CliExec = () => ({ status: 0, stdout: NONE, stderr: "" });
 
 function client(rows: Record<string, unknown>[] | Error): SqlClient {
@@ -95,15 +95,15 @@ describe("grant calls", () => {
     const warn: CliExec = () => ({
       status: 0,
       stdout: JSON.stringify({
-        results: [
+        issues: [
           {
-            name: "x",
-            level: "WARN",
-            detail: "d",
-            remediation: "r",
-            cacheKey: "k",
+            id: "x",
+            affected: [
+              { id: "k", severity: "warning", detail: "d", remediation: "r" },
+            ],
           },
         ],
+        checks: [],
       }),
       stderr: "",
     });

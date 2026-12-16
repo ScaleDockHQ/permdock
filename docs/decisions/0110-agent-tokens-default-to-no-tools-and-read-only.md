@@ -4,6 +4,7 @@
 - Date: 2026-12-15
 - Supersedes: [0107](./0107-better-supabase-0-107-0-floor-pin-and-release-age.md) (the floor and the pin)
 - Amends: [0094](./0094-better-supabase-0-100-0-floor.md) (the floor version and the rule that sets it)
+- Amended by: [0121](./0121-better-supabase-0-113-0-and-typegen-0-11-0-pins.md) (the catalog pin is 0.113.0, 2026-12-16)
 
 ## Context
 

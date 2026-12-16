@@ -178,14 +178,14 @@ function dataOf(resource: AuthorizationResource): {
  * The `act` level of the actor better-supabase names in `context.actor` on a
  * session whose own claims name none: the agent of an in-app AI run. A client
  * the token was issued to stays in the chain. `read_only` follows the actor's
- * `readOnly`, which better-supabase does not send yet; without it the policy
+ * `readOnly`, which better-supabase sends from 0.112.0; without it the policy
  * delegation to the actor is the only limit on writes.
  */
 function actLevelOf(
   actor: NonNullable<AuthorizationRequest["context"]["actor"]>,
   claims: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
-  // SAFETY: both fields are optional and unknown; readActor refuses a malformed one.
+  // SAFETY: the peer floor's type lacks both fields, so they are read as optional and unknown; readActor refuses a malformed one.
   const { kind, id, readOnly, tools } = actor as typeof actor & {
     readonly readOnly?: unknown;
     readonly tools?: unknown;

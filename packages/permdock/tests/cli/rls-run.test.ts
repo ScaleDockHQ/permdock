@@ -247,7 +247,7 @@ describe("rls run", () => {
     it("reads grant calls through the injected connector and through the default one", async () => {
       const exec = () => ({
         status: 0,
-        stdout: JSON.stringify({ results: [] }),
+        stdout: JSON.stringify({ issues: [], checks: [] }),
         stderr: "",
       });
       const rows = [{ query: "select permdock_has('a.b')", calls: "2" }];

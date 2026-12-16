@@ -9,6 +9,7 @@ import type { PermDockConfig } from "./types.ts";
 
 import { PERMDOCK_SCHEMA } from "../supabase/sources.ts";
 import { describeError } from "./core/errors.ts";
+import { SUPABASE_CLI_FLOOR } from "./core/local-stack.ts";
 import { hookUri } from "./rls/rbac.ts";
 import { supabaseConfigFile, supabaseDir } from "./supabase-dir.ts";
 
@@ -46,12 +47,11 @@ export type SupabaseConfig = {
     readonly schemaDir: string;
   };
   /**
-   * Whether the project runs on the Supabase CLI's stack backend:
-   * `[experimental] stack = true` (CLI 3.5.0 and older) or
-   * `[experimental.stack] enabled = true` (3.6.0 and later). `undefined` when
-   * neither is set.
+   * The boolean `[experimental] stack`, the only form before Supabase CLI
+   * 3.6.0, which deprecates it for `[experimental.stack] enabled`. PD136
+   * reports it.
    */
-  readonly stack?: boolean;
+  readonly booleanStack?: boolean;
   /**
    * Keys whose value is `env(NAME)` with `NAME` unset, as `auth.jwt_expiry =
    * env(JWT_EXPIRY)`; they read as unset.
@@ -223,11 +223,7 @@ export function readSupabaseConfig(
     "declarative_schema_path",
   ]);
   const enabled = read(["experimental", "pgdelta", "enabled"]);
-  const stackValue = read(["experimental", "stack"]);
-  const stack =
-    table(stackValue) === undefined
-      ? stackValue
-      : read(["experimental", "stack", "enabled"]);
+  const booleanStack = read(["experimental", "stack"]);
   return {
     ok: true,
     file: found.file,
@@ -259,7 +255,7 @@ export function readSupabaseConfig(
               schemaDir: declarativeSchemaDir(schemaPath, cwd),
             },
           }),
-      ...(typeof stack === "boolean" ? { stack } : {}),
+      ...(typeof booleanStack === "boolean" ? { booleanStack } : {}),
       ...(unresolved.length === 0 ? {} : { unresolvedEnv: unresolved }),
     },
   };
@@ -321,9 +317,6 @@ export function pd045(
   ];
 }
 
-/** The oldest Supabase CLI PermDock supports, as better-supabase's BS710. */
-const SUPABASE_CLI_FLOOR = "3.2.0";
-
 function belowFloor(version: string): boolean {
   const [major = 0, minor = 0, patch = 0] = version
     .split(/[.+-]/u, 3)
@@ -336,34 +329,53 @@ function belowFloor(version: string): boolean {
   );
 }
 
+/** The version of the `supabase` package the project installs, if it has one. */
+function installedCli(cwd: string): string | undefined {
+  try {
+    const pkg: unknown = createRequire(join(cwd, "package.json"))(
+      "supabase/package.json",
+    );
+    const version = table(pkg)?.["version"];
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
- * PD136: the project installs a Supabase CLI older than 3.2.0, which lacks
- * pg-delta by default, `config.jsonc` and `supabase status --stack`.
+ * PD136: the project installs a Supabase CLI older than the floor, which reads
+ * neither `[experimental.stack] enabled` nor
+ * `SUPABASE_EXPERIMENTAL_STACK_ENABLED`, or its config still sets the boolean
+ * `[experimental] stack`.
  */
 export function pd136(cwd: string): readonly DoctorFinding[] {
   if (supabaseConfigFile(cwd) === undefined) {
     return [];
   }
-  let version: unknown;
-  try {
-    const pkg: unknown = createRequire(join(cwd, "package.json"))(
-      "supabase/package.json",
-    );
-    version = table(pkg)?.["version"];
-  } catch {
-    return [];
-  }
-  if (typeof version !== "string" || !belowFloor(version)) {
-    return [];
-  }
-  return [
-    {
+  const findings: DoctorFinding[] = [];
+  const version = installedCli(cwd);
+  if (version !== undefined && belowFloor(version)) {
+    findings.push({
       code: "PD136",
       severity: "warning",
       message: `the project installs Supabase CLI ${version}; PermDock supports ${SUPABASE_CLI_FLOOR} and later`,
       fix: `upgrade the supabase dev dependency to ${SUPABASE_CLI_FLOOR} or later`,
-    },
-  ];
+    });
+  }
+  const { booleanStack } = supabaseConfig(cwd);
+  if (booleanStack !== undefined) {
+    const file = supabaseConfigName(cwd);
+    const value = String(booleanStack);
+    findings.push({
+      code: "PD136",
+      severity: "warning",
+      message: `${file} sets the boolean [experimental] stack = ${value}, which Supabase CLI 3.6.0 deprecates`,
+      fix: file.endsWith(".toml")
+        ? `replace it with a table in ${file}: [experimental.stack] and, on the next line, enabled = ${value}`
+        : `write "stack": { "enabled": ${value} } under "experimental" in ${file}`,
+    });
+  }
+  return findings;
 }
 
 const SQLITE_DRIVERS = new Set(["sqlite", "sqlite-postgres"]);

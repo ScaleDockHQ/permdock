@@ -7,7 +7,7 @@ description: The permdock/better-supabase entry fills better-supabase's authoriz
 
 The entry needs `better-supabase` 0.109.0 or later as a peer (`>=0.109.0`), the first release that reads an agent token without `tools` or `read_only` the way PermDock does ([decision 0110](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0110-agent-tokens-default-to-no-tools-and-read-only.md), after [decision 0094](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0094-better-supabase-0-100-0-floor.md)). A release older than 0.107.0 rejects the config with "Invalid key" on `fieldWrites`, `fieldViews`, `readLogged` or `functions.tenantsWithPlan`, one older than 0.104.0 also on `tenantIdSets`, and one older than 0.100.0 also on `functions.idsReaching` or `versions.bump`. The range has no upper bound: CI validates the provider against the config schema of 0.107.0 and of the catalog pin on every pull request, and a daily job tests the newest release. Coming from 0.58 to 0.84, run `better-supabase gen` and `better-supabase upgrade`, then a schema diff. Before you deploy 0.61 or later, give each API key the scopes it needs: a key holds only the permissions its scopes map to, and a key with no scopes holds none ([0.61.0 changelog](https://github.com/ScaleDockHQ/better-supabase/blob/main/packages/better-supabase/CHANGELOG.md)). An app older than 0.58 follows better-supabase's [0.57 to 0.58 guide](https://bettersupabase.com/docs/migration/0.57-to-0.58) first: run `better-supabase codemod naming` and the other codemods it lists.
 
-The repository pins better-supabase 0.111.0. From 0.101.0 the policies better-supabase generates over `tenant_ids_with` read `column = any(array(select ...))`, the form PermDock's own policies use, so the tenant column's index narrows the scan. Run `better-supabase upgrade` and a schema diff to recreate them, and rewrite any hand-written policy that doctor BS246 reports in the `in (select ...)` form. The array form needs an index that leads with the tenant column; BS247 names a table without one.
+The repository pins better-supabase 0.113.0. From 0.101.0 the policies better-supabase generates over `tenant_ids_with` read `column = any(array(select ...))`, the form PermDock's own policies use, so the tenant column's index narrows the scan. Run `better-supabase upgrade` and a schema diff to recreate them, and rewrite any hand-written policy that doctor BS246 reports in the `in (select ...)` form. The array form needs an index that leads with the tenant column; BS247 names a table without one.
 
 Everything on the [Supabase page](/docs/adapters/supabase) still applies: the hook, the helpers and the claims are the same with or without better-supabase.
 
@@ -123,7 +123,7 @@ import {
 
 ## Setup
 
-These steps start from a project where `supabase init` and `better-supabase init` have run, on Supabase CLI 3.x, whose declarative schemas diff with pg-delta by default (`experimental.pgdelta.enabled` in `supabase/config.jsonc`). The [schema workflow](/docs/cli/rls#schema-workflow) covers `supabase db diff` and projects without declarative schemas. A run of exactly these steps with better-supabase 0.101.0 and Supabase CLI 3.5.0 let a member read and insert their organization's rows, refused a non-member with `42501`, and ended with no doctor error.
+These steps start from a project where `supabase init` and `better-supabase init` have run, on Supabase CLI 3.6.0 or later, whose declarative schemas diff with pg-delta by default (`experimental.pgdelta.enabled` in `supabase/config.jsonc`). The [schema workflow](/docs/cli/rls#schema-workflow) covers `supabase db diff` and projects without declarative schemas. A run of exactly these steps with better-supabase 0.101.0 and Supabase CLI 3.5.0 let a member read and insert their organization's rows, refused a non-member with `42501`, and ended with no doctor error.
 
 1. Install PermDock next to better-supabase 0.104.0 or later. pnpm 11 and later stops on the `@launchql/protobufjs` build script, which both packages bring in through their SQL parser; neither needs it, so set `allowBuilds: { "@launchql/protobufjs": false }` in `pnpm-workspace.yaml`.
 
@@ -464,7 +464,7 @@ export const GET = bsb.route(
 The adapter maps the request this way:
 
 - The subject is `subjectFromBetterSupabase` over `subject.properties.claims`, the verified access-token claims. It is always the principal. `anon`, `service`, a missing `claims` and anything else is the anonymous subject, so every check denies.
-- `context.actor` is who acts for the user. The claims' own `act` chain wins; without one, the actor better-supabase's server names there becomes the subject's actor, so an agent run inside the app (`createAgentRuntime`, `agentPermittedTools`) is decided as the agent and not as the user alone. An actor reaches only what is delegated to it: declare a policy delegation to `actor("agent")` with the permissions an in-app agent may use, or every check of the run denies with `no-delegation`. better-supabase does not send the agent's `readOnly` yet, so this list is the only limit on its writes; when the actor carries `readOnly: true`, only read-only permissions remain. Approvals are bound to the actor, and decision events name it.
+- `context.actor` is who acts for the user. The claims' own `act` chain wins; without one, the actor better-supabase's server names there becomes the subject's actor, so an agent run inside the app (`createAgentRuntime`, `agentPermittedTools`) is decided as the agent and not as the user alone. An actor reaches only what is delegated to it: declare a policy delegation to `actor("agent")` with the permissions an in-app agent may use, or every check of the run denies with `no-delegation`. From better-supabase 0.112.0 the actor carries `readOnly`, which is `true` unless the run passes `write: true`, and then only read-only permissions remain. An earlier release does not send it, so the delegation is the only limit on the agent's writes. Approvals are bound to the actor, and decision events name it.
 - `context.tenant` selects the active tenant only among the memberships the claims hold. A tenant with no membership is no tenant.
 - `resource.properties` is the row, and `decide` treats it as untrusted data: a `claims` or `memberships` key in it changes nothing. A row better-supabase loaded itself (`source: "loaded"`) skips schema validation; a row from the request (`source: "input"`, or no `source`) is validated against the resource schema.
 - `resource.change` is a write. A create (`{ next }`) decides on the new values. An update (`{ current, next }`) decides on the stored row and on the stored row with `next` over it, so a condition must hold before and after the write. Both are validated.
@@ -1575,11 +1575,12 @@ const runtime = createAgentRuntime({
   authorizer: toolAuthorizer,
   context: ctx.db.$context,
   permissions,
+  write: true,
   untrusted: (run) => readExternalContent(run),
 });
 
 const shown = await agentPermittedTools(toolAuthorizer, Object.keys(tools), {
-  run: agentRunContext(agent, caller, Object.keys(tools)),
+  run: agentRunContext(agent, caller, Object.keys(tools), undefined, true),
   context: ctx.db.$context,
   permissions,
 });
@@ -1587,6 +1588,7 @@ const shown = await agentPermittedTools(toolAuthorizer, Object.keys(tools), {
 
 - `context` is the verified request context. Its `memo` and `sessionKey` reach the authorizer as the runtime, so the tool list and every tool call of the request share one instance per tenant and intent.
 - A tool's permission is a key: the provider's `operations` entry `ai.tool.<name>` first, then `permissions`. `false` marks a public tool. A tool with no permission, or with a key the policy does not define, is hidden and refused.
+- `write: true` lets the run write as the user. From better-supabase 0.112.0 a run without it is read-only, so `update_invoice` is hidden and refused. `agentRunContext` takes the same answer as its last argument.
 - `untrusted` answers whether the run has read [outside content](/docs/concepts/agents#outside-content). better-supabase sends it as `context.untrusted`, and an approval policy with `untrusted: true` then answers `approval-required`: the tool stays in the `agentPermittedTools` list and the call waits for the user.
 - A tool check has no row (`resource` is `{ type: "ai_tool", id }`), so a row condition is not decided here. Check the row in the tool's `execute` with `decide`.
 
@@ -1702,7 +1704,7 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 
 ## Example app
 
-`apps/examples/next-better-supabase`: better-supabase on Next.js 16.4 with Cache Components. It runs on the catalog pin, better-supabase 0.103.0.
+`apps/examples/next-better-supabase`: better-supabase on Next.js 16.4 with Cache Components. It runs on the catalog pin, better-supabase 0.113.0.
 
 - `better-supabase.config.ts` passes `authorizationProvider` the example's `permdock.manifest.json` and `permissions.catalog.json` with `tables`, `widened` and `sharedFunctions`, sets `blocks.permissions.model: "provider"`, and sets `canAssign` to `false` because its membership tables are service-only.
 - `src/lib/supabase/server.ts` passes `authorizer({ policy, memberships, version, intent })`, `authorizationHooks({ policy, widened })` and the shared `versions` cache to `createNext`. `memberships` comes from the generated source factory, `version` is `authzVersion({ query })`, and `intent` makes a `read`, `list` or `view` permission `read` and every other check `write`. `src/proxy.ts` calls `bsb.proxy` and `mayAccess`.

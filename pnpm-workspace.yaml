@@ -54,7 +54,7 @@ catalog:
   "@supabase/middleware": 1.0.0
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
-  "@supabase/supabase-js": 2.120.0
+  "@supabase/supabase-js": 2.120.1
   "@testcontainers/postgresql": 12.2.2
   "@trpc/server": 11.19.0
   "@trpc/client": 11.19.0
@@ -162,9 +162,9 @@ catalog:
   "@ai-sdk/otel": 1.0.196
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.111.0
+  better-supabase: 0.113.0
   better-result: 3.0.1
-  "@supabase/postgrest-typegen": 0.9.0
+  "@supabase/postgrest-typegen": 0.11.0
   supabase: 3.6.0
   server-only: 0.0.1
   # The root pins debug's optional supports-color peer so every importer shares one @nestjs/common and @nestjs/core variant.
@@ -180,7 +180,7 @@ catalog:
   botid: 1.5.14
   "@pgkit/client": 0.6.1
   "@pgkit/migra": 0.6.1
-  "@supabase/pg-delta": 1.0.0-alpha.62
+  "@supabase/pg-delta": 1.0.0-alpha.66
   "@supabase/pg-parser": 0.1.7
   "@openfeature/server-sdk": 1.23.0
   "@supabase-labs/middleware-openfeature": 0.2.0
@@ -278,6 +278,13 @@ engineStrict: true
 minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
+minimumReleaseAgeExclude:
+  # Published 2026-12-16 08:49 UTC and taken before its release age (decision 0121): it sends an agent's
+  # `tools` and `readOnly`, which PermDock's authorizer reads. Drop after 2026-12-17 08:50 UTC.
+  - better-supabase@0.113.0
+  # Published 2026-12-16 11:31 UTC and taken before its release age (decision 0121) so that the example's
+  # type generation moves with better-supabase. Drop after 2026-12-17 11:32 UTC.
+  - "@supabase/postgrest-typegen@0.11.0"
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated
@@ -315,8 +322,6 @@ peerDependencyRules:
     "react-native-reanimated>react-native": "0.88"
     # Only its optional Nest integration needs the peer; tests/integration runs Nest 12.
     "@supabase/server>@nestjs/common": "12"
-    # typegen 0.6.0 pins oxfmt 0.66.0 exactly; the example's `better-supabase gen` formats with the repo's oxfmt.
-    "@supabase/postgrest-typegen>oxfmt": "0.78"
     # The optional typescript peer of SvelteKit 3 reads only its public types; the repository builds with TypeScript 7.
     "@sveltejs/kit>typescript": "7"
     # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1. Drop once vercel/eve#6462 ships.

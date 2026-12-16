@@ -1,6 +1,6 @@
 -- better-supabase module: pgtap
 -- @bsb-block pgtap@1 managed
--- @bsb-hash sha256:822e3361803fccd427806653d1845c537d7d01fceb154af1cfcb8be33801e553
+-- @bsb-hash sha256:790c88440252a061994150b162f23bacb0573d11069a59da4dc8d4d9d6253fdf
 -- tests.create_user, tests.authenticate_as (by id or email), tests.authenticate_as_issued, tests.issued_claims_bytes, tests.act_as, tests.visible_row_count and catalog checks (every_table_has_rls, policies_use, no_anon_policies, every_table_audited, partitions_have_rls) for `supabase test db`. Written to supabase/tests, never to your schema.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -161,6 +161,17 @@ as $$
 begin
   perform set_config('request.jwt.claims', '{"role": "anon"}', true);
   set local role anon;
+end;
+$$;
+
+create or replace function tests.authenticate_as_service()
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  perform set_config('request.jwt.claims', '{"role": "service_role"}', true);
+  set local role service_role;
 end;
 $$;
 

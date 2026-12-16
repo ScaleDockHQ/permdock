@@ -243,19 +243,19 @@ schema_paths = [
         }),
       });
 
-    it("names the 3.2.0 floor for an older installed CLI", () => {
+    it("names the 3.6.0 floor for an older installed CLI", () => {
       expect(pd136(withCli("2.119.0"))).toStrictEqual([
         expect.objectContaining({
           code: "PD136",
           message:
-            "the project installs Supabase CLI 2.119.0; PermDock supports 3.2.0 and later",
+            "the project installs Supabase CLI 2.119.0; PermDock supports 3.6.0 and later",
         }),
       ]);
-      expect(pd136(withCli("3.1.9"))).toHaveLength(1);
+      expect(pd136(withCli("3.5.0"))).toHaveLength(1);
     });
 
-    it("is silent from 3.2.0, without the package or without a Supabase project", () => {
-      expect(pd136(withCli("3.2.0"))).toStrictEqual([]);
+    it("is silent from 3.6.0, without the package or without a Supabase project", () => {
+      expect(pd136(withCli("3.6.0"))).toStrictEqual([]);
       expect(pd136(withCli("3.10.0-beta.1"))).toStrictEqual([]);
       expect(pd136(project({ "supabase/config.toml": "" }))).toStrictEqual([]);
       expect(
@@ -263,6 +263,38 @@ schema_paths = [
           project({
             "package.json": "{}",
             "node_modules/supabase/package.json": '{"version":"2.0.0"}',
+          }),
+        ),
+      ).toStrictEqual([]);
+    });
+
+    it.each([
+      [
+        "supabase/config.toml",
+        "[experimental]\nstack = true\n",
+        "supabase/config.toml sets the boolean [experimental] stack = true, which Supabase CLI 3.6.0 deprecates",
+        "replace it with a table in supabase/config.toml: [experimental.stack] and, on the next line, enabled = true",
+      ],
+      [
+        "supabase/config.jsonc",
+        '{ "experimental": { "stack": false } }',
+        "supabase/config.jsonc sets the boolean [experimental] stack = false, which Supabase CLI 3.6.0 deprecates",
+        'write "stack": { "enabled": false } under "experimental" in supabase/config.jsonc',
+      ],
+    ])(
+      "names the table form for a boolean stack in %s",
+      (file, text, message, fix) => {
+        expect(pd136(project({ [file]: text }))).toStrictEqual([
+          { code: "PD136", severity: "warning", message, fix },
+        ]);
+      },
+    );
+
+    it("accepts the table form", () => {
+      expect(
+        pd136(
+          project({
+            "supabase/config.toml": "[experimental.stack]\nenabled = true\n",
           }),
         ),
       ).toStrictEqual([]);

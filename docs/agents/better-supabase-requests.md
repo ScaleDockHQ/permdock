@@ -4,9 +4,9 @@ Requests for the better-supabase repository that a PermDock change waits on. Eac
 
 ## `tools` and `readOnly` on `AuthorizationActor`
 
-Status: open. Checked on better-supabase 0.111.0.
+Status: closed in better-supabase 0.112.0 (better-supabase #1440). Checked on 0.113.0: `tests/integration/src/better-supabase-agent-tools.test.ts` hides a write tool from a run without `write: true`.
 
-Needs: better-supabase to send them. Until then `authorizer` gives an in-app agent every permission the policy delegates to `actor("agent")`, also on a read-only run. `actLevelOf` in `src/better-supabase/authorizer.ts` already reads both fields.
+Needs: nothing. `actLevelOf` in `src/better-supabase/authorizer.ts` reads both fields. Releases from the 0.109.0 peer floor to 0.111.0 do not send them, so there `authorizer` gives an in-app agent every permission the policy delegates to `actor("agent")`, also on a read-only run.
 
 ```text
 `AuthorizationActor` (the `context.actor` of an authorization request) has `kind`, `id`, `clientId` and `chain`. `createAgentRuntime` and `agentPermittedTools` (src/ai-sdk/agents/authorization.ts) build it from `run.actor`, which drops what `agentRunContext` put on `run.act`: the delegated `tools` and `readOnly`. An authorization provider therefore cannot tell a read-only run from one the user allowed to write, and has to guess.
