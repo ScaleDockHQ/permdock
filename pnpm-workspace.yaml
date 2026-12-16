@@ -8,26 +8,26 @@ packages:
 
 catalog:
   "@ai-sdk/react": 4.0.201
-  "@anthropic-ai/claude-agent-sdk": 0.3.339
+  "@anthropic-ai/claude-agent-sdk": 0.3.341
   "@modelcontextprotocol/client": 2.5.0
   "@modelcontextprotocol/server": 2.5.0
-  "@openai/agents": 0.23.1
+  "@openai/agents": 0.23.2
   "@nestjs/common": 12.6.3
   "@nestjs/core": 12.6.3
   "@nestjs/platform-express": 12.6.3
   "@nestjs/platform-fastify": 12.6.3
   "@fastify/multipart": 10.1.9
   "@hono/node-server": 2.1.11
-  "@expo/log-box": 58.0.15
-  "@expo/metro-runtime": 58.0.18
-  "@react-native/metro-config": 0.88.2
+  "@expo/log-box": 58.0.16
+  "@expo/metro-runtime": 58.0.19
+  "@react-native/metro-config": 0.89.0
   "@sveltejs/vite-plugin-svelte": 7.3.3
   "@vitejs/plugin-react": 6.3.1
   "@vitejs/plugin-vue": 6.1.1
   ai: 7.1.5
   "@changesets/cli": 3.1.0
   "@types/mdast": 4.0.4
-  "@sentry/nextjs": 11.24.0
+  "@sentry/nextjs": 11.25.0
   "@t3-oss/env-nextjs": 0.13.11
   "@vercel/analytics": 2.0.1
   "@vercel/speed-insights": 2.1.1
@@ -69,8 +69,8 @@ catalog:
   "@vitest/coverage-v8": 5.1.0
   class-variance-authority: 0.7.1
   cn: 0.5.2
-  babel-preset-expo: 58.0.28
-  deno: 2.9.6
+  babel-preset-expo: 58.0.29
+  deno: 2.9.9
   effect: 3.22.6
   elysia: 1.4.32
   esbuild: 0.28.2
@@ -81,17 +81,17 @@ catalog:
   "@prisma/client": 7.10.1
   prisma: 7.10.1
   eve: 1.11.0
-  expo: 58.0.23
+  expo: 58.1.2
   expo-constants: 58.0.16
   expo-linking: 58.0.17
   expo-modules-core: 58.2.1
-  expo-router: 58.0.34
-  expo-secure-store: 58.0.3
+  expo-router: 58.0.35
+  expo-secure-store: 58.0.4
   express: 5.3.0
   kysely: 0.29.9
   "@opentelemetry/api": 1.10.0
   launch-editor: 2.14.2
-  tar: 8.1.5
+  tar: 8.1.6
   node-forge: 1.4.4
   multer: 2.5.0
   fastify: 5.12.8
@@ -101,11 +101,11 @@ catalog:
   fumadocs-typescript: 5.5.2
   fumadocs-ui: npm:@fumadocs/base-ui@16.17.3
   hono: 4.13.23
-  jose: 6.3.0
-  knip: 6.53.0
+  jose: 6.3.1
+  knip: 6.55.0
   lefthook: 2.3.2
   lucide-react: 1.89.0
-  miniflare: 4.20260730.0
+  miniflare: 5.20261207.1
   next: 16.5.1
   next-themes: 0.4.6
   ajv: 8.20.0
@@ -177,7 +177,7 @@ catalog:
   fastest-levenshtein: 1.0.16
   "@vercel/detect-agent": 2.0.0
   "@vercel/firewall": 2.0.0
-  botid: 1.5.14
+  botid: 1.5.15
   "@pgkit/client": 0.6.1
   "@pgkit/migra": 0.6.1
   "@supabase/pg-delta": 1.0.0-alpha.66
@@ -189,10 +189,10 @@ catalog:
   babel-plugin-react-compiler: 1.0.0
   "@babel/core": 8.1.5
   chat: 4.48.0
-  resend: 6.42.0
+  resend: 6.43.1
   workflow: 5.10.1
-  "@solidjs/start": 2.2.4
-  "@sveltejs/kit": 3.5.1
+  "@solidjs/start": 2.2.5
+  "@sveltejs/kit": 3.5.2
   "@tanstack/react-start": 1.170.1
   astro: 7.4.14
   h3: 2.0.8
@@ -205,7 +205,7 @@ catalog:
   "@dnd-kit/sortable": 10.0.0
   "@dnd-kit/utilities": 3.2.2
   "@tanstack/react-table": 9.3.1
-  "@tanstack/react-virtual": 3.14.32
+  "@tanstack/react-virtual": 3.14.33
   "date-fns": 4.4.0
 
 catalogs:
