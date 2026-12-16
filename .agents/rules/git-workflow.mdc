@@ -14,11 +14,11 @@ alwaysApply: true
 4. **Open a pull request.** After the first push, run `gh pr create --base main` as a normal pull request, never a draft. Run `pnpm verify` once, before the first push; while working use `pnpm check:affected` and the touched test files (`pnpm --filter permdock exec vitest run <path>`). `pnpm verify` needs Docker. The title is a conventional commit header: it becomes the squash commit and the `pr-title` job checks it. The body follows `.github/pull_request_template.md`.
 5. **Bundle related work.** Every pull request and every push starts CI, so put follow-ups, review fixes and related changes on the open pull request's branch, and do not split a plan into one pull request per todo. Several pull requests may be open at once for independent work; give each its own clear scope.
 6. **New work, new branch.** Independent work gets its own branch from `origin/main`.
-7. **Never merge without being asked.** Never push to `main`. When the user asks to merge, wait for the required checks, and first confirm that `main` has required status checks at all (`gh api repos/{owner}/{repo}/branches/main/protection`). With none, a pull request merges at once and CI first fails on `main`: report that gap instead of merging.
+7. **Never merge without being asked.** Never push to `main`. When the user asks to merge, wait for the required checks, and first confirm that `main` has required status checks at all: a ruleset shows a `required_status_checks` rule in `gh api repos/{owner}/{repo}/rules/branches/main`, and classic protection answers `gh api repos/{owner}/{repo}/branches/main/protection`. With neither, a pull request merges at once and CI first fails on `main`: report that gap instead of merging. With a `merge_queue` rule, `gh pr merge --squash` adds the pull request to the queue, which merges it once `CI` passes on the queue entry.
 
 ## What CI runs
 
-A pull request runs the test files its diff reaches and no coverage. The full suite and the 90% coverage floor run on every push to `main` and nightly; label a pull request `ci:full` to run them before merge. `CI` is the one required check. A selection miss shows as a red `main` run: fix it before other work, because `release.yml` publishes only after a green `main` run.
+A pull request runs the test files its diff reaches and no coverage. The full suite and the 90% coverage floor run on every push to `main` and nightly; label a pull request `ci:full` to run them before merge. `CI` is the one required check, and it also runs on every merge queue entry, against `main` plus the entries ahead of it. A selection miss shows as a red `main` run: fix it before other work, because `release.yml` publishes only after a green `main` run.
 
 ## Formats
 
