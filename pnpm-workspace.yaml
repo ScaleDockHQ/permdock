@@ -54,7 +54,7 @@ catalog:
   "@supabase/middleware": 1.0.0
   "@supabase/server": 1.10.0
   "@supabase/ssr": 0.12.7
-  "@supabase/supabase-js": 2.120.0
+  "@supabase/supabase-js": 2.120.1
   "@testcontainers/postgresql": 12.2.2
   "@trpc/server": 11.19.0
   "@trpc/client": 11.19.0
@@ -180,7 +180,7 @@ catalog:
   botid: 1.5.14
   "@pgkit/client": 0.6.1
   "@pgkit/migra": 0.6.1
-  "@supabase/pg-delta": 1.0.0-alpha.62
+  "@supabase/pg-delta": 1.0.0-alpha.66
   "@supabase/pg-parser": 0.1.7
   "@openfeature/server-sdk": 1.23.0
   "@supabase-labs/middleware-openfeature": 0.2.0
@@ -315,8 +315,6 @@ peerDependencyRules:
     "react-native-reanimated>react-native": "0.88"
     # Only its optional Nest integration needs the peer; tests/integration runs Nest 12.
     "@supabase/server>@nestjs/common": "12"
-    # typegen 0.6.0 pins oxfmt 0.66.0 exactly; the example's `better-supabase gen` formats with the repo's oxfmt.
-    "@supabase/postgrest-typegen>oxfmt": "0.78"
     # The optional typescript peer of SvelteKit 3 reads only its public types; the repository builds with TypeScript 7.
     "@sveltejs/kit>typescript": "7"
     # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1. Drop once vercel/eve#6462 ships.
