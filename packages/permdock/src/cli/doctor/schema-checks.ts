@@ -164,16 +164,15 @@ async function schemaProblems(text: string): Promise<readonly string[]> {
     }
     // Workaround for supabase/pg-toolbelt#689 (a bulk grant can sort after a
     // per-object revoke and re-open the object): allow `grant on all` once a
-    // pg-topo release fixes it. supabase/pg-toolbelt#595 shipped in pg-topo
-    // 1.0.0-alpha.9.
+    // pg-topo release fixes it.
     if (
       statement.kind === "GrantStmt" &&
       statement.node["targtype"] === "ACL_TARGET_ALL_IN_SCHEMA"
     ) {
       problems.add("grant on all");
     }
-    // pg-delta's schema apply loads both definitions without the
-    // DUPLICATE_PRODUCER pg-topo reports (supabase/pg-toolbelt#694).
+    // pg-delta warns `duplicate_producer` and loads both, so which definition
+    // the database gets depends on the load order.
     if (statement.kind === "CreateFunctionStmt") {
       const signature = `${definedName(statement) ?? ""}(${(functionArgTypes(statement) ?? []).join(",")})`;
       if (signatures.has(signature)) {

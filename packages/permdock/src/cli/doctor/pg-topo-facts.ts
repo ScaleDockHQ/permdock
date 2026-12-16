@@ -49,8 +49,8 @@ function isPgTopo(value: unknown): value is PgTopo {
 
 /**
  * The installed version, read from the nearest `package.json` above the entry:
- * pg-topo does not export `./package.json` (supabase/pg-toolbelt#691). The
- * entry path stands in when none names the package.
+ * pg-topo does not export `./package.json` (supabase/pg-toolbelt#691, merged
+ * and not in a release). The entry path stands in when none names the package.
  */
 export function topoVersion(entry: string): string {
   let dir = dirname(entry);

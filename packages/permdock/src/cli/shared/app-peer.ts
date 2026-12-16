@@ -9,8 +9,9 @@ import { pathToFileURL } from "node:url";
  *
  * The resolved copy is not checked against the peer ranges in
  * `pnpm-workspace.yaml`: neither package exports `./package.json`, so its
- * version does not resolve by name. Check the range once both export it
- * (supabase/pg-toolbelt#691).
+ * version does not resolve by name. supabase/pg-toolbelt#691 adds the export;
+ * it is merged and not in a release (1.0.0-alpha.66 and pg-topo
+ * 1.0.0-alpha.10). Check the range once the peer floors have it.
  */
 export function resolveFromApp(cwd: string, name: string): string | undefined {
   const app = createRequire(join(cwd, "package.json"));

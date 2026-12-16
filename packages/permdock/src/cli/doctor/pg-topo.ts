@@ -51,8 +51,8 @@ const TOPO_FACTS: FactsKind<TopoFacts> = {
   revive: (value) => (isTopoFacts(value) ? value : undefined),
 };
 
-// pg-delta's schema apply ignores the DUPLICATE_PRODUCER pg-topo reports and
-// loads both statements, so PD125 reports it (supabase/pg-toolbelt#694).
+// pg-delta warns `duplicate_producer` while it plans and still loads both
+// statements. PD125 reports the duplicate before a sync, without a database.
 function duplicates(
   facts: TopoFacts,
   files: readonly string[],
@@ -114,10 +114,10 @@ function cycles(
 }
 
 // Only tables `rls.tables` names are reported. pg-topo also reports built-in
-// types, unqualified built-in calls and Supabase-provided schemas as
-// unresolved, and a self-recursive function's call to itself:
-// supabase/pg-toolbelt#596, supabase/pg-toolbelt#597, supabase/pg-toolbelt#601,
-// supabase/pg-toolbelt#663 and supabase/pg-toolbelt#690.
+// types, unqualified built-in calls, calls whose argument types are not
+// literals and Supabase-provided schemas as unresolved:
+// supabase/pg-toolbelt#596, supabase/pg-toolbelt#597, supabase/pg-toolbelt#601
+// and supabase/pg-toolbelt#663.
 function unresolvedTables(
   diagnostics: readonly TopoDiagnostic[],
   input: DoctorInput,
@@ -212,9 +212,9 @@ export function prestartPd125(input: DoctorInput): void {
  * PD125: pg-topo's dependency analysis of the declarative schema directory. It
  * reports cycles, an object two statements create, and a table `rls.tables`
  * names that no schema file creates. A `create ... if not exists` statement
- * that every file repeats is one object to pg-topo 1.0.0-alpha.10 and later, so
- * it is no duplicate. Under better-supabase's doctor, BS722 and BS723 report
- * cycles and duplicates.
+ * that every file repeats is one object to pg-topo, so it is no duplicate.
+ * Under better-supabase's doctor, BS722 and BS723 report cycles and
+ * duplicates.
  */
 export async function pd125(
   input: DoctorInput,
