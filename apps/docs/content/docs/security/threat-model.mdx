@@ -36,7 +36,7 @@ flowchart LR
 - **Core to database.** Generated `where` clauses and RLS are trusted by the database; they must be correct and never widen access.
 - **IdP to adapter.** Tokens and CAEP events are trusted only after signature and issuer verification.
 - **IdP or Cloud relay to `scimHandler`.** Provisioning writes are accepted only with the tenant's static bearer or an RFC 7523 bearer verified against the Cloud JWKS; the tenant is the credential's, never the body's. What lands in the store becomes memberships bounded by declared `assignable` roles.
-- **Core to store and sink.** The approval store and decision sink are trusted server components (the same standing as the database). They never influence a decision; a resume re-runs `decide` and recomputes the token before trusting a stored `approved`.
+- **Core to store and sink.** The approval store and decision sink are trusted server components (the same standing as the database). They never influence a decision; a resume re-runs `decide` and recomputes the token before trusting a stored `approved`, and a store that has not answered within its `timeout` denies the resume with `approval-unavailable` instead of stalling it.
 
 ## Invariants
 

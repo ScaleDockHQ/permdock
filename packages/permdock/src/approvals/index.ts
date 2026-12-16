@@ -126,6 +126,7 @@ export {
 export type { MemoryApprovalStore } from "./store.ts";
 export {
   APPROVAL_HEADER,
+  DEFAULT_APPROVAL_TIMEOUT,
   DEFAULT_APPROVAL_TTL,
   approvalQuorum,
   approverExcludeKey,

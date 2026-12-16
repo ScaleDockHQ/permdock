@@ -247,6 +247,13 @@ export type ApprovalStore = {
    * still caps it.
    */
   readonly ttl?: number;
+  /**
+   * Milliseconds `resumeDecision` and `storedApprovalToken` wait for this store
+   * when the caller sets no `timeout`; absent means `DEFAULT_APPROVAL_TIMEOUT`.
+   * A resume the store has not answered in time denies with
+   * `approval-unavailable`.
+   */
+  readonly timeout?: number;
   create: (request: ApprovalRequest) => Promise<void> | void;
   get: (
     token: string,
@@ -298,6 +305,13 @@ export const APPROVAL_HEADER = "PermDock-Approval" as const;
  * `ttl`.
  */
 export const DEFAULT_APPROVAL_TTL: number = 60 * 60;
+
+/**
+ * Milliseconds a resume waits for the approval store when neither the store nor
+ * the call sets a `timeout`: room for a few round trips to a hosted store, well
+ * inside a serverless function's own limit.
+ */
+export const DEFAULT_APPROVAL_TIMEOUT: number = 5000;
 
 /**
  * The approvals a request needs in total: `approvers.quorum` (or 1), or the sum

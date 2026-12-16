@@ -50,7 +50,8 @@ const RUNS = 100;
 const ALLOWED_INSTEAD: Readonly<Record<Fault["kind"], string>> = {
   throws: "threw",
   rejects: "threw",
-  hangs: "hung",
+  // Core waits `DEFAULT_APPROVAL_TIMEOUT`, then denies.
+  hangs: "denied:approval-unavailable",
   // A garbage value can be a proxy that throws when awaited.
   garbage: "threw",
 };
@@ -94,14 +95,17 @@ function faultyObject<T>(fault: Fault, methods: readonly string[]): T {
 }
 
 /**
- * The outcome `promise` settles to within `SETTLE_MS` of fake time, `"threw"`
- * when it rejects, or `"hung"` when it never settles.
+ * The outcome `promise` settles to within `SETTLE_MS` of fake time, with the
+ * reason of a denial that has one, `"threw"` when it rejects, or `"hung"` when
+ * it never settles.
  */
 async function settled(promise: Promise<Decision>): Promise<string> {
   let result = "hung";
   void promise.then(
     (decision) => {
-      result = decision.outcome;
+      const reason =
+        decision.outcome === "denied" ? decision.denials[0]?.reason : undefined;
+      result = reason === undefined ? decision.outcome : `denied:${reason}`;
     },
     () => {
       result = "threw";
@@ -205,11 +209,14 @@ describe("invariant 15: the cloud is never on the decision path, as a property",
             const actual = await settled(resume(store));
             // A store that fails may make the call reject, which adapters
             // answer as a failure (tests/a2a pins it), and one that never
-            // settles may stall it, since core sets no timeout. Neither ever
-            // answers a decision the empty in-process store would not.
+            // settles denies once core's timeout runs out. None ever answers
+            // a decision the empty in-process store would not, and none
+            // stalls the call.
+            expect(actual).not.toBe("hung");
             if (actual !== ALLOWED_INSTEAD[fault.kind]) {
               expect(actual).toBe(expected);
             }
+            expect(vi.getTimerCount()).toBe(0);
           }
         },
       ),

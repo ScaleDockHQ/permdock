@@ -50,6 +50,7 @@ export type DenialReason =
   | "not-allowed-for-membership"
   | "conflicting-role"
   | "approval"
+  | "approval-unavailable"
   | "stale-approval"
   | "pdp-denied"
   | "pdp-unavailable"
