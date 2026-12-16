@@ -95,6 +95,8 @@ The mode is a policy option, so set it from an environment variable in `definePo
 
 Boundary validation is synchronous. `can` and `decide` never await, snapshots are evaluated in render, and Expo Router guards need an answer on the first frame. Standard Schema allows `validate` to return a Promise, so PermDock checks the result: if a schema returns a thenable, PermDock throws `PermDockValidationError` with `code: 'async-schema'` and a message naming the resource, instead of denying silently the way permit's sync-only rule comparison does.
 
+Some validators answer a sync schema with a Promise when reading the input throws: Zod catches a getter or a proxy that throws during its sync parse and retries on its async path. The data is the cause there, not the schema, so PermDock runs the schema once more on the data behind a proxy that reports a read that throws. When that run answers synchronously, or a read of the data threw, the check fails with `code: 'invalid-data'` and `decide` denies with `validation`, as it does for any other bad row. Only a schema that answers with a Promise for data that reads cleanly is `async-schema`.
+
 Async refinements belong in your API's input validation, before PermDock sees the object. Resource schemas describe shape and identity; they should not fetch.
 
 ```ts

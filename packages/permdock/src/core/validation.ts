@@ -2,6 +2,7 @@ import type { StandardSchemaV1 } from "@standard-schema/spec";
 
 import type { Permission, ResourceNode } from "./permission-types.ts";
 
+import { dataThrew } from "./data-threw.ts";
 import { ignoreRejection, isThenable } from "./thenable.ts";
 import { PermDockValidationError } from "./validation-error.ts";
 
@@ -39,6 +40,16 @@ export function validateBoundary(
   const result = resource.schema["~standard"].validate(data);
   if (isThenable(result)) {
     ignoreRejection(result);
+    if (dataThrew(resource.schema, data)) {
+      throw new PermDockValidationError({
+        code: "invalid-data",
+        permission: permission.key,
+        resource: permission.resource,
+        issues: [{ message: "reading the data threw" }],
+        boundary,
+        message: `${permission.key}: reading the ${resource.name} data threw.`,
+      });
+    }
     throw new PermDockValidationError({
       code: "async-schema",
       permission: permission.key,
