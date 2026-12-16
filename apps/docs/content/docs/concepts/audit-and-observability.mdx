@@ -21,6 +21,8 @@ The event contains the result. permix's `hooks` gave you `{ path, data }` before
 
 `matched.name` and `matched.meta` carry the grant's declared name and app data, and a granted event carries its `obligations`, so a sink can group decisions by the rule that allowed them or by an app tag such as a ticket id ([extend PermDock](/docs/guides/extending#app-data)). The OCSF projection puts the grant name and the app obligation names under `unmapped`, and the OTel span adds `permdock.matched.name` and `permdock.obligations`.
 
+A check whose evaluation threw, because its row or its permission could not be read, still emits its one event: the `denied` decision with reason `validation`, with every field of the permission and the row that can be read. A configuration error that `decide` throws (an async schema, a missing schema) emits nothing.
+
 Handlers are fire-and-forget: they run after the decision is computed, a throwing handler is reported to `on('error')` and never changes the outcome, and async handlers are not awaited by `can` or `decide`. If your sink needs backpressure, buffer in the handler.
 
 ### Principal and actor in every event

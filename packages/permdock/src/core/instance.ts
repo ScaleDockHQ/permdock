@@ -87,7 +87,7 @@ import {
   tenantsOf,
 } from "./tenancy.ts";
 import { ungatedSubject } from "./tenant-authentication.ts";
-import { thrownDecision } from "./thrown-decision.ts";
+import { finishThrown, thrownDecision } from "./thrown-decision.ts";
 import { subjectInTenant, whereFromGrants } from "./where-scope.ts";
 
 /**
@@ -202,17 +202,22 @@ export function buildInstance(
     data?: unknown,
     options?: DecideOptions,
   ): Decision => {
+    const env = envFor(options?.call !== "simulate", options?.call === "can");
     try {
-      return evaluate(
+      return evaluate(policy, subject, permission, data, options ?? {}, env);
+    } catch (error) {
+      // A throw comes before `complete` emits, so the denial is heard here.
+      const decision = thrownDecision(error, options?.explain === true);
+      finishThrown(
         policy,
         subject,
         permission,
         data,
+        decision,
         options ?? {},
-        envFor(options?.call !== "simulate", options?.call === "can"),
+        env,
       );
-    } catch (error) {
-      return thrownDecision(error, options?.explain === true);
+      return decision;
     }
   };
 
@@ -287,7 +292,23 @@ export function buildInstance(
           unheard ? { ...env, outcomeOnly: true, checkPayload: true } : env,
         ).outcome === "granted"
       );
-    } catch {
+    } catch (error) {
+      let decision: Decision;
+      try {
+        decision = thrownDecision(error, false);
+      } catch {
+        // A configuration mistake answers false and is not a decision.
+        return false;
+      }
+      finishThrown(
+        policy,
+        subject,
+        permission,
+        data,
+        decision,
+        { ...options, call },
+        env,
+      );
       return false;
     }
   };

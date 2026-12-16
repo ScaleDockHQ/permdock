@@ -53,6 +53,38 @@ function decide(
   return permdock.decide(docPermissions.doc[action], row);
 }
 
+/**
+ * How many denies for `action` in the held roles match `row`: one with no
+ * condition, a closure that answers true or throws, or a `where` that holds.
+ */
+function matchingDenies(
+  spec: PolicySpec,
+  roles: readonly string[],
+  action: Case["action"],
+  row: unknown,
+): number {
+  const permdock = getPermDockSync(buildPolicy(spec), { id: "u1", roles });
+  return spec
+    .filter((_grants, index) => roles.includes(`r${String(index)}`))
+    .flat()
+    .filter(
+      (grant) =>
+        grant.effect === "deny" &&
+        grant.action === action &&
+        (grant.closure === undefined
+          ? grant.where === undefined ||
+            evaluateCondition(grant.where, row, permdock.subject)
+          : grant.closure !== false),
+    ).length;
+}
+
+/** The denial reasons of `decision`, in a fixed order. */
+function reasonsOf(decision: Decision): readonly string[] {
+  return decision.outcome === "denied"
+    ? decision.denials.map((denial) => denial.reason).toSorted()
+    : [];
+}
+
 /** `spec` with `grant` added to role `index`, or to a new role past the end. */
 function withGrant(
   spec: PolicySpec,
@@ -115,9 +147,14 @@ describe("invariant 2: deny overrides allow, as a property", () => {
             input.action,
             input.row,
           );
-          // Only the outcome: with two matching denies the reported reason is
-          // the first one met, which order may change.
           expect(after.outcome).toBe(before.outcome);
+          // With two matching denies the reported reason is the first one
+          // met, which order may change; otherwise the reasons are the same.
+          if (
+            matchingDenies(input.spec, input.roles, input.action, input.row) < 2
+          ) {
+            expect(reasonsOf(after)).toStrictEqual(reasonsOf(before));
+          }
         },
       ),
       RUNS,
