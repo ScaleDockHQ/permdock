@@ -10,8 +10,10 @@ create table public.organization_memberships (
 );
 
 -- Supabase's default privileges grant every table to the API roles. The memberships
--- block adds row level security, the user_id index and select for authenticated.
+-- block adds row level security and the user_id index; from better-supabase 0.113.0 it
+-- leaves the grants of a table in `database.expose` to the app.
 revoke all on public.organization_memberships from anon, authenticated;
+grant select on public.organization_memberships to authenticated;
 
 -- A member reads their own rows and their organizations' members, the block's bsb_memberships_read.
 create policy organization_memberships_read on public.organization_memberships

@@ -1,7 +1,7 @@
 -- better-supabase module: sso
--- @bsb-block sso@3 managed
--- @bsb-hash sha256:39bf3bc2cf8bffe9928216a6637e9ae2393dcc2d6d2d023ee73079d97c78ebaf
--- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles.
+-- @bsb-block sso@4 managed
+-- @bsb-hash sha256:73ce772ecf54f8dc88ecf04274d7a3566f7925d13add782681e649a7f7c25882
+-- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
@@ -98,18 +98,33 @@ alter table "better_supabase"."scim_group_members" enable row level security;
 revoke all on "better_supabase"."scim_group_members" from public, anon, authenticated;
 grant all on "better_supabase"."scim_group_members" to service_role;
 
--- The role a SCIM group grants: groupRoles by name, else a group named
--- like an assignable role, else none.
-create or replace function "better_supabase"."scim_group_role"(display_name text)
+-- Which role a SCIM group grants, chosen by each organization
+-- (update_scim_group_role). Two organizations can map a group with the same
+-- name to different roles.
+create table "better_supabase"."scim_group_roles" (
+  "group_id" uuid primary key references "better_supabase"."scim_groups" ("id") on delete cascade,
+  "tenant_id" uuid not null,
+  "role" text not null constraint bsb_scim_group_roles_role_check check ("role" = any (array['admin', 'member']::text[])),
+  "created_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now()
+);
+create index "scim_group_roles_tenant_idx" on "better_supabase"."scim_group_roles" ("tenant_id");
+create index "scim_group_roles_created_by_idx" on "better_supabase"."scim_group_roles" ("created_by") where "created_by" is not null;
+alter table "better_supabase"."scim_group_roles" enable row level security;
+revoke all on "better_supabase"."scim_group_roles" from public, anon, authenticated;
+grant all on "better_supabase"."scim_group_roles" to service_role;
+
+-- The role a SCIM group grants in its organization: the one the organization
+-- mapped it to, else none.
+create or replace function "better_supabase"."scim_group_role"(tenant uuid, group_id uuid)
 returns text
 language sql
-immutable
+stable
+security definer
 set search_path = ''
 as $$
-  select coalesce(
-    (select t.role from (select null::text as name, null::text as role where false) as t(name, role) where t.name = lower(scim_group_role.display_name)),
-    case when lower(scim_group_role.display_name) = any (array['admin', 'member']::text[]) then lower(scim_group_role.display_name) end
-  )
+  select (select r."role"::text from "better_supabase"."scim_group_roles" r
+     where r."tenant_id" = scim_group_role.tenant and r."group_id" = scim_group_role.group_id)
 $$;
 
 -- Ends a member's access to one organization: removes the membership, which
@@ -214,6 +229,93 @@ begin
     metadata => jsonb_build_object('organizationId', v_tenant::text, 'userId', v_user, 'role', v_role, 'previousRole', v_current)
   );
   end if;
+end;
+$$;
+
+-- The organization's SCIM groups with the role each grants, by name. mapped is
+-- true when the organization chose the role itself.
+create or replace function "better_supabase"."list_scim_group_roles"(tenant uuid)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+begin
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_scim_group_roles.tenant, 'sso.manage'), false) then
+    raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
+  end if;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+    'group_id', x."id",
+    'display_name', x."display_name",
+    'role', x."role"::text,
+    'mapped', exists (select 1 from "better_supabase"."scim_group_roles" r where r."group_id" = x."id")
+  ) order by lower(x."display_name")), '[]'::jsonb)
+    from "better_supabase"."scim_groups" x where x."tenant_id" = list_scim_group_roles.tenant
+  );
+end;
+$$;
+
+-- Maps a SCIM group to a role in its organization, or to none with a null
+-- role, and brings the membership of everyone in it in line. The caller must
+-- be allowed to assign the role.
+create or replace function "better_supabase"."update_scim_group_role"(tenant uuid, group_id uuid, role text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  v_group "better_supabase"."scim_groups";
+  v_member uuid;
+begin
+  if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
+    raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
+  end if;
+  if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', update_scim_group_role.tenant, 'sso.manage'), false) then
+    raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
+  end if;
+  if update_scim_group_role.role is not null and not (update_scim_group_role.role = any (array['admin', 'member']::text[])) then
+    raise exception 'A group cannot grant role %', update_scim_group_role.role using errcode = '22023', hint = 'SSO_ROLE_INVALID';
+  end if;
+  if update_scim_group_role.role is not null
+    and not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin'))
+    and not coalesce(better_supabase.can_assign(update_scim_group_role.tenant, update_scim_group_role.role), false) then
+    raise exception 'You may not assign role %', update_scim_group_role.role using errcode = '42501', hint = 'SSO_ROLE_FORBIDDEN';
+  end if;
+  select * into v_group from "better_supabase"."scim_groups" x where x."tenant_id" = update_scim_group_role.tenant and x."id" = update_scim_group_role.group_id for update;
+  if v_group."id" is null then
+    raise exception 'No SCIM group has this id' using errcode = 'P0002', hint = 'SCIM_NOT_FOUND';
+  end if;
+  if update_scim_group_role.role is null then
+    delete from "better_supabase"."scim_group_roles" r where r."group_id" = v_group."id";
+  else
+    insert into "better_supabase"."scim_group_roles" as r ("group_id", "tenant_id", "role", "created_by")
+    values (v_group."id", v_group."tenant_id", update_scim_group_role.role, auth.uid())
+    on conflict ("group_id") do update set "role" = excluded."role";
+  end if;
+  update "better_supabase"."scim_groups" x set "role" = "better_supabase"."scim_group_role"(x."tenant_id", x."id")
+  where x."id" = v_group."id"
+  returning * into v_group;
+  for v_member in select sm."scim_user_id" from "better_supabase"."scim_group_members" sm where sm."group_id" = v_group."id" loop
+    perform "better_supabase"."scim_sync_member"(v_member);
+  end loop;
+  perform better_supabase.audit_event(
+    event_type => 'scim_group.updated',
+    category => 'security',
+    target_type => 'scim_group',
+    record_id => v_group."id"::text,
+    tenant => (update_scim_group_role.tenant)::uuid,
+    metadata => jsonb_build_object('organizationId', update_scim_group_role.tenant::text, 'scimGroupId', v_group."id")
+  );
+  return jsonb_build_object(
+    'group_id', v_group."id",
+    'display_name', v_group."display_name",
+    'role', v_group."role"::text,
+    'mapped', exists (select 1 from "better_supabase"."scim_group_roles" r where r."group_id" = v_group."id")
+  );
 end;
 $$;
 
@@ -1333,8 +1435,8 @@ begin
     raise exception 'members must be SCIM users of the organization' using errcode = '22023', hint = 'SCIM_INVALID';
   end if;
   if scim_save_group.id is null then
-    insert into "better_supabase"."scim_groups" ("tenant_id", "display_name", "external_id", "role")
-    values (scim_save_group.tenant, v_name, scim_save_group.data ->> 'externalId', "better_supabase"."scim_group_role"(v_name))
+    insert into "better_supabase"."scim_groups" ("tenant_id", "display_name", "external_id")
+    values (scim_save_group.tenant, v_name, scim_save_group.data ->> 'externalId')
     returning * into v_row;
   else
     select * into v_row from "better_supabase"."scim_groups" x where x."tenant_id" = scim_save_group.tenant and x."id" = scim_save_group.id for update;
@@ -1348,13 +1450,14 @@ begin
     update "better_supabase"."scim_groups" x set
       "display_name" = v_name,
       "external_id" = scim_save_group.data ->> 'externalId',
-      "role" = "better_supabase"."scim_group_role"(v_name),
       "version" = x."version" + 1,
       "updated_at" = now()
     where x."id" = v_row."id"
     returning * into v_row;
     delete from "better_supabase"."scim_group_members" sm where sm."group_id" = v_row."id" and not (sm."scim_user_id" = any (v_members));
   end if;
+  -- After the write, so a match by name sees the new name.
+  update "better_supabase"."scim_groups" x set "role" = "better_supabase"."scim_group_role"(x."tenant_id", x."id") where x."id" = v_row."id";
   insert into "better_supabase"."scim_group_members" ("group_id", "scim_user_id")
   select v_row."id", w.member from unnest(v_members) w(member)
   on conflict do nothing;
@@ -1422,7 +1525,11 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."scim_group_role"(text) from public, anon, authenticated;
+revoke execute on function "better_supabase"."scim_group_role"(uuid, uuid) from public, anon, authenticated;
+revoke execute on function "better_supabase"."list_scim_group_roles"(uuid) from public, anon;
+grant execute on function "better_supabase"."list_scim_group_roles"(uuid) to authenticated, service_role;
+revoke execute on function "better_supabase"."update_scim_group_role"(uuid, uuid, text) from public, anon;
+grant execute on function "better_supabase"."update_scim_group_role"(uuid, uuid, text) to authenticated, service_role;
 revoke execute on function "better_supabase"."scim_sync_member"(uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) from public, anon, authenticated;
 revoke execute on function "better_supabase"."sso_on_auth_user"() from public, anon, authenticated;
@@ -1449,7 +1556,7 @@ revoke execute on function "better_supabase"."scim_list_groups"(uuid) from publi
 revoke execute on function "better_supabase"."scim_get_group"(uuid, uuid) from public, anon, authenticated;
 revoke execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
 revoke execute on function "better_supabase"."scim_delete_group"(uuid, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."scim_group_role"(text) to service_role;
+grant execute on function "better_supabase"."scim_group_role"(uuid, uuid) to service_role;
 grant execute on function "better_supabase"."scim_sync_member"(uuid) to service_role;
 grant execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) to service_role;
 grant execute on function "better_supabase"."create_organization_domain"(uuid, text) to authenticated, service_role;

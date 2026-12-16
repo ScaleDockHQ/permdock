@@ -66,11 +66,17 @@ const context = (shared: Scope): RequestContext & Scope => ({
   ...shared,
 });
 
-const run = agentRunContext(
-  { id: AGENT, organizationId: T1 },
-  { userId: UMA, organizationId: T1 },
-  TOOLS,
-);
+/** A run over every tool; it writes only when the app passes `write`. */
+const runOf = (write: boolean): ReturnType<typeof agentRunContext> =>
+  agentRunContext(
+    { id: AGENT, organizationId: T1 },
+    { userId: UMA, organizationId: T1 },
+    TOOLS,
+    undefined,
+    write,
+  );
+
+const run = runOf(true);
 
 /** An authorizer that counts the instances it builds. */
 function counted(): {
@@ -121,6 +127,18 @@ describe("better-supabase agentPermittedTools over the PermDock authorizer", () 
     expect(pd.builds()).toBe(1);
   });
 
+  it("hides a write tool from a run the app did not allow to write", async () => {
+    const shown = await agentPermittedTools(counted().authorizer, TOOLS, {
+      run: runOf(false),
+      context: context(scope()),
+      permissions: PERMISSIONS,
+    });
+    expect(TOOLS.filter((_, index) => shown[index] === true)).toStrictEqual([
+      "list_invoices",
+      "current_time",
+    ]);
+  });
+
   it("keeps a tool that needs approval listed after untrusted content", async () => {
     const pd = counted();
     const request = context(scope());
@@ -143,7 +161,7 @@ describe("better-supabase agentPermittedTools over the PermDock authorizer", () 
             tenant: T1,
             intent: "write",
             untrusted: true,
-            actor: { kind: "agent", id: AGENT },
+            actor: { kind: "agent", id: AGENT, tools: TOOLS, readOnly: false },
           },
         },
       ],

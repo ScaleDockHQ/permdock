@@ -1,6 +1,6 @@
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:4cef3dd039d0b45ccfb9f5337dfb33b09e6c1294e92f9d97f958d64998b19714
+-- @bsb-hash sha256:f83b8ef6ffcaef559ff2159b325bcd63ca47a22a219436c14754f838043855a6
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,8 +12,6 @@ set check_function_bodies = off;
 create index if not exists memberships_user_idx on "public"."organization_memberships" ("user_id");
 
 alter table "public"."organization_memberships" enable row level security;
-grant select on "public"."organization_memberships" to authenticated;
-grant all on "public"."organization_memberships" to service_role;
 
 
 -- The top-level `tenant_id` claim (custom access token hook) or
