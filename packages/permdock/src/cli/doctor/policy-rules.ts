@@ -774,7 +774,7 @@ function indexFindings(policy: FoundPolicy, scanned: Scan): DoctorFinding[] {
  * How to add an index to a large table without blocking its writes: `create
  * index` holds a lock that blocks writes while it builds, and Supabase
  * Branching runs each migration file in one transaction, where `concurrently`
- * fails. `supabase migration up` applies it (CLI 3.5.0 and later).
+ * fails. `supabase migration up` applies it.
  */
 export function indexLockNote(table: string, column: string): string {
   const name = `${table.slice(table.indexOf(".") + 1)}_${column}_idx`;

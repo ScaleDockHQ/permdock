@@ -1,6 +1,6 @@
 # 0119. CI runs the Supabase CLI 3.6.0 pin; the floor stays 3.2.0
 
-- Status: accepted
+- Status: superseded by [0120](./0120-supabase-cli-3-6-0-floor.md)
 - Date: 2026-12-15
 - Supersedes: [0091](./0091-supabase-cli-3-5-0-pin.md)
 

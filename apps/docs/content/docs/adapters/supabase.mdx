@@ -894,7 +894,7 @@ It takes the options of `rls()` except `dialect`, plus `hook` (`false` skips the
 
 ## Database URL and Supabase tokens
 
-The CLI connects with a database URL and never with a Supabase token. `--db-url-stdin` reads one from stdin, and `--local` reads `DB_URL` from `supabase status` of the project's local stack, so each git worktree finds its own stack ([doctor](/docs/cli/doctor#usage)). PermDock supports Supabase CLI 3.2.0 and later (doctor PD136).
+The CLI connects with a database URL and never with a Supabase token. `--db-url-stdin` reads one from stdin, and `--local` reads `DB_URL` from `supabase status` of the project's local stack, so each git worktree finds its own stack ([doctor](/docs/cli/doctor#usage)). PermDock supports Supabase CLI 3.6.0 and later (doctor PD136).
 
 A CI job that runs `supabase link` before `permdock rls verify --local` needs a Supabase personal access token for the link step. A scoped token needs read access to Project Settings, API Keys and API Key Secrets.
 

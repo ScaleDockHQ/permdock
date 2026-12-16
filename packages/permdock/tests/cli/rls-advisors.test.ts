@@ -4,25 +4,45 @@ import type { CliExec } from "../../src/cli/rls/advisors.ts";
 
 import { runRlsAdvisors } from "../../src/cli/rls/advisors.ts";
 
-const ROWS = {
-  results: [
-    {
-      name: "function_search_path_mutable",
-      level: "WARN",
-      detail: "Function `public.badfn` has a role mutable search_path",
-      remediation:
-        "https://supabase.com/docs/guides/database/database-linter?lint=0011_function_search_path_mutable",
-      cacheKey: "function_search_path_mutable_public_badfn_6ebc",
-    },
-    {
-      name: "extension_versions_outdated",
-      level: "INFO",
-      detail: "Extension `pg_net` has an update",
-      remediation: "https://supabase.com/docs",
-      cacheKey: "extension_versions_outdated_pg_net",
-    },
-  ],
+type Row = {
+  readonly id: string;
+  readonly severity: string;
+  readonly detail: string;
+  readonly key: string;
 };
+
+const SEARCH_PATH: Row = {
+  id: "function_search_path_mutable",
+  severity: "warning",
+  detail: "Function `public.badfn` has a role mutable search_path",
+  key: "function_search_path_mutable_public_badfn_6ebc",
+};
+
+const OUTDATED: Row = {
+  id: "extension_versions_outdated",
+  severity: "info",
+  detail: "Extension `pg_net` has an update",
+  key: "extension_versions_outdated_pg_net",
+};
+
+/** A `supabase issues --output-format json` document with one object per row. */
+function issues(...rows: readonly Row[]): string {
+  return JSON.stringify({
+    issues: rows.map((row) => ({
+      id: row.id,
+      severity: row.severity,
+      affected: [
+        {
+          id: row.key,
+          detail: row.detail,
+          severity: row.severity,
+          remediation: `https://supabase.com/docs/guides/database/database-linter?lint=${row.id}`,
+        },
+      ],
+    })),
+    checks: [{ type: "security", status: "complete" }],
+  });
+}
 
 /** The same answer for both advisor types, unless `performance` is given. */
 function fake(
@@ -31,10 +51,6 @@ function fake(
   performance?: string,
 ): CliExec {
   return (command, args, options) => {
-    if (args[0] === "issues") {
-      // A Supabase CLI without `supabase issues`.
-      return { status: 1, stdout: "", stderr: 'unknown command "issues"' };
-    }
     seen.push([command, ...args, String(options.env["PATH"])]);
     const type = args[args.indexOf("--type") + 1];
     return {
@@ -45,11 +61,11 @@ function fake(
   };
 }
 
-const NO_ROWS = JSON.stringify({ results: [] });
+const NO_ROWS = issues();
 
 describe("rls verify --advisors", () => {
   describe("supabase issues", () => {
-    /** The document Supabase CLI 3.5.0 prints for `issues --output-format json`. */
+    /** The document Supabase CLI 3.6.0 prints for `issues --output-format json`. */
     const ISSUES = {
       issues: [
         {
@@ -145,7 +161,7 @@ describe("rls verify --advisors", () => {
       });
     });
 
-    it("reports a connection error of supabase issues without running db advisors", async () => {
+    it("stops at the first connection error", async () => {
       const seen: string[][] = [];
       const result = await runRlsAdvisors({
         cwd: "/app",
@@ -207,19 +223,18 @@ describe("rls verify --advisors", () => {
     });
   });
 
-  it("runs the security advisors on --remote=<url> and maps lints to doctor codes", async () => {
+  it("runs the project's own supabase first and maps lints to doctor codes", async () => {
     const seen: string[][] = [];
     const result = await runRlsAdvisors({
       cwd: "/app",
       db: "postgresql://localhost/postgres",
       json: false,
       env: { PATH: "/usr/bin" },
-      exec: fake(JSON.stringify(ROWS), seen, NO_ROWS),
+      exec: fake(issues(SEARCH_PATH, OUTDATED), seen, NO_ROWS),
     });
     expect(seen[0]?.slice(0, -1)).toStrictEqual([
       "supabase",
-      "db",
-      "advisors",
+      "issues",
       "--remote=postgresql://localhost/postgres",
       "--type",
       "security",
@@ -235,24 +250,21 @@ describe("rls verify --advisors", () => {
   });
 
   it("maps the dynamic SQL lints 0031 and 0032 to PD140", async () => {
-    const rows = {
-      results: [
-        "anon_dynamic_sql_function_executable",
-        "authenticated_dynamic_sql_function_executable",
-      ].map((name) => ({
-        name,
-        level: "ERROR",
-        detail:
-          "Function `public.exec_sql(query text)` appears to run SQL passed in `query`.",
-        remediation: `https://supabase.com/docs/guides/database/database-linter?lint=${name}`,
-        cacheKey: `${name}_public_exec_sql_query text`,
-      })),
-    };
+    const rows = [
+      "anon_dynamic_sql_function_executable",
+      "authenticated_dynamic_sql_function_executable",
+    ].map((id): Row => ({
+      id,
+      severity: "critical",
+      detail:
+        "Function `public.exec_sql(query text)` appears to run SQL passed in `query`.",
+      key: `${id}_public_exec_sql_query text`,
+    }));
     const result = await runRlsAdvisors({
       cwd: "/app",
       json: true,
       env: {},
-      exec: fake(JSON.stringify(rows), [], NO_ROWS),
+      exec: fake(issues(...rows), [], NO_ROWS),
     });
     expect(result.code).toBe(1);
     const data: unknown = JSON.parse(result.output);
@@ -270,24 +282,20 @@ describe("rls verify --advisors", () => {
 
   it("also runs the performance advisors and maps their lints to doctor codes", async () => {
     const seen: string[][] = [];
-    const performance = JSON.stringify({
-      results: [
-        {
-          name: "multiple_permissive_policies",
-          level: "WARN",
-          detail: "Table `public.jobs` has multiple permissive policies",
-          remediation: "https://supabase.com/docs",
-          cacheKey: "multiple_permissive_policies_public_jobs",
-        },
-        {
-          name: "unindexed_foreign_keys",
-          level: "INFO",
-          detail: "Table `public.job_parties` has an unindexed foreign key",
-          remediation: "https://supabase.com/docs",
-          cacheKey: "unindexed_foreign_keys_public_job_parties",
-        },
-      ],
-    });
+    const performance = issues(
+      {
+        id: "multiple_permissive_policies",
+        severity: "warning",
+        detail: "Table `public.jobs` has multiple permissive policies",
+        key: "multiple_permissive_policies_public_jobs",
+      },
+      {
+        id: "unindexed_foreign_keys",
+        severity: "info",
+        detail: "Table `public.job_parties` has an unindexed foreign key",
+        key: "unindexed_foreign_keys_public_job_parties",
+      },
+    );
     const result = await runRlsAdvisors({
       cwd: "/app",
       json: true,
@@ -313,7 +321,7 @@ describe("rls verify --advisors", () => {
       cwd: "/app",
       json: true,
       env: {},
-      exec: fake(JSON.stringify(ROWS)),
+      exec: fake(issues(SEARCH_PATH, OUTDATED)),
     });
     expect(JSON.parse(result.output)).toMatchObject({ warnings: 1 });
     expect(JSON.parse(result.output).findings).toHaveLength(2);
@@ -335,17 +343,12 @@ describe("rls verify --advisors", () => {
       cwd: "/app",
       json: true,
       env: {},
-      exec: fake(
-        JSON.stringify({ results: ROWS.results.slice(1) }),
-        seen,
-        NO_ROWS,
-      ),
+      exec: fake(issues(OUTDATED), seen, NO_ROWS),
     });
     // The local stack is the CLI's default target; no deprecated flag is sent.
-    expect(seen[0]?.slice(0, 4)).toStrictEqual([
+    expect(seen[0]?.slice(0, 3)).toStrictEqual([
       "supabase",
-      "db",
-      "advisors",
+      "issues",
       "--type",
     ]);
     expect(
@@ -390,24 +393,30 @@ describe("rls verify --advisors", () => {
   });
 
   it.each([
-    ["stderr", "boom\n", "supabase db advisors failed: boom"],
-    ["the exit status", "", "supabase db advisors failed: exit 3"],
-  ])("falls back to %s when stdout is not JSON", async (_, stderr, output) => {
-    const result = await runRlsAdvisors({
-      cwd: "/app",
-      json: false,
-      env: {},
-      exec: () => ({ status: 3, stdout: "not json", stderr }),
-    });
-    expect(result).toStrictEqual({ code: 2, output });
-  });
+    ["stderr", 'unknown command "issues"\n', 'unknown command "issues"'],
+    ["the exit status", "", "exit 3"],
+  ])(
+    "reports %s and the floor when stdout is not JSON",
+    async (_, stderr, cause) => {
+      const result = await runRlsAdvisors({
+        cwd: "/app",
+        json: false,
+        env: {},
+        exec: () => ({ status: 3, stdout: "not json", stderr }),
+      });
+      expect(result).toStrictEqual({
+        code: 2,
+        output: `supabase issues failed: ${cause} (rls verify --advisors needs Supabase CLI 3.6.0 or later)`,
+      });
+    },
+  );
 
   it("reads missing fields of a malformed row as empty", async () => {
     const result = await runRlsAdvisors({
       cwd: "/app",
       json: true,
       env: {},
-      exec: fake(JSON.stringify({ results: [null] })),
+      exec: fake(JSON.stringify({ issues: [{ affected: [null] }] })),
     });
     expect(JSON.parse(result.output)).toMatchObject({
       findings: [{ name: "", level: "" }],
@@ -433,7 +442,7 @@ describe("rls verify --advisors", () => {
     expect(result).toStrictEqual({
       code: 2,
       output:
-        "supabase db advisors failed: failed to connect to postgres Set `sslmode=disable`.",
+        "supabase issues failed: failed to connect to postgres Set `sslmode=disable`.",
     });
   });
 });

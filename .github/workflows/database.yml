@@ -83,7 +83,7 @@ jobs:
           pnpm exec supabase db schema declarative sync
           --strict-coverage --fail-on-destructive --exit-code
 
-      # db lint, db advisors and both doctors; before pgTAP, whose test helpers stay installed.
+      # db lint, supabase issues and both doctors; before pgTAP, whose test helpers stay installed.
       - name: Lint, advisors and doctors
         run: pnpm run supabase:check
 

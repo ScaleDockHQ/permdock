@@ -6,6 +6,7 @@ import { delimiter, join } from "node:path";
 import type { CommandResult } from "../core/result.ts";
 import type { SqlConnect } from "../pg.ts";
 
+import { SUPABASE_CLI_FLOOR } from "../core/local-stack.ts";
 import { nonEmptyOr } from "../core/output.ts";
 import { addLine, packageManagerOf } from "../core/peer.ts";
 import { grantCallLines, grantCalls } from "./grant-calls.ts";
@@ -83,27 +84,6 @@ function text(value: unknown, key: string): string {
   return typeof field === "string" ? field : "";
 }
 
-function findingsOf(value: unknown): readonly AdvisorFinding[] | undefined {
-  const results =
-    typeof value === "object" && value !== null
-      ? Reflect.get(value, "results")
-      : undefined;
-  if (!Array.isArray(results)) {
-    return undefined;
-  }
-  return results.map((row: unknown): AdvisorFinding => {
-    const name = text(row, "name");
-    const finding = {
-      name,
-      level: text(row, "level"),
-      detail: text(row, "detail"),
-      remediation: text(row, "remediation"),
-      cacheKey: text(row, "cacheKey"),
-    };
-    return withCode(finding);
-  });
-}
-
 function installHint(agent: Agent | undefined): string {
   return `rls verify --advisors runs the Supabase CLI: install it with ${addLine(agent, ["supabase"], { dev: true })} (or brew install supabase/tap/supabase)`;
 }
@@ -118,7 +98,7 @@ const UNUSED_INDEX_NOTE =
   "Keep it when it is the only index that covers a foreign key (PD053) or a policy's tenant column (PD147): unused counts scans since the last statistics reset.";
 type AdvisorType = (typeof ADVISOR_TYPES)[number];
 
-/** `supabase issues` severities as the `db advisors` levels. */
+/** `supabase issues` severities as the splinter levels a finding carries. */
 const ISSUE_LEVELS: Readonly<Record<string, string>> = {
   critical: "ERROR",
   warning: "WARN",
@@ -196,13 +176,7 @@ type TypeRun =
   | { readonly rows: readonly AdvisorFinding[] }
   | { readonly code: 2; readonly output: string };
 
-/**
- * One advisor type. Supabase CLI 3.5.0 deprecates `db advisors` for `supabase
- * issues`, which reports the same splinter lints per affected object; a CLI
- * that does not print an `issues` document (one older than `issues`) gets `db
- * advisors`. Remove the fallback when the declared Supabase CLI floor ships
- * `issues` everywhere and `db advisors` is removed.
- */
+/** One advisor type, from `supabase issues --output-format json`. */
 async function runType(
   type: AdvisorType,
   run: (args: readonly string[]) => Promise<ExecResult>,
@@ -231,38 +205,20 @@ async function runType(
         };
   }
   const issueError = errorMessage(document);
-  if (issueError !== undefined) {
-    return { code: 2, output: `supabase issues failed: ${issueError}` };
-  }
-  const result = await run([
-    "db",
-    "advisors",
-    ...target,
-    "--type",
-    type,
-    "--output-format",
-    "json",
-  ]);
-  if (result.error !== undefined) {
-    return { missing: true };
-  }
-  const parsed = parseJson(result.stdout);
-  const rows = findingsOf(parsed);
-  if (rows !== undefined) {
-    return { rows };
-  }
-  const message = errorMessage(parsed) ?? "";
   return {
     code: 2,
-    output: `supabase db advisors failed: ${message === "" ? nonEmptyOr(result.stderr.trim(), `exit ${String(result.status)}`) : message}`,
+    output:
+      issueError === undefined
+        ? `supabase issues failed: ${nonEmptyOr(issues.stderr.trim(), `exit ${String(issues.status)}`)} (rls verify --advisors needs Supabase CLI ${SUPABASE_CLI_FLOOR} or later)`
+        : `supabase issues failed: ${issueError}`,
   };
 }
 
 /**
- * `supabase issues --type security` and `--type performance` (or `supabase db
- * advisors` on a CLI without `issues`) against `--remote=<url>` or the local
- * stack, from the project's `node_modules/.bin` first, then `PATH`. Exit 1 on a
- * WARN or ERROR row, 2 when the CLI is missing or fails.
+ * `supabase issues --type security` and `--type performance` against
+ * `--remote=<url>` or the local stack, from the project's `node_modules/.bin`
+ * first, then `PATH`. Exit 1 on a WARN or ERROR row, 2 when the CLI is missing
+ * or fails.
  */
 export async function runRlsAdvisors(input: {
   readonly cwd: string;

@@ -103,7 +103,7 @@ export type RlsRunInput = {
   readonly io: CliIo;
   /** Opens every `--db-url-stdin` connection; defaults to the `pg` peer. */
   readonly connect?: SqlConnect;
-  /** `verify --advisors`: run `supabase db advisors` instead of the fixtures. */
+  /** `verify --advisors`: run `supabase issues` instead of the fixtures. */
   readonly advisors?: boolean;
   /**
    * `verify --advisors --grant-calls`: also count executions per permission

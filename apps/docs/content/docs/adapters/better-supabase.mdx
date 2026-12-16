@@ -123,7 +123,7 @@ import {
 
 ## Setup
 
-These steps start from a project where `supabase init` and `better-supabase init` have run, on Supabase CLI 3.x, whose declarative schemas diff with pg-delta by default (`experimental.pgdelta.enabled` in `supabase/config.jsonc`). The [schema workflow](/docs/cli/rls#schema-workflow) covers `supabase db diff` and projects without declarative schemas. A run of exactly these steps with better-supabase 0.101.0 and Supabase CLI 3.5.0 let a member read and insert their organization's rows, refused a non-member with `42501`, and ended with no doctor error.
+These steps start from a project where `supabase init` and `better-supabase init` have run, on Supabase CLI 3.6.0 or later, whose declarative schemas diff with pg-delta by default (`experimental.pgdelta.enabled` in `supabase/config.jsonc`). The [schema workflow](/docs/cli/rls#schema-workflow) covers `supabase db diff` and projects without declarative schemas. A run of exactly these steps with better-supabase 0.101.0 and Supabase CLI 3.5.0 let a member read and insert their organization's rows, refused a non-member with `42501`, and ended with no doctor error.
 
 1. Install PermDock next to better-supabase 0.104.0 or later. pnpm 11 and later stops on the `@launchql/protobufjs` build script, which both packages bring in through their SQL parser; neither needs it, so set `allowBuilds: { "@launchql/protobufjs": false }` in `pnpm-workspace.yaml`.
 
