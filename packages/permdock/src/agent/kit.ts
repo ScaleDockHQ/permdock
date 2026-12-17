@@ -9,7 +9,7 @@ export {
   isHiddenField,
   markHiddenFields,
 } from "./hidden-fields.ts";
-export type { HiddenField, MarkedFields } from "./hidden-fields.ts";
+export type { HiddenField, MarkedRow } from "./hidden-fields.ts";
 export { approvalTokenOf } from "./kernel.ts";
 export { boundedMap } from "./lru.ts";
 export {

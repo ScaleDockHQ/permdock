@@ -4,7 +4,7 @@ export {
   isHiddenField,
   markHiddenFields,
 } from "../agent/hidden-fields.ts";
-export type { HiddenField, MarkedFields } from "../agent/hidden-fields.ts";
+export type { HiddenField, MarkedRow } from "../agent/hidden-fields.ts";
 export type {
   AwaitApprovalOptions,
   AutomationOptions,
