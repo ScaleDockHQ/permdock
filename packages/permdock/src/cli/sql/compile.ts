@@ -755,7 +755,9 @@ export function compileGrants(
         rows.set(`${row.role}\u0000${row.grantKey}\u0000${row.scope}`, row);
       }
       if (
-        (!rowActions && grant.permission.action !== LOOKUP_ACTION) ||
+        (!rowActions &&
+          grant.permission.action !== LOOKUP_ACTION &&
+          (grant.permission.meta.reveals?.length ?? 0) === 0) ||
         ctx.tableless?.has(grant.permission.resource) === true
       ) {
         continue;

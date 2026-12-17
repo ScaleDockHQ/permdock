@@ -253,6 +253,21 @@ function materialiseResource(
   );
   const meta = resourceMetaFor(name, init.options.meta, build.x?.resource);
   const audit = auditOf(name, init.options.audit, instanceSet);
+  const fieldClasses = fieldClassesOfOption(name, init.options.fieldClasses);
+  const publicFields = publicFieldsOfOption(name, init.options.publicFields);
+  for (const action of [...instanceSet, ...collectionSet]) {
+    // SAFETY: node holds the materialised Permission leaves for every declared action.
+    const leaf = node[action] as
+      | { readonly meta?: { readonly reveals?: readonly string[] } }
+      | undefined;
+    for (const cls of leaf?.meta?.reveals ?? []) {
+      if (fieldClasses === undefined || !Object.hasOwn(fieldClasses, cls)) {
+        throw new Error(
+          `PermDock: action '${name}.${action}' reveals field class '${cls}', which resource '${name}' does not declare in fieldClasses`,
+        );
+      }
+    }
+  }
   const resourceNode: ResourceNode = Object.freeze({
     ...(meta === undefined ? {} : { meta }),
     name,
@@ -275,6 +290,8 @@ function materialiseResource(
     ...(ordered === true ? { orderedLevels: true as const } : {}),
     ...(audit === undefined ? {} : { audit }),
     ...(qualifier === undefined ? {} : { qualifier }),
+    ...(fieldClasses === undefined ? {} : { fieldClasses }),
+    ...(publicFields === undefined ? {} : { publicFields }),
   });
   assertIncludes(resourceNode);
   registry.set(name, resourceNode);
@@ -418,6 +435,64 @@ function lookupOf(
     }
   }
   return found;
+}
+
+function fieldClassesOfOption(
+  name: string,
+  raw: Readonly<Record<string, readonly string[]>> | undefined,
+): Readonly<Record<string, readonly string[]>> | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  const out: Record<string, readonly string[]> = {};
+  for (const [className, fields] of Object.entries(raw)) {
+    assertSafeKey(className, `field class on '${name}'`);
+    if (
+      !Array.isArray(fields) ||
+      fields.length === 0 ||
+      fields.some((field) => typeof field !== "string" || field === "")
+    ) {
+      throw new TypeError(
+        `PermDock: fieldClasses.${className} on '${name}' must be a non-empty array of field names`,
+      );
+    }
+    const list: string[] = [];
+    // SAFETY: validated above to be an array of non-empty strings.
+    for (const field of fields as readonly string[]) {
+      assertSafeKey(field, `field class '${className}' field on '${name}'`);
+      if (!list.includes(field)) {
+        list.push(field);
+      }
+    }
+    out[className] = Object.freeze(list);
+  }
+  return Object.keys(out).length === 0 ? undefined : Object.freeze(out);
+}
+
+function publicFieldsOfOption(
+  name: string,
+  raw: readonly string[] | undefined,
+): readonly string[] | undefined {
+  if (raw === undefined) {
+    return undefined;
+  }
+  if (
+    !Array.isArray(raw) ||
+    raw.some((field) => typeof field !== "string" || field === "")
+  ) {
+    throw new TypeError(
+      `PermDock: publicFields on '${name}' must be an array of field names`,
+    );
+  }
+  const list: string[] = [];
+  // SAFETY: validated above to be an array of non-empty strings.
+  for (const field of raw as readonly string[]) {
+    assertSafeKey(field, `publicFields entry on '${name}'`);
+    if (!list.includes(field)) {
+      list.push(field);
+    }
+  }
+  return Object.freeze(list);
 }
 
 export function attachRegistry(

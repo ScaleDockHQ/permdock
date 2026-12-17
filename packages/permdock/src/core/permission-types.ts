@@ -88,6 +88,12 @@ export type ActionMeta = {
    */
   readonly class?: string;
   /**
+   * Field class names (from `resource({ fieldClasses })`) that holding this
+   * action reveals in `pick`, `can(..., { field })`, `<table>_visible` and
+   * `<table>_mask`.
+   */
+  readonly reveals?: readonly string[];
+  /**
    * Set by a generator (`permdock openapi import`) to the operation an action
    * was inferred from.
    */
@@ -328,6 +334,17 @@ export type ResourceOptions<
    */
   readonly meta?: ResourceMeta;
   /**
+   * Named field classes (for example `{ cost: ["purchasePrice", "bookValue"]
+   * }`). A classed field is hidden unless the caller holds a leaf on the
+   * resource whose `meta.reveals` names that class.
+   */
+  readonly fieldClasses?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Explicit allowlist of fields exposed to anonymous callers through the
+   * generated `<table>_public` view.
+   */
+  readonly publicFields?: readonly string[];
+  /**
    * `{ reads: 'logged', purposes }`: every read of a row is logged with its
    * purpose of use. RLS writes no `select` policy for the resource and reads it
    * through `permdock_read_<resource>`, which logs one row per record; a
@@ -392,6 +409,10 @@ export type ResourceNode<T = unknown> = {
   readonly orderedLevels?: true;
   /** Set when the resource declares a `qualifier`. */
   readonly qualifier?: ResourceQualifier;
+  /** Set when the resource declares `fieldClasses`. */
+  readonly fieldClasses?: Readonly<Record<string, readonly string[]>>;
+  /** Set when the resource declares `publicFields`. */
+  readonly publicFields?: readonly string[];
   /** The resource's `meta`, when it declares one. */
   readonly meta?: ResourceMeta;
   /** Set when the resource declares `audit`. */

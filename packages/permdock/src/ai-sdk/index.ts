@@ -1,4 +1,6 @@
 export { createPermDock } from "./create.ts";
+export { HIDDEN_FIELD, isHiddenField, markHiddenFields } from "../agent/kit.ts";
+export type { HiddenField, MarkedFields } from "../agent/kit.ts";
 export type { DeniedTextEvent, DeniedText } from "../agent/denied-text.ts";
 export type {
   OperationDescription,

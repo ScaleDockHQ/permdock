@@ -49,7 +49,7 @@ import {
   policySql,
 } from "./emit.ts";
 import { fieldWriteGuards, fieldWritesSql } from "./field-writes.ts";
-import { rowBranches } from "./fields.ts";
+import { publicViewsSql, rowBranches } from "./fields.ts";
 import { treeHelperSql, walkChainSql } from "./follows.ts";
 import { isRefusal, splitsPart } from "./generate-options.ts";
 import { generatePolicies, withHelperTables } from "./generate-policies.ts";
@@ -314,6 +314,7 @@ function sectionsSql(
     typeof rls?.approvals === "object" && rls.approvals.delegations === true,
   );
   const tree = treeHelperSql(ctx, policy, rls?.tables, rls?.treeValues);
+  const publicViews = publicViewsSql(policy, tableNames(rls?.tables));
   return [
     approvals,
     owned === "" ? undefined : owned,
@@ -323,6 +324,7 @@ function sectionsSql(
     reads === "" ? undefined : reads,
     chain === "" ? undefined : chain,
     tree === "" ? undefined : tree,
+    publicViews === "" ? undefined : publicViews,
   ];
 }
 

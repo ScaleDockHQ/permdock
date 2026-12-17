@@ -76,6 +76,15 @@ export function metaFor(
       `PermDock: meta.class of action '${action}' must be a non-empty string`,
     );
   }
+  if (
+    meta?.reveals !== undefined &&
+    (!Array.isArray(meta.reveals) ||
+      meta.reveals.some((cls) => typeof cls !== "string" || cls === ""))
+  ) {
+    throw new TypeError(
+      `PermDock: meta.reveals of action '${action}' must be an array of non-empty class names`,
+    );
+  }
   if (meta?.x === undefined) {
     return freezeDeep({ ...meta });
   }
