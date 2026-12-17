@@ -93,6 +93,12 @@ export type WorkflowPermDockOptions = PermDockOptions & {
   /** Run ticket lifetime in seconds. Defaults to 86400; a run past it denies. */
   readonly expiresIn?: number;
   readonly onAuth?: (event: AuthEvent) => void;
+  /**
+   * Accept `mode: 'system'` automation records, which run as a `kind:
+   * 'service'` principal holding the record's `roles` with no live publisher
+   * check. Off by default so a `system` record denies unless opted in.
+   */
+  readonly systemAutomations?: boolean;
 };
 
 export type AutomationOptions = {
@@ -284,6 +290,7 @@ export function createPermDock<
     issuer,
     expiresIn = DEFAULT_TTL,
     onAuth,
+    systemAutomations = false,
     ...permdockOptions
   } = options;
 
@@ -335,6 +342,23 @@ export function createPermDock<
         }
         if (current.mode === "publisher") {
           return principals.principal(id, readOptions);
+        }
+        if (current.mode === "system") {
+          if (!systemAutomations || current.tenant === undefined) {
+            return null;
+          }
+          return freezeDeep({
+            id: current.principal,
+            kind: "service" as const,
+            tenant: current.tenant,
+            memberships: [
+              {
+                scope: "tenant",
+                id: current.tenant,
+                roles: current.roles ?? [],
+              },
+            ],
+          });
         }
         if (
           current.tenant === undefined ||
@@ -389,6 +413,11 @@ export function createPermDock<
     );
     if (automation === undefined) {
       return deniedStart("validation", { cause: "automation-unavailable" });
+    }
+    if (automation.mode === "system" && !systemAutomations) {
+      return deniedStart("validation", {
+        cause: "system-automations-disabled",
+      });
     }
     const { caller } = startOptions;
     if (caller !== undefined) {

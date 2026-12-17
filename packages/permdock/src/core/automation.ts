@@ -16,9 +16,12 @@ import { isRfc3339, nowSeconds, rfc3339 } from "./time.ts";
 /**
  * Who an automation runs as. `publisher`: the person who published it, with
  * their rights as of each run. `service`: a `kind: 'service'` principal holding
- * `roles` in `tenant`, capped at what the publisher could assign.
+ * `roles` in `tenant`, capped at what the publisher could assign. `system`: a
+ * `kind: 'service'` principal holding `roles` in `tenant` with no live
+ * publisher check; written by server code only and accepted by
+ * `permdock/workflow` only with `systemAutomations: true`.
  */
-export type AutomationMode = "publisher" | "service";
+export type AutomationMode = "publisher" | "service" | "system";
 
 /**
  * Automation v1: a published, versioned run of operations. Every run acts as
@@ -122,7 +125,9 @@ export function parseAutomation(input: unknown): Automation | undefined {
     value["v"] !== 1 ||
     !isId(value["id"]) ||
     !isVersion(value["version"]) ||
-    (value["mode"] !== "publisher" && value["mode"] !== "service") ||
+    (value["mode"] !== "publisher" &&
+      value["mode"] !== "service" &&
+      value["mode"] !== "system") ||
     !isId(value["principal"]) ||
     !isId(value["publishedBy"]) ||
     !isRfc3339(value["publishedAt"])
@@ -145,7 +150,7 @@ export function parseAutomation(input: unknown): Automation | undefined {
   ) {
     return undefined;
   }
-  if (value["mode"] === "service") {
+  if (value["mode"] === "service" || value["mode"] === "system") {
     if (tenant === undefined || roles === undefined) {
       return undefined;
     }
