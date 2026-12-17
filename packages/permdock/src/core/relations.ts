@@ -151,6 +151,17 @@ function asHolders(value: unknown): readonly RelationHolder[] | undefined {
       holders.push({ principal: { id: item["principal"]["id"] }, ...period });
       continue;
     }
+    if (
+      isRecord(item["scope"]) &&
+      typeof item["scope"]["scope"] === "string" &&
+      typeof item["scope"]["id"] === "string"
+    ) {
+      holders.push({
+        scope: { scope: item["scope"]["scope"], id: item["scope"]["id"] },
+        ...period,
+      });
+      continue;
+    }
     const group = asGroup(item["group"]);
     if (group === undefined) {
       return undefined;

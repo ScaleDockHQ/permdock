@@ -3,9 +3,13 @@ import { expect, it } from "vitest";
 import type { RelationHolder, RelationSource } from "../../index.ts";
 
 function holderKey(holder: RelationHolder): string {
-  return "group" in holder
-    ? `${holder.group.resource}:${holder.group.id}#${holder.group.relation}`
-    : holder.principal.id;
+  if ("group" in holder) {
+    return `${holder.group.resource}:${holder.group.id}#${holder.group.relation}`;
+  }
+  if ("scope" in holder) {
+    return `scope:${holder.scope.scope}:${holder.scope.id}`;
+  }
+  return holder.principal.id;
 }
 
 /**

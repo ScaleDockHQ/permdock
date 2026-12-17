@@ -161,21 +161,29 @@ export type EdgeGroup =
   | { readonly relation: string; readonly subject?: string };
 
 /**
- * Edge rows that name a group instead of a principal: `column` holds the
- * resource name, `subject` the group's id, and the row holds for whoever holds
- * `resources[<name>]` on that group. A null `column` (or `direct`) names a
- * principal; any other value matches nothing. A group with its own `subject`
- * column reads the group's id from it; without `column`, a row names that group
- * when the column is not null, and a principal when the edge's `subject` is not
- * null.
+ * Edge rows whose holder is every live member of a scope instance (for example
+ * `{ scope: "customer", subject: "customer_id" }`).
  */
-export type EdgeGroups = {
-  /** Required unless every group names its own `subject` column. */
-  readonly column?: string;
-  readonly resources: Readonly<Record<string, EdgeGroup>>;
-  /** The `column` value of a row naming a principal, besides `null`. */
-  readonly direct?: string;
+export type EdgeScopeGroup = {
+  readonly scope: string;
+  readonly subject: string;
 };
+
+/**
+ * Edge rows that name a group instead of a principal: either a scope instance
+ * (`{ scope, subject }`), or resource groups where `column` holds the resource
+ * name, `subject` the group's id, and the row holds for whoever holds
+ * `resources[<name>]` on that group.
+ */
+export type EdgeGroups =
+  | EdgeScopeGroup
+  | {
+      /** Required unless every group names its own `subject` column. */
+      readonly column?: string;
+      readonly resources: Readonly<Record<string, EdgeGroup>>;
+      /** The `column` value of a row naming a principal, besides `null`. */
+      readonly direct?: string;
+    };
 
 /** One group resource of an edge, normalised. */
 export type EdgeGroupEntry = {
@@ -201,8 +209,11 @@ export type EdgeRelation = RelationIncludes & {
   readonly edge: string;
   /** Default `<resource>_id`. */
   readonly object?: string;
-  /** Default `user_id`. */
-  readonly subject?: string;
+  /**
+   * Default `user_id`; pass `false` when the edge table has no principal
+   * column.
+   */
+  readonly subject?: string | false;
   /** A timestamp column; an edge whose value is still ahead does not match. */
   readonly startsAt?: string;
   /** A timestamp column; an edge whose value has passed does not match. */

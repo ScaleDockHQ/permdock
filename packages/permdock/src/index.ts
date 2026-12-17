@@ -209,6 +209,7 @@ export type {
   RelationChain,
   RelationGroup,
   RelationHolder,
+  RelationScope,
   RelationSource,
   CustomRoleSource,
   CustomRoleSourceFactory,

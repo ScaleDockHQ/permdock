@@ -16,16 +16,34 @@ function activeNow(holder: RelationHolder, now: number): boolean {
   );
 }
 
+function holdsScope(
+  principal: NonNullable<Subject["principal"]>,
+  scope: string,
+  id: string,
+): boolean {
+  return (principal.memberships ?? []).some(
+    (membership) =>
+      "scope" in membership &&
+      membership.scope === scope &&
+      membership.id === id,
+  );
+}
+
 function holdsNow(
   holder: RelationHolder,
-  principalId: string,
+  principal: NonNullable<Subject["principal"]>,
   now: number,
 ): boolean {
-  return (
-    "principal" in holder &&
-    holder.principal.id === principalId &&
-    activeNow(holder, now)
-  );
+  if (!activeNow(holder, now)) {
+    return false;
+  }
+  if ("principal" in holder) {
+    return holder.principal.id === principal.id;
+  }
+  if ("scope" in holder) {
+    return holdsScope(principal, holder.scope.scope, holder.scope.id);
+  }
+  return false;
 }
 
 /**
@@ -254,7 +272,7 @@ export function resolveRelated(
   for (const id of walk.ids) {
     const verdict = holdsRelation(
       { resource: condition.resource, id, relation: condition.relation },
-      principal.id,
+      principal,
       { now, held: instant },
       reader,
       DEFAULT_GROUP_DEPTH,
@@ -326,7 +344,7 @@ function groupKey(group: RelationGroup): string {
  */
 function holdsRelation(
   at: RelationGroup,
-  principalId: string,
+  principal: NonNullable<Subject["principal"]>,
   clock: { readonly now: number; readonly held: number },
   reader: RelationReader,
   budget: number,
@@ -343,7 +361,7 @@ function holdsRelation(
   if (holders === "pending" || holders === "failed") {
     return "relation-unavailable";
   }
-  if (holders.some((holder) => holdsNow(holder, principalId, clock.held))) {
+  if (holders.some((holder) => holdsNow(holder, principal, clock.held))) {
     return true;
   }
   const path = new Set(seen).add(key);
@@ -360,7 +378,7 @@ function holdsRelation(
     }
     const verdict = holdsRelation(
       holder.group,
-      principalId,
+      principal,
       { now: clock.now, held: clock.now },
       reader,
       nested ? budget - 1 : DEFAULT_GROUP_DEPTH,

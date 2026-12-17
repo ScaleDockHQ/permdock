@@ -17,24 +17,27 @@ import type {
 
 import { assertSafeKey } from "./paths.ts";
 
+export function isScopeEdgeGroups(
+  groups: EdgeGroups | undefined,
+): groups is Extract<EdgeGroups, { readonly scope: string }> {
+  return groups !== undefined && "scope" in groups;
+}
+
 /** The edge's group resources with their relation and id column. */
 export function groupEntries(spec: EdgeRelation): readonly EdgeGroupEntry[] {
   const groups = spec.groups;
-  if (groups === undefined) {
+  if (groups === undefined || isScopeEdgeGroups(groups)) {
     return [];
   }
+  const fallbackSubject =
+    typeof spec.subject === "string" ? spec.subject : "user_id";
   return Object.entries(groups.resources).map(([resource, group]) =>
     typeof group === "string"
-      ? {
-          resource,
-          relation: group,
-          subject: spec.subject ?? "user_id",
-          typed: false,
-        }
+      ? { resource, relation: group, subject: fallbackSubject, typed: false }
       : {
           resource,
           relation: group.relation,
-          subject: group.subject ?? spec.subject ?? "user_id",
+          subject: group.subject ?? fallbackSubject,
           typed: group.subject !== undefined,
         },
   );
@@ -195,9 +198,14 @@ export function normaliseRelation(
         `PermDock: ${label} has an unsafe edge table '${spec.edge}'`,
       );
     }
+    if (spec.subject === false && spec.groups === undefined) {
+      throw new Error(
+        `PermDock: ${label} sets subject: false without groups; an edge needs either a principal column or groups`,
+      );
+    }
     for (const column of [
       spec.object,
-      spec.subject,
+      typeof spec.subject === "string" ? spec.subject : undefined,
       spec.startsAt,
       spec.expiresAt,
     ]) {
@@ -295,6 +303,11 @@ function normaliseMatch(label: string, match: EdgeMatch): EdgeMatch {
 }
 
 function normaliseGroups(label: string, groups: EdgeGroups): EdgeGroups {
+  if (isScopeEdgeGroups(groups)) {
+    assertSafeKey(groups.scope, "edge groups scope");
+    assertSafeKey(groups.subject, "edge groups subject");
+    return { scope: groups.scope, subject: groups.subject };
+  }
   if (groups.column !== undefined) {
     assertSafeKey(groups.column, "edge groups column");
   }
