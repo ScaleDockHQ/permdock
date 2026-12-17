@@ -116,6 +116,11 @@ export function buildCatalog(
           leaf.meta.answers === undefined || leaf.meta.answers.length === 0
             ? undefined
             : [...new Set(leaf.meta.answers)].toSorted(byCodePoint),
+        from:
+          leaf.meta.from === undefined || leaf.meta.from.length === 0
+            ? undefined
+            : [...leaf.meta.from],
+        class: leaf.meta.class,
         rowConditions: rowConditions?.has(leaf.key) ?? true,
         approvals: approvals.get(leaf.key),
         breakGlass: breakGlass.get(leaf.key),

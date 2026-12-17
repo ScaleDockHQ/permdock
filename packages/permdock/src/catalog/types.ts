@@ -42,6 +42,10 @@ export type CatalogPermission = {
    * sorted; absent when none.
    */
   readonly answers?: readonly string[];
+  /** States a transition action may run from (`meta.from`); absent when none. */
+  readonly from?: readonly string[];
+  /** Action class (`meta.class`); absent when none. */
+  readonly class?: string;
   /**
    * `true` when a code grant for the key has a condition beyond role and scope,
    * so the SQL helpers alone cannot enforce it, and when the catalog was built

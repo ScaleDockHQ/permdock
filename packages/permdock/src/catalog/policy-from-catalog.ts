@@ -81,6 +81,8 @@ function actionsOf(
       {
         ...leaf.meta,
         ...(leaf.answers === undefined ? {} : { answers: leaf.answers }),
+        ...(leaf.from === undefined ? {} : { from: leaf.from }),
+        ...(leaf.class === undefined ? {} : { class: leaf.class }),
       },
     ]);
   return entries.length === 0 ? undefined : Object.fromEntries(entries);

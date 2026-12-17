@@ -136,6 +136,8 @@ function toRecord(list: ActionList | undefined): Record<string, ActionMeta> {
 
 function mergeMeta(base: ActionMeta, extra: ActionMeta): ActionMeta {
   return compact<ActionMeta>({
+    ...base,
+    ...extra,
     title: extra.title ?? base.title,
     description: extra.description ?? base.description,
     tags: extra.tags ?? base.tags,

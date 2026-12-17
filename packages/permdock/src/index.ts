@@ -434,6 +434,8 @@ export {
 } from "./core/permission-registry.ts";
 export { formerKeys, resource } from "./core/permission-leaf.ts";
 export { crud, readable, writable } from "./core/presets.ts";
+export { ofClass, transitions } from "./core/transitions.ts";
+export type { TransitionDefinition } from "./core/transitions.ts";
 export type { MetaValue } from "./core/permissions.ts";
 export type {
   ActionMeta,

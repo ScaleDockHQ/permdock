@@ -78,6 +78,16 @@ export type ActionMeta = {
    */
   readonly answers?: readonly string[];
   /**
+   * States a transition action may run from. Stored on the leaf and published
+   * in the catalog; PermDock does not evaluate it.
+   */
+  readonly from?: readonly string[];
+  /**
+   * Action class name (for example `"post"` or `"void"`), selected by
+   * `ofClass(tree, name)` and matched by policy `approvalPolicies`.
+   */
+  readonly class?: string;
+  /**
    * Set by a generator (`permdock openapi import`) to the operation an action
    * was inferred from.
    */
