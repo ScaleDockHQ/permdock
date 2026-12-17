@@ -17,6 +17,7 @@ import type {
 } from "./policy-types.ts";
 
 import { normalizeWhere } from "../conditions/index.ts";
+import { isSubjectRef } from "../conditions/refs.ts";
 import { assertAppData, assertMetaValue, parseAppData } from "./app-data.ts";
 import { normalizeApproval } from "./approval-normalize.ts";
 import { compact, isReadonlyArray, sole } from "./compact.ts";
@@ -293,16 +294,17 @@ function capGrants(
   cap: NonNullable<GrantOptions["cap"]>,
 ): Omit<Grant, "role" | "scope">[] {
   const key = permission.key;
+  const maxIsNumber = typeof cap?.max === "number" && Number.isFinite(cap.max);
+  const maxIsRef = isSubjectRef(cap?.max);
   if (
     cap === null ||
     typeof cap !== "object" ||
     typeof cap.field !== "string" ||
     cap.field === "" ||
-    typeof cap.max !== "number" ||
-    !Number.isFinite(cap.max)
+    (!maxIsNumber && !maxIsRef)
   ) {
     throw new TypeError(
-      `PermDock: cap on '${key}' needs a field name and a finite number max`,
+      `PermDock: cap on '${key}' needs a field name and a finite number or tenant.settings ref max`,
     );
   }
   if (READ_ACTIONS.has(permission.action)) {
@@ -318,9 +320,10 @@ function capGrants(
   const base =
     inputCheck === undefined ? undefined : normalizeWhere(inputCheck);
   const { cap: _cap, ...rest } = options;
+  const lteCond: Condition = { op: "lte", field: cap.field, value: cap.max };
   const within = makeGrant(permission, "allow", {
     ...rest,
-    check: andCheck(base, { op: "lte", field: cap.field, value: cap.max }),
+    check: andCheck(base, lteCond),
   });
   if (cap.above === undefined) {
     return [within];
@@ -330,10 +333,15 @@ function capGrants(
       `PermDock: cap on '${key}' sets the approval above the limit with 'above'; drop 'approval'`,
     );
   }
+  // When max is a ref (e.g. tenant.settings.<key>), an unset setting makes `lte`
+  // false so `not(lte)` is true and takes the approval branch.
+  const aboveCond: Condition = maxIsRef
+    ? { op: "not", condition: lteCond }
+    : { op: "gt", field: cap.field, value: cap.max };
   const above = makeGrant(permission, "allow", {
     ...rest,
     approval: cap.above,
-    check: andCheck(base, { op: "gt", field: cap.field, value: cap.max }),
+    check: andCheck(base, aboveCond),
   });
   return [within, above];
 }

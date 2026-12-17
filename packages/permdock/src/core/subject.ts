@@ -344,6 +344,11 @@ export type Subject<TPrincipal extends Principal = Principal> = {
    * Never read from claims.
    */
   readonly liveSession?: true;
+  /**
+   * Per-tenant settings loaded by `tenantSettings` (or `settings`) for
+   * `tenant.settings.<key>` condition references such as `cap.max`.
+   */
+  readonly tenantSettings?: Readonly<Record<string, unknown>>;
 };
 
 export function isPrincipal(value: unknown): value is Principal {

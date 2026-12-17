@@ -71,6 +71,11 @@ function createRef(path: string): SubjectRef {
 export const principal: SubjectRef = createRef("principal");
 export const context: SubjectRef = createRef("context");
 
+export type TenantRef = SubjectRef & { readonly settings: SubjectRef };
+
+// SAFETY: createRef returns a Proxy whose `.settings.<key>` produces `{ ref: "tenant.settings.<key>" }`.
+export const tenant: TenantRef = createRef("tenant") as TenantRef;
+
 /**
  * `principal.claims.<path>` for a dot path such as `team_ids` or
  * `attrs.region`, typed `SubjectRef` under `noUncheckedIndexedAccess` and
@@ -98,7 +103,9 @@ export function isSubjectRef(value: unknown): value is ConditionRef {
     ref === "principal" ||
     ref.startsWith("principal.") ||
     ref === "context" ||
-    ref.startsWith("context.")
+    ref.startsWith("context.") ||
+    ref === "tenant" ||
+    ref.startsWith("tenant.")
   );
 }
 
@@ -125,6 +132,13 @@ export function resolveConditionRef(
       return resolved.context;
     }
     return readPath(resolved.context, path);
+  }
+  if (ref.startsWith("tenant.settings.")) {
+    const path = ref.slice("tenant.settings.".length);
+    if (resolved.tenantSettings === undefined) {
+      return undefined;
+    }
+    return readPath(resolved.tenantSettings, path);
   }
   return undefined;
 }

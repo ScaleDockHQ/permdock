@@ -1,4 +1,10 @@
-export { claim, clock, context, principal } from "./conditions/index.ts";
+export {
+  claim,
+  clock,
+  context,
+  principal,
+  tenant,
+} from "./conditions/index.ts";
 export { opaque } from "./conditions/opaque.ts";
 export { sqlFunction } from "./conditions/sql-function.ts";
 export type {
@@ -342,6 +348,8 @@ export { parseLocalSnapshotManifest } from "./core/parse-local-manifest.ts";
 export {
   getPermDock,
   getPermDockSync,
+  memoryTenantSettingsSource,
+  type TenantSettingsValueSource,
   parseSnapshot,
 } from "./core/permdock.ts";
 export { wrapPermDock } from "./core/wrap.ts";

@@ -39,7 +39,7 @@ import {
   contextRefs,
   sqlFunctionNames,
 } from "./conditions.ts";
-import { assignGrantKeys } from "./grant-keys.ts";
+import { approvalRequestExistsSql, assignGrantKeys } from "./grant-keys.ts";
 import { breakGlassHolder, breakGlassKey, collectGrants } from "./grants.ts";
 import { quoteLiteral } from "./quote.ts";
 import { rootName } from "./shared.ts";
@@ -397,7 +397,7 @@ function prepare(
     );
   }
   const isApproval = requiresApproval(grant.approval);
-  if (isApproval) {
+  if (isApproval && sql.approvalGrants === undefined) {
     warnings.push(`skipped approval grant ${label}/${grant.permission.key}`);
     if (!rowActions) {
       return undefined;
@@ -767,7 +767,7 @@ export function compileGrants(
     const command = actionOnly ? "select" : entry.command;
     const lookup = actionOnly && grant.permission.action === LOOKUP_ACTION;
     const target =
-      entry.approval === true
+      entry.approval === true && ctx.approvalGrants === undefined
         ? approvalBranches
         : lookup
           ? lookupBranches
@@ -918,11 +918,20 @@ export function compileGrants(
           .join(" and "),
       );
     }
+    const idCol = policy.resources.get(grant.permission.resource)?.id ?? "id";
+    const approvedRow =
+      entry.approval === true
+        ? approvalRequestExistsSql(rowCtx, grant.permission.key, idCol)
+        : undefined;
     const using = andSql(
       compileOptional(entry.using, rowCtx),
       entry.purpose === undefined ? undefined : purposeSql(entry.purpose),
+      command === "insert" ? undefined : approvedRow,
     );
-    const check = compileOptional(entry.check, rowCtx);
+    const check = andSql(
+      compileOptional(entry.check, rowCtx),
+      command === "insert" || command === "update" ? approvedRow : undefined,
+    );
     const fields = grant.fields === undefined ? {} : { fields: grant.fields };
     const branchKey = [
       table,

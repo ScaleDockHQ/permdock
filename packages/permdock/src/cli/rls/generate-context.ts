@@ -737,6 +737,23 @@ export function buildContext(
     tenantClaim: rls?.tenantClaim ?? supabaseTenantClaim,
     ...roleMemberScopesOf(rls?.migrate),
     ...(rls?.roleValues === undefined ? {} : { roleValues: rls.roleValues }),
+    ...(rls?.settings === undefined
+      ? {}
+      : {
+          settings: {
+            table: rls.settings.table,
+            tenant: rls.settings.tenant ?? "tenant_id",
+            key: rls.settings.key ?? "key",
+            value: rls.settings.value ?? "value",
+          },
+        }),
+    ...(typeof rls?.approvals === "object" && rls.approvals.grants === true
+      ? {
+          approvalGrants: {
+            table: rls.approvals.table ?? `${schema}.approval_requests`,
+          },
+        }
+      : {}),
     ...(rls?.tenants === "all" ? { tenants: "all" as const } : {}),
     gucPrefix: input.gucPrefix ?? rls?.gucPrefix ?? "app",
     ...(rls?.actions === undefined ? {} : { actions: rls.actions }),

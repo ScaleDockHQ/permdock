@@ -10,6 +10,7 @@ type InstanceKey =
   | "sink"
   | "limits"
   | "principals"
+  | "tenantSettings"
   | "instances";
 
 /**
@@ -29,6 +30,7 @@ const INSTANCE_KEYS: Readonly<Record<InstanceKey, true>> = {
   sink: true,
   limits: true,
   principals: true,
+  tenantSettings: true,
   instances: true,
 };
 

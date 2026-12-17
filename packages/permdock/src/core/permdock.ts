@@ -763,6 +763,11 @@ export type PermDockOptions = {
    */
   readonly settings?: SettingsSource;
   /**
+   * Per-tenant setting values read by `tenant.settings.<key>` condition
+   * references (such as `cap.max`). Falls back to `settings` when omitted.
+   */
+  readonly tenantSettings?: TenantSettingsValueSource;
+  /**
    * Request values an adapter's `context` hook derived on the server, merged
    * into `subject.context`; keys from `policy.context` win on a clash.
    */
@@ -774,6 +779,52 @@ export type PermDockOptions = {
    */
   readonly instances?: InstanceCache;
 };
+
+/**
+ * Per-tenant setting values read by `tenant.settings.<key>` condition
+ * references (such as `cap.max`).
+ */
+export type TenantSettingsValueSource = {
+  readonly name?: string;
+  readonly settingsFor: (
+    tenant: string,
+  ) =>
+    | Readonly<Record<string, unknown>>
+    | undefined
+    | Promise<Readonly<Record<string, unknown>> | undefined>;
+};
+
+export function memoryTenantSettingsSource(
+  byTenant: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
+): TenantSettingsValueSource {
+  return Object.freeze({
+    name: "memory",
+    settingsFor(tenant: string): Readonly<Record<string, unknown>> | undefined {
+      return Object.hasOwn(byTenant, tenant) ? byTenant[tenant] : undefined;
+    },
+  });
+}
+
+function loadTenantSettingsValues(
+  source: TenantSettingsValueSource | SettingsSource | undefined,
+  tenantId: string | undefined,
+):
+  | Readonly<Record<string, unknown>>
+  | undefined
+  | Promise<Readonly<Record<string, unknown>> | undefined> {
+  if (source === undefined || tenantId === undefined) {
+    return undefined;
+  }
+  try {
+    // SAFETY: both TenantSettingsValueSource and SettingsSource return a plain record or undefined.
+    return source.settingsFor(tenantId) as
+      | Readonly<Record<string, unknown>>
+      | undefined
+      | Promise<Readonly<Record<string, unknown>> | undefined>;
+  } catch {
+    return undefined;
+  }
+}
 
 function instantiate(
   codePolicy: Policy,
@@ -801,6 +852,11 @@ function instantiate(
   const assignable = assignableNamesFor(roleSource, roleOwners, auth);
   const approvals = options.approvalPolicies?.load(policy, tenants, auth);
   const tenantAuth = loadTenantAuthentication(options.settings, tenants, auth);
+  const activeTenant = subject.principal?.tenant ?? tenants[0];
+  const tenantSettingValues = loadTenantSettingsValues(
+    options.tenantSettings ?? options.settings,
+    activeTenant,
+  );
   const checked = (
     loaded: readonly CustomRole[] | Promise<readonly CustomRole[]>,
   ): readonly CustomRole[] | Promise<readonly CustomRole[]> =>
@@ -814,6 +870,7 @@ function instantiate(
     names: ReadonlyMap<string, readonly string[]> | undefined,
     approvalPolicies: LoadedApprovalPolicies | undefined,
     tenantAuthentication: TenantAuthenticationRules | undefined,
+    loadedSettings: Readonly<Record<string, unknown>> | undefined,
   ): PermDock => {
     const customLookup = indexCustomRoles(policy, roles);
     for (const entry of customLookup.unknownLevels) {
@@ -830,9 +887,13 @@ function instantiate(
         cause: `unknown-qualifier: ${entry.role} grants ${entry.permission} for '${entry.qualifier}', which is not a known qualifier`,
       });
     }
+    const resolvedSubject: Subject =
+      loadedSettings === undefined
+        ? subject
+        : { ...subject, tenantSettings: loadedSettings };
     return buildInstance(
       policy,
-      subject,
+      resolvedSubject,
       compact<InstanceEnv>({
         customRoles: roles,
         customLookup,
@@ -871,6 +932,7 @@ function instantiate(
               relations: options.relations,
               approvalPolicies: options.approvalPolicies,
               settings: options.settings,
+              tenantSettings: options.tenantSettings,
             }),
           ),
       }),
@@ -880,24 +942,26 @@ function instantiate(
     isThenable(customRoles) ||
     isThenable(assignable) ||
     isThenable(approvals) ||
-    isThenable(tenantAuth)
+    isThenable(tenantAuth) ||
+    isThenable(tenantSettingValues)
   ) {
     return Promise.all([
       checked(customRoles),
       assignable,
       approvals,
       tenantAuth,
-    ]).then(([roles, names, loaded, rules]) =>
-      build(roles, names, loaded, rules),
+      tenantSettingValues,
+    ]).then(([roles, names, loaded, rules, loadedSettings]) =>
+      build(roles, names, loaded, rules, loadedSettings),
     );
   }
   const roles = checked(customRoles);
   if (isThenable(roles)) {
     return roles.then((loaded) =>
-      build(loaded, assignable, approvals, tenantAuth),
+      build(loaded, assignable, approvals, tenantAuth, tenantSettingValues),
     );
   }
-  return build(roles, assignable, approvals, tenantAuth);
+  return build(roles, assignable, approvals, tenantAuth, tenantSettingValues);
 }
 
 function create<

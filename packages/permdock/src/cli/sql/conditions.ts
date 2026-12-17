@@ -261,6 +261,21 @@ function compileRef(ref: string, ctx: RlsSqlContext, field?: string): string {
       `PermDock CLI: '${ref}' is request context, which is not in the token; RLS cannot read it (permdock doctor PD027)`,
     );
   }
+  if (ref.startsWith("tenant.settings.")) {
+    if (ctx.settings === undefined) {
+      throw configError(
+        `PermDock CLI: '${ref}' reads a tenant setting; configure rls.settings so RLS can read it`,
+      );
+    }
+    const settingKey = ref.slice("tenant.settings.".length);
+    const {
+      table,
+      tenant: tenantCol,
+      key: keyCol,
+      value: valCol,
+    } = ctx.settings;
+    return `(select (${quoteIdent(valCol)})::numeric from ${quoteTable(table)} where ${quoteIdent(tenantCol)} = ${tenantClaimSql(ctx)} and ${quoteIdent(keyCol)} = ${quoteLiteral(settingKey)} limit 1)`;
+  }
   throw configError(`PermDock CLI: non-portable subject ref '${ref}'`);
 }
 

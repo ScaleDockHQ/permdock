@@ -1,3 +1,4 @@
+import type { ConditionRef } from "../conditions/ast.ts";
 import type { WhereShorthand, Condition } from "../conditions/index.ts";
 import type { AppData, MetaValue, AppDataSchema } from "./app-data.ts";
 import type {
@@ -370,8 +371,11 @@ export type AdvisorSpec = {
 export type GrantCap<T = Record<string, unknown>> = {
   /** The row field the limit reads, such as `discountPercent`. */
   readonly field: unknown extends T ? string : keyof T & string;
-  /** The largest value the grant lets through; a finite number. */
-  readonly max: number;
+  /**
+   * The largest value the grant lets through: a finite number or a
+   * `tenant.settings.<key>` reference (an unset setting takes `above`).
+   */
+  readonly max: number | ConditionRef;
   /**
    * What a write above `max` needs. Absent: nothing, the write is not granted
    * by this grant.

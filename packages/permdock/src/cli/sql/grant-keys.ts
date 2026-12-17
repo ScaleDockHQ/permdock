@@ -1,9 +1,29 @@
 import type { Condition } from "../../conditions/ast.ts";
 import type { SqlCommand } from "../../core/sql.ts";
+import type { RlsSqlContext } from "./context.ts";
 import type { RlsGrant } from "./grants.ts";
 
 import { configError } from "../core/errors.ts";
 import { approvalGrantKey } from "./grants.ts";
+import { quoteIdent, quoteLiteral, quoteQualified } from "./quote.ts";
+import { subjectIdSql } from "./subject.ts";
+
+/**
+ * SQL predicate for `rls.approvals.grants: true`: an approved, unconsumed
+ * request exists in the approval store for the caller, permission, and row.
+ */
+export function approvalRequestExistsSql(
+  ctx: RlsSqlContext,
+  permissionKey: string,
+  idColumn: string,
+): string | undefined {
+  if (ctx.approvalGrants === undefined) {
+    return undefined;
+  }
+  const table = quoteQualified(ctx.approvalGrants.table);
+  const idRef = quoteIdent(idColumn);
+  return `exists (select 1 from ${table} a where a.status = 'approved' and a.consumed_at is null and a.principal_id = ${subjectIdSql(ctx)} and a.body ->> 'permission' = ${quoteLiteral(permissionKey)} and (a.body ->> 'resourceId' is null or a.body ->> 'resourceId' = (${idRef})::text))`;
+}
 
 export type PreparedGrant = {
   readonly item: RlsGrant;
