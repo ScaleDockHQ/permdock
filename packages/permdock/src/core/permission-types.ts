@@ -78,6 +78,22 @@ export type ActionMeta = {
    */
   readonly answers?: readonly string[];
   /**
+   * States a transition action may run from. Stored on the leaf and published
+   * in the catalog; PermDock does not evaluate it.
+   */
+  readonly from?: readonly string[];
+  /**
+   * Action class name (for example `"post"` or `"void"`), selected by
+   * `ofClass(tree, name)` and matched by policy `approvalPolicies`.
+   */
+  readonly class?: string;
+  /**
+   * Field class names (from `resource({ fieldClasses })`) that holding this
+   * action reveals in `pick`, `can(..., { field })`, `<table>_visible` and
+   * `<table>_mask`.
+   */
+  readonly reveals?: readonly string[];
+  /**
    * Set by a generator (`permdock openapi import`) to the operation an action
    * was inferred from.
    */
@@ -151,21 +167,29 @@ export type EdgeGroup =
   | { readonly relation: string; readonly subject?: string };
 
 /**
- * Edge rows that name a group instead of a principal: `column` holds the
- * resource name, `subject` the group's id, and the row holds for whoever holds
- * `resources[<name>]` on that group. A null `column` (or `direct`) names a
- * principal; any other value matches nothing. A group with its own `subject`
- * column reads the group's id from it; without `column`, a row names that group
- * when the column is not null, and a principal when the edge's `subject` is not
- * null.
+ * Edge rows whose holder is every live member of a scope instance (for example
+ * `{ scope: "customer", subject: "customer_id" }`).
  */
-export type EdgeGroups = {
-  /** Required unless every group names its own `subject` column. */
-  readonly column?: string;
-  readonly resources: Readonly<Record<string, EdgeGroup>>;
-  /** The `column` value of a row naming a principal, besides `null`. */
-  readonly direct?: string;
+export type EdgeScopeGroup = {
+  readonly scope: string;
+  readonly subject: string;
 };
+
+/**
+ * Edge rows that name a group instead of a principal: either a scope instance
+ * (`{ scope, subject }`), or resource groups where `column` holds the resource
+ * name, `subject` the group's id, and the row holds for whoever holds
+ * `resources[<name>]` on that group.
+ */
+export type EdgeGroups =
+  | EdgeScopeGroup
+  | {
+      /** Required unless every group names its own `subject` column. */
+      readonly column?: string;
+      readonly resources: Readonly<Record<string, EdgeGroup>>;
+      /** The `column` value of a row naming a principal, besides `null`. */
+      readonly direct?: string;
+    };
 
 /** One group resource of an edge, normalised. */
 export type EdgeGroupEntry = {
@@ -191,8 +215,11 @@ export type EdgeRelation = RelationIncludes & {
   readonly edge: string;
   /** Default `<resource>_id`. */
   readonly object?: string;
-  /** Default `user_id`. */
-  readonly subject?: string;
+  /**
+   * Default `user_id`; pass `false` when the edge table has no principal
+   * column.
+   */
+  readonly subject?: string | false;
   /** A timestamp column; an edge whose value is still ahead does not match. */
   readonly startsAt?: string;
   /** A timestamp column; an edge whose value has passed does not match. */
@@ -307,6 +334,17 @@ export type ResourceOptions<
    */
   readonly meta?: ResourceMeta;
   /**
+   * Named field classes (for example `{ cost: ["purchasePrice", "bookValue"]
+   * }`). A classed field is hidden unless the caller holds a leaf on the
+   * resource whose `meta.reveals` names that class.
+   */
+  readonly fieldClasses?: Readonly<Record<string, readonly string[]>>;
+  /**
+   * Explicit allowlist of fields exposed to anonymous callers through the
+   * generated `<table>_public` view.
+   */
+  readonly publicFields?: readonly string[];
+  /**
    * `{ reads: 'logged', purposes }`: every read of a row is logged with its
    * purpose of use. RLS writes no `select` policy for the resource and reads it
    * through `permdock_read_<resource>`, which logs one row per record; a
@@ -371,6 +409,10 @@ export type ResourceNode<T = unknown> = {
   readonly orderedLevels?: true;
   /** Set when the resource declares a `qualifier`. */
   readonly qualifier?: ResourceQualifier;
+  /** Set when the resource declares `fieldClasses`. */
+  readonly fieldClasses?: Readonly<Record<string, readonly string[]>>;
+  /** Set when the resource declares `publicFields`. */
+  readonly publicFields?: readonly string[];
   /** The resource's `meta`, when it declares one. */
   readonly meta?: ResourceMeta;
   /** Set when the resource declares `audit`. */

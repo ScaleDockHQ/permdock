@@ -29,6 +29,7 @@ import {
   assertApprovalRelations,
   assertApprovalVersions,
 } from "./approval-normalize.ts";
+import { loadCodeApprovalPolicies } from "./approval-policies.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import { compact } from "./compact.ts";
 import { byCodePoint } from "./compare.ts";
@@ -343,6 +344,24 @@ export function definePolicy<
   assertRequires(grants, tree);
   assertClockFields(grants, resources);
   assertInheritGrants(grants, resources, tree);
+  const codeApprovalPolicies = loadCodeApprovalPolicies(
+    { permissions: tree, resources },
+    options.approvalPolicies,
+  );
+  const declaredPolicyNames = new Set(
+    (codeApprovalPolicies ?? [])
+      .map((entry) => entry.name)
+      .filter((name): name is string => name !== undefined),
+  );
+  for (const grant of grants) {
+    for (const name of grant.exempt ?? []) {
+      if (!declaredPolicyNames.has(name)) {
+        throw new Error(
+          `PermDock: grant '${grant.permission.key}' exempts unknown approval policy '${name}'`,
+        );
+      }
+    }
+  }
   const delegations = (options.delegations ?? []).map((item, index) =>
     normalizeDelegation(item, index, tree),
   );
@@ -426,6 +445,9 @@ export function definePolicy<
     oauthScopes: oauthScopes.length === 0 ? undefined : oauthScopes,
     selfData: selfData.length === 0 ? undefined : selfData,
     memberVia,
+    ...(codeApprovalPolicies === undefined
+      ? {}
+      : { approvalPolicies: codeApprovalPolicies }),
     index: indexPolicy(roles, grants, vocabulary),
   }) as Policy<TUser, TPrincipal, VocabularyFromInput<Input>, S>;
 }

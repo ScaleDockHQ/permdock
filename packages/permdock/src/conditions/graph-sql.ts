@@ -10,6 +10,7 @@ import {
   isFieldRelation,
   isPrincipalRelation,
   isSelfParented,
+  isScopeEdgeGroups,
   restrictedFor,
 } from "../core/resource-relations.ts";
 
@@ -54,6 +55,11 @@ export type GraphSqlOptions = RelationsMapping & {
    * query (RLS calls its helper).
    */
   readonly holders?: (resource: string, relation: string) => GraphSql;
+  /**
+   * Ids of `scope` the subject holds a live membership in (RLS calls `select
+   * <schema>.member_<scope>_ids()`).
+   */
+  readonly scopeMembers?: (scope: string) => GraphSql;
   /**
    * Ids of `resource` whose `relation` window covered `instant`, a row column,
    * in place of the inline query (RLS calls its `_at` helper).
@@ -223,45 +229,79 @@ function edgeHolderFilter(
   spec: EdgeRelation,
   alias: string,
 ): GraphSql {
-  const holder = col(alias, spec.subject ?? "user_id");
   const groups = spec.groups;
   if (groups === undefined) {
+    const holder = col(
+      alias,
+      typeof spec.subject === "string" ? spec.subject : "user_id",
+    );
     return [text(`${holder} = `), { subject: true }];
+  }
+  if (isScopeEdgeGroups(groups)) {
+    const scopeQuery = build.options.scopeMembers?.(groups.scope) ?? [
+      text(`select member_${groups.scope}_ids()`),
+    ];
+    const scopeArm: GraphSqlPart[] = [
+      text(`(${col(alias, groups.subject)} in (`),
+      ...scopeQuery,
+      text("))"),
+    ];
+    if (spec.subject === false) {
+      return scopeArm;
+    }
+    const holder = col(alias, spec.subject ?? "user_id");
+    return [
+      text(`((${holder} = `),
+      { subject: true },
+      text(") or "),
+      ...scopeArm,
+      text(")"),
+    ];
   }
   const kind =
     groups.column === undefined ? undefined : col(alias, groups.column);
-  const direct: GraphSqlPart[] =
-    kind === undefined
-      ? [text(`(${holder} = `), { subject: true }, text(")")]
-      : [
-          text("(("),
-          ...(groups.direct === undefined
-            ? [text(`${kind} is null`)]
-            : [
-                text(`${kind} is null or ${kind} = `),
-                { value: groups.direct },
-              ]),
-          text(`) and ${holder} = `),
-          { subject: true },
-          text(")"),
-        ];
-  const parts: GraphSqlPart[] = [text("("), ...direct];
+  const arms: GraphSql[] = [];
+  if (spec.subject !== false) {
+    const holder = col(alias, spec.subject ?? "user_id");
+    arms.push(
+      kind === undefined
+        ? [text(`(${holder} = `), { subject: true }, text(")")]
+        : [
+            text("(("),
+            ...(groups.direct === undefined
+              ? [text(`${kind} is null`)]
+              : [
+                  text(`${kind} is null or ${kind} = `),
+                  { value: groups.direct },
+                ]),
+            text(`) and ${holder} = `),
+            { subject: true },
+            text(")"),
+          ],
+    );
+  }
   for (const group of groupEntries(spec)) {
     if (group.resource === node.name) {
       continue;
     }
     const id = `${asId(build, group.resource, col(alias, group.subject))} in (`;
-    parts.push(
+    arms.push([
       ...(kind === undefined
-        ? [text(` or (${id}`)]
-        : [
-            text(` or (${kind} = `),
-            { value: group.resource },
-            text(` and ${id}`),
-          ]),
+        ? [text(`(${id}`)]
+        : [text(`(${kind} = `), { value: group.resource }, text(` and ${id}`)]),
       ...groupHolders(build, group.resource, group.relation),
       text("))"),
-    );
+    ]);
+  }
+  if (arms.length === 0) {
+    return [text("false")];
+  }
+  const parts: GraphSqlPart[] = [text("(")];
+  for (const [index, arm] of arms.entries()) {
+    if (index > 0) {
+      parts.push(text(" or "));
+    }
+    parts.push(...arm);
   }
   parts.push(text(")"));
   return parts;
@@ -277,7 +317,10 @@ function selfGroupWhere(
   subject: string,
   alias: string,
 ): GraphSql {
-  const column = spec.groups?.column;
+  const column =
+    spec.groups !== undefined && !isScopeEdgeGroups(spec.groups)
+      ? spec.groups.column
+      : undefined;
   return column === undefined
     ? [text(`${subject} is not null`)]
     : [text(`${col(alias, column)} = `), { value: node.name }];

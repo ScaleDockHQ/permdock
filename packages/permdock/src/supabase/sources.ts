@@ -26,6 +26,13 @@ import { columnManifest, roleColumn, roleManifest } from "./roles.ts";
 
 export type { SqlQuery } from "../core/sql.ts";
 
+export type MembershipPlansOption = {
+  readonly table: string;
+  readonly tenant: string;
+  readonly plan: string;
+  readonly expiresAt?: string;
+};
+
 type Common = {
   readonly table: string;
   /**
@@ -38,6 +45,11 @@ type Common = {
    * `rls.suspension`.
    */
   readonly suspension?: SupabaseSuspension;
+  /**
+   * Per-tenant plans table (same shape as `rls.plans`); populates
+   * `Membership.plans` on root-scope memberships in process.
+   */
+  readonly plans?: MembershipPlansOption;
 };
 
 export type MembershipTableOptions = Common & {
@@ -437,9 +449,73 @@ function membershipOf(row: Record<string, unknown>): Membership | undefined {
   });
 }
 
+async function attachPlans(
+  memberships: Membership[],
+  plans: MembershipPlansOption | undefined,
+  run: (
+    text: string,
+    values: readonly unknown[],
+  ) => Promise<readonly Record<string, unknown>[]>,
+): Promise<Membership[]> {
+  if (plans === undefined || memberships.length === 0) {
+    return memberships;
+  }
+  const tenantIds = [
+    ...new Set(
+      memberships.flatMap((membership) =>
+        "scope" in membership && membership.within === undefined
+          ? [membership.id]
+          : [],
+      ),
+    ),
+  ];
+  if (tenantIds.length === 0) {
+    return memberships;
+  }
+  const table = quoteQualifiedTable(qualifySqlTable(plans.table));
+  const tenantCol = quoteSqlIdent(plans.tenant);
+  const planCol = quoteSqlIdent(plans.plan);
+  const expiry =
+    plans.expiresAt === undefined
+      ? ""
+      : ` and (${quoteSqlIdent(plans.expiresAt)} is null or ${quoteSqlIdent(plans.expiresAt)} > now())`;
+  const rows = await run(
+    `select ${tenantCol}::text as tenant_id, ${planCol}::text as plan from ${table} where ${tenantCol}::text = any($1::text[])${expiry}`,
+    [tenantIds],
+  );
+  const byTenant = new Map<string, string[]>();
+  for (const row of rows) {
+    const tid = row["tenant_id"];
+    const plan = row["plan"];
+    if (typeof tid === "string" && typeof plan === "string" && plan !== "") {
+      const list = byTenant.get(tid) ?? [];
+      if (!list.includes(plan)) {
+        list.push(plan);
+      }
+      byTenant.set(tid, list);
+    }
+  }
+  return memberships.map((membership) => {
+    if (
+      !("scope" in membership) ||
+      membership.within !== undefined ||
+      membership.id === undefined
+    ) {
+      return membership;
+    }
+    const found = byTenant.get(membership.id);
+    if (found === undefined || found.length === 0) {
+      return membership;
+    }
+    const merged = [...new Set([...(membership.plans ?? []), ...found])];
+    return { ...membership, plans: merged };
+  });
+}
+
 function sourceOf(
   sql: MembershipSql,
   query: SqlQuery | undefined,
+  plans?: MembershipPlansOption,
 ): SqlMembershipSource {
   const run = async (
     text: string,
@@ -456,10 +532,11 @@ function sourceOf(
     sql,
     async membershipsFor(principal): Promise<Membership[]> {
       const rows = await run(sql.select("$1"), [principal.id]);
-      return rows.flatMap((row) => {
+      const parsed = rows.flatMap((row) => {
         const membership = membershipOf(row);
         return membership === undefined ? [] : [membership];
       });
+      return attachPlans(parsed, plans, run);
     },
     async list(scope): Promise<MemberEntry[]> {
       const rows = await run(sql.list(), [scope.scope, scope.id]);
@@ -609,7 +686,7 @@ function tableSource(
     guard,
   });
   return {
-    ...sourceOf({ ...sqlOf(shape), stream }, options.query),
+    ...sourceOf({ ...sqlOf(shape), stream }, options.query, options.plans),
     guarded: (next) => tableSource(options, next),
   };
 }
@@ -813,6 +890,7 @@ function junctionSource(
         ),
     },
     options.query,
+    options.plans,
   );
   return { ...source, guarded: (next) => junctionSource(options, next) };
 }

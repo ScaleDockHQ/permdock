@@ -10,7 +10,7 @@ import type {
   Policy,
 } from "./policy-types.ts";
 import type { Scope } from "./scopes.ts";
-import type { Subject } from "./subject.ts";
+import type { PrincipalKind, Subject } from "./subject.ts";
 
 import { evaluateCondition } from "../conditions/condition-evaluate.ts";
 import { normalizeWhere } from "../conditions/normalize.ts";
@@ -20,10 +20,10 @@ import {
 } from "./approval-normalize.ts";
 import { compact, isRecord } from "./compact.ts";
 import { authenticated } from "./grantee.ts";
-import { isPortableCondition } from "./hosted.ts";
 import { isOperationRisk } from "./operation-risks.ts";
 import { isOperationEffect } from "./operations.ts";
 import { findPermission } from "./permission-registry.ts";
+import { isPortableCondition } from "./portable-condition.ts";
 import { isThenable } from "./thenable.ts";
 import { durationOf } from "./time.ts";
 
@@ -33,10 +33,22 @@ import { durationOf } from "./time.ts";
  */
 export type ApprovalPolicy = {
   /**
+   * Optional stable name for this entry. Reported in `Trace.approvalPolicies`
+   * and `explain()`, and referenced by grant `exempt: [<name>]` for policies
+   * declared in `definePolicy`.
+   */
+  readonly name?: string;
+  /**
    * The permission key; a former key from `renamed` resolves. Absent: every
-   * permission, which needs `risk`, `effects` or `tags`.
+   * permission, which needs `risk`, `effects`, `tags`, `classes`, or
+   * `principals`.
    */
   readonly permission?: string;
+  /**
+   * Matches a permission whose `meta.class` is one of these; works even when
+   * the call names no operation.
+   */
+  readonly classes?: readonly string[];
   /**
    * Matches an operation call whose `meta.risk` is one of these; a call that
    * names no operation never matches.
@@ -55,10 +67,16 @@ export type ApprovalPolicy = {
   /** Absent: every tenant. */
   readonly tenant?: string;
   /**
-   * Actor kinds it applies to (`['agent']`); absent: every call. A call without
-   * an actor never matches a list.
+   * Actor kinds it applies to (`['agent']`); absent: every call (unless
+   * `principals` is set). A call without an actor never matches a list.
    */
   readonly actors?: readonly string[];
+  /**
+   * Principal kinds it applies to (`['service']`); matches `subject.kind`.
+   * Combined with `actors` by disjunction so one policy can cover both agent
+   * actors and API-key service principals.
+   */
+  readonly principals?: readonly PrincipalKind[];
   /**
    * `true` matches only a call decided with `untrusted: true`: an agent run
    * that has read content from outside the application. Absent: every call.
@@ -120,21 +138,32 @@ export function memoryApprovalPolicySource(
 
 /** An entry checked against the policy and ready to match. */
 export type LoadedApprovalPolicy = {
+  readonly name?: string;
   readonly permission?: string;
+  readonly classes?: ReadonlySet<string>;
   readonly risk?: ReadonlySet<OperationRisk>;
   readonly effects?: ReadonlySet<OperationEffect>;
   readonly tags?: ReadonlySet<string>;
   readonly tenant?: string;
   readonly actors?: ReadonlySet<string>;
+  readonly principals?: ReadonlySet<PrincipalKind>;
   readonly untrusted?: true;
   readonly where?: Condition;
   readonly check?: Condition;
   readonly approval: NonNullable<Grant["approval"]>;
+  /** True only for entries declared in `definePolicy({ approvalPolicies })`. */
+  readonly fromCode?: true;
 };
 
 /** `"failed"`: the source threw or returned something that cannot be applied. */
 /** What `tightenApproval` reads besides the code's approval. */
 export type TightenInput = Parameters<typeof tightenApproval>[2];
+
+/** Result of tightening approval with the names of policies that matched. */
+export type TightenResult = {
+  readonly approval: Grant["approval"];
+  readonly matched: readonly string[];
+};
 
 /**
  * Approval policies loaded for an instance: the tightening the evaluator
@@ -147,6 +176,10 @@ export type LoadedApprovalPolicies =
         code: Grant["approval"],
         input: TightenInput,
       ) => Grant["approval"];
+      readonly tightenDetailed?: (
+        code: Grant["approval"],
+        input: TightenInput,
+      ) => TightenResult;
     }
   | "failed";
 
@@ -203,6 +236,19 @@ type Checked =
   | { readonly entry: LoadedApprovalPolicy }
   | { readonly problem: ApprovalPolicyProblem };
 
+const PRINCIPAL_KINDS: ReadonlySet<string> = new Set([
+  "user",
+  "service",
+  "workload",
+  "link",
+  "feed",
+  "contact",
+]);
+
+function isPrincipalKind(value: unknown): value is PrincipalKind {
+  return typeof value === "string" && PRINCIPAL_KINDS.has(value);
+}
+
 function isTag(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
@@ -220,16 +266,26 @@ function metaList<T>(
   return new Set(value);
 }
 
-/** An entry with no permission, matched on operation meta alone. */
+/**
+ * An entry with no permission, matched on classes, operation meta, or
+ * principals.
+ */
 function checkMetaOnly(
   raw: Readonly<Record<string, unknown>>,
+  name: string | undefined,
+  classes: ReadonlySet<string> | undefined,
   risk: ReadonlySet<OperationRisk> | undefined,
   effects: ReadonlySet<OperationEffect> | undefined,
   tags: ReadonlySet<string> | undefined,
+  principals: ReadonlySet<PrincipalKind> | undefined,
 ): Checked {
   const { tenant, actors, where, check, approval } = raw;
   if (
-    (risk === undefined && effects === undefined && tags === undefined) ||
+    (classes === undefined &&
+      risk === undefined &&
+      effects === undefined &&
+      tags === undefined &&
+      principals === undefined) ||
     where !== undefined ||
     (tenant !== undefined && typeof tenant !== "string") ||
     (actors !== undefined && !isStringList(actors)) ||
@@ -253,11 +309,14 @@ function checkMetaOnly(
   }
   return {
     entry: compact<LoadedApprovalPolicy>({
+      name,
+      classes,
       risk,
       effects,
       tags,
       tenant,
       actors: actors === undefined ? undefined : new Set(actors),
+      principals,
       untrusted: raw["untrusted"] === true ? true : undefined,
       check: check === undefined ? undefined : normalizeWhere(check),
       approval: normalized,
@@ -269,17 +328,30 @@ function checkOne(policy: Policy, raw: unknown): Checked {
   if (!isRecord(raw)) {
     return { problem: "invalid" };
   }
+  const rawName = raw["name"];
+  if (rawName !== undefined && !isTag(rawName)) {
+    return { problem: "invalid" };
+  }
+  const name = rawName;
+  const classes = metaList(raw["classes"], isTag);
   const risk = metaList(raw["risk"], isOperationRisk);
   const effects = metaList(raw["effects"], isOperationEffect);
   const tags = metaList(raw["tags"], isTag);
-  if (risk === "invalid" || effects === "invalid" || tags === "invalid") {
+  const principals = metaList(raw["principals"], isPrincipalKind);
+  if (
+    classes === "invalid" ||
+    risk === "invalid" ||
+    effects === "invalid" ||
+    tags === "invalid" ||
+    principals === "invalid"
+  ) {
     return { problem: "invalid" };
   }
   if (raw["untrusted"] !== undefined && raw["untrusted"] !== true) {
     return { problem: "invalid" };
   }
   if (raw["permission"] === undefined) {
-    return checkMetaOnly(raw, risk, effects, tags);
+    return checkMetaOnly(raw, name, classes, risk, effects, tags, principals);
   }
   if (typeof raw["permission"] !== "string") {
     return { problem: "invalid" };
@@ -327,12 +399,15 @@ function checkOne(policy: Policy, raw: unknown): Checked {
   }
   return {
     entry: compact<LoadedApprovalPolicy>({
+      name,
       permission: permission.key,
+      classes,
       risk,
       effects,
       tags,
       tenant,
       actors: actors === undefined ? undefined : new Set(actors),
+      principals,
       untrusted: raw["untrusted"] === true ? true : undefined,
       where: where === undefined ? undefined : normalizeWhere(where),
       check: check === undefined ? undefined : normalizeWhere(check),
@@ -393,7 +468,44 @@ function loadAll(policy: Policy, raw: unknown): LoadedApprovalPolicies {
   return Object.freeze({
     tighten: (code: Grant["approval"], input: TightenInput) =>
       tightenApproval(code, out, input),
+    tightenDetailed: (code: Grant["approval"], input: TightenInput) =>
+      tightenApprovalDetailed(code, out, input),
   });
+}
+
+/**
+ * Validates and loads code-defined `approvalPolicies` passed to `definePolicy`.
+ * Throws on any invalid entry or duplicate policy name.
+ */
+export function loadCodeApprovalPolicies(
+  policy: Pick<Policy, "permissions" | "resources">,
+  raw: readonly ApprovalPolicy[] | undefined,
+): readonly LoadedApprovalPolicy[] | undefined {
+  if (raw === undefined || raw.length === 0) {
+    return undefined;
+  }
+  const seenNames = new Set<string>();
+  const out: LoadedApprovalPolicy[] = [];
+  for (const [index, item] of raw.entries()) {
+    // SAFETY: checkOne reads only permissions and resources from policy.
+    const checked = checkOne(policy as Policy, item);
+    if ("problem" in checked) {
+      throw new Error(
+        `PermDock: approvalPolicies[${String(index)}] is invalid (${checked.problem})`,
+      );
+    }
+    const { entry } = checked;
+    if (entry.name !== undefined) {
+      if (seenNames.has(entry.name)) {
+        throw new Error(
+          `PermDock: approvalPolicies declares duplicate name '${entry.name}'`,
+        );
+      }
+      seenNames.add(entry.name);
+    }
+    out.push({ ...entry, fromCode: true });
+  }
+  return Object.freeze(out);
 }
 
 /**
@@ -430,21 +542,14 @@ function untrustedMatches(
   return entry.untrusted === undefined || untrusted === true;
 }
 
-function metaMatches(
+function operationMetaMatches(
   entry: LoadedApprovalPolicy,
   operation: OperationMeta | undefined,
 ): boolean {
-  const { tags } = entry;
-  if (
-    entry.risk === undefined &&
-    entry.effects === undefined &&
-    tags === undefined
-  ) {
-    return true;
-  }
   if (operation === undefined) {
     return false;
   }
+  const { tags } = entry;
   if (
     tags !== undefined &&
     !(operation.tags ?? []).some((tag) => tags.has(tag))
@@ -464,6 +569,44 @@ function metaMatches(
   );
 }
 
+function metaMatches(
+  entry: LoadedApprovalPolicy,
+  operation: OperationMeta | undefined,
+  permissionClass: string | undefined,
+): boolean {
+  const hasOpMeta =
+    entry.risk !== undefined ||
+    entry.effects !== undefined ||
+    entry.tags !== undefined;
+  const hasClasses = entry.classes !== undefined;
+  if (!hasOpMeta && !hasClasses) {
+    return true;
+  }
+  const classHit =
+    hasClasses &&
+    permissionClass !== undefined &&
+    entry.classes.has(permissionClass);
+  const opHit = hasOpMeta && operationMetaMatches(entry, operation);
+  return classHit || opHit;
+}
+
+function callerMatches(entry: LoadedApprovalPolicy, subject: Subject): boolean {
+  const hasActors = entry.actors !== undefined;
+  const hasPrincipals = entry.principals !== undefined;
+  if (!hasActors && !hasPrincipals) {
+    return true;
+  }
+  const actorHit =
+    hasActors &&
+    subject.actor !== undefined &&
+    entry.actors.has(subject.actor.kind);
+  const principalHit =
+    hasPrincipals &&
+    subject.principal?.kind !== undefined &&
+    entry.principals.has(subject.principal.kind);
+  return actorHit || principalHit;
+}
+
 function matches(
   entry: LoadedApprovalPolicy,
   tenant: string | undefined,
@@ -476,10 +619,7 @@ function matches(
   if (entry.tenant !== undefined && entry.tenant !== tenant) {
     return false;
   }
-  if (
-    entry.actors !== undefined &&
-    (subject.actor === undefined || !entry.actors.has(subject.actor.kind))
-  ) {
+  if (!callerMatches(entry, subject)) {
     return false;
   }
   if (
@@ -558,6 +698,8 @@ export function tightenApproval(
   entries: readonly LoadedApprovalPolicy[],
   input: {
     readonly permission: string;
+    readonly permissionClass?: string | undefined;
+    readonly exempt?: readonly string[] | undefined;
     readonly tenant: string | undefined;
     readonly subject: Subject;
     readonly current: unknown;
@@ -570,11 +712,38 @@ export function tightenApproval(
     readonly untrusted?: boolean | undefined;
   },
 ): Grant["approval"] {
+  return tightenApprovalDetailed(code, entries, input).approval;
+}
+
+export function tightenApprovalDetailed(
+  code: Grant["approval"],
+  entries: readonly LoadedApprovalPolicy[],
+  input: {
+    readonly permission: string;
+    readonly permissionClass?: string | undefined;
+    readonly exempt?: readonly string[] | undefined;
+    readonly tenant: string | undefined;
+    readonly subject: Subject;
+    readonly current: unknown;
+    readonly next: unknown;
+    readonly now: number;
+    readonly scopes: readonly Scope[];
+    /** The meta of the operation the call decides, when it names one. */
+    readonly operation?: OperationMeta | undefined;
+    /** `DecideOptions.untrusted` of the call. */
+    readonly untrusted?: boolean | undefined;
+  },
+): TightenResult {
   const extra = entries.filter(
     (entry) =>
+      !(
+        entry.fromCode === true &&
+        entry.name !== undefined &&
+        input.exempt?.includes(entry.name) === true
+      ) &&
       (entry.permission === undefined ||
         entry.permission === input.permission) &&
-      metaMatches(entry, input.operation) &&
+      metaMatches(entry, input.operation, input.permissionClass) &&
       untrustedMatches(entry, input.untrusted) &&
       matches(
         entry,
@@ -587,8 +756,11 @@ export function tightenApproval(
       ),
   );
   if (extra.length === 0) {
-    return code;
+    return { approval: code, matched: [] };
   }
+  const matched = extra
+    .map((entry) => entry.name)
+    .filter((name): name is string => name !== undefined);
   const parts = [
     ...(code === undefined ? [] : [code]),
     ...extra.map((entry) => entry.approval),
@@ -622,14 +794,17 @@ export function tightenApproval(
     staleOn ??= part.staleOn;
     ttl = shorter(ttl, part.ttl);
   }
-  return compact<ApprovalRequirement>({
-    combine: sequential ? "sequential" : "all",
-    stages,
-    mode: authorize ? undefined : "confirm",
-    fallback: authorize && fallback ? "confirm" : undefined,
-    staleOn,
-    ttl,
-    escalation:
-      code === undefined || code === "human" ? undefined : code.escalation,
-  });
+  return {
+    approval: compact<ApprovalRequirement>({
+      combine: sequential ? "sequential" : "all",
+      stages,
+      mode: authorize ? undefined : "confirm",
+      fallback: authorize && fallback ? "confirm" : undefined,
+      staleOn,
+      ttl,
+      escalation:
+        code === undefined || code === "human" ? undefined : code.escalation,
+    }),
+    matched,
+  };
 }

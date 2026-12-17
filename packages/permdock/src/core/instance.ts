@@ -46,6 +46,7 @@ import { decideForTarget, deniedFor } from "./decide-for.ts";
 import { evaluate } from "./evaluate/index.ts";
 import { emitSafe, emptyListeners, finish } from "./events.ts";
 import { withExpandedView } from "./expanded-view.ts";
+import { fieldClassesOf, revealingLeaves } from "./field-classes.ts";
 import { pickVisible } from "./fields.ts";
 import { freezeDeep } from "./freeze.ts";
 import {
@@ -197,6 +198,44 @@ export function buildInstance(
       : { tenantAuthentication: envBase.tenantAuthentication }),
   });
 
+  const fieldClassAllowed = (
+    permission: Permission,
+    data: unknown,
+    options: DecideOptions | undefined,
+  ): boolean => {
+    const field = options?.field;
+    if (field === undefined) {
+      return true;
+    }
+    const classes = fieldClassesOf(
+      getResource(policy.permissions, permission.resource),
+      field,
+    );
+    if (classes.length === 0) {
+      return true;
+    }
+    const quiet = envFor(false);
+    const { field: _field, ...restOptions } = options ?? {};
+    const revealOptions: DecideOptions = { ...restOptions, call: "simulate" };
+    for (const className of classes) {
+      if (permission.meta.reveals?.includes(className) === true) {
+        continue;
+      }
+      const leaves = revealingLeaves(policy, permission.resource, className);
+      const revealed = leaves.some(
+        (leaf) =>
+          evaluate(policy, subject, leaf, data, revealOptions, {
+            ...quiet,
+            outcomeOnly: true,
+          }).outcome === "granted",
+      );
+      if (!revealed) {
+        return false;
+      }
+    }
+    return true;
+  };
+
   const decideImpl = (
     permission: Permission,
     data?: unknown,
@@ -204,7 +243,25 @@ export function buildInstance(
   ): Decision => {
     const env = envFor(options?.call !== "simulate", options?.call === "can");
     try {
-      return evaluate(policy, subject, permission, data, options ?? {}, env);
+      const decision = evaluate(
+        policy,
+        subject,
+        permission,
+        data,
+        options ?? {},
+        env,
+      );
+      if (
+        decision.outcome === "granted" &&
+        !fieldClassAllowed(permission, data, options)
+      ) {
+        return freezeDeep({
+          outcome: "denied",
+          denials: [{ role: null, reason: "no-grant" }],
+          alternatives: [],
+        });
+      }
+      return decision;
     } catch (error) {
       // A throw comes before `complete` emits, so the denial is heard here.
       const decision = thrownDecision(error, options?.explain === true);
@@ -290,7 +347,7 @@ export function buildInstance(
           data,
           { ...options, call },
           unheard ? { ...env, outcomeOnly: true, checkPayload: true } : env,
-        ).outcome === "granted"
+        ).outcome === "granted" && fieldClassAllowed(permission, data, options)
       );
     } catch (error) {
       let decision: Decision;

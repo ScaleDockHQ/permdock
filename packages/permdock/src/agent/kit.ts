@@ -4,6 +4,12 @@
  * adapter. The lint rule in `oxlint.config.ts` enforces it.
  */
 export { agentRuntime } from "./create.ts";
+export {
+  HIDDEN_FIELD,
+  isHiddenField,
+  markHiddenFields,
+} from "./hidden-fields.ts";
+export type { HiddenField, MarkedRow } from "./hidden-fields.ts";
 export { approvalTokenOf } from "./kernel.ts";
 export { boundedMap } from "./lru.ts";
 export {

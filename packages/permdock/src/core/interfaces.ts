@@ -312,13 +312,21 @@ export type RelationGroup = {
 };
 
 /**
+ * A scope instance holding a relation on an object: every live member of that
+ * scope instance holds it.
+ */
+export type RelationScope = { readonly scope: string; readonly id: string };
+
+/**
  * One holder of a relation on an object, as `RelationSource.related` returns
- * it: a principal, or a group (an edge row whose `groups` column names one).
+ * it: a principal, a group (an edge row whose `groups` column names one), or a
+ * scope instance (`groups: { scope, subject }`).
  */
 export type RelationHolder = HolderPeriod &
   (
     | { readonly principal: { readonly id: string } }
     | { readonly group: RelationGroup }
+    | { readonly scope: RelationScope }
   );
 
 /**

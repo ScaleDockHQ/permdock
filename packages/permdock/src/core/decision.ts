@@ -196,6 +196,8 @@ export type Trace = {
   readonly allows: readonly MatchedGrant[];
   readonly denies: readonly MatchedGrant[];
   readonly skipped: readonly TraceSkip[];
+  /** Names of `approvalPolicies` entries that tightened this decision. */
+  readonly approvalPolicies?: readonly string[];
 };
 
 export type GrantedDecision = {

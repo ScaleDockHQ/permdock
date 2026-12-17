@@ -58,6 +58,11 @@ export type ResolvedRlsPlans = {
   readonly expiresAt?: string;
   /** The plan keys the policy declares; any other name holds nothing. */
   readonly declared: readonly string[];
+  /** Declared `default: true` plans and any `excludedBy` blockers. */
+  readonly defaults?: readonly {
+    readonly key: string;
+    readonly excludedBy: readonly string[];
+  }[];
 };
 
 export type RlsSqlContext = {
@@ -123,6 +128,18 @@ export type RlsSqlContext = {
    * on global grants does not apply to them.
    */
   readonly namedUser?: boolean;
+  /** `rls.settings`: per-tenant setting table for `tenant.settings.<key>` refs. */
+  readonly settings?: {
+    readonly table: string;
+    readonly tenant: string;
+    readonly key: string;
+    readonly value: string;
+  };
+  /**
+   * `rls.approvals.grants: true`: compile approval grants against the approval
+   * store table so approved, unconsumed requests pass RLS.
+   */
+  readonly approvalGrants?: { readonly table: string };
   /**
    * `'all'` (`rls.tenants`): the helpers and `memberOf` checks admit every
    * tenant the subject holds a membership in, ignoring the tenant claim. Unset,

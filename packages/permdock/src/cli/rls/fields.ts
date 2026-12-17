@@ -2,6 +2,7 @@ import type { Policy } from "../../index.ts";
 import type { CompiledBranch } from "../sql/compile.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
 
+import { revealingLeaves } from "../../core/field-classes.ts";
 import { jsonSchemaOf } from "../catalog-doc.ts";
 import { configError } from "../core/errors.ts";
 import { andSql, branchClauses, wrapSql } from "../sql/clauses.ts";
@@ -29,6 +30,8 @@ export const FIELD_VIEWS = {
   comment: "permdock:field-companion",
   /** `<table>_mask(p_row)`: the row-masking function `fields: 'mask'` adds. */
   mask: "_mask",
+  /** `<table>_public`: the anonymous allowlist view `publicFields` adds. */
+  public: "_public",
 } as const;
 
 export type FieldColumn = {
@@ -190,10 +193,41 @@ function helperObjectName(
   return `${helperSchema(ctx)}.${viewName(base, suffix)}`;
 }
 
+function classMaskSql(
+  policy: Policy,
+  ctx: RlsSqlContext,
+  resource: string,
+  column: string,
+  classes: readonly string[],
+  allBranches: readonly CompiledBranch[],
+): string {
+  let combined: string | undefined;
+  for (const className of classes) {
+    const revealKeys = new Set(
+      revealingLeaves(policy, resource, className).map((leaf) => leaf.key),
+    );
+    const matching = allBranches.filter(
+      (branch) =>
+        branch.resource === resource &&
+        branch.permissionKey !== undefined &&
+        revealKeys.has(branch.permissionKey),
+    );
+    const allows = matching.filter(
+      (branch) => branch.effect === "allow" && branch.fields?.length !== 0,
+    );
+    const denies = matching.filter((branch) => branch.effect === "deny");
+    const term = maskSql(ctx, allows, denies, column);
+    combined =
+      combined === undefined ? term : (andSql(combined, term) ?? "false");
+  }
+  return combined ?? "false";
+}
+
 /**
- * One view per table whose read grants limit fields. A column is restricted
- * when some read allow lists fields without it or some read deny lists it;
- * every other column, and the row key, passes through unchanged.
+ * One view per table whose read grants limit fields or whose resource declares
+ * `fieldClasses`. A column is restricted when some read allow lists fields
+ * without it, some read deny lists it, or it belongs to a field class; every
+ * other column, and the row key, passes through unchanged.
  */
 export function fieldViews(
   policy: Policy,
@@ -203,6 +237,7 @@ export function fieldViews(
     readonly revokeColumns: boolean;
     readonly helpersOnly?: boolean;
     readonly mask?: boolean;
+    readonly actionBranches?: readonly CompiledBranch[];
   },
   warnings: string[],
 ): readonly FieldView[] {
@@ -213,16 +248,23 @@ export function fieldViews(
     }
     byTable.set(branch.table, [...(byTable.get(branch.table) ?? []), branch]);
   }
+  const allBranches = [...branches, ...(options.actionBranches ?? [])];
   const views: FieldView[] = [];
   for (const [table, reads] of byTable) {
     const allows = reads.filter(
       (branch) => branch.effect === "allow" && branch.fields?.length !== 0,
     );
     const denies = reads.filter((branch) => branch.effect === "deny");
-    const limited = reads.some((branch) => branch.fields !== undefined);
     const resource = reads.find(
       (branch) => branch.resource !== undefined,
     )?.resource;
+    const node =
+      resource === undefined ? undefined : policy.resources.get(resource);
+    const fieldClasses = node?.fieldClasses;
+    const hasClasses =
+      fieldClasses !== undefined && Object.keys(fieldClasses).length > 0;
+    const limited =
+      reads.some((branch) => branch.fields !== undefined) || hasClasses;
     if (!limited || allows.length === 0 || resource === undefined) {
       continue;
     }
@@ -232,19 +274,52 @@ export function fieldViews(
         `PermDock CLI: rls.fields: '${options.mask === true ? "mask" : "views"}' needs the ${resource} schema's JSON Schema (Standard JSON Schema) to list the columns of ${table}`,
       );
     }
-    const key = policy.resources.get(resource)?.id ?? "id";
+    const key = node?.id ?? "id";
+    const classesOf = (column: string): readonly string[] => {
+      if (fieldClasses === undefined) {
+        return [];
+      }
+      const matched: string[] = [];
+      for (const [className, fields] of Object.entries(fieldClasses)) {
+        if (fields.includes(column)) {
+          matched.push(className);
+        }
+      }
+      return matched;
+    };
     const restricted = (column: string): boolean =>
       column !== key &&
-      (allows.some(
-        (branch) =>
-          branch.fields !== undefined && !branch.fields.includes(column),
-      ) ||
+      (classesOf(column).length > 0 ||
+        allows.some(
+          (branch) =>
+            branch.fields !== undefined && !branch.fields.includes(column),
+        ) ||
         denies.some((branch) => branch.fields?.includes(column) === true));
     const columns = names.map((name): FieldColumn => {
       quoteIdent(name);
-      return restricted(name)
-        ? { name, mask: maskSql(ctx, allows, denies, name) }
-        : { name };
+      if (!restricted(name)) {
+        return { name };
+      }
+      const base = maskSql(ctx, allows, denies, name);
+      const colClasses = classesOf(name);
+      if (colClasses.length === 0) {
+        return { name, mask: base };
+      }
+      const reveal = classMaskSql(
+        policy,
+        ctx,
+        resource,
+        name,
+        colClasses,
+        allBranches,
+      );
+      return {
+        name,
+        mask:
+          base === "false" || reveal === "false"
+            ? "false"
+            : (andSql(base, reveal) ?? "false"),
+      };
     });
     if (columns.every((column) => column.mask === undefined)) {
       continue;
@@ -454,4 +529,33 @@ export function fieldViewsSql(views: readonly FieldView[]): string {
       ].join("\n");
     })
     .join("\n\n");
+}
+
+/**
+ * `<table>_public` views for resources declaring `publicFields`: a strict
+ * anonymous allowlist view granted to `anon, authenticated`.
+ */
+export function publicViewsSql(
+  policy: Policy,
+  tables: Readonly<Record<string, string>> | undefined,
+): string {
+  const parts: string[] = [];
+  for (const [resource, node] of policy.resources) {
+    const fields = node.publicFields;
+    if (fields === undefined || fields.length === 0) {
+      continue;
+    }
+    const table = tables?.[resource] ?? `public.${resource}`;
+    const view = viewName(table, FIELD_VIEWS.public);
+    const cols = fields.map((field) => quoteIdent(field)).join(", ");
+    parts.push(
+      `-- public view over ${table}: exposes only publicFields (${fields.join(", ")})
+create or replace view ${quoteQualified(view)}
+  with (security_invoker = true) as
+select ${cols}
+from ${quoteQualified(table)};
+grant select on ${quoteQualified(view)} to anon, authenticated;`,
+    );
+  }
+  return parts.join("\n\n");
 }

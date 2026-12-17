@@ -30,7 +30,12 @@ import {
 } from "./requires-conditions.ts";
 import { isPrincipalRelation } from "./resource-relations.ts";
 import { expandRoleNames } from "./role-loading.ts";
-import { customRoleOwnerOf, keepsPermission, scopeList } from "./scopes.ts";
+import {
+  customRoleOwnerOf,
+  keepsPermission,
+  scopeList,
+  tenantOf,
+} from "./scopes.ts";
 import { narrowSupportSubject, supportForbidGrants } from "./support-tenant.ts";
 import { nowSeconds } from "./tenancy.ts";
 
@@ -220,20 +225,10 @@ export function collectSnapshotGrants(
       continue;
     }
     const resource = getResource(policy.permissions, grant.permission.resource);
-    const match = matchGrantee(
-      grant.to,
-      subject,
-      now,
-      resource,
-      scopes,
-      policy.resources,
-    );
-    if (skip(grant, match)) {
-      continue;
-    }
-    const roleItems = flattenGrantee(grant.to).filter(
-      (item) => item.kind === "role",
-    );
+    const allItems = flattenGrantee(grant.to);
+    const planItems = allItems.filter((item) => item.kind === "plan");
+    const roleItems = allItems.filter((item) => item.kind === "role");
+    const scoped = roleItems.filter((item) => item.scope !== "global");
     if (roleItems.length > 0 && subject.principal === null) {
       continue;
     }
@@ -243,19 +238,57 @@ export function collectSnapshotGrants(
     if (!globalOk) {
       continue;
     }
+    // When a grant combines scoped roles with plan(), evaluate plan() per membership's tenant
+    // so multi-tenant snapshots and grantedKeySets() honour each tenant's own plans.
+    const deferPlans = planItems.length > 0 && scoped.length > 0;
+    const nonPlan = deferPlans
+      ? allItems.filter((item) => item.kind !== "plan")
+      : grant.to;
+    const match = matchGrantee(
+      nonPlan,
+      subject,
+      now,
+      resource,
+      scopes,
+      policy.resources,
+    );
+    if (deferPlans ? !match.matched : skip(grant, match)) {
+      continue;
+    }
     const merged = withRequirement(grant, match.where, resource);
-    const scoped = roleItems.filter((item) => item.scope !== "global");
     if (scoped.length === 0) {
       out.push(merged);
       continue;
     }
     for (const entry of held) {
       if (
-        keepsPermission(entry.membership, grant.permission.key) &&
-        scoped.every((item) => item.kind === "role" && holds(entry, item))
+        !keepsPermission(entry.membership, grant.permission.key) ||
+        !scoped.every((item) => item.kind === "role" && holds(entry, item))
       ) {
-        out.push({ ...merged, membership: entry.membership });
+        continue;
       }
+      if (planItems.length > 0 && subject.principal !== null) {
+        const entryTenant = tenantOf(entry.membership, scopes);
+        const tenantSubject: Subject = {
+          ...subject,
+          principal:
+            entryTenant === undefined
+              ? subject.principal
+              : { ...subject.principal, tenant: entryTenant },
+        };
+        const planMatch = matchGrantee(
+          planItems,
+          tenantSubject,
+          now,
+          resource,
+          scopes,
+          policy.resources,
+        );
+        if (skip(grant, planMatch)) {
+          continue;
+        }
+      }
+      out.push({ ...merged, membership: entry.membership });
     }
   }
   // Memberships by scope and tenant, so a role looks at its tenant's memberships, not all of them.

@@ -111,6 +111,12 @@ export {
   testIdempotencyStore,
 } from "./conformance/approvals.ts";
 export { testWhereCompiler } from "./conformance/where.ts";
+export { testPeriodIsolation } from "./period-isolation.ts";
+export type {
+  PeriodIsolationHolder,
+  PeriodIsolationOptions,
+  PeriodIsolationResult,
+} from "./period-isolation.ts";
 export {
   testCredentialVerifier,
   testReplayStore,

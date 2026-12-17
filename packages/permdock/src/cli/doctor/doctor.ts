@@ -32,6 +32,7 @@ import { pd045, pd074, pd127, pd136 } from "../supabase-config.ts";
 import { attrsPlan } from "../supabase-hook/claims.ts";
 import { pd123 } from "./action-keys.ts";
 import { pd168 } from "./ai-records.ts";
+import { pd171 } from "./approval-exempt.ts";
 import { reported, settleBaseline } from "./baseline.ts";
 import { pd078, pd079, pd082, pd087, pd094, pd100 } from "./better-supabase.ts";
 import { pd132, pd133 } from "./budgets.ts";
@@ -42,6 +43,7 @@ import { pd165 } from "./contact-roles.ts";
 import { pd163 } from "./decider-chain.ts";
 import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
+import { pd169, pd170 } from "./field-classes.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
 import { pd158 } from "./graphql.ts";
 import { eventsOf, pd085, pd167 } from "./hook-role.ts";
@@ -659,6 +661,9 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
   { code: "PD156", groups: ["rls", "supabase", "better-supabase"], run: pd156 },
   { code: "PD162", groups: ["rls", "supabase", "sql"], run: pd162 },
   { code: "PD164", groups: ["rls", "supabase"], run: pd164 },
+  { code: "PD169", groups: ["policy", "rls", "supabase"], run: pd169 },
+  { code: "PD170", groups: ["policy", "rls", "supabase"], run: pd170 },
+  { code: "PD171", groups: ["policy"], run: pd171 },
   {
     code: "PD125",
     groups: ["supabase", "sql"],

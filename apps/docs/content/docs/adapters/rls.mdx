@@ -685,6 +685,25 @@ Each preset takes the builder first and returns an array of policies, one per co
 
 `tests/integration/src/rls-presets.test.ts` applies every preset to Postgres 17 with the generated helpers and checks an allowed and a denied actor for each.
 
+## Transaction memoisation and leaf count
+
+With `rls.memo: "permdock"`, each helper caches its result in a transaction-local setting. By default (`memoLifetime: "statement"`), the cache resets at the end of every statement; setting `rls.memoLifetime: "transaction"` keeps the memo across statements inside one transaction, keyed by the authorization version when `supabase.hook.version` is enabled:
+
+```ts
+export default defineConfig({
+  rls: { memo: "permdock", memoLifetime: "transaction" },
+});
+```
+
+Adding permission leaves scales linearly at generation time and does not add per-statement work to queries on unrelated tables. Measured on this branch (Node.js 26, `compileGrants` average of 20 warm runs, isolated process peak RSS):
+
+| Policy size      | Resources | Compiled SQL branches | `compileGrants` (ms) | Peak RSS (MB) |
+| ---------------- | --------- | --------------------- | -------------------- | ------------- |
+| 60 leaves        | 10        | 50                    | 0.19                 | 160.4         |
+| 120 leaves (+60) | 20        | 100                   | 0.35 (+0.16)         | 169.1 (+8.7)  |
+
+Per-statement cost in Postgres depends on the policies attached to the tables a query touches, not on total leaves in the policy: actions mapped to `rls.actions: { <action>: "none" }` emit no table policy, and every helper call sits inside an uncorrelated InitPlan evaluated once per statement. For applications that run several statements per request across 60 or more leaves, set `rls.memo: "permdock"` with `rls.memoLifetime: "transaction"` so repeated helper calls within a transaction reuse the cached set.
+
 ## Example app
 
 `apps/examples/supabase-rls`: a Hono server on `127.0.0.1:3469` that boots without a database. `GET /rls/authorize` checks that generated SQL never contains `service_role`; `PATCH /posts/:id` uses `subjectFromSupabase` with fixed claims.

@@ -59,6 +59,32 @@ export function metaFor(
   // SAFETY: Array.isArray does not narrow a readonly array; the non-array ActionList is this map.
   const meta = (list as Record<string, ActionMeta>)[action];
   checkAnswers(meta?.answers, action);
+  if (
+    meta?.from !== undefined &&
+    (!Array.isArray(meta.from) ||
+      meta.from.some((state) => typeof state !== "string" || state === ""))
+  ) {
+    throw new TypeError(
+      `PermDock: meta.from of action '${action}' must be an array of non-empty strings`,
+    );
+  }
+  if (
+    meta?.class !== undefined &&
+    (typeof meta.class !== "string" || meta.class === "")
+  ) {
+    throw new TypeError(
+      `PermDock: meta.class of action '${action}' must be a non-empty string`,
+    );
+  }
+  if (
+    meta?.reveals !== undefined &&
+    (!Array.isArray(meta.reveals) ||
+      meta.reveals.some((cls) => typeof cls !== "string" || cls === ""))
+  ) {
+    throw new TypeError(
+      `PermDock: meta.reveals of action '${action}' must be an array of non-empty class names`,
+    );
+  }
   if (meta?.x === undefined) {
     return freezeDeep({ ...meta });
   }

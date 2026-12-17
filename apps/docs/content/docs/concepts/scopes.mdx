@@ -248,6 +248,65 @@ export const policy = definePolicy(permissions, {
 - **Role assignment.** A global role's `assigns` may name roles on a managing scope (such as `platform_admin` assigning `partner_owner`), evaluated by `decideRoleChange` and `permdock_can_assign` with the partner id as the scope instance.
 - **Support sessions.** `support: { kind, forbid }` denies the listed permission keys whenever the active actor is a support session with that `session_kind`, in `can()`, `where()`, snapshots and generated RLS helpers.
 
+### Recipe: managing assets on behalf of an owner (letting agent)
+
+When one organisation manages properties or assets on behalf of third-party owners inside its own tenant (such as a letting agent representing landlords), do not declare a `manages` scope: a managing scope models a party outside the tenant tree and never cascades into tenant rows. Instead, model the agency as the root `organization` scope and each represented owner as a nested `customer` scope instance that holds period relations on the managed assets, with agency-internal columns behind a [field class](/docs/concepts/policies):
+
+```ts
+export const permissions = definePermissions({
+  property: resource(propertySchema, {
+    ...readable({ actions: { readAgencyMargin: { reveals: ["margin"] } } }),
+    fieldClasses: { margin: ["commissionRate", "agencyFee"] },
+    relations: {
+      owner: {
+        edge: "property_owners",
+        subject: false,
+        startsAt: "starts_at",
+        expiresAt: "ends_at",
+        groups: { scope: "customer", subject: "customer_id" },
+      },
+    },
+  }),
+  workOrder: resource(workOrderSchema, {
+    ...readable(),
+    links: { property: { field: "property_id", resource: "property" } },
+  }),
+});
+
+export const policy = definePolicy(permissions, {
+  scopes: {
+    organization: { key: "organization_id" },
+    customer: { key: "customer_id", within: "organization" },
+  },
+  roles: [
+    role(
+      "agent_staff",
+      [
+        allow(permissions.property.read),
+        allow(permissions.property.readAgencyMargin),
+        allow(permissions.workOrder.read),
+      ],
+      { on: "organization" },
+    ),
+  ],
+  grants: [
+    allow(permissions.property.read, {
+      to: relation(permissions.property, "owner"),
+    }),
+    allow(permissions.workOrder.read, {
+      to: relation(permissions.property, "owner", {
+        through: ["property"],
+        at: "createdAt",
+      }),
+    }),
+  ],
+  subject: (user) => user,
+});
+```
+
+- Agency staff hold `agent_staff` on `organization` and read every property, work order and margin column in the tenant.
+- Represented owners are contacts with a membership on their `customer` scope instance. They read only properties and work orders during their `property_owners` period, and never see `commissionRate` or `agencyFee` because they do not hold `property.readAgencyMargin`.
+
 ## Tables reached through a parent
 
 Use a nested scope when the parent has memberships of its own: members of an environment who are not members of its organization, or roles granted on one environment. Use `rls.tables` with `via` when the parent only narrows the organization: the child table holds the parent's id and the parent holds the organization id, with no membership at the parent level. `permdock generate --only rls` then writes `permitted_<parent>_ids(p_grant)` instead of a membership helper ([RLS](/docs/adapters/rls#tables-reached-through-a-parent)). When the child reaches the scope through two or more parents (an invoice, its customer, the customer's site, the site's branch), `via` takes a list of hops and writes one helper per parent.

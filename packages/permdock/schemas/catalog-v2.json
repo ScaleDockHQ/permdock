@@ -299,6 +299,15 @@
           "qualifier": {
             "type": "string"
           },
+          "class": {
+            "type": "string"
+          },
+          "from": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "hostable": {
             "const": true
           },

@@ -500,6 +500,19 @@ export type RlsConfig = {
    */
   readonly approvals?: boolean | RlsApprovalsAdopt;
   /**
+   * Table holding per-tenant setting values referenced by
+   * `tenant.settings.<key>` in conditions (such as `cap.max`).
+   */
+  readonly settings?: {
+    readonly table: string;
+    /** Tenant id column. Default `tenant_id`. */
+    readonly tenant?: string;
+    /** Setting key column. Default `key`. */
+    readonly key?: string;
+    /** Setting value column. Default `value`. */
+    readonly value?: string;
+  };
+  /**
    * A pg_jsonschema check constraint on the approval store's `body`: it must
    * match `approval-request-v1.json`. `true` installs the extension into
    * `extensions`. Off by default. `'auto'` is refused: it needed a `do` block.

@@ -1,4 +1,10 @@
-export { claim, clock, context, principal } from "./conditions/index.ts";
+export {
+  claim,
+  clock,
+  context,
+  principal,
+  tenant,
+} from "./conditions/index.ts";
 export { opaque } from "./conditions/opaque.ts";
 export { sqlFunction } from "./conditions/sql-function.ts";
 export type {
@@ -209,6 +215,7 @@ export type {
   RelationChain,
   RelationGroup,
   RelationHolder,
+  RelationScope,
   RelationSource,
   CustomRoleSource,
   CustomRoleSourceFactory,
@@ -305,6 +312,13 @@ export type {
   ArazzoSimulateInput,
   ArazzoStepResult,
 } from "./core/arazzo.ts";
+export { decideActions } from "./core/decide-actions.ts";
+export type {
+  ActionOutcome,
+  ActionSet,
+  DecideActionsOptions,
+  RowActions,
+} from "./core/decide-actions.ts";
 export { decidePlan } from "./core/decide-plan.ts";
 export type {
   DecidePlanOptions,
@@ -334,6 +348,8 @@ export { parseLocalSnapshotManifest } from "./core/parse-local-manifest.ts";
 export {
   getPermDock,
   getPermDockSync,
+  memoryTenantSettingsSource,
+  type TenantSettingsLookup,
   parseSnapshot,
 } from "./core/permdock.ts";
 export { wrapPermDock } from "./core/wrap.ts";
@@ -427,6 +443,8 @@ export {
 } from "./core/permission-registry.ts";
 export { formerKeys, resource } from "./core/permission-leaf.ts";
 export { crud, readable, writable } from "./core/presets.ts";
+export { ofClass, transitions } from "./core/transitions.ts";
+export type { TransitionDefinition } from "./core/transitions.ts";
 export type { MetaValue } from "./core/permissions.ts";
 export type {
   ActionMeta,
@@ -749,6 +767,7 @@ export type {
   LeadingQualifier,
   Membership,
   Principal,
+  PrincipalKind,
   SharedCustomRole,
   Subject,
   VerifiedClaims,

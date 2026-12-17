@@ -17,6 +17,7 @@ import {
   isComputedRelation,
   isEdgeRelation,
   isPrincipalRelation,
+  isScopeEdgeGroups,
   restrictedStops,
 } from "./resource-relations.ts";
 
@@ -82,11 +83,23 @@ function tableHolders(
     ...(expiresAt === undefined ? {} : { expiresAt }),
   };
   const groups = spec.groups;
-  const direct = relationId(ownGet(row, spec.subject ?? "user_id"));
+  const direct =
+    spec.subject === false
+      ? undefined
+      : relationId(ownGet(row, spec.subject ?? "user_id"));
   if (groups === undefined) {
     return direct === undefined
       ? []
       : [{ principal: { id: direct }, ...period }];
+  }
+  if (isScopeEdgeGroups(groups)) {
+    const out: RelationHolder[] =
+      direct === undefined ? [] : [{ principal: { id: direct }, ...period }];
+    const scopeId = relationId(ownGet(row, groups.subject));
+    if (scopeId !== undefined) {
+      out.push({ scope: { scope: groups.scope, id: scopeId }, ...period });
+    }
+    return out;
   }
   if (groups.column === undefined) {
     const out: RelationHolder[] =

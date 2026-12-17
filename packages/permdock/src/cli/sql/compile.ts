@@ -39,6 +39,7 @@ import {
   contextRefs,
   sqlFunctionNames,
 } from "./conditions.ts";
+import { approvalRequestExistsSql, assignGrantKeys } from "./grant-keys.ts";
 import { breakGlassHolder, breakGlassKey, collectGrants } from "./grants.ts";
 import { quoteLiteral } from "./quote.ts";
 import { rootName } from "./shared.ts";
@@ -107,6 +108,12 @@ export type CompiledGrants = {
    * reads for `permitted_<resource>_rows` only.
    */
   readonly actionBranches: readonly CompiledBranch[];
+  /**
+   * Branches of approval grants in policy code, kept separate from plain table
+   * policies so `permitted_<resource>_row_keys` can report `approval-required`
+   * (and `rls.approvals.grants` can gate them on an approved request).
+   */
+  readonly approvalBranches: readonly CompiledBranch[];
   readonly rolePermissions: readonly RolePermission[];
   /** The row columns policies filter on: scope keys and condition fields. */
   readonly rowColumns: readonly {
@@ -339,6 +346,8 @@ type Prepared = {
   readonly using?: Condition;
   /** Row condition on the proposed row (`WITH CHECK`). */
   readonly check?: Condition;
+  /** Compiled from a grant carrying an `approval` requirement. */
+  readonly approval?: true;
 };
 
 function prepare(
@@ -346,7 +355,10 @@ function prepare(
   tables: Readonly<Record<string, string>> | undefined,
   warnings: string[],
   skipClosures: boolean,
-  sql: Pick<RlsSqlContext, "actions" | "tableless" | "loggedReads">,
+  sql: Pick<
+    RlsSqlContext,
+    "actions" | "tableless" | "loggedReads" | "approvalGrants"
+  >,
   rowActions = false,
 ): Prepared | undefined {
   const { grant, label } = item;
@@ -387,9 +399,12 @@ function prepare(
       `PermDock CLI: grant ${label}/${grant.permission.key} reads ${context.join(", ")}; request context is not in the token, so RLS cannot compile it. Move the value to a server-set claim (principal.claims.*) or pass --skip-closures (permdock doctor PD027)`,
     );
   }
-  if (requiresApproval(grant.approval)) {
+  const isApproval = requiresApproval(grant.approval);
+  if (isApproval && sql.approvalGrants === undefined) {
     warnings.push(`skipped approval grant ${label}/${grant.permission.key}`);
-    return undefined;
+    if (!rowActions) {
+      return undefined;
+    }
   }
   const tableless = sql.tableless?.has(grant.permission.resource) === true;
   const command = tableless
@@ -412,6 +427,7 @@ function prepare(
         command: "none",
         table,
         ...(item.where === undefined ? {} : { using: item.where }),
+        ...(isApproval ? { approval: true as const } : {}),
       };
     }
     if (item.access.kind !== "role") {
@@ -432,6 +448,7 @@ function prepare(
       table,
       ...(item.where === undefined ? {} : { using: item.where }),
       ...(grant.check === undefined ? {} : { check: grant.check }),
+      ...(isApproval ? { approval: true as const } : {}),
     };
   }
   const using = command === "insert" ? undefined : item.where;
@@ -448,6 +465,7 @@ function prepare(
     ...(using === undefined ? {} : { using }),
     ...(check === undefined ? {} : { check }),
     ...(purpose === undefined ? {} : { purpose }),
+    ...(isApproval ? { approval: true as const } : {}),
   };
 }
 
@@ -482,88 +500,7 @@ function purposeSql(purposes: readonly string[]): string {
   return `(select current_setting('permdock.purpose', true)) = any(array[${purposes.map(quoteLiteral).join(", ")}]::text[])`;
 }
 
-function signature(entry: Prepared, byFields: boolean): string {
-  const base = [
-    entry.item.grant.effect,
-    entry.using ?? null,
-    entry.check ?? null,
-    ...(entry.purpose === undefined ? [] : [entry.purpose.toSorted()]),
-  ];
-  return JSON.stringify(
-    byFields ? [...base, entry.item.grant.fields ?? null] : base,
-  );
-}
-
-/**
- * Grant keys per permission: the key is the permission, split into
- * `permission#n` when role grants carry different portable conditions (or
- * effects), one key per condition group; a group whose grants set `group` is
- * `permission#<group>` instead. With field views, grants that differ only in
- * `fields` get their own keys too, so a view (or, with `fieldWrites`, a write
- * trigger) can tell them apart. A level is `<permission>@<level>` and is not
- * crossed with a `#n` group.
- */
-function assignKeys(
-  entries: readonly Prepared[],
-  byFields: (entry: Prepared) => boolean,
-): Map<Prepared, string> {
-  const groups = new Map<string, Map<string, Prepared[]>>();
-  for (const entry of entries) {
-    if (entry.item.access.kind !== "role") {
-      continue;
-    }
-    const key = entry.item.grant.permission.key;
-    const byCondition = groups.get(key) ?? new Map<string, Prepared[]>();
-    const sig = signature(entry, byFields(entry));
-    byCondition.set(sig, [...(byCondition.get(sig) ?? []), entry]);
-    groups.set(key, byCondition);
-  }
-  const keys = new Map<Prepared, string>();
-  for (const [permission, byCondition] of groups) {
-    const lists = [...byCondition.values()];
-    const named = new Set<string>();
-    for (const [index, list] of lists.entries()) {
-      const group = groupOf(permission, list);
-      if (group !== undefined && named.has(group)) {
-        throw configError(
-          `PermDock CLI: grants of ${permission} with different conditions share group '${group}'; a group names one condition`,
-        );
-      }
-      if (group !== undefined) {
-        named.add(group);
-      }
-      const grantKey =
-        group === undefined
-          ? lists.length === 1
-            ? permission
-            : `${permission}#${index + 1}`
-          : `${permission}#${group}`;
-      for (const entry of list) {
-        keys.set(entry, grantKey);
-      }
-    }
-  }
-  return keys;
-}
-
-function groupOf(
-  permission: string,
-  list: readonly Prepared[],
-): string | undefined {
-  const names = [
-    ...new Set(
-      list.flatMap((entry) =>
-        entry.item.grant.group === undefined ? [] : [entry.item.grant.group],
-      ),
-    ),
-  ].toSorted();
-  if (names.length > 1) {
-    throw configError(
-      `PermDock CLI: grants of ${permission} with one condition name the groups ${names.join(", ")}; give them one group`,
-    );
-  }
-  return names[0];
-}
+const assignKeys = assignGrantKeys;
 
 /** The level condition alone. An empty level (`{}`) is the whole tenant. */
 function levelWhere(condition: Condition): Condition | undefined {
@@ -598,6 +535,7 @@ function levelEntries(
     const { item } = entry;
     const { grant } = item;
     if (
+      entry.approval === true ||
       item.access.kind !== "role" ||
       grant.effect !== "allow" ||
       grant.permission.kind !== "instance"
@@ -778,6 +716,7 @@ export function compileGrants(
   }
   const branches: CompiledBranch[] = [];
   const actionBranches: CompiledBranch[] = [];
+  const approvalBranches: CompiledBranch[] = [];
   const lookupBranches: CompiledBranch[] = [];
   const rowColumns = new Map<
     string,
@@ -819,7 +758,9 @@ export function compileGrants(
         rows.set(`${row.role}\u0000${row.grantKey}\u0000${row.scope}`, row);
       }
       if (
-        (!rowActions && grant.permission.action !== LOOKUP_ACTION) ||
+        (!rowActions &&
+          grant.permission.action !== LOOKUP_ACTION &&
+          (grant.permission.meta.reveals?.length ?? 0) === 0) ||
         ctx.tableless?.has(grant.permission.resource) === true
       ) {
         continue;
@@ -828,11 +769,14 @@ export function compileGrants(
     const actionOnly = entry.command === "none";
     const command = actionOnly ? "select" : entry.command;
     const lookup = actionOnly && grant.permission.action === LOOKUP_ACTION;
-    const target = lookup
-      ? lookupBranches
-      : actionOnly
-        ? actionBranches
-        : branches;
+    const target =
+      entry.approval === true && ctx.approvalGrants === undefined
+        ? approvalBranches
+        : lookup
+          ? lookupBranches
+          : actionOnly
+            ? actionBranches
+            : branches;
     const rowCtx = {
       ...contextFor(item.grant.permission.resource),
       permission: grant.permission.key,
@@ -977,11 +921,20 @@ export function compileGrants(
           .join(" and "),
       );
     }
+    const idCol = policy.resources.get(grant.permission.resource)?.id ?? "id";
+    const approvedRow =
+      entry.approval === true
+        ? approvalRequestExistsSql(rowCtx, grant.permission.key, idCol)
+        : undefined;
     const using = andSql(
       compileOptional(entry.using, rowCtx),
       entry.purpose === undefined ? undefined : purposeSql(entry.purpose),
+      command === "insert" ? undefined : approvedRow,
     );
-    const check = compileOptional(entry.check, rowCtx);
+    const check = andSql(
+      compileOptional(entry.check, rowCtx),
+      command === "insert" || command === "update" ? approvedRow : undefined,
+    );
     const fields = grant.fields === undefined ? {} : { fields: grant.fields };
     const branchKey = [
       table,
@@ -1042,6 +995,7 @@ export function compileGrants(
       rowActions && lookupBranches.length > 0
         ? [...actionBranches, ...lookupBranches]
         : actionBranches,
+    approvalBranches,
     lookupBranches,
     rolePermissions: withAliasRows(policy, [...rows.values()]),
     conditionedKeys,

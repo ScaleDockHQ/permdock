@@ -267,6 +267,9 @@ function relationArm(
             text: `select ${qualified(ctx, graphHelper(resource))}(${quoteLiteral(groupRelation)})`,
           },
         ],
+        scopeMembers: (scope) => [
+          { text: `select ${qualified(ctx, `member_${scope}_ids`)}()` },
+        ],
       },
       instant === undefined ? undefined : [{ text: instant }],
     ),

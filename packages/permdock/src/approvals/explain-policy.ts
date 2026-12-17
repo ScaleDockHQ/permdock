@@ -1,6 +1,7 @@
 import type { Condition } from "../conditions/ast.ts";
 import type { ApprovalPolicy } from "../core/approval-policies.ts";
 import type { Approver } from "../core/approvers.ts";
+import type { OperationMeta } from "../core/operations.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type {
   ApprovalCombine,
@@ -8,10 +9,14 @@ import type {
   ApprovalRequirement,
   Policy,
 } from "../core/policy-types.ts";
+import type { Subject } from "../core/subject.ts";
 
+import { evaluateCondition } from "../conditions/condition-evaluate.ts";
 import { normalizeWhere } from "../conditions/normalize.ts";
 import { normalizeApproval } from "../core/approval-normalize.ts";
 import { approverLeaves, flattenApprovers } from "../core/approvers.ts";
+import { scopeList } from "../core/scopes.ts";
+import { nowSeconds } from "../core/time.ts";
 
 /**
  * Looks up who the policy can name without a request. `holders` lists the
@@ -77,6 +82,11 @@ export type ApprovalBand = {
   /** `true` for a plain `approval: 'human'`: any other signed-in person. */
   readonly human: boolean;
   readonly stages: readonly ExplainedStage[];
+  /**
+   * Present when `call` was passed to `explainApprovalPolicy`: whether the
+   * proposed call matches this band's conditions.
+   */
+  readonly matched?: boolean;
 };
 
 export type ApprovalPolicyFinding =
@@ -93,10 +103,27 @@ export type ApprovalPolicyFinding =
       readonly eligible: number;
     };
 
+/** A proposed call to match against the approval bands. */
+export type ExplainApprovalPolicyCall = {
+  /** The proposed row / payload checked against each band's `where` and `check`. */
+  readonly data?: unknown;
+  /** Optional operation metadata for meta-matched entries. */
+  readonly operation?: OperationMeta;
+  /** Optional actor making the call. */
+  readonly actor?: { readonly kind: string; readonly id?: string };
+  /** Optional per-tenant settings for `tenant.settings.<key>` references. */
+  readonly tenantSettings?: Readonly<Record<string, unknown>>;
+};
+
 export type ApprovalPolicyExplanation = {
   readonly permission: string;
   readonly tenant?: string;
   readonly bands: readonly ApprovalBand[];
+  /**
+   * Present when `call` was passed: index into `bands` of the first matching
+   * approval band, or `null` when no approval band applies to the call.
+   */
+  readonly matchedBand?: number | null;
   /** Dead ends a person could hit; only stages that resolve completely. */
   readonly findings: readonly ApprovalPolicyFinding[];
 };
@@ -108,6 +135,8 @@ export type ExplainApprovalPolicyInput = {
   /** Data entries for the tenant, as the `approvalPolicies` source returns. */
   readonly entries?: readonly ApprovalPolicy[];
   readonly resolver?: ApproverResolver;
+  /** Proposed call to classify into one of the returned bands. */
+  readonly call?: ExplainApprovalPolicyCall;
 };
 
 function label(approver: Approver): ExplainedApprover {
@@ -361,11 +390,53 @@ export async function explainApprovalPolicy(
             ];
       }),
   );
-  const bands = [...codeBands, ...dataBands];
+  const rawBands = [...codeBands, ...dataBands];
+  const { call } = input;
+  if (call === undefined) {
+    return {
+      permission: key,
+      ...(tenant === undefined ? {} : { tenant }),
+      bands: rawBands,
+      findings: findingsOf(rawBands),
+    };
+  }
+  const scopes = scopeList(policy.scopes);
+  const now = nowSeconds() * 1000;
+  const subject: Subject = {
+    principal: null,
+    context: {},
+    ...(call.actor === undefined
+      ? {}
+      : { actor: { kind: call.actor.kind, id: call.actor.id ?? "" } }),
+    ...(call.tenantSettings === undefined
+      ? {}
+      : { tenantSettings: call.tenantSettings }),
+  };
+  const bandMatches = (band: ApprovalBand): boolean => {
+    if (
+      band.where !== undefined &&
+      !evaluateCondition(band.where, call.data, subject, now, scopes)
+    ) {
+      return false;
+    }
+    if (
+      band.check !== undefined &&
+      !evaluateCondition(band.check, call.data, subject, now, scopes)
+    ) {
+      return false;
+    }
+    return true;
+  };
+  const bands = rawBands.map((band) => ({
+    ...band,
+    matched: bandMatches(band),
+  }));
+  const firstMatch = bands.findIndex((band) => band.matched);
   return {
     permission: key,
     ...(tenant === undefined ? {} : { tenant }),
     bands,
+    matchedBand: firstMatch === -1 ? null : firstMatch,
     findings: findingsOf(bands),
   };
 }

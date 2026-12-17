@@ -274,6 +274,10 @@ async function groupMembers(
       out.add(holder.principal.id);
       continue;
     }
+    if ("scope" in holder) {
+      cut = true;
+      continue;
+    }
     const nested = JSON.stringify([
       holder.group.resource,
       holder.group.id,
@@ -335,6 +339,10 @@ async function discoverGraph(
           holder.principal.id,
           allow ? holderVia(holder, at, share) : undefined,
         );
+        continue;
+      }
+      if ("scope" in holder) {
+        ctx.incomplete();
         continue;
       }
       // oxlint-disable-next-line no-await-in-loop -- each group's members are read after the walk settles

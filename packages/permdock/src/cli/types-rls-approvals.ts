@@ -258,6 +258,12 @@ export type RlsApprovalManagers =
 export type RlsApprovalsAdopt = {
   readonly store?: boolean;
   /**
+   * Compile approval grants into RLS policies that check for an approved,
+   * unconsumed request in the approval store for the caller, permission and
+   * row. Off by default.
+   */
+  readonly grants?: boolean;
+  /**
    * `table` or `schema.table`. Without it the store is the generated
    * `approval_requests`.
    */

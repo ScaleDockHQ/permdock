@@ -1,5 +1,10 @@
+import type { ConditionRef } from "../conditions/ast.ts";
 import type { WhereShorthand, Condition } from "../conditions/index.ts";
 import type { AppData, MetaValue, AppDataSchema } from "./app-data.ts";
+import type {
+  ApprovalPolicy,
+  LoadedApprovalPolicy,
+} from "./approval-policies.ts";
 import type { Approver, ApproverInput } from "./approvers.ts";
 import type { POLICY_SCOPES } from "./brands.ts";
 import type { AppObligation } from "./decision.ts";
@@ -366,8 +371,11 @@ export type AdvisorSpec = {
 export type GrantCap<T = Record<string, unknown>> = {
   /** The row field the limit reads, such as `discountPercent`. */
   readonly field: unknown extends T ? string : keyof T & string;
-  /** The largest value the grant lets through; a finite number. */
-  readonly max: number;
+  /**
+   * The largest value the grant lets through: a finite number or a
+   * `tenant.settings.<key>` reference (an unset setting takes `above`).
+   */
+  readonly max: number | ConditionRef;
   /**
    * What a write above `max` needs. Absent: nothing, the write is not granted
    * by this grant.
@@ -428,6 +436,12 @@ export type GrantOptions<T = Record<string, unknown>> = {
    * permission through a role grant without a row condition.
    */
   readonly requires?: Permission | readonly Permission[];
+  /**
+   * Names of code-defined `approvalPolicies` (from `definePolicy`) that this
+   * allow grant is exempt from. Data-driven `ApprovalPolicySource` entries are
+   * never exempted. Allows only.
+   */
+  readonly exempt?: readonly string[];
 };
 
 /**
@@ -617,6 +631,8 @@ export type Grant = {
    * scope instance or globally.
    */
   readonly requires?: readonly string[];
+  /** Names of code `approvalPolicies` exempted on this grant. */
+  readonly exempt?: readonly string[];
 };
 
 /** Which hosted policy document and grant a merged grant came from. */
@@ -743,6 +759,8 @@ export type Policy<
   readonly selfData?: readonly PolicySelfData[];
   /** `memberVia` as declared; absent when any membership counts. */
   readonly memberVia?: readonly MembershipVia[];
+  /** Code-defined approval policies declared in `definePolicy`. */
+  readonly approvalPolicies?: readonly LoadedApprovalPolicy[];
   readonly index: PolicyIndex;
 };
 
@@ -892,6 +910,8 @@ export type PolicyOptions<
    * membership with one of them is `no-membership`. Default: any membership.
    */
   readonly memberVia?: readonly MembershipVia[];
+  /** Code-defined approval policies declared in `definePolicy`. */
+  readonly approvalPolicies?: readonly ApprovalPolicy[];
 };
 
 /** One `selfData` entry of `definePolicy`. */

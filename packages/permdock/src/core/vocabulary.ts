@@ -51,6 +51,13 @@ export type Role<K extends string = string> = {
 
 export type Plan<K extends string = string> = {
   readonly key: K;
+  /**
+   * Every root-scope tenant holds this plan unless an `excludedBy` plan is
+   * active.
+   */
+  readonly default?: true;
+  /** Plan keys that turn off this `default` plan for a tenant that holds one. */
+  readonly excludedBy?: readonly string[];
   readonly meta: ActionMeta;
   readonly kind: typeof PLAN_KIND;
 };
@@ -62,7 +69,11 @@ export type RoleInit = {
   readonly meta?: RoleMeta;
 };
 
-export type PlanInit = { readonly meta?: ActionMeta };
+export type PlanInit = {
+  readonly default?: boolean;
+  readonly excludedBy?: readonly string[];
+  readonly meta?: ActionMeta;
+};
 
 export type RoleTree = { readonly [key: string]: Role };
 
@@ -133,9 +144,33 @@ function makePlan<K extends string>(
   schema?: AppDataSchema<unknown>,
 ): Plan<K> {
   assertSafeKey(key, "plan");
+  let excludedBy: readonly string[] | undefined;
+  if (init.excludedBy !== undefined) {
+    if (!Array.isArray(init.excludedBy)) {
+      throw new TypeError(
+        `PermDock: plan '${key}' excludedBy must be an array of plan keys`,
+      );
+    }
+    const items: string[] = [];
+    // SAFETY: Array.isArray does not narrow a readonly array; each element is checked as a string below.
+    for (const blocker of init.excludedBy as readonly unknown[]) {
+      if (typeof blocker !== "string") {
+        throw new TypeError(
+          `PermDock: plan '${key}' excludedBy entries must be strings`,
+        );
+      }
+      assertSafeKey(blocker, "excludedBy plan");
+      items.push(blocker);
+    }
+    if (items.length > 0) {
+      excludedBy = Object.freeze([...new Set(items)]);
+    }
+  }
   // SAFETY: kind is defined on the leaf right below.
   const leaf = {
     key,
+    ...(init.default === true ? { default: true as const } : {}),
+    ...(excludedBy === undefined ? {} : { excludedBy }),
     meta: leafMeta("plan", key, init.meta, schema),
   } as Plan<K>;
   Object.defineProperty(leaf, "kind", {
@@ -145,6 +180,37 @@ function makePlan<K extends string>(
     configurable: false,
   });
   return Object.freeze(leaf);
+}
+
+/**
+ * Expands a tenant's held plans with declared `default: true` plans that are
+ * not blocked by any active plan listed in `excludedBy`.
+ */
+export function applyDefaultPlans(
+  held: readonly string[],
+  declared: PlanTree | undefined,
+): readonly string[] {
+  if (declared === undefined) {
+    return held;
+  }
+  const plans = listPlans(declared);
+  if (!plans.some((plan) => plan.default === true)) {
+    return held;
+  }
+  const heldSet = new Set(held);
+  const out = new Set(held);
+  for (const plan of plans) {
+    if (plan.default !== true) {
+      continue;
+    }
+    const excluded = (plan.excludedBy ?? []).some((blocker) =>
+      heldSet.has(blocker),
+    );
+    if (!excluded) {
+      out.add(plan.key);
+    }
+  }
+  return [...out];
 }
 
 export function isRole(value: unknown): value is Role {

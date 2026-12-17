@@ -239,7 +239,12 @@ export function generatePolicies(
           policy,
           ctx,
           compiled.branches,
-          { revokeColumns, helpersOnly, mask: fieldsMode === "mask" },
+          {
+            revokeColumns,
+            helpersOnly,
+            mask: fieldsMode === "mask",
+            actionBranches: compiled.actionBranches,
+          },
           warnings,
         );
   const force = input.force === true || rls?.force === true;

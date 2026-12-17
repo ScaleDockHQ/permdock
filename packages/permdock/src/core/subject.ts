@@ -196,6 +196,14 @@ export type SharedCustomRole = CustomRoleBody & {
 
 export type CustomRole = TenantCustomRole | SharedCustomRole | GlobalCustomRole;
 
+export type PrincipalKind =
+  | "user"
+  | "service"
+  | "workload"
+  | "link"
+  | "feed"
+  | "contact";
+
 export type Principal = {
   readonly id: string;
   readonly issuer?: string;
@@ -205,7 +213,7 @@ export type Principal = {
    * and is read-only unless a role whose `for` lists `contact` grants the
    * write.
    */
-  readonly kind?: "user" | "service" | "workload" | "link" | "feed" | "contact";
+  readonly kind?: PrincipalKind;
   readonly roles?: readonly string[];
   readonly plans?: readonly string[];
   readonly memberships?: readonly Membership[];
@@ -336,6 +344,11 @@ export type Subject<TPrincipal extends Principal = Principal> = {
    * Never read from claims.
    */
   readonly liveSession?: true;
+  /**
+   * Per-tenant settings loaded by `tenantSettings` (or `settings`) for
+   * `tenant.settings.<key>` condition references such as `cap.max`.
+   */
+  readonly tenantSettings?: Readonly<Record<string, unknown>>;
 };
 
 export function isPrincipal(value: unknown): value is Principal {

@@ -1,4 +1,10 @@
 export { createPermDock } from "./create.ts";
+export {
+  HIDDEN_FIELD,
+  isHiddenField,
+  markHiddenFields,
+} from "../agent/hidden-fields.ts";
+export type { HiddenField, MarkedRow } from "../agent/hidden-fields.ts";
 export type {
   AwaitApprovalOptions,
   AutomationOptions,
