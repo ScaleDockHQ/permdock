@@ -29,6 +29,13 @@ export function approvalOf(
   state: EvaluationState,
   candidate: Allow,
 ): Grant["approval"] {
+  const codePolicies = state.policy.approvalPolicies;
+  const hasCode = codePolicies !== undefined && codePolicies.length > 0;
+  const dataPolicies = state.env.approvalPolicies;
+  const hasData = dataPolicies !== undefined && dataPolicies !== "failed";
+  if (!hasCode && !hasData) {
+    return candidate.grant.approval;
+  }
   const input = {
     permission: state.permission.key,
     permissionClass: state.permission.meta.class,
@@ -43,14 +50,12 @@ export function approvalOf(
     untrusted: state.options.untrusted,
   };
   let approval = candidate.grant.approval;
-  const codePolicies = state.policy.approvalPolicies;
-  if (codePolicies !== undefined && codePolicies.length > 0) {
+  if (hasCode) {
     const result = tightenApprovalDetailed(approval, codePolicies, input);
     approval = result.approval;
     recordMatched(state, result.matched);
   }
-  const dataPolicies = state.env.approvalPolicies;
-  if (dataPolicies === undefined || dataPolicies === "failed") {
+  if (!hasData) {
     return approval;
   }
   if (dataPolicies.tightenDetailed !== undefined) {
