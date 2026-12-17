@@ -68,6 +68,32 @@ function grantGroup(group: unknown, key: string): string | undefined {
   return group;
 }
 
+function exemptPolicies(
+  input: readonly string[] | undefined,
+  key: string,
+  effect: "allow" | "deny",
+): readonly string[] | undefined {
+  if (input === undefined) {
+    return undefined;
+  }
+  if (effect !== "allow") {
+    throw new Error(
+      `PermDock: exempt is allowed on an allow only; '${key}' is a deny`,
+    );
+  }
+  if (
+    !Array.isArray(input) ||
+    input.length === 0 ||
+    input.some((item) => typeof item !== "string" || item.trim() === "")
+  ) {
+    throw new TypeError(
+      `PermDock: exempt on '${key}' must be a non-empty list of policy names`,
+    );
+  }
+  // SAFETY: validated above to be a non-empty array of strings.
+  return Object.freeze([...new Set(input as readonly string[])]);
+}
+
 function makeGrant(
   permission: Permission,
   effect: "allow" | "deny",
@@ -99,6 +125,7 @@ function makeGrant(
       : Object.freeze([...new Set(condition.purpose)]);
   const portable = condition?.limit === undefined && purpose === undefined;
   const requires = requiredKey(condition?.requires, permission, effect);
+  const exempt = exemptPolicies(condition?.exempt, permission.key, effect);
   return compact<Omit<Grant, "role" | "scope">>({
     permission,
     effect,
@@ -116,6 +143,7 @@ function makeGrant(
     purpose,
     validity: normalizeValidity(condition ?? {}, permission.key),
     requires,
+    exempt,
   });
 }
 

@@ -15,6 +15,7 @@ export type Tracer = {
   readonly allows: MatchedGrant[];
   readonly denies: MatchedGrant[];
   readonly skipped: TraceSkip[];
+  readonly approvalPolicies?: string[];
 };
 
 export function skip(
@@ -37,5 +38,9 @@ export function traceOf(tracer: Tracer): Trace {
     allows: tracer.allows,
     denies: tracer.denies,
     skipped: tracer.skipped,
+    ...(tracer.approvalPolicies !== undefined &&
+    tracer.approvalPolicies.length > 0
+      ? { approvalPolicies: [...new Set(tracer.approvalPolicies)] }
+      : {}),
   };
 }

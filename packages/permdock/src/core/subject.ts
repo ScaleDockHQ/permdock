@@ -196,6 +196,14 @@ export type SharedCustomRole = CustomRoleBody & {
 
 export type CustomRole = TenantCustomRole | SharedCustomRole | GlobalCustomRole;
 
+export type PrincipalKind =
+  | "user"
+  | "service"
+  | "workload"
+  | "link"
+  | "feed"
+  | "contact";
+
 export type Principal = {
   readonly id: string;
   readonly issuer?: string;
@@ -205,7 +213,7 @@ export type Principal = {
    * and is read-only unless a role whose `for` lists `contact` grants the
    * write.
    */
-  readonly kind?: "user" | "service" | "workload" | "link" | "feed" | "contact";
+  readonly kind?: PrincipalKind;
   readonly roles?: readonly string[];
   readonly plans?: readonly string[];
   readonly memberships?: readonly Membership[];

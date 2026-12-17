@@ -1,22 +1,23 @@
-import type { Condition, ConditionValue } from "../conditions/ast.ts";
+import type { Condition } from "../conditions/ast.ts";
 import type { Grantee } from "./grantee.ts";
 import type { ApprovalRequirement, Grant, Policy } from "./policy-types.ts";
 
-import { isConditionClock } from "../conditions/ast.ts";
 import { normalizeWhere } from "../conditions/normalize.ts";
 import { compact, isRecord } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
 import { allow, completeGrant, deny } from "./grant-builders.ts";
 import { MAX_RELATION_DEPTH, flattenGrantee } from "./grantee.ts";
-import { isForbiddenKey, splitPath } from "./paths.ts";
+import { isForbiddenKey } from "./paths.ts";
 import { findPermission, getResource } from "./permission-registry.ts";
 import { declaredRoleNames, indexPolicy } from "./policy.ts";
+import { isPortableCondition } from "./portable-condition.ts";
 import { isSelfParented } from "./resource-relations.ts";
 import { role } from "./role-builder.ts";
 import { sha256Digest } from "./sha256.ts";
-import { durationOf } from "./time.ts";
-import { isRfc3339, rfc3339 } from "./time.ts";
+import { durationOf, isRfc3339, rfc3339 } from "./time.ts";
 import { findRole, listPlans } from "./vocabulary.ts";
+
+export { isPortableCondition };
 
 /**
  * One grant authored in PermDock Cloud; its grantee is a declared role, plan or
@@ -149,106 +150,6 @@ export function policyDocumentFromClaims(
     throw new TypeError("PermDock: malformed policy document");
   }
   return parsePolicyDocument({ ...claim, id: jti, issuedAt: rfc3339(iat) });
-}
-
-const COMPARISONS: ReadonlySet<string> = new Set([
-  "eq",
-  "ne",
-  "gt",
-  "gte",
-  "lt",
-  "lte",
-  "contains",
-]);
-
-function safePath(path: unknown): path is string {
-  if (typeof path !== "string" || path.length === 0) {
-    return false;
-  }
-  return splitPath(path).every((segment) => !isForbiddenKey(segment));
-}
-
-function portableValue(value: unknown): value is ConditionValue {
-  if (
-    value === null ||
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  ) {
-    return true;
-  }
-  if (Array.isArray(value)) {
-    return value.every(portableValue);
-  }
-  if (!isRecord(value)) {
-    return false;
-  }
-  if (isConditionClock(value)) {
-    return true;
-  }
-  const keys = Object.keys(value);
-  if (keys.length !== 1) {
-    return false;
-  }
-  if (keys[0] === "ref") {
-    return safePath(value["ref"]);
-  }
-  return keys[0] === "date" && typeof value["date"] === "string";
-}
-
-/**
- * True for the portable subset only: no `opaque`, no `sqlFunction`, no unknown
- * op.
- */
-export function isPortableCondition(value: unknown): value is Condition {
-  if (!isRecord(value) || typeof value["op"] !== "string") {
-    return false;
-  }
-  const op = value["op"];
-  if (COMPARISONS.has(op)) {
-    return safePath(value["field"]) && portableValue(value["value"]);
-  }
-  switch (op) {
-    case "in":
-    case "notIn":
-      return (
-        safePath(value["field"]) &&
-        (Array.isArray(value["value"]) || isRecord(value["value"])) &&
-        portableValue(value["value"])
-      );
-    case "isNull":
-      return safePath(value["field"]) && typeof value["value"] === "boolean";
-    case "and":
-    case "or":
-      return (
-        Array.isArray(value["conditions"]) &&
-        value["conditions"].every(isPortableCondition)
-      );
-    case "not":
-      return isPortableCondition(value["condition"]);
-    case "memberOf":
-      return (
-        (value["scope"] === "tenant" ||
-          value["scope"] === "team" ||
-          value["scope"] === "resource") &&
-        safePath(value["field"]) &&
-        Array.isArray(value["roles"]) &&
-        value["roles"].every((item) => typeof item === "string") &&
-        (value["resource"] === undefined ||
-          typeof value["resource"] === "string") &&
-        (value["parents"] === undefined ||
-          (Array.isArray(value["parents"]) &&
-            value["parents"].every(
-              (parent) =>
-                safePath(parent) ||
-                (isRecord(parent) &&
-                  safePath(parent["field"]) &&
-                  typeof parent["resource"] === "string"),
-            )))
-      );
-    default:
-      return false;
-  }
 }
 
 function approvalRank(

@@ -759,6 +759,7 @@ export type {
   LeadingQualifier,
   Membership,
   Principal,
+  PrincipalKind,
   SharedCustomRole,
   Subject,
   VerifiedClaims,
