@@ -33,6 +33,7 @@ import { anonymousSubject, isSubject } from "./subject.ts";
 import { supportTenantOf } from "./support-tenant.ts";
 import { resolveActiveTenant } from "./tenancy.ts";
 import { isThenable } from "./thenable.ts";
+import { applyDefaultPlans } from "./vocabulary.ts";
 
 /**
  * The tenant a user API key holds its owner to (`Credential.tenant`): only the
@@ -388,7 +389,9 @@ function finishSubject(
     contact ? contactMemberships(normalized) : normalized,
   );
   const roles = bound === undefined ? kinds.roles : [];
-  const memberships =
+  const rootScopeName = scopes[0]?.name;
+  const declaredPlans = policy.vocabulary.plans;
+  const rawMemberships =
     bound === undefined
       ? kinds.memberships
       : outsideHeld(bound, options)
@@ -396,9 +399,32 @@ function finishSubject(
         : kinds.memberships.filter(
             (membership) => tenantOf(membership, scopes) === bound,
           );
-  const plans = contact
+  const memberships =
+    contact || declaredPlans === undefined || rootScopeName === undefined
+      ? rawMemberships
+      : rawMemberships.map((membership) => {
+          if (!("scope" in membership) || membership.scope !== rootScopeName) {
+            return membership;
+          }
+          const expanded = applyDefaultPlans(
+            membership.plans ?? [],
+            declaredPlans,
+          );
+          if (
+            expanded.length === (membership.plans?.length ?? 0) &&
+            expanded.every((plan) => membership.plans?.includes(plan) === true)
+          ) {
+            return membership;
+          }
+          return { ...membership, plans: expanded };
+        });
+  const basePlans = contact
     ? []
     : [...new Set([...(assembled.principal.plans ?? []), ...extra.plans])];
+  const plans =
+    !contact && rootScopeName === undefined
+      ? applyDefaultPlans(basePlans, declaredPlans)
+      : basePlans;
   const activeTenant = contact
     ? undefined
     : supportBound === undefined

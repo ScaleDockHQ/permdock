@@ -44,14 +44,20 @@ export function resolvePlans(
   ) {
     throw configError("PermDock CLI: rls.plans.expiresAt must name a column");
   }
-  const declared = listPlans(policy.vocabulary.plans)
-    .map((plan) => plan.key)
-    .toSorted();
+  const declaredPlans = listPlans(policy.vocabulary.plans);
+  const declared = declaredPlans.map((plan) => plan.key).toSorted();
   if (declared.length === 0) {
     throw configError(
       "PermDock CLI: rls.plans needs a policy that declares its plans with definePlans; a plan name the policy does not declare holds nothing",
     );
   }
+  const defaults = declaredPlans
+    .filter((plan) => plan.default === true)
+    .map((plan) => ({
+      key: plan.key,
+      excludedBy: [...(plan.excludedBy ?? [])].toSorted(),
+    }))
+    .toSorted((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   return {
     table: quoteQualified(plans.table),
     tenant: quoteIdent(plans.tenant),
@@ -60,6 +66,7 @@ export function resolvePlans(
       ? {}
       : { expiresAt: quoteIdent(plans.expiresAt) }),
     declared,
+    ...(defaults.length === 0 ? {} : { defaults }),
   };
 }
 
@@ -105,12 +112,29 @@ function tenantsWithPlanBody(
   const type = scopeTypeOf(ctx, root);
   const declared = `p_plan = any(array[${plans.declared.map((name) => quoteLiteral(name)).join(", ")}]::text[])`;
   const active = activeTenant(ctx);
+  const defaults = plans.defaults ?? [];
   if (ctx.authorize !== "database") {
-    const members = memberBodyFor(ctx, root, type, { plan: "p_plan" });
+    if (defaults.length === 0) {
+      const members = memberBodyFor(ctx, root, type, { plan: "p_plan" });
+      return {
+        ...members,
+        sql: `${members.sql}
+    and ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or m ->> 'id' = ${active})` : ""}`,
+      };
+    }
+    const members = memberBodyFor(ctx, root, type, {});
+    const defaultArms = defaults.map((entry) => {
+      if (entry.excludedBy.length === 0) {
+        return `(p_plan = ${quoteLiteral(entry.key)})`;
+      }
+      const blockers = entry.excludedBy.map(quoteLiteral).join(", ");
+      return `(p_plan = ${quoteLiteral(entry.key)} and not (coalesce(m -> 'plans', '[]'::jsonb) ?| array[${blockers}]::text[]))`;
+    });
     return {
       ...members,
       sql: `${members.sql}
-    and ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or m ->> 'id' = ${active})` : ""}`,
+    and ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or m ->> 'id' = ${active})` : ""}
+    and ((coalesce(m -> 'plans', '[]'::jsonb) ? p_plan) or ${defaultArms.join(" or ")})`,
     };
   }
   const members = memberBodyFor(ctx, root, type, {});
@@ -118,6 +142,26 @@ function tenantsWithPlanBody(
     plans.expiresAt === undefined
       ? ""
       : `\n      and (p.${plans.expiresAt} is null or p.${plans.expiresAt} > now())`;
+  const explicit = `exists (
+      select 1 from ${plans.table} p
+      where p.${plans.tenant}::text = t.id::text
+      and p.${plans.plan} = p_plan${expiry}
+    )`;
+  const defaultArms = defaults.map((entry) => {
+    if (entry.excludedBy.length === 0) {
+      return `(p_plan = ${quoteLiteral(entry.key)})`;
+    }
+    const blockers = entry.excludedBy.map(quoteLiteral).join(", ");
+    return `(p_plan = ${quoteLiteral(entry.key)} and not exists (
+      select 1 from ${plans.table} p
+      where p.${plans.tenant}::text = t.id::text
+      and p.${plans.plan} = any(array[${blockers}]::text[])${expiry}
+    ))`;
+  });
+  const check =
+    defaultArms.length === 0
+      ? explicit
+      : `(${explicit} or ${defaultArms.join(" or ")})`;
   return {
     ...members,
     sql: `  select t.id
@@ -125,11 +169,7 @@ function tenantsWithPlanBody(
 ${members.sql}
   ) t(id)
   where ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or t.id::text = ${active})` : ""}
-    and exists (
-      select 1 from ${plans.table} p
-      where p.${plans.tenant}::text = t.id::text
-      and p.${plans.plan} = p_plan${expiry}
-    )`,
+    and ${check}`,
   };
 }
 

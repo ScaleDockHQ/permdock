@@ -58,6 +58,11 @@ export type ResolvedRlsPlans = {
   readonly expiresAt?: string;
   /** The plan keys the policy declares; any other name holds nothing. */
   readonly declared: readonly string[];
+  /** Declared `default: true` plans and any `excludedBy` blockers. */
+  readonly defaults?: readonly {
+    readonly key: string;
+    readonly excludedBy: readonly string[];
+  }[];
 };
 
 export type RlsSqlContext = {
