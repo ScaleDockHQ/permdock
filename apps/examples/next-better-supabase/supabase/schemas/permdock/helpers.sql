@@ -4826,6 +4826,7 @@ security definer
 cost 1000
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row "public"."quotes";
   v_rows "public"."quotes"[] := '{}'::"public"."quotes"[];
@@ -4853,8 +4854,7 @@ begin
   with permdock_candidates as materialized (
     select * from "public"."quotes" where "id" = any (array(select (r)."id" from pg_catalog.unnest(v_rows) r))
   ),
-  ,
-  permdock_keys(key) as (
+  permdock_keys(permdock_key) as (
     select u.k from pg_catalog.unnest(array['quotes.approve', 'quotes.create', 'quotes.delete', 'quotes.list', 'quotes.read', 'quotes.send', 'quotes.update']::text[]) u(k)
     where p_keys is null or u.k = any(p_keys)
   )
@@ -4862,10 +4862,10 @@ begin
   from (
     select
       permdock_candidates."id"::uuid as id,
-      k.key as key,
+      k.permdock_key as key,
       case
-      when "permdock".permitted_quotes_match(permdock_candidates, k.key) then 'granted'
-      when case k.key
+      when "permdock".permitted_quotes_match(permdock_candidates, k.permdock_key) then 'granted'
+      when case k.permdock_key
       when 'quotes.approve' then coalesce((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.approve#approval')))) and ("status" = 'sent')), false)
       else false
     end then 'approval-required'

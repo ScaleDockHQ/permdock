@@ -1,3 +1,4 @@
+import { parse } from "pgsql-parser";
 import { describe, expect, it } from "vitest";
 
 import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
@@ -42,7 +43,7 @@ const policy = definePolicy(permissions, {
 });
 
 describe("permitted_<resource>_row_keys", () => {
-  it("writes permitted_<resource>_row_keys with granted and approval-required arms", () => {
+  it("writes permitted_<resource>_row_keys with granted and approval-required arms", async () => {
     const warnings: string[] = [];
     const ctx: RlsSqlContext = {
       dialect: "supabase",
@@ -85,5 +86,9 @@ describe("permitted_<resource>_row_keys", () => {
         (branch) => branch.grantKey?.includes("#approval") === true,
       ),
     ).toBe(false);
+    // The return query CTE must parse as valid Postgres SQL (no stray commas).
+    const queryMatch = /return query\n([\s\S]*?);\nend\n\$\$;/u.exec(sql);
+    expect(queryMatch).not.toBeNull();
+    await expect(parse(queryMatch?.[1] ?? "")).resolves.toBeDefined();
   });
 });

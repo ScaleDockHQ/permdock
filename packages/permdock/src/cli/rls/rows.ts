@@ -301,7 +301,7 @@ function approvalCaseSql(
     (arm) => `      when ${quoteLiteral(arm.key)} then ${arm.sql}`,
   );
   return {
-    where: `case k.key\n${cases.join("\n")}\n      else false\n    end`,
+    where: `case k.permdock_key\n${cases.join("\n")}\n      else false\n    end`,
     hoisted: hoisted.columns,
   };
 }
@@ -332,11 +332,11 @@ function rowKeysSql(
   const approval = approvalCaseSql(ctx, regular, approvals);
   const hasApproval = approval.where !== "false";
   const hoisted = hoistedCte(approval.hoisted);
-  const withHoisted = hoisted === undefined ? "" : `,\n  ${hoisted}`;
+  const withHoisted = hoisted.length === 0 ? "" : `,\n  ${hoisted}`;
   const fromHoistedClause = fromHoisted(approval.hoisted);
   const outcomeExpr = hasApproval
-    ? `case\n      when ${match}(${CANDIDATES}, k.key) then 'granted'\n      when ${approval.where} then 'approval-required'\n      else null\n    end`
-    : `case\n      when ${match}(${CANDIDATES}, k.key) then 'granted'\n      else null\n    end`;
+    ? `case\n      when ${match}(${CANDIDATES}, k.permdock_key) then 'granted'\n      when ${approval.where} then 'approval-required'\n      else null\n    end`
+    : `case\n      when ${match}(${CANDIDATES}, k.permdock_key) then 'granted'\n      else null\n    end`;
   const assign = (indent: string): string =>
     `${indent}v_row := null;\n${indent}v_row.${id} := v_id;\n${indent}v_rows := pg_catalog.array_append(v_rows, v_row);`;
   return `-- ${node.name}: every granted or approval-required permission key on each candidate row, callable from a security invoker function
@@ -348,6 +348,7 @@ security definer
 cost 1000
 set search_path = ''
 as $$
+#variable_conflict use_column
 declare
   v_row ${table};
   v_rows ${table}[] := '{}'::${table}[];
@@ -371,7 +372,7 @@ ${assign("        ")}
   with ${CANDIDATES} as materialized (
     select * from ${table} where ${id} = any (array(select (r).${id} from pg_catalog.unnest(v_rows) r))
   )${withHoisted},
-  permdock_keys(key) as (
+  permdock_keys(permdock_key) as (
     select u.k from pg_catalog.unnest(${keysArray}) u(k)
     where p_keys is null or u.k = any(p_keys)
   )
@@ -379,7 +380,7 @@ ${assign("        ")}
   from (
     select
       ${CANDIDATES}.${id}::${idType} as id,
-      k.key as key,
+      k.permdock_key as key,
       ${outcomeExpr} as outcome
     from ${CANDIDATES}${fromHoistedClause}
     cross join permdock_keys k
