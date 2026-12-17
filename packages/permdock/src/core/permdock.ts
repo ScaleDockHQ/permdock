@@ -766,7 +766,7 @@ export type PermDockOptions = {
    * Per-tenant setting values read by `tenant.settings.<key>` condition
    * references (such as `cap.max`). Falls back to `settings` when omitted.
    */
-  readonly tenantSettings?: TenantSettingsValueSource;
+  readonly tenantSettings?: TenantSettingsLookup;
   /**
    * Request values an adapter's `context` hook derived on the server, merged
    * into `subject.context`; keys from `policy.context` win on a clash.
@@ -784,7 +784,7 @@ export type PermDockOptions = {
  * Per-tenant setting values read by `tenant.settings.<key>` condition
  * references (such as `cap.max`).
  */
-export type TenantSettingsValueSource = {
+export type TenantSettingsLookup = {
   readonly name?: string;
   readonly settingsFor: (
     tenant: string,
@@ -796,7 +796,7 @@ export type TenantSettingsValueSource = {
 
 export function memoryTenantSettingsSource(
   byTenant: Readonly<Record<string, Readonly<Record<string, unknown>>>>,
-): TenantSettingsValueSource {
+): TenantSettingsLookup {
   return Object.freeze({
     name: "memory",
     settingsFor(tenant: string): Readonly<Record<string, unknown>> | undefined {
@@ -806,7 +806,7 @@ export function memoryTenantSettingsSource(
 }
 
 function loadTenantSettingsValues(
-  source: TenantSettingsValueSource | SettingsSource | undefined,
+  source: TenantSettingsLookup | SettingsSource | undefined,
   tenantId: string | undefined,
 ):
   | Readonly<Record<string, unknown>>
@@ -816,11 +816,17 @@ function loadTenantSettingsValues(
     return undefined;
   }
   try {
-    // SAFETY: both TenantSettingsValueSource and SettingsSource return a plain record or undefined.
-    return source.settingsFor(tenantId) as
+    // SAFETY: both TenantSettingsLookup and SettingsSource return a plain record or undefined.
+    const result = source.settingsFor(tenantId) as
       | Readonly<Record<string, unknown>>
       | undefined
       | Promise<Readonly<Record<string, unknown>> | undefined>;
+    return isThenable(result)
+      ? result.then(
+          (value) => value,
+          () => undefined,
+        )
+      : result;
   } catch {
     return undefined;
   }

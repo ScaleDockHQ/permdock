@@ -16,6 +16,7 @@ import { normalizeWhere } from "../conditions/normalize.ts";
 import { normalizeApproval } from "../core/approval-normalize.ts";
 import { approverLeaves, flattenApprovers } from "../core/approvers.ts";
 import { scopeList } from "../core/scopes.ts";
+import { nowSeconds } from "../core/time.ts";
 
 /**
  * Looks up who the policy can name without a request. `holders` lists the
@@ -400,7 +401,7 @@ export async function explainApprovalPolicy(
     };
   }
   const scopes = scopeList(policy.scopes);
-  const now = Date.now();
+  const now = nowSeconds() * 1000;
   const subject: Subject = {
     principal: null,
     context: {},

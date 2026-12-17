@@ -240,10 +240,10 @@ export function collectSnapshotGrants(
     }
     // When a grant combines scoped roles with plan(), evaluate plan() per membership's tenant
     // so multi-tenant snapshots and grantedKeySets() honour each tenant's own plans.
-    const nonPlan =
-      planItems.length > 0 && scoped.length > 0
-        ? allItems.filter((item) => item.kind !== "plan")
-        : grant.to;
+    const deferPlans = planItems.length > 0 && scoped.length > 0;
+    const nonPlan = deferPlans
+      ? allItems.filter((item) => item.kind !== "plan")
+      : grant.to;
     const match = matchGrantee(
       nonPlan,
       subject,
@@ -252,7 +252,7 @@ export function collectSnapshotGrants(
       scopes,
       policy.resources,
     );
-    if (skip(grant, match)) {
+    if (deferPlans ? !match.matched : skip(grant, match)) {
       continue;
     }
     const merged = withRequirement(grant, match.where, resource);

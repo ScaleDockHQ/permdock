@@ -349,7 +349,7 @@ export {
   getPermDock,
   getPermDockSync,
   memoryTenantSettingsSource,
-  type TenantSettingsValueSource,
+  type TenantSettingsLookup,
   parseSnapshot,
 } from "./core/permdock.ts";
 export { wrapPermDock } from "./core/wrap.ts";
