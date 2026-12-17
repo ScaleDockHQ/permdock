@@ -305,6 +305,13 @@ export type {
   ArazzoSimulateInput,
   ArazzoStepResult,
 } from "./core/arazzo.ts";
+export { decideActions } from "./core/decide-actions.ts";
+export type {
+  ActionOutcome,
+  ActionSet,
+  DecideActionsOptions,
+  RowActions,
+} from "./core/decide-actions.ts";
 export { decidePlan } from "./core/decide-plan.ts";
 export type {
   DecidePlanOptions,

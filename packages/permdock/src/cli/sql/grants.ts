@@ -41,6 +41,21 @@ export function breakGlassKey(permission: string): string {
 }
 
 /**
+ * The `role_permissions` grant key of an approval grant. It differs from the
+ * permission key, so `authorize()`, `permitted_<scope>_permission_keys` and
+ * plain table policies never count it as granted.
+ */
+export function approvalGrantKey(permission: string, index = 0): string {
+  return index === 0
+    ? `${permission}#approval`
+    : `${permission}#approval#${String(index + 1)}`;
+}
+
+export function isApprovalGrantKey(grantKey: string): boolean {
+  return grantKey.endsWith("#approval") || /#approval#\d+$/u.test(grantKey);
+}
+
+/**
  * The role and scope holding a break-glass grant. `breakGlass()` sets `to:
  * authenticated`, so inside `role()` the role is on the grant itself.
  */

@@ -9,7 +9,7 @@ import type { RolePermission } from "./helpers.ts";
 import { configError } from "../core/errors.ts";
 import { byKey } from "../shared/compare.ts";
 import { scopeTypeOf } from "../sql/columns.ts";
-import { breakGlassKey } from "../sql/grants.ts";
+import { breakGlassKey, isApprovalGrantKey } from "../sql/grants.ts";
 import { memberIdsHelper, permittedIdsHelper } from "../sql/names.ts";
 import { qualified, quoteIdent, quoteLiteral } from "../sql/quote.ts";
 import { HELPERS } from "../sql/shared.ts";
@@ -104,7 +104,9 @@ export function shimGrants(
   )) {
     if (
       Object.hasOwn(renamed, row.permission) ||
-      (row.effect === "allow" && row.grantKey === breakGlassKey(row.permission))
+      (row.effect === "allow" &&
+        (row.grantKey === breakGlassKey(row.permission) ||
+          isApprovalGrantKey(row.grantKey)))
     ) {
       continue;
     }

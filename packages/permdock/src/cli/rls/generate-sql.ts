@@ -274,6 +274,7 @@ function sectionsSql(
         tableNames(rls?.tables),
         warnings,
         readable(narrowed),
+        narrowed.approvalBranches,
       );
     } catch (cause) {
       return { refusal: describeError(cause) };

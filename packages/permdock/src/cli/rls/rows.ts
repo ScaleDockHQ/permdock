@@ -265,6 +265,132 @@ function canHelper(resource: string): string {
     .replace(/_rows$/u, "");
 }
 
+function rowKeysHelper(resource: string): string {
+  return rowsHelper(resource).replace(/_rows$/u, "_row_keys");
+}
+
+function approvalArm(
+  approvals: readonly CompiledBranch[],
+  regular: readonly CompiledBranch[],
+): string | undefined {
+  const allow = usingOf(
+    approvals.filter((branch) => branch.effect === "allow"),
+  );
+  if (allow === undefined) {
+    return undefined;
+  }
+  const deny = usingOf(regular.filter((branch) => branch.effect === "deny"));
+  const matched = `coalesce((${allow}), false)`;
+  return deny === undefined ? matched : `${matched} and (${deny}) is not true`;
+}
+
+function approvalCaseSql(
+  ctx: RlsSqlContext,
+  regular: ReadonlyMap<string, readonly CompiledBranch[]>,
+  approvals: ReadonlyMap<string, readonly CompiledBranch[]>,
+): CaseSql {
+  const arms = [...approvals.keys()].toSorted().flatMap((key) => {
+    const sql = approvalArm(approvals.get(key) ?? [], regular.get(key) ?? []);
+    return sql === undefined ? [] : [{ key, sql }];
+  });
+  if (arms.length === 0) {
+    return { where: "false", hoisted: undefined };
+  }
+  const hoisted = hoistInvariants(ctx, arms);
+  const cases = hoisted.arms.map(
+    (arm) => `      when ${quoteLiteral(arm.key)} then ${arm.sql}`,
+  );
+  return {
+    where: `case k.key\n${cases.join("\n")}\n      else false\n    end`,
+    hoisted: hoisted.columns,
+  };
+}
+
+function rowKeysSql(
+  ctx: RlsSqlContext,
+  policy: Policy,
+  node: ResourceNode,
+  table: string,
+  idType: string,
+  match: string,
+  regular: ReadonlyMap<string, readonly CompiledBranch[]>,
+  approvals: ReadonlyMap<string, readonly CompiledBranch[]>,
+): string {
+  const fn = qualified(ctx, rowKeysHelper(node.name));
+  const id = quoteIdent(node.id);
+  const keys = [
+    ...new Set(
+      listPermissions(policy.vocabulary.permissions)
+        .filter((leaf) => leaf.resource === node.name)
+        .map((leaf) => leaf.key),
+    ),
+  ].toSorted();
+  const keysArray =
+    keys.length === 0
+      ? "'{}'::text[]"
+      : `array[${keys.map(quoteLiteral).join(", ")}]::text[]`;
+  const approval = approvalCaseSql(ctx, regular, approvals);
+  const hasApproval = approval.where !== "false";
+  const hoisted = hoistedCte(approval.hoisted);
+  const withHoisted = hoisted === undefined ? "" : `,\n  ${hoisted}`;
+  const fromHoistedClause = fromHoisted(approval.hoisted);
+  const outcomeExpr = hasApproval
+    ? `case\n      when ${match}(${CANDIDATES}, k.key) then 'granted'\n      when ${approval.where} then 'approval-required'\n      else null\n    end`
+    : `case\n      when ${match}(${CANDIDATES}, k.key) then 'granted'\n      else null\n    end`;
+  const assign = (indent: string): string =>
+    `${indent}v_row := null;\n${indent}v_row.${id} := v_id;\n${indent}v_rows := pg_catalog.array_append(v_rows, v_row);`;
+  return `-- ${node.name}: every granted or approval-required permission key on each candidate row, callable from a security invoker function
+create or replace function ${fn}(p_ids ${idType}[], p_keys text[] default null)
+returns table (id ${idType}, key text, outcome text)
+language plpgsql
+stable
+security definer
+cost 1000
+set search_path = ''
+as $$
+declare
+  v_row ${table};
+  v_rows ${table}[] := '{}'::${table}[];
+  v_id ${idType};
+begin
+  begin
+    foreach v_id in array coalesce(p_ids, '{}'::${idType}[]) loop
+${assign("      ")}
+    end loop;
+  exception when data_exception then
+    v_rows := '{}'::${table}[];
+    foreach v_id in array p_ids loop
+      begin
+${assign("        ")}
+      exception when data_exception then
+        null;
+      end;
+    end loop;
+  end;
+  return query
+  with ${CANDIDATES} as materialized (
+    select * from ${table} where ${id} = any (array(select (r).${id} from pg_catalog.unnest(v_rows) r))
+  )${withHoisted},
+  permdock_keys(key) as (
+    select u.k from pg_catalog.unnest(${keysArray}) u(k)
+    where p_keys is null or u.k = any(p_keys)
+  )
+  select s.id, s.key, s.outcome
+  from (
+    select
+      ${CANDIDATES}.${id}::${idType} as id,
+      k.key as key,
+      ${outcomeExpr} as outcome
+    from ${CANDIDATES}${fromHoistedClause}
+    cross join permdock_keys k
+  ) s
+  where s.outcome is not null;
+end
+$$;
+revoke execute on function ${fn}(${idType}[], text[]) from public, anon;
+grant execute on function ${fn}(${idType}[], text[]) to authenticated;`;
+}
+
 function matchSql(
   ctx: RlsSqlContext,
   node: ResourceNode,
@@ -786,6 +912,7 @@ function resourceSql(
   node: ResourceNode,
   branches: ReadonlyMap<string, readonly CompiledBranch[]>,
   narrowed: ReadonlyMap<string, readonly CompiledBranch[]>,
+  approvals: ReadonlyMap<string, readonly CompiledBranch[]>,
   tables: Readonly<Record<string, string>> | undefined,
 ): string {
   const name = rowsHelper(node.name);
@@ -805,6 +932,7 @@ ${rowSetFunctionSql(ctx, {
 })}
 ${candidatesSql(fn, table, quoteIdent(node.id), idType, match)}
 ${idsInSql(ctx, node, fn, idType)}
+${rowKeysSql(ctx, policy, node, table, idType, match, narrowed, approvals)}
 ${rowSql(ctx, node, table)}
 ${rowByIdSql(ctx, node, table, idType)}`;
   if (ctx.dialect === "neon") {
@@ -835,6 +963,7 @@ export function rowHelpersSql(
   tables: Readonly<Record<string, string>> | undefined,
   warnings: string[],
   narrowed: readonly CompiledBranch[] = branches,
+  approvals: readonly CompiledBranch[] = [],
 ): string {
   const names =
     select === true
@@ -871,6 +1000,7 @@ export function rowHelpersSql(
         node,
         rowBranchesOf(branches, name),
         rowBranchesOf(narrowed, name),
+        rowBranchesOf(approvals, name),
         tables,
       ),
     );
