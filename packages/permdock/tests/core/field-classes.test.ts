@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
 
-import type { RlsSqlContext } from "../../src/cli/rls/context.ts";
+import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
 
 import { markHiddenFields as aiMarkHiddenFields } from "../../src/ai-sdk/index.ts";
 import { pd169, pd170 } from "../../src/cli/doctor/field-classes.ts";
@@ -80,7 +80,7 @@ describe("fieldClasses, reveals, publicFields, and markHiddenFields", () => {
       viewer.decide(permissions.asset.read, row, { field: "purchasePrice" }),
     ).toMatchObject({
       outcome: "denied",
-      denials: [{ role: null, reason: "field" }],
+      denials: [{ role: null, reason: "no-grant" }],
     });
     expect(viewer.pick(permissions.asset.read, row)).toStrictEqual({
       id: "a1",
@@ -105,22 +105,34 @@ describe("fieldClasses, reveals, publicFields, and markHiddenFields", () => {
     ).toThrow(/does not declare in fieldClasses/u);
   });
 
-  it("re-exports markHiddenFields from permdock/ai-sdk and permdock/workflow", () => {
-    const row = { id: "a1", name: "Crane", purchasePrice: 90_000 };
-    const picked = { id: "a1", name: "Crane" };
-    expect(aiMarkHiddenFields(row, picked)).toStrictEqual(
-      workflowMarkHiddenFields(row, picked),
+  it("re-exports markHiddenFields from permdock/ai-sdk and permdock/workflow", async () => {
+    const viewer = await getPermDock(policy, { id: "u1", roles: ["viewer"] });
+    const row = {
+      id: "a1",
+      name: "Crane",
+      category: "heavy",
+      purchasePrice: 90_000,
+      bookValue: 60_000,
+    };
+    expect(
+      aiMarkHiddenFields(viewer, permissions.asset.read, row),
+    ).toStrictEqual(
+      workflowMarkHiddenFields(viewer, permissions.asset.read, row),
     );
   });
 
   it("generates masked field views and <table>_public in RLS SQL", () => {
     const ctx: RlsSqlContext = {
+      dialect: "supabase",
       authorize: "database",
       scopes: scopeList(policy.scopes),
+      tenantClaim: "tenant_id",
+      gucPrefix: "app",
+      schema: "permdock",
       actions: { readCost: "none" },
     };
     const warnings: string[] = [];
-    const compiled = compileGrants(policy, ctx, undefined, warnings);
+    const compiled = compileGrants(policy, ctx, undefined, warnings, false);
     const views = fieldViews(
       policy,
       ctx,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { RlsSqlContext } from "../../src/cli/rls/context.ts";
-import type { Subject } from "../../src/index.ts";
+import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
+import type { Principal, Subject } from "../../src/index.ts";
 
 import { graphPlan, graphSql } from "../../src/cli/rls/graph.ts";
 import { scopeList } from "../../src/core/scopes.ts";
@@ -15,13 +15,6 @@ import {
   role,
 } from "../../src/index.ts";
 import { testPeriodIsolation } from "../../src/testing/index.ts";
-
-type WorkOrder = {
-  readonly id: string;
-  readonly organizationId: string;
-  readonly assetId: string;
-  readonly createdAt: string;
-};
 
 const permissions = definePermissions({
   asset: resource({
@@ -45,7 +38,7 @@ const permissions = definePermissions({
       holder: { includes: ["owner", "renter"] },
     },
   }),
-  workOrder: resource<WorkOrder>({
+  workOrder: resource({
     actions: ["read"],
     links: { asset: { resource: "asset", field: "assetId" } },
     relations: {
@@ -59,7 +52,7 @@ const policy = definePolicy(permissions, {
     organization: { key: "organizationId" },
     customer: { key: "customerId", within: "organization" },
   },
-  subject: (subject: Subject) => subject,
+  subject: (user: Principal) => user,
   roles: [role("contact", [], { on: "customer", for: ["contact"] })],
   grants: [
     allow(permissions.workOrder.read, {

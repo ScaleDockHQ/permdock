@@ -496,7 +496,11 @@ async function attachPlans(
     }
   }
   return memberships.map((membership) => {
-    if (!("scope" in membership) || membership.within !== undefined) {
+    if (
+      !("scope" in membership) ||
+      membership.within !== undefined ||
+      membership.id === undefined
+    ) {
       return membership;
     }
     const found = byTenant.get(membership.id);

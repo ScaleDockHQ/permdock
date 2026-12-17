@@ -271,7 +271,10 @@ export function collectSnapshotGrants(
         const entryTenant = tenantOf(entry.membership, scopes);
         const tenantSubject: Subject = {
           ...subject,
-          principal: { ...subject.principal, tenant: entryTenant },
+          principal:
+            entryTenant === undefined
+              ? subject.principal
+              : { ...subject.principal, tenant: entryTenant },
         };
         const planMatch = matchGrantee(
           planItems,

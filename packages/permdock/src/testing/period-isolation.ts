@@ -37,14 +37,15 @@ export type PeriodIsolationResult = {
 
 async function assertAccess<TRow>(
   permdock: PermDock,
-  permission: Permission,
+  permission: Permission<string, TRow>,
   rows: readonly TRow[],
   expected: boolean,
   description: string,
 ): Promise<number> {
   await permdock.prefetchRelations(permission, rows);
   for (const [index, row] of rows.entries()) {
-    const decision = permdock.decide(permission, row);
+    // SAFETY: TRow is the resource row type matching permission.
+    const decision = permdock.decide(permission, row as never);
     const actual = decision.outcome === "granted";
     if (actual !== expected) {
       const detail =

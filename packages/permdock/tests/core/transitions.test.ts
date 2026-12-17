@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { Subject } from "../../src/index.ts";
+import type { Principal } from "../../src/index.ts";
 
 import { buildCatalog } from "../../src/cli/catalog-doc.ts";
 import {
@@ -51,11 +51,16 @@ describe("transitions and action classes", () => {
     const catalog = buildCatalog(
       permissions,
       {
+        roots: [],
         definitionFiles: {},
         roleNames: [],
         planNames: [],
-        usages: [],
-        warnings: [],
+        usages: {},
+        unknown: [],
+        dynamic: [],
+        allowKeys: [],
+        snapshots: [],
+        unparsed: [],
       },
       "2026-12-17T00:00:00.000Z",
     );
@@ -67,13 +72,8 @@ describe("transitions and action classes", () => {
   });
 
   it("selects leaves by class with ofClass and throws when nothing matches", async () => {
-    type Rental = {
-      readonly id: string;
-      readonly tenantId: string;
-      readonly preparedBy: string;
-    };
     const permissions = definePermissions({
-      rental: resource<Rental>({
+      rental: resource({
         actions: {
           read: { readOnly: true },
           ...transitions({
@@ -98,7 +98,7 @@ describe("transitions and action classes", () => {
 
     const policy = definePolicy(permissions, {
       scopes: { tenant: { key: "tenantId" } },
-      subject: (subject: Subject) => subject,
+      subject: (user: Principal) => user,
       roles: [
         role("planner", [allow(ofClass(permissions.rental, "post"))], {
           on: "tenant",

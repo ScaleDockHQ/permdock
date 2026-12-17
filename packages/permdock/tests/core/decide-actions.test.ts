@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { DecisionEvent, Subject } from "../../src/index.ts";
+import type { Principal, Subject } from "../../src/index.ts";
 
 import {
   allow,
@@ -27,7 +27,7 @@ type Asset = {
 };
 
 const permissions = definePermissions({
-  asset: resource<Asset>({
+  asset: resource({
     actions: ["read", "update", "publish", "delete"],
     relations: {
       tenant: { field: "tenantId", memberOf: "tenant" },
@@ -38,7 +38,7 @@ const permissions = definePermissions({
 
 const policy = definePolicy(permissions, {
   scopes: { tenant: { key: "tenantId" } },
-  subject: (subject: Subject) => subject,
+  subject: (user: Principal) => user,
   roles: [
     role("viewer", [allow(permissions.asset.read)], { on: "tenant" }),
     role(
@@ -69,7 +69,7 @@ const rows: readonly Asset[] = [
 
 describe(decideActions, () => {
   it("decides granted, approval-required and denied with reasons per row and leaf", async () => {
-    const events: DecisionEvent[] = [];
+    const events: unknown[] = [];
     const relations = memoryRelationSource(permissions, {
       tables: { asset_custodians: [{ asset_id: "a1", user_id: "u1" }] },
     });
@@ -116,7 +116,7 @@ describe(decideActions, () => {
 
     // Emits one simulate event and consumes no limit.
     expect(events).toHaveLength(1);
-    expect(events[0]?.call).toBe("simulate");
+    expect(events[0]).toMatchObject({ call: "simulate" });
     expect(permdock.can(permissions.asset.update, rows[0])).toBe(true);
   });
 

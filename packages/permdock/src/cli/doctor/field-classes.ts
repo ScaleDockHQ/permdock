@@ -63,7 +63,7 @@ export async function pd169(
     if (!findings.has(resource)) {
       findings.set(resource, {
         code: "PD169",
-        severity: "warn",
+        severity: "warning",
         target: resource,
         message: `anonymous read grant '${grant.permission.key}' targets resource '${resource}', which does not declare publicFields`,
         fix: `declare publicFields: [...] on resource '${resource}' so anonymous reads go through ${resource}_public`,

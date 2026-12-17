@@ -34,8 +34,11 @@ const policy = definePolicy(permissions, {
     readonly id: string;
     readonly kind?: "user" | "service";
     readonly roles: readonly string[];
-    readonly actor?: { readonly kind: string; readonly id: string };
-  }) => ({ id: u.id, kind: u.kind, roles: u.roles, actor: u.actor }),
+  }) => ({
+    id: u.id,
+    ...(u.kind === undefined ? {} : { kind: u.kind }),
+    roles: u.roles,
+  }),
   roles: [
     role(roles.planner, [
       allow(permissions.rental.checkOut),

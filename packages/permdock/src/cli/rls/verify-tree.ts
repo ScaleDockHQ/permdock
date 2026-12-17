@@ -436,6 +436,9 @@ export async function verifyTree(input: {
         }
         const expired = spec.expiresAt !== undefined && index % 10 === 6;
         const expiresAt = expired ? now - 86_400_000 : undefined;
+        if (subject === false) {
+          continue;
+        }
         edgeRows.push({
           [object]: item.id,
           [subject]: holder,

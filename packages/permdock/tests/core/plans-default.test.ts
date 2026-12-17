@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import type { RlsSqlContext } from "../../src/cli/rls/context.ts";
-import type { Subject } from "../../src/index.ts";
+import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
+import type { Principal } from "../../src/index.ts";
 
 import { resolvePlans, tenantsWithPlanSql } from "../../src/cli/rls/plans.ts";
 import { scopeList } from "../../src/core/scopes.ts";
@@ -44,7 +44,7 @@ const policy = definePolicy(
       organization: { key: "organizationId" },
       customer: { key: "customerId", within: "organization" },
     },
-    subject: (subject: Subject) => subject,
+    subject: (user: Principal) => user,
     roles: [role(roles.staff, []), role(roles.contact, [])],
     grants: [
       allow(permissions.rental.read, {
@@ -116,7 +116,7 @@ describe("default plans, excludedBy, and membership source plans", () => {
       },
     });
 
-    const loaded = await source.membershipsFor({ id: "u1" });
+    const loaded = await source.membershipsFor({ id: "u1" }, {});
     expect(
       loaded.find((m) => "scope" in m && m.id === "org-1")?.plans,
     ).toBeUndefined();
@@ -141,12 +141,14 @@ describe("default plans, excludedBy, and membership source plans", () => {
       scopes: scopeList(policy.scopes),
       tenantClaim: "organization_id",
       gucPrefix: "app",
-      plans: resolved,
+      ...(resolved === undefined ? {} : { plans: resolved }),
       memberships: {
         scopes: {
           organization: {
             table: "public.organization_users",
-            columns: { user: "user_id", id: "organization_id", role: "role" },
+            user: "user_id",
+            id: "organization_id",
+            role: "role",
           },
         },
       },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RlsSqlContext } from "../../src/cli/rls/context.ts";
+import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
 
 import { rowHelpersSql } from "../../src/cli/rls/rows.ts";
 import { compileGrants } from "../../src/cli/sql/compile.ts";
@@ -23,7 +23,7 @@ const permissions = definePermissions({
 
 const policy = definePolicy(permissions, {
   scopes: { tenant: { key: "tenant_id" } },
-  subject: () => ({ principal: null, context: {} }),
+  subject: () => null,
   roles: [
     role("approver", [allow(permissions.asset.read)], { on: "tenant" }),
     role(

@@ -215,11 +215,8 @@ export function buildInstance(
       return true;
     }
     const quiet = envFor(false);
-    const revealOptions: DecideOptions = {
-      ...options,
-      field: undefined,
-      call: "simulate",
-    };
+    const { field: _field, ...restOptions } = options ?? {};
+    const revealOptions: DecideOptions = { ...restOptions, call: "simulate" };
     for (const className of classes) {
       if (permission.meta.reveals?.includes(className) === true) {
         continue;
@@ -260,7 +257,7 @@ export function buildInstance(
       ) {
         return freezeDeep({
           outcome: "denied",
-          denials: [{ role: null, reason: "field" }],
+          denials: [{ role: null, reason: "no-grant" }],
           alternatives: [],
         });
       }

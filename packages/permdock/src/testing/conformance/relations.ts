@@ -101,6 +101,9 @@ export function testRelationSource(
             expect(part).toBeTypeOf("string");
             expect(part).not.toBe("");
           }
+        } else if ("scope" in holder) {
+          expect(holder.scope.scope).toBeTypeOf("string");
+          expect(holder.scope.id).toBeTypeOf("string");
         } else {
           expect(holder.principal.id).toBeTypeOf("string");
         }

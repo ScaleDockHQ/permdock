@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { RlsSqlContext } from "../../src/cli/rls/context.ts";
+import type { RlsSqlContext } from "../../src/cli/sql/context.ts";
 
 import { explainApprovalPolicy } from "../../src/approvals/index.ts";
 import { compileGrants } from "../../src/cli/sql/compile.ts";
@@ -45,7 +45,10 @@ const policy = definePolicy(permissions, {
         allow(permissions.purchaseOrder.update, {
           cap: {
             field: "amount",
-            max: tenant.settings.purchaseLimit,
+            // SAFETY: tenant.settings proxy always returns a SubjectRef for any key.
+            max: tenant.settings["purchaseLimit"] as NonNullable<
+              (typeof tenant.settings)["purchaseLimit"]
+            >,
             above: { by: roles.finance },
           },
         }),
@@ -103,6 +106,7 @@ describe("P7: tenant.settings cap.max, rls.approvals.grants, rls.settings, expla
       authorize: "database",
       scopes: scopeList(policy.scopes),
       tenantClaim: "org_id",
+      gucPrefix: "app",
       schema: "permdock",
       settings: {
         table: "public.tenant_settings",
@@ -113,7 +117,7 @@ describe("P7: tenant.settings cap.max, rls.approvals.grants, rls.settings, expla
       approvalGrants: { table: "permdock.approval_requests" },
     };
     const warnings: string[] = [];
-    const compiled = compileGrants(policy, ctx, undefined, warnings);
+    const compiled = compileGrants(policy, ctx, undefined, warnings, false);
     expect(
       warnings.filter((w) => w.includes("skipped approval")),
     ).toStrictEqual([]);

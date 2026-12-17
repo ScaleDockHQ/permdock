@@ -355,7 +355,10 @@ function prepare(
   tables: Readonly<Record<string, string>> | undefined,
   warnings: string[],
   skipClosures: boolean,
-  sql: Pick<RlsSqlContext, "actions" | "tableless" | "loggedReads">,
+  sql: Pick<
+    RlsSqlContext,
+    "actions" | "tableless" | "loggedReads" | "approvalGrants"
+  >,
   rowActions = false,
 ): Prepared | undefined {
   const { grant, label } = item;

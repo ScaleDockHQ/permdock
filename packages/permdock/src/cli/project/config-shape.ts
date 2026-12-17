@@ -117,6 +117,7 @@ const RLS = {
   anonExecute: BOOLEAN,
   assignments: BOOLEAN_OR_OBJECT,
   approvals: BOOLEAN_OR_OBJECT,
+  settings: OBJECT,
   jsonSchema: BOOLEAN_OR_STRING,
   ownershipTriggers: BOOLEAN_OR_OBJECT,
   tenantAuthentication: OBJECT,
