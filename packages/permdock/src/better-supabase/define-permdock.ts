@@ -141,6 +141,7 @@ export type BetterSupabasePermDock<
   readonly authorizer: (
     extra?: AuthorizerExtra<V>,
   ) => ReturnType<typeof authorizer<V>>;
+  readonly permdockFor: PermDockFor<V>;
   readonly next: (extra?: AuthorizerExtra<V>) => BetterSupabaseNext<V>;
   readonly getPermissions: <K extends string>(
     input: PermDockForInput,
@@ -295,6 +296,7 @@ export function definePermDock<
       return app.getPermDock(input.subject, query);
     },
     authorizer: made,
+    permdockFor: dock,
     next: (extra?: AuthorizerExtra<V>): BetterSupabaseNext<V> => {
       const gate = made(extra);
       return {
