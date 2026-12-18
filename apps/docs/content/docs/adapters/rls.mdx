@@ -122,6 +122,7 @@ Other packages call the helpers from policies PermDock does not generate: better
 | `<schema>.permitted_<scope>_ids_for(p_user, p_grant text)`                                             | `setof <scope type>` | What `permitted_<scope>_ids` answers for `p_user`, never narrowed to an active tenant; `database` mode, executable by no client role                                                                                                                                            |
 | `<schema>.permitted_<resource>_rows(p_permission text)`                                                | `setof text`         | With `rls.rowHelpers`: the ids of `<resource>`'s rows the caller may act on with `p_permission`, decided by the same allows and denies as the generated policies ([row helpers](#row-helpers)); `authenticated` may execute it                                                  |
 | `<schema>.permitted_<resource>_rows(p_permission text, p_ids <id type>[])`                             | `setof text`         | The same rows, limited to the ids in `p_ids`: Postgres finds the candidates through the id column before it runs the row checks ([row helpers](#row-helpers)); `authenticated` may execute it                                                                                   |
+| `<schema>.permitted_<resource>_row_keys(p_ids <id type>[], p_keys text[])`                             | `table`              | With `rls.rowHelpers`: returns `(id, key, outcome)` across candidate rows `p_ids` and permission keys `p_keys` as a `security invoker` batch helper, mirroring `decideActions` ([row helpers](#row-helpers)); `authenticated` may execute it                                    |
 | `<schema>.permitted_<resource>_match(p_row <table>, p_permission text)`                                | `boolean`            | The shared predicate. `permitted_<resource>_rows`, its id-list form and both `can_<resource>` forms call it ([row helpers](#row-helpers)); `authenticated` may execute it                                                                                                       |
 | `<schema>.can_<resource>(p_row <table>, p_permission text)`                                            | `boolean`            | With `rls.rowHelpers`: whether the caller may act on the row value `p_row` with `p_permission`, by the same allows and denies, read from its columns instead of looked up by id ([row helpers](#row-helpers)); `authenticated` may execute it                                   |
 | `<schema>.can_<resource>(p_id <id type>, p_permission text)`                                           | `boolean`            | The same decision for the row with id `p_id`, read from the table by id; use it where one id is known ([row helpers](#row-helpers)); `authenticated` may execute it                                                                                                             |
@@ -188,10 +189,27 @@ rls: {
 ```
 
 - A `plan()` grantee compiles to `"organization_id" = any(array(select permdock.tenants_with_plan('stable')))`, ANDed into the grant's access check like an `assurance()` grantee. The call is uncorrelated, so Postgres runs it once per statement as an InitPlan (`tests/integration/src/plans-rls.test.ts` counts one call for 301 rows). It works on an `allow` and on a `deny`, where the deny keeps winning. The row's tenant column is the root scope's `memberOf` field, as for a role grant.
-- `permdock.tenants_with_plan(p_plan text) returns setof <tenant type>` answers the tenants the caller holds a root-scope membership in where the tenant holds the plan. It returns nothing for anonymous callers, for a name the policy does not declare with `definePlans`, and for a plan row whose `expiresAt` is in the past. With `rls.tenants: 'active'` (the default) a token with a tenant claim sees that tenant only. It is executable by `authenticated`, and in `database` mode it reads `rls.plans` with owner rights, so clients need no grant on the table.
+- `permdock.tenants_with_plan(p_plan text) returns setof <tenant type>` answers the tenants the caller holds a root-scope membership in where the tenant holds the plan. It returns nothing for anonymous callers, for a name the policy does not declare with `definePlans`, and for a plan row whose `expiresAt` is in the past. Plans declared with `default: true` match every member tenant unless the tenant holds an active plan listed in `excludedBy`. With `rls.tenants: 'active'` (the default) a token with a tenant claim sees that tenant only. It is executable by `authenticated`, and in `database` mode it reads `rls.plans` with owner rights, so clients need no grant on the table.
 - `database` mode reads the table in the statement: turning a module off for a tenant takes effect at the next statement. `jwt` mode reads the `plans` list the [token hook](/docs/adapters/supabase-hook#plans-and-seats) writes on the tenant's root-scope membership: it takes effect at the next token, and a trigger on the plans table bumps `authz_ver` for every member of the tenant so a `fresh` check sees it at once.
 - A member of a sub-scope only (a team, with no membership in the tenant itself) holds no plan in SQL. In process, `entitlements` can still name a plan for them; keep the two inputs the same when a table is gated.
 - Grants naming a plan the policy does not declare compile the same call and match nothing in the database; doctor `PD164` names them.
+
+### Tenant settings
+
+When grants compare against `tenant.settings.<key>` (including `cap: { max: tenant.settings.<key> }`), configure `rls.settings` so generated RLS policies read per-tenant settings from Postgres:
+
+```ts
+rls: {
+  settings: {
+    table: "organization_settings",
+    tenant: "organization_id", // default tenant_id
+    key: "key", // default key
+    value: "value", // default value
+  },
+}
+```
+
+Unset keys fail closed in SQL as they do in process: a comparison evaluates false, and a `cap` takes its `above` branch.
 
 ### Tables reached through a parent
 
@@ -254,6 +272,8 @@ Covered actions:
 | an action with no SQL command (`archive`, `review`) | the `using` of its allows and denies    |
 
 `can_<resource>(p_row, p_permission)` answers the same question for one row value, reading its columns instead of looking up its id. A table's `select` policy that asks `id in (select permitted_doc_rows('doc.read'))` cannot see a row the same statement inserts, so `insert ... returning` fails with a row-level security error; `using (permdock.can_doc(doc, 'doc.read'))` passes the new row itself, and an `insert` policy's `with check` can call it the same way. Both forms call `permitted_<resource>_match(p_row, p_permission)`, which holds the predicate.
+
+`permitted_<resource>_row_keys(p_ids, p_keys)` evaluates a list of permission keys across a list of row ids in one call, returning `(id, key, outcome)` for `security invoker` callers. It is the database counterpart to [`decideActions`](/docs/concepts/decisions#decideactions) for rendering per-row action toolbars without issuing one helper query per action.
 
 ### Set helpers
 
@@ -505,6 +525,12 @@ $$;
 Call it in `from ... cross join lateral`, as above: `(permdock.invoice_mask(i)).*` in a select list runs the function once per column. The function returns the table's own row type, so columns the resource schema does not list keep their value. It lives in the helper schema, which the Data API does not serve, so it is neither an RPC nor a computed field, and `execute` goes to the roles that read the view. A caller with no subject (a job connected as the owner without claims) gets every restricted column as `null`. With `rls.revokeColumns: true`, a `security invoker` caller cannot build the row it would pass, so client SQL reads `<table>_visible` and the function serves owner-rights code.
 
 Parity is checked end to end. `rls verify` (with `rls.fields: 'views'` or `'mask'`) and `testRlsParity({ fieldViews: true })` read each fixture's row back from `<table>_visible` and compare the columns holding a value with those `pick` keeps, plus the key. `rls import` reads the views back as a `fieldViews` export of per-column grants. `tests/integration/src/rls-fields.test.ts` runs the matrix on Postgres for the `supabase`, `neon` and `guc` dialects, with and without `rls.revokeColumns: true`, including `anon` reads through the view and a `security definer` RPC that masks every row through `<table>_mask` and agrees with the view on the rows the view returns.
+
+### Field classes and public views
+
+When a resource declares `fieldClasses` (for example `fieldClasses: { pii: ['ssn', 'taxId'] }`), every column in a class is treated as restricted in `<table>_visible` and `<table>_mask` unless the caller holds a permission on that resource whose `meta.reveals` includes the class.
+
+When a resource declares `publicFields`, `rls generate` writes a `<table>_public` view (`security_invoker = true`, granted `select` to `anon` and `authenticated`) projecting only those explicitly allowlisted columns. Doctor `PD169` flags anonymous table reads without `publicFields`, and `PD170` flags any `fieldClasses` column listed in `publicFields` or granted publicly.
 
 ### Field writes
 

@@ -33,6 +33,8 @@ if (decision.outcome === "granted") await automations.save(decision.automation);
 
 `mode: 'service'` runs as a `kind: 'service'` principal holding `roles` in `tenant` instead of as the publisher. The roles and permissions must be ones the publisher could assign, and each run checks again that the publisher is still present and still able to assign them.
 
+`mode: 'system'` runs as a `kind: 'service'` principal holding `roles` narrowed to `operations` with no live publisher check, for platform-owned jobs that do not belong to any user. `permdock/workflow` refuses `'system'` automations by default (`validation` denial with `cause: 'system-automations-disabled'`); opt in explicitly with `systemAutomations: true` on `WorkflowPermDockOptions`.
+
 <auto-type-table
   cwd
   path="../../packages/permdock/src/core/automation.ts"
@@ -92,6 +94,8 @@ The run ticket also carries the record as the `resource` claim for the adapter a
 `runs` is a `RunSource`, the app's run ledger: `getPermDock` asks `live(id, { tenant })` with the ticket's `jti` and tenant after the ticket verifies, and a run it does not report live, or a throw, gives the anonymous instance. A cancelled run then stops at its next step instead of acting until the ticket expires. Without `runs`, the ticket alone decides. `blockRunSource` from [`permdock/better-supabase`](/docs/adapters/better-supabase#run-tickets-and-the-workflows-block) reads better-supabase's workflows block.
 
 `ApprovalWaiter` has `wait(token, { expiresAt, signal })` and `wake(token)`. `pollingApprovalWaiter({ store, interval })` polls the store every `interval` milliseconds (5,000 by default) and resolves when the request leaves `pending`, is woken or expires.
+
+`permdock/workflow` also re-exports `HIDDEN_FIELD`, `isHiddenField` and `markHiddenFields` so workflow steps that inspect or pass redacted rows to models can mark hidden fields without importing `permdock/agent` ([hidden fields](/docs/concepts/agents#hidden-fields)).
 
 ## Events
 

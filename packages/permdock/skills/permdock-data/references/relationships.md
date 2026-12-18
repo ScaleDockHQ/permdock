@@ -30,7 +30,9 @@ export const permissions = definePermissions({
 | Principal  | `{ principal, period? }`                                              | the row's column is the principal's id, inside `period` (a manager, an account delegate) |
 | Implied    | `{ includes: ['editor'] }`                                            | the principal holds a listed relation                                                    |
 
-`groups` lets an edge row name a team or another group: `{ column: 'kind', resources: { team: 'member' } }` when one column names the kind, or `{ resources: { team: { relation: 'member', subject: 'team_id' } } }` when the share table keeps each subject kind in its own typed column.
+`groups` lets an edge row name a team, another graph resource or a named scope: `{ column: 'kind', resources: { team: 'member' } }` when one column names the kind, `{ resources: { team: { relation: 'member', subject: 'team_id' } } }` when the share table keeps each subject kind in its own typed column, or `{ scope: 'agency', subject: 'agency_id' }` with `subject: false` when the edge holds a named scope instance and no direct user column (in process, `RelationSource` returns `{ scope, id }` in `RelationHolder`; in RLS, it compiles against `member_<scope>_ids()`).
+
+For period-bounded relations (`{ principal, period: { startsAt, expiresAt } }`), use `testPeriodIsolation` from `permdock/testing` to assert that two holders read only their own period's rows and neither reads the other's or `outside` rows.
 
 A resource that parents itself makes a chain. `restricted` names a boolean column: a restricted row is reached only by grants on itself, never through its ancestors or its links. `restricted: { field, stops: ['parent'] }` closes only the paths it lists (`'parent'` and link names), for example a folder hidden from shares above it but still readable by everyone with drive access; a closed link also stays closed for the rows below a restricted row, within 32 levels. `links` names to-one references a grant can cross with `through: ['folder', 'team']`.
 

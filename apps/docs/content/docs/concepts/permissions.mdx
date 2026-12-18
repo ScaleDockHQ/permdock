@@ -226,13 +226,13 @@ permissions.post.update;
 // }
 ```
 
-| Field      | Example                                                                          | Used by                                                                                                                                                 |
-| ---------- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `key`      | `'post.update'`                                                                  | Grants, snapshots, cache keys, audit events, catalog, `findPermission`                                                                                  |
-| `scope`    | `'billing:invoice:pay'`                                                          | OAuth scopes, MCP `scopeChallenge`, OpenAPI `securitySchemes`, RFC 9396 `authorization_details`                                                         |
-| `resource` | `'post'`                                                                         | Lookup of the resource node (schema, `id` field), `alternatives` in denials                                                                             |
-| `action`   | `'update'`                                                                       | RLS command mapping (`update` becomes `USING` plus `WITH CHECK`), tool descriptions                                                                     |
-| `meta`     | `{ title, description, tags, readOnly, interactiveOnly, answers, inferredFrom }` | Catalogs, docs, tool hints, better-supabase `actionKeys`; `inferredFrom` is written by `permdock openapi import` with the operation an action came from |
+| Field      | Example                                                                                                | Used by                                                                                                                                                                                                                                                              |
+| ---------- | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `key`      | `'post.update'`                                                                                        | Grants, snapshots, cache keys, audit events, catalog, `findPermission`                                                                                                                                                                                               |
+| `scope`    | `'billing:invoice:pay'`                                                                                | OAuth scopes, MCP `scopeChallenge`, OpenAPI `securitySchemes`, RFC 9396 `authorization_details`                                                                                                                                                                      |
+| `resource` | `'post'`                                                                                               | Lookup of the resource node (schema, `id` field), `alternatives` in denials                                                                                                                                                                                          |
+| `action`   | `'update'`                                                                                             | RLS command mapping (`update` becomes `USING` plus `WITH CHECK`), tool descriptions                                                                                                                                                                                  |
+| `meta`     | `{ title, description, tags, readOnly, interactiveOnly, answers, inferredFrom, from, class, reveals }` | Catalogs, docs, tool hints, better-supabase `actionKeys`, transition metadata (`from`), approval-policy `classes` (`class`), and field-class reveal gates (`reveals`); `inferredFrom` is written by `permdock openapi import` with the operation an action came from |
 
 The schema is not on the leaf. It lives on the resource node, reachable through the definition, so a leaf stays JSON-serialisable while `can(permissions.post.update, post)` still knows that `post` must be a `Post`.
 
@@ -408,6 +408,46 @@ Typical policy:
 - `role(roles.preparer, [allow(permissions.filing.prepare)], { exclusiveWith: ['approver'] })` so PD018 flags a custom role that includes both.
 
 Default PD017 verbs are `approve`, `pay`, `settle`, `submit`, `transfer`, `refund`, `disburse`. Override with `doctor.sensitiveActions` in `permdock.config.ts`. A matching `deny` on the same leaf silences the warning.
+
+## State transitions and action classes
+
+`transitions(definition)` builds the `actions` map for a stateful resource when each transition names the source states (`from`) and an optional classification (`class`):
+
+```ts
+import { definePermissions, ofClass, resource, transitions } from "permdock";
+
+export const permissions = definePermissions({
+  invoice: resource(Invoice, {
+    actions: {
+      read: { title: "Read invoice" },
+      ...transitions({
+        submit: { from: "draft", class: "lifecycle" },
+        approve: { from: ["submitted", "reviewed"], class: "money" },
+        void: { from: ["draft", "submitted"], class: "destructive" },
+      }),
+    },
+  }),
+});
+
+const moneyActions = ofClass(permissions, "money"); // [permissions.invoice.approve]
+```
+
+- `from` is metadata published in the [catalog](/docs/concepts/wire-formats#catalog). PermDock does not evaluate state machines from `from`; enforce row state with `where` on the grant.
+- `class` groups actions across resources. `ofClass(tree, name)` returns every leaf whose `meta.class` equals `name`, and `approvalPolicies` matches `classes` by the same name without needing an operation ([policies](/docs/concepts/policies#definepolicy-options)).
+
+## Field classes and public fields
+
+A resource may group sensitive columns into named classes (`fieldClasses`) and declare an explicit anonymous allowlist (`publicFields`):
+
+```ts
+resource(Tenant, {
+  actions: { read: {}, readPii: { reveals: ["pii"] } },
+  fieldClasses: { pii: ["ssn", "taxId"] },
+  publicFields: ["id", "name"],
+});
+```
+
+Fields listed in `fieldClasses` are hidden in `pick`, `can(..., { field })`, `<table>_visible` and `<table>_mask` unless the caller holds a permission on the resource whose `meta.reveals` includes that class. `publicFields` emits a `<table>_public` view in RLS ([field security](/docs/adapters/rls#field-security)); doctor `PD169` flags anonymous reads without `publicFields` and `PD170` flags classed fields exposed publicly.
 
 ## Operations
 

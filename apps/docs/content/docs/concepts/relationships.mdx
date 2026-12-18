@@ -117,6 +117,28 @@ drive: resource(Drive, {
 
 A team may be a member of another team. Nesting groups of the same resource stops after 16 levels; a group on another resource starts a fresh count. A cycle of groups of the same resource denies with `relation-depth`. A cycle across resources is rejected by `definePermissions`. Group resources must be declared in the same `definePermissions` call.
 
+An edge table can also name a [named scope](/docs/concepts/scopes) instance as its holder instead of a principal or a graph resource, such as a letting-agent agency assigned to manage a landlord's properties. Set `subject: false` when the edge table has no direct user column and pass `groups: { scope, subject }`:
+
+```ts
+property: resource(Property, {
+  actions: ["read", "update"],
+  relations: {
+    manager: {
+      edge: "property_agencies",
+      object: "property_id",
+      subject: false,
+      groups: { scope: "agency", subject: "agency_id" },
+    },
+  },
+}),
+```
+
+In process, a `RelationSource` returns `{ scope: 'agency', id: agencyId }` (`RelationScope`) in `RelationHolder` and PermDock checks whether the caller holds a membership in that scope instance. In RLS, the edge compiles against `member_<scope>_ids()`.
+
+### Testing period isolation
+
+For a relation with a validity `period` (`startsAt` / `expiresAt`), `testPeriodIsolation` in `permdock/testing` asserts that two holders each read only their own period's rows and neither reads the other's or `outside` rows ([testing adapter](/docs/adapters/testing)).
+
 ### Links
 
 `links` names to-one references to other resources, so a grant can cross from a row to a related instance that is not its parent:

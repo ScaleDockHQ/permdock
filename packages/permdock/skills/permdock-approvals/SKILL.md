@@ -63,8 +63,8 @@ metadata:
    ✓ `defineOperations` builds the map without throwing, and every `risk: 'high'` or `'critical'` operation's permission has an `approval` grant.
 5. **Store and handler.** Create one `ApprovalStore`, pass it as `store` to every adapter, and mount `approvalsHandler(store, { subject })` for approvers (`GET /:id`, `POST /:id/approve` and `/reject` with `If-Match`); add `relations` and `permissions` when a grant uses `relation()` approvers. -> [references/stores-and-resume.md](references/stores-and-resume.md)
    ✓ A second authenticated user can approve; the actor and the requester get `403`, and a stale `If-Match` gets `412`.
-6. **Rules as data (optional).** Pass `approvalPolicies` (an `ApprovalPolicySource`, `memoryApprovalPolicySource` in process) to `createPermDock` for approval rules organisations configure. -> [references/stores-and-resume.md](references/stores-and-resume.md#approval-policies-as-data)
-   ✓ `testApprovalPolicySource` from `permdock/testing` passes on the source.
+6. **Rules in code or as data (optional).** Declare cross-cutting approval policies in `definePolicy({ approvalPolicies })` (`name`, `principals`, `classes`); an allow grant may pass `exempt: ['<name>']` for named code policies only (audited by doctor `PD171`). Pass `approvalPolicies` (an `ApprovalPolicySource`, `memoryApprovalPolicySource` in process) to `createPermDock` for approval rules organisations configure. -> [references/stores-and-resume.md](references/stores-and-resume.md#approval-policies-in-code)
+   ✓ `testApprovalPolicySource` from `permdock/testing` passes on the source, and every `PD171` exemption is deliberate.
 7. **Notify approvers.** Build the prompt with `approvalPrompt(request, { operation })` and send it with `createPermDock` from `permdock/delivery`: `approvalEmail` from `permdock/resend` for email, a chat message with `approval` (rendered as `approvalCard`) plus `approvalActions` from `permdock/chat-sdk` for chat ([delivery](https://permdock.com/docs/concepts/delivery)). -> [references/delivery-and-waiters.md](references/delivery-and-waiters.md#approval-prompts)
    ✓ The `DeliveryReport` shows `sent` for each eligible approver and none for the requester; the message holds no token and no approve link.
 8. **Surface and resume.** Map the outcome to each runtime's approval hook and resume with the token: the `PermDock-Approval` header over HTTP, the runtime's own resume for agents. -> [references/stores-and-resume.md](references/stores-and-resume.md#surfaces)
@@ -77,7 +77,7 @@ metadata:
 ## Verify before done
 
 - [ ] Every destructive or money-moving action an agent or a user can trigger has `approval`, or a `deny` on the same leaf.
-- [ ] Each `mode: "confirm"` (PD024) is a deliberate self-confirmation with nothing irreversible behind it.
+- [ ] Each `mode: "confirm"` (PD024) is a deliberate self-confirmation with nothing irreversible behind it, and every grant `exempt` (PD171) is reviewed.
 - [ ] Roles that must not be held together set `exclusiveWith`, and PD018 is clean.
 - [ ] The store survives the deployment: no `memoryApprovalStore` on serverless or across replicas.
 - [ ] No resume token is read from model output or tool arguments, and each resume re-runs `decide`.

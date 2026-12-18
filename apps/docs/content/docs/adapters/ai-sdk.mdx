@@ -123,6 +123,7 @@ generateText({
 - `call_operation`'s own `execute` parses the input again and never runs an operation the subject cannot use, so a loop that leaves `toolApproval` out still fails closed for those.
 - The three names are discovery tools only with the `operationTools` option. Without it they are ordinary tool names, unmapped unless `operations` lists them. `operationTools(context)` throws without the option.
 - The result types `OperationSummary`, `OperationDescription` and `SearchOperationsResult` are exported from `permdock/ai-sdk` and `permdock/agent`.
+- `permdock/ai-sdk` also re-exports `HIDDEN_FIELD`, `isHiddenField`, `markHiddenFields`, `HiddenField` and `MarkedRow` for redacting tool outputs before returning them to a model ([hidden fields](/docs/concepts/agents#hidden-fields)).
 
 ## Request lifecycle
 

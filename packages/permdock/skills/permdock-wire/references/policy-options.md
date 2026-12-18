@@ -23,7 +23,7 @@ On a resource whose rows are principals (an account, a profile), set `self: true
 
 Gate a paid feature with `to: [roles.admin, plans.pro]` (an array is an intersection). A held role without the plan is denied with `not-entitled`; the API answers `403` `/not-entitled` with `plans`, and `describe(decision)` returns `kind: 'upgrade'` with the same `plans` for an upgrade link.
 
-On Supabase the database enforces the gate too: set `rls.plans` to `{ table, tenant, plan, expiresAt? }`, the app's table of the plans each tenant holds, and declare every name with `definePlans`; `permdock rls generate` then ANDs `tenants_with_plan('<name>')` into the grant. Without `rls.plans` a `plan()` grant fails generation, and doctor `PD164` flags a plan name `definePlans` does not declare.
+On Supabase the database enforces the gate too: set `rls.plans` to `{ table, tenant, plan, expiresAt? }`, the app's table of the plans each tenant holds, and declare every name with `definePlans`; `permdock rls generate` then ANDs `tenants_with_plan('<name>')` into the grant. A plan in `definePlans` may set `default: true` and `excludedBy: ['suspended']`, so every tenant holds it unless an excluding plan is active (honoured in process, in `grantedKeySets` and in `tenants_with_plan`). Without `rls.plans` a `plan()` grant fails generation, and doctor `PD164` flags a plan name `definePlans` does not declare.
 
 Localise `describe` with `messages`. `messages.reasons` is a record per denial reason or a function `(reason, decision) => string | undefined` that also sees the denied decision; `undefined` keeps the reason code.
 
@@ -34,6 +34,12 @@ Access that ends on a date (a contractor's engagement, a change freeze until lau
 ## Step-up
 
 Hardware-key step-up is `to: assurance({ amr: ['hwk'], maxAge: 300 })` and renders `/step-up-required`.
+
+## Transitions, field classes and tenant settings
+
+- **Transitions and action classes.** Build state-transition actions with `transitions({ submit: { from: 'draft', class: 'lifecycle' } })` from `permdock`. `from` is published in `catalog-v2.json` and never evaluated by PermDock (enforce row state with `where`). `ofClass(permissions, 'money')` selects leaves by `meta.class`, and code `approvalPolicies` matches `classes` by the same name ([permissions](https://permdock.com/docs/concepts/permissions#state-transitions-and-action-classes)).
+- **Field classes and public views.** Group sensitive columns on `resource(..., { fieldClasses: { pii: ['ssn'] }, publicFields: ['id', 'name'] })` and reveal them on a leaf with `meta.reveals: ['pii']`. Classed fields stay hidden in `pick`, `can(..., { field })`, `<table>_visible` and `<table>_mask` without a revealing leaf; `publicFields` emits `<table>_public` (`security_invoker`, granted to `anon` and `authenticated`). Doctor `PD169` flags anonymous reads without `publicFields` and `PD170` flags classed fields exposed publicly ([field security](https://permdock.com/docs/adapters/rls#field-security)).
+- **Tenant setting references.** Compare against per-tenant settings with `tenant.settings.<key>` (imported as `tenant` from `permdock`), including as `cap: { field, max: tenant.settings.<key>, above }`. Provide `tenantSettings` (`memoryTenantSettingsSource` in process) to `getPermDock` / `createPermDock` and configure `rls.settings: { table, tenant?, key?, value? }` in RLS. An unset setting fails closed (a `cap` takes its `above` branch) ([conditions](https://permdock.com/docs/concepts/conditions#tenant-setting-references)).
 
 ## Bots and redaction
 
