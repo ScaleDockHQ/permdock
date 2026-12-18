@@ -23,6 +23,7 @@ import type { BetterSupabaseSubjectOptions } from "./subject.ts";
 
 import { definePermDock as defineApp } from "../app/define-permdock.ts";
 import { compact, isRecord } from "../core/compact.ts";
+import { customRoleSource } from "../core/custom-role-source.ts";
 import { getPermDock } from "../core/permdock.ts";
 import { ownedCaches, withMembers } from "../supabase/app-members.ts";
 import { subjectFromSupabaseClient } from "../supabase/client-subject.ts";
@@ -96,6 +97,12 @@ export type BetterSupabaseDefineOptions<TClient extends object = object> = Omit<
   /** The `supabase.hook.api` setting the hook file was generated with. */
   readonly api?: PostgrestSourcesOptions["api"];
   readonly clients?: Readonly<Record<string, string>>;
+  /**
+   * How custom roles are read from `postgrestSources`. Pass `"held"` to read
+   * only the roles the subject holds (matching `customRoleSource(..., { read:
+   * "held" })`).
+   */
+  readonly customRolesRead?: "all" | "held";
   readonly maxStaleMs?: number;
   readonly onSourceCall?: PostgrestSourcesOptions["onSourceCall"];
 };
@@ -187,6 +194,7 @@ export function definePermDock<
     api,
     sources: given,
     clients,
+    customRolesRead,
     maxStaleMs: _maxStaleMs,
     cache: _cache,
     onSourceCall,
@@ -220,10 +228,22 @@ export function definePermDock<
         });
         return {
           memberships: pg.memberships,
-          customRoles: (subject): CustomRoleSource | undefined =>
-            subject.principal === null || subject.principal === undefined
-              ? undefined
-              : pg.customRoles(subject.principal),
+          customRoles: (subject): CustomRoleSource | undefined => {
+            if (subject.principal === null || subject.principal === undefined) {
+              return undefined;
+            }
+            const raw = pg.customRoles(subject.principal);
+            if (customRolesRead !== "held") {
+              return raw;
+            }
+            return customRoleSource(
+              {
+                globalRoles: async () => (await raw.globalRoles?.()) ?? [],
+                rolesFor: (tenant) => raw.rolesFor(tenant),
+              },
+              { policy, read: "held" },
+            );
+          },
           subjects: caches.subjects,
         };
       }),
