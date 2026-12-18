@@ -29,7 +29,7 @@ import {
 
 const ORG = "11111111-1111-4111-8111-111111111111";
 const USER = "22222222-2222-4222-8222-222222222222";
-const AGENT = { kind: "agent", id: "quotes-agent" } as const;
+const AGENT = { kind: "agent", id: "quotes-agent", readOnly: false } as const;
 
 const Quote = z.object({ id: z.string(), organization_id: z.string() });
 
@@ -121,11 +121,14 @@ describe("authorizer with the actor better-supabase names in the context", () =>
     expect(await outcome(policy, quote.delete)).toBe("granted");
   });
 
-  it("narrows an actor marked readOnly to read-only permissions", async () => {
+  it("narrows an actor marked readOnly or omitting readOnly to read-only permissions", async () => {
     const policy = policyFor([quote.read, quote.update]);
-    const context = { actor: { ...AGENT, readOnly: true } };
-    expect(await outcome(policy, quote.read, context)).toBe("granted");
-    expect(await outcome(policy, quote.update, context)).toBe("denied");
+    const marked = { actor: { ...AGENT, readOnly: true } };
+    expect(await outcome(policy, quote.read, marked)).toBe("granted");
+    expect(await outcome(policy, quote.update, marked)).toBe("denied");
+    const omitted = { actor: { kind: "agent", id: "quotes-agent" } as const };
+    expect(await outcome(policy, quote.read, omitted)).toBe("granted");
+    expect(await outcome(policy, quote.update, omitted)).toBe("denied");
   });
 
   it("keeps the claims' own act, whatever the context says", async () => {
