@@ -96,11 +96,17 @@ describe("Lienlink declarative jobs", () => {
     expect(read("permissions.ts")).toContain("private.is_team_member");
   });
 
-  it("writes the follows policies, no jobs policy and no schemas/realtime file, and a second run writes nothing", async () => {
-    const first = await run(["generate", "--only", "rls", "--no-cache"], {
-      cwd: FIXTURE,
-    });
-    expect(first.code).toBe(0);
+  it("keeps the committed follows policies, with no jobs policy and no schemas/realtime file, current with the generator", async () => {
+    // --check fails on drift instead of rewriting the committed fixture.
+    // Regenerate with `permdock generate --no-cache` from the fixture folder.
+    const checked = await run(
+      ["generate", "--only", "rls", "--check", "--no-cache"],
+      { cwd: FIXTURE },
+    );
+    // On drift the output names each changed file, so assert it before the code.
+    expect(checked.stdout + checked.stderr).toContain("Generated 0 files");
+    expect(checked.stdout + checked.stderr).toContain("Unchanged 4");
+    expect(checked.code).toBe(0);
     const follows = read("supabase/schemas/permdock/follows.sql");
     for (const command of ["select", "insert", "update", "delete"]) {
       expect(follows).toContain(`"permdock_follow_job_parties_${command}"`);
@@ -117,17 +123,6 @@ describe("Lienlink declarative jobs", () => {
     expect(
       existsSync(join(FIXTURE, "supabase/service/realtime/authz.sql")),
     ).toBe(true);
-    const before = GENERATED.map(read);
-    const second = await run(["generate", "--only", "rls", "--no-cache"], {
-      cwd: FIXTURE,
-    });
-    expect(second.code).toBe(0);
-    expect(second.stdout + second.stderr).toContain("Generated 0 files");
-    expect(second.stdout + second.stderr).toContain("Unchanged 4");
-    expect(GENERATED.map(read)).toStrictEqual(before);
-    expect(
-      existsSync(join(FIXTURE, "supabase/schemas/realtime/authz.sql")),
-    ).toBe(false);
   });
 
   describe("against the applied schema", () => {
@@ -284,11 +279,12 @@ describe("Lienlink declarative jobs", () => {
     }, 120_000);
 
     it("keeps the team-level stream equal to permitted_jobs_match", async () => {
-      const generated = await run(
-        ["generate", "--only", "powersync", "--no-cache"],
+      const checked = await run(
+        ["generate", "--only", "powersync", "--check", "--no-cache"],
         { cwd: FIXTURE },
       );
-      expect(generated.code).toBe(0);
+      expect(checked.stdout + checked.stderr).toContain("Generated 0 files");
+      expect(checked.code).toBe(0);
       const yaml = read("sync-config.yaml");
       const queries = yaml
         .split("\n")
