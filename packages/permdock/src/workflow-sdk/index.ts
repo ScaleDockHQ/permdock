@@ -62,9 +62,44 @@ export type WorkflowSdkWaiterOptions = {
    * second wake or the expiry.
    */
   readonly pending?: (token: string) => Promise<boolean>;
+  /**
+   * Maximum retries when `wake` hits a hook-not-found registration race while
+   * the wait may still be registering (default 2).
+   */
+  readonly wakeRetries?: number;
+  /** Delay in milliseconds between registration-race retries (default 50). */
+  readonly wakeRetryDelayMs?: number;
 };
 
 const HOOK_PREFIX = "permdock:approval:";
+
+function isHookNotFoundError(cause: unknown): boolean {
+  if (typeof cause !== "object" || cause === null) {
+    return false;
+  }
+  // SAFETY: narrowed non-null object; every property is checked before use.
+  const record = cause as {
+    name?: unknown;
+    message?: unknown;
+    code?: unknown;
+    status?: unknown;
+    statusCode?: unknown;
+  };
+  if (record.name === "HookNotFoundError") {
+    return true;
+  }
+  if (
+    record.code === "HOOK_NOT_FOUND" ||
+    record.status === 404 ||
+    record.statusCode === 404
+  ) {
+    return true;
+  }
+  return (
+    typeof record.message === "string" &&
+    record.message.includes("HookNotFoundError")
+  );
+}
 
 /** The Workflow SDK hook token a run parks on while approval `token` is pending. */
 export function approvalHookToken(token: string): string {
@@ -80,7 +115,14 @@ export function approvalHookToken(token: string): string {
 export function workflowSdkWaiter(
   options: WorkflowSdkWaiterOptions,
 ): ApprovalWaiter {
-  const { createHook, resumeHook, sleep, pending } = options;
+  const {
+    createHook,
+    resumeHook,
+    sleep,
+    pending,
+    wakeRetries = 2,
+    wakeRetryDelayMs = 50,
+  } = options;
   return Object.freeze({
     async wait(token: string, waitOptions: ApprovalWaitOptions = {}) {
       const hook = createHook({ token: approvalHookToken(token) });
@@ -101,11 +143,26 @@ export function workflowSdkWaiter(
       }
     },
     async wake(token: string) {
-      try {
-        await resumeHook(approvalHookToken(token), { token });
-      } catch {
-        // A run that already ended or never parked has nothing to wake.
-      }
+      const hookToken = approvalHookToken(token);
+      const attemptWake = async (attempt: number): Promise<void> => {
+        try {
+          await resumeHook(hookToken, { token });
+        } catch (cause) {
+          if (!isHookNotFoundError(cause)) {
+            throw cause;
+          }
+          if (attempt >= wakeRetries) {
+            return;
+          }
+          if (wakeRetryDelayMs > 0) {
+            await new Promise<void>((resolve) => {
+              setTimeout(resolve, wakeRetryDelayMs);
+            });
+          }
+          await attemptWake(attempt + 1);
+        }
+      };
+      await attemptWake(0);
     },
   });
 }

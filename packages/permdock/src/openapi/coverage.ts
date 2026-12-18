@@ -12,6 +12,14 @@ export type OperationCoverageOptions = {
   readonly tenantPaths: readonly string[];
   /** A prefix the document's paths carry and the declared keys do not. */
   readonly base?: string;
+  /**
+   * Internal routes omitted from the public OpenAPI document (such as admin or
+   * private endpoints) that must still be covered by `operations`.
+   */
+  readonly internal?: readonly {
+    readonly method: string;
+    readonly path: string;
+  }[];
 };
 
 export type OperationCoverage = {
@@ -83,6 +91,18 @@ export function operationCoverage(
         );
       }
     }
+  }
+  for (const route of options.internal ?? []) {
+    const method = route.method.toUpperCase();
+    if (!HTTP_METHODS.has(method)) {
+      continue;
+    }
+    const shaped = shape(route.path);
+    const local =
+      base !== "" && shaped.startsWith(`${base}/`)
+        ? shaped.slice(base.length + 1)
+        : shaped;
+    inDocument.set(`${method} ${local}`, `${method} ${route.path}`);
   }
   const declared = new Map(
     operations

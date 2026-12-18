@@ -17,8 +17,16 @@ describe(localDbUrl, () => {
     });
     expect(url).toBe(URL);
     expect(calls).toStrictEqual([
-      ["status", "--output-format", "json", "--stack", "feature"],
+      ["status", "--env", "--output-format", "json", "--stack", "feature"],
     ]);
+  });
+
+  it("reads flat DB_URL after progress lines", async () => {
+    const url = await localDbUrl("/project", {
+      run: async () =>
+        `Reading stack status...\n${JSON.stringify({ DB_URL: URL, API_URL: "x" })}\n`,
+    });
+    expect(url).toBe(URL);
   });
 
   it("names the CLI's error when no stack runs", async () => {
