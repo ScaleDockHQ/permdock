@@ -97,7 +97,7 @@ Agent records and runs:
 
 - `agents` takes an `AgentSource`. A record is `{ id, owner, principals?, status, delegation?, models? }`: `principals` is the access list of people besides `owner` who may start or continue a run, and `status` is `'active'`, `'suspended'` or `'archived'` (final; keep the record so logs stay readable). `mayRunAgent(record, principalId)` answers the same rule for the app's screens.
 - `run: (ctx) => ({ requestedBy, continuedBy? })` reads the app's run state. A run is decided with the grants of `continuedBy` when a person answered an intervention, else of `requestedBy`, met with the agent's template; the subject must be that person, or every decision denies with `no-delegation`. Decision events carry the pair as `subject.actor.run`.
-- `markHiddenFields(permdock, permission, row)` (also on `permdock/mcp`) returns the row with each field a field-level grant hides set to `{ hidden: true }`, or `null` for a row the subject may not read. Use it on read tools, so the model says a field was withheld instead of empty.
+- `markHiddenFields(permdock, permission, row)` (also re-exported from `permdock/mcp`, `permdock/ai-sdk` and `permdock/workflow`, alongside `HIDDEN_FIELD` and `isHiddenField`) returns the row with each field a field-level grant hides set to `{ hidden: true }`, or `null` for a row the subject may not read. Use it on read tools, so the model says a field was withheld instead of empty.
 
 Test an implementation with `testAgentRuntime({ name, mount, skip? })` from `permdock/testing`. `mount(domain)` returns `{ agent, close? }`, an `AgentPermDock` built from `domain.subject`, `domain.operations`, `domain.models` and `domain.store` ([agents](https://permdock.com/docs/concepts/agents), [testing](https://permdock.com/docs/adapters/testing)).
 
@@ -121,10 +121,11 @@ if (decision.outcome === "granted") await automations.save(decision.automation);
 
 `decideAutomation` checks that the publisher may use each operation's permission in the tenant, and returns an `Automation` record. A link, feed, contact, API key or run-ticket subject cannot publish.
 
-| `mode`                | The run acts as                                                                                      |
-| --------------------- | ---------------------------------------------------------------------------------------------------- |
-| `publisher` (default) | The publisher, with their rights as of each run                                                      |
-| `service`             | A `kind: 'service'` principal holding `roles` in `tenant`, capped at what the publisher could assign |
+| `mode`                | The run acts as                                                                                                                                                |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `publisher` (default) | The publisher, with their rights as of each run                                                                                                                |
+| `service`             | A `kind: 'service'` principal holding `roles` in `tenant`, capped at what the publisher could assign                                                           |
+| `system`              | A `kind: 'service'` principal holding `roles` narrowed to `operations` with no live publisher check; requires `systemAutomations: true` on `permdock/workflow` |
 
 Bump `version` on every edit: a run ticket for another version is refused. `AutomationSource` is the live record store, read on every run; `memoryAutomationSource` is the in-process default.
 

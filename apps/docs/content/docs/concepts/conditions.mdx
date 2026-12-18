@@ -101,6 +101,30 @@ allow(permissions.job.read, { where: { teamId: { in: claim("team_ids") } } });
 
 The RLS generator compiles a nested path to `(select auth.jwt()) -> 'attrs' ->> 'region'`, casts it to the column's type, and compiles `in` / `notIn` against an array claim ([subject attributes in RLS](/docs/adapters/rls#subject-attributes-abac)). A snapshot does not carry the claims; it carries each claim a grant reads as a literal in that grant's condition, bound when the snapshot is built. `context.*` refs are portable to snapshots and ORM `where` clauses but not to RLS, because the request context is not in the token (doctor PD027).
 
+### Tenant setting references
+
+`tenant` (imported from `permdock`) builds portable references to per-tenant numeric or scalar settings with `tenant.settings.<key>`:
+
+```ts
+import { allow, tenant } from "permdock";
+
+allow(permissions.expense.approve, {
+  where: { amount: { lte: tenant.settings.autoApproveLimit } },
+});
+
+allow(permissions.quote.update, {
+  cap: {
+    field: "discountPercent",
+    max: tenant.settings.maxDiscount,
+    above: "human",
+  },
+});
+```
+
+- Pass `tenantSettings` (`TenantSettingsLookup`, with `memoryTenantSettingsSource` as the in-process default) to `getPermDock` or `createPermDock` so in-process decisions resolve `tenant.settings.<key>` for the active tenant.
+- An unset setting fails closed: a comparison evaluates false, and a `cap` takes its `above` branch (approval when `above` is set, denial otherwise).
+- In RLS, configure `rls.settings: { table, tenant?, key?, value? }` so generated policies read the same per-tenant setting table ([tenant settings in RLS](/docs/adapters/rls#tenant-settings)).
+
 ### Clock references
 
 `clock` (imported from `permdock`) puts the decision clock on the right of a comparison, so a window that moves with time stays data:

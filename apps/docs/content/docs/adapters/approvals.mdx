@@ -213,6 +213,30 @@ const member = {
 
 The fix is data, not policy: give every approver a membership at the first scope of the tenant they approve in. `approvers.by` then decides which of those members may resolve the request. A role approver matches a global role or a role on that first-scope membership, never a role held only on a team, so an approver named by role needs the role on the organisation membership too.
 
+## Approval policies in code
+
+`definePolicy` accepts an `approvalPolicies` list for cross-cutting approval rules declared in code alongside the grants:
+
+```ts
+export const policy = definePolicy(permissions, {
+  roles: [finance, member],
+  approvalPolicies: [
+    {
+      name: "agent-money-writes",
+      principals: ["agent"],
+      classes: ["money"],
+      approval: { by: roles.finance },
+    },
+  ],
+  subject,
+});
+```
+
+- `name` identifies the policy in `Trace.approvalPolicies` on `explain()` and lets specific allow grants opt out with `exempt: ['agent-money-writes']`.
+- `principals` narrows by `PrincipalKind` (`'user'`, `'service'`, `'agent'`, `'contact'`, `'anonymous'`); `actors` narrows by actor kind.
+- `classes` matches any leaf whose `ActionMeta.class` is listed (for example from [`transitions()`](/docs/concepts/permissions#state-transitions-and-action-classes)), without needing an operation.
+- Grant `exempt` applies only to named code-defined policies and never exempts runtime data policies from an `ApprovalPolicySource`. Doctor `PD171` reports every `exempt` grant for review.
+
 ## Approval policies as data
 
 `approvalPolicies` on `getPermDock` and `createPermDock` takes `approvalPolicies(source)` for any `ApprovalPolicySource` (a `memoryApprovalPolicySource` is accepted as is), in core and on every adapter that builds an instance (`permdock/next`, `permdock/server` and the HTTP adapters, `permdock/supabase/middleware`, `permdock/mcp`, `permdock/a2a`, `permdock/authzen`, `permdock/terminal` and the agent adapters `ai-sdk`, `claude-agent`, `eve` and `openai`), for approval rules an organisation configures at runtime, such as "payments over 1000 need finance". An entry adds stages to a matching allow; it never grants, never removes a code requirement and never lowers a quorum.
@@ -288,7 +312,9 @@ const permdock = await getPermDock(policy, user, {
 
 ## Explaining an approval policy
 
-`explainApprovalPolicy({ policy, permission, tenant?, entries?, resolver? })` from `permdock/approvals` reads the approvals a permission can require and answers who could grant them, without a request. It returns `{ permission, tenant?, bands, findings }`. A band is one code grant with an `approval`, or one data entry for the tenant: its `where` and `check` conditions, `combine`, `mode`, and one stage per approver group with the approvers named (`user`, `permission`, `role`, `manager`, `relation`), the `quorum` and any `escalation`. An amount band is a band whose condition reads the amount, so a policy with a limit at 1,000 and another at 10,000 lists two bands.
+`explainApprovalPolicy({ policy, permission, tenant?, entries?, resolver?, call? })` from `permdock/approvals` reads the approvals a permission can require and answers who could grant them, without a request. It returns `{ permission, tenant?, bands, findings, matchedBand? }`. A band is one code grant with an `approval`, or one data entry for the tenant: its `where` and `check` conditions, `combine`, `mode`, and one stage per approver group with the approvers named (`user`, `permission`, `role`, `manager`, `relation`), the `quorum` and any `escalation`. An amount band is a band whose condition reads the amount, so a policy with a limit at 1,000 and another at 10,000 lists two bands.
+
+When `call` (`ExplainApprovalPolicyCall`: `{ row?, input?, subject?, actor?, untrusted?, operation? }`) is passed, `explainApprovalPolicy` classifies the proposed call against each band, sets `band.matched` on matching bands, and returns `matchedBand` with the matching band summary so a UI can preview who will need to approve before submitting.
 
 ```ts
 const explanation = await explainApprovalPolicy({
@@ -587,6 +613,8 @@ export const store = supabaseApprovalStore(admin, {
 A repeated ask and a retried open call `beforeOpen` again, so it must be idempotent: ignore a conflict on the token, as above. A throw fails the open before anything is stored. `onOpen` still runs after the open, once per stored request.
 
 `schema` writes the store functions into another schema than the helper schema, such as `public` when the helper schema is not exposed through the API: `approvals: { table: 'public.approvals', schema: 'public' }` with `supabaseApprovalStore(client, { schema: 'public' })` needs no wrapper functions. They stay closed to `anon` and `authenticated` wherever they live.
+
+Set `rls.approvals.grants: true` to compile approval-requiring grants into generated RLS policies backed by the generated approval store, so Postgres admits a gated write only when a matching approved request exists.
 
 `rls.jsonSchema` adds a check constraint on `body`, so the database refuses a row that is not a v1 [approval request](/docs/concepts/wire-formats#approval-request) whatever writes it:
 

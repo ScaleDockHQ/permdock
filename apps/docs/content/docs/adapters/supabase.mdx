@@ -829,7 +829,7 @@ export default {
 };
 ```
 
-Pass the same source, with a `query` over the app's connection, as `memberships` to `createPermDock` so `decide` reads the rows the token was minted from. `tests/integration/src/supabase-junction.test.ts` runs the round trip against a schema-qualified table in Postgres. Claims another package owns, such as plan features, go through `supabase.hook.claims` ([claims other packages own](/docs/adapters/supabase-hook#claims-other-packages-own)).
+Pass the same source, with a `query` over the app's connection, as `memberships` to `createPermDock` so `decide` reads the rows the token was minted from. Both `tableMembershipSource` and `junctionMembershipSource` also accept `plans: { table, tenant, plan, expiresAt? }` (`MembershipPlansOption`, matching `rls.plans`) to populate `Membership.plans` directly from the database in `database` mode. `tests/integration/src/supabase-junction.test.ts` runs the round trip against a schema-qualified table in Postgres. Claims another package owns, such as plan features, go through `supabase.hook.claims` ([claims other packages own](/docs/adapters/supabase-hook#claims-other-packages-own)).
 
 An app on better-supabase uses the same claims, hook and helpers, and adds `permdock/better-supabase` for its config, bucket, topic and API key slots ([better-supabase](/docs/adapters/better-supabase)).
 
