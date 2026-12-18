@@ -2,6 +2,32 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.50.0 (2026-12-18)
+
+- A `decide` or `can` whose evaluation threw, because its row or permission could not be read, now emits its decision event to `on('decision')`, `on('denied')` and the `DecisionSink`, once, like any other denial. The event's resource id is left out when reading it throws, instead of the read failing the event.
+- Docs add the letting-agent recipe on `/docs/concepts/scopes`, showing how to model represented owners as a nested `customer` scope holding period relations behind `fieldClasses` without a `manages` scope.
+- Docs document `rls.memoLifetime: "transaction"` and publish measured generator time and peak RSS for adding 60 permission leaves on `/docs/adapters/rls`.
+- PermDock is tested against better-supabase 0.115.0. The peer floor stays 0.109.0. From 0.115.0, only a person can decide a tool approval in better-supabase's assistant, and better-supabase's doctor asks for Supabase CLI 3.6.0, the same floor as PD136.
+- PermDock supports Supabase CLI 3.6.0 and later; before this release the floor was 3.2.0. This is a breaking change for a project on an older CLI.
+
+  - Upgrade the `supabase` dev dependency to 3.6.0 or later. Doctor PD136 warns below it.
+  - Replace `[experimental] stack = true` in the Supabase project config with `[experimental.stack]` and `enabled = true`. PD136 now warns about the boolean form and prints the table form.
+  - `--local` neither reads nor sets `SUPABASE_EXPERIMENTAL_STACK`. Set `SUPABASE_EXPERIMENTAL_STACK_ENABLED` instead.
+  - `permdock rls verify --advisors` runs `supabase issues` only and no longer falls back to `supabase db advisors`.
+
+  With better-supabase 0.112.0 or later, `authorizer` from `permdock/better-supabase` gives an in-app agent run only read-only permissions unless the run passes `write: true`, because better-supabase now sends the run's `readOnly`. Pass `write: true` to `createAgentRuntime` for an agent that may write.
+
+- Untrusted data whose getter or proxy throws while a sync schema reads it is now invalid data: `decide` denies with `validation` instead of throwing `PermDockValidationError` with `code: 'async-schema'`, and `can` answers `false` as before. Zod caused this by retrying a sync parse that throws on its async path. `async-schema` is kept for schemas that are really async.
+- `AutomationMode` adds `"system"`, which runs as a `kind: "service"` principal holding the record's `roles` narrowed to its `operations` with no live publisher check. `createPermDock` in `permdock/workflow` accepts `"system"` records only when `systemAutomations: true` is set; otherwise they deny.
+- `definePolicy` accepts code-defined `approvalPolicies` with `name`, `principals`, and `classes` (matching `ActionMeta.class` without requiring a named operation). Grants accept `exempt: [<name>]` for code policies only (listed by doctor `PD171`), and `Trace.approvalPolicies` names the policies that tightened a decision.
+- `permdock` adds `ActionMeta.from`, `ActionMeta.class`, the `transitions(definition)` action factory and the `ofClass(tree, name)` selector, and publishes `from` and `class` in the permission catalog.
+- `permdock` adds `decideActions(permdock, leaves, rows, options?)` to decide a resource subtree or list of leaves across many rows in one simulation, reporting `granted`, `approval-required` or `denied` with the primary denial reason. Generated RLS row helpers add `permitted_<resource>_row_keys(p_ids, p_keys)` for `security invoker` callers.
+- `permdock` adds `default` and `excludedBy` to `definePlans` (honoured in process, in `grantedKeySets`, and in generated `tenants_with_plan`), and `permdock/supabase` adds a `plans` option on `junctionMembershipSource` and `tableMembershipSource` to populate `Membership.plans` in `database` mode.
+- `permdock` adds `fieldClasses` and `publicFields` on `resource()` plus action `reveals` so `permdock.pick`, `<table>_visible`, and `<table>_mask` hide classed fields unless the caller holds a revealing leaf, while `publicFields` generates `<table>_public` for anonymous reads. `permdock/ai-sdk` and `permdock/workflow` re-export `markHiddenFields`, and `permdock doctor` adds `PD169` and `PD170`.
+- `permdock` adds `groups: { scope, subject }` and `subject: false` on edge relations so a period-bounded edge table without a principal column can name a scope instance as its holder (reading `member_<scope>_ids()` in RLS), and `permdock/testing` adds `testPeriodIsolation`.
+- `permdock` adds `tenant.settings.<key>` condition references (usable as `cap.max`, backed in process by `tenantSettings` / `memoryTenantSettingsSource` and in SQL by `rls.settings`; an unset setting takes the approval branch), `rls.approvals.grants: true` to compile approval grants against the generated approval store, and `explainApprovalPolicy({ ..., call })` to report which band a proposed call falls in.
+- `resumeDecision` and `storedApprovalToken` no longer wait forever on an approval store that never answers. They wait at most a `timeout` in milliseconds (the call's `timeout`, else the store's new optional `ApprovalStore.timeout`, else `DEFAULT_APPROVAL_TIMEOUT`, 5000), then a resume is `denied` with the new denial reason `approval-unavailable` and `storedApprovalToken` answers `undefined`. Denial reasons are public API: code that switches over `DenialReason` exhaustively must handle `approval-unavailable`. A store that throws or rejects still makes the resume reject.
+
 ## 0.49.0 (2026-12-15)
 
 - **Breaking:** `authorizer` from `permdock/better-supabase` decides an agent run inside the app as the agent, not as its user alone. better-supabase names the agent in `context.actor` when the session's own claims hold no `act` (`createAgentRuntime`, `agentPermittedTools`). PermDock now makes it the subject's actor: the check is limited to what the policy delegates to `actor("agent")`, the approval request is bound to the agent, and the decision event names it.
