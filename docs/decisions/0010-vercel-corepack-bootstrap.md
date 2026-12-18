@@ -9,7 +9,7 @@ The standard `installCommand` is `pnpm install --frozen-lockfile --filter '{.}..
 
 ## Decision
 
-`installCommand` activates the `devEngines` pnpm version (`vercel.json` names it) with Corepack before the filtered install, and adds `--include-workspace-root`. `buildCommand` puts a Corepack `pnpm` shim first on `PATH`, then runs `turbo run build --filter=<service>`.
+`installCommand` changes to the repository root (`cd ../..`), activates the `devEngines` pnpm version (`vercel.json` names it) with Corepack before the filtered install (`--filter <service>...`), and adds `--include-workspace-root`. Running from the root keeps both Vercel Services on the shared root `node_modules/.pnpm` virtual store instead of failing the second service with `ERR_PNPM_UNEXPECTED_VIRTUAL_STORE`. `buildCommand` puts a Corepack `pnpm` shim first on `PATH`, then runs `turbo run build --filter=<service>`.
 
 ## Consequences
 
