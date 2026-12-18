@@ -1,5 +1,48 @@
 # permdock
 
+## 0.50.0
+
+### Minor Changes
+
+- [#543](https://github.com/ScaleDockHQ/permdock/pull/543) [`f8c6a3b`](https://github.com/ScaleDockHQ/permdock/commit/f8c6a3b71d6ff9c4a84c70a548dbe706953421b7) Thanks [@martijn00](https://github.com/martijn00)! - `resumeDecision` and `storedApprovalToken` no longer wait forever on an approval store that never answers. They wait at most a `timeout` in milliseconds (the call's `timeout`, else the store's new optional `ApprovalStore.timeout`, else `DEFAULT_APPROVAL_TIMEOUT`, 5000), then a resume is `denied` with the new denial reason `approval-unavailable` and `storedApprovalToken` answers `undefined`. Denial reasons are public API: code that switches over `DenialReason` exhaustively must handle `approval-unavailable`. A store that throws or rejects still makes the resume reject.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`cfe71b1`](https://github.com/ScaleDockHQ/permdock/commit/cfe71b1448a9e3cda3cd7eb65dde3b051a3c1f6f) Thanks [@martijn00](https://github.com/martijn00)! - `permdock` adds `decideActions(permdock, leaves, rows, options?)` to decide a resource subtree or list of leaves across many rows in one simulation, reporting `granted`, `approval-required` or `denied` with the primary denial reason. Generated RLS row helpers add `permitted_<resource>_row_keys(p_ids, p_keys)` for `security invoker` callers.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`7127976`](https://github.com/ScaleDockHQ/permdock/commit/712797698e6a3ac313bec2bf87c26d6531b33937) Thanks [@martijn00](https://github.com/martijn00)! - `permdock` adds `fieldClasses` and `publicFields` on `resource()` plus action `reveals` so `permdock.pick`, `<table>_visible`, and `<table>_mask` hide classed fields unless the caller holds a revealing leaf, while `publicFields` generates `<table>_public` for anonymous reads. `permdock/ai-sdk` and `permdock/workflow` re-export `markHiddenFields`, and `permdock doctor` adds `PD169` and `PD170`.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`db87d0a`](https://github.com/ScaleDockHQ/permdock/commit/db87d0af66ead526560a335ec385a31d236558f6) Thanks [@martijn00](https://github.com/martijn00)! - Docs add the letting-agent recipe on `/docs/concepts/scopes`, showing how to model represented owners as a nested `customer` scope holding period relations behind `fieldClasses` without a `manages` scope.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`1554bfa`](https://github.com/ScaleDockHQ/permdock/commit/1554bfa61eacbd3dc0a0747897ae176d51bdf82a) Thanks [@martijn00](https://github.com/martijn00)! - `permdock` adds `groups: { scope, subject }` and `subject: false` on edge relations so a period-bounded edge table without a principal column can name a scope instance as its holder (reading `member_<scope>_ids()` in RLS), and `permdock/testing` adds `testPeriodIsolation`.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`cb3c3ca`](https://github.com/ScaleDockHQ/permdock/commit/cb3c3caac0edd35b2da0dfb363ec9af3d856c461) Thanks [@martijn00](https://github.com/martijn00)! - `permdock` adds `default` and `excludedBy` to `definePlans` (honoured in process, in `grantedKeySets`, and in generated `tenants_with_plan`), and `permdock/supabase` adds a `plans` option on `junctionMembershipSource` and `tableMembershipSource` to populate `Membership.plans` in `database` mode.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`e83a89a`](https://github.com/ScaleDockHQ/permdock/commit/e83a89adace53d4522531ae1b94f17fdaf616579) Thanks [@martijn00](https://github.com/martijn00)! - `definePolicy` accepts code-defined `approvalPolicies` with `name`, `principals`, and `classes` (matching `ActionMeta.class` without requiring a named operation). Grants accept `exempt: [<name>]` for code policies only (listed by doctor `PD171`), and `Trace.approvalPolicies` names the policies that tightened a decision.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`1bc1017`](https://github.com/ScaleDockHQ/permdock/commit/1bc101711b14188759d658f943ed07cfe715d68f) Thanks [@martijn00](https://github.com/martijn00)! - Docs document `rls.memoLifetime: "transaction"` and publish measured generator time and peak RSS for adding 60 permission leaves on `/docs/adapters/rls`.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`67e523b`](https://github.com/ScaleDockHQ/permdock/commit/67e523bcd2841a61fcc0b8a7065e9dc7b37499f9) Thanks [@martijn00](https://github.com/martijn00)! - `permdock` adds `ActionMeta.from`, `ActionMeta.class`, the `transitions(definition)` action factory and the `ofClass(tree, name)` selector, and publishes `from` and `class` in the permission catalog.
+
+- [#545](https://github.com/ScaleDockHQ/permdock/pull/545) [`4604ef3`](https://github.com/ScaleDockHQ/permdock/commit/4604ef32637c7df4b048025d0967221931790861) Thanks [@martijn00](https://github.com/martijn00)! - PermDock supports Supabase CLI 3.6.0 and later; before this release the floor was 3.2.0. This is a breaking change for a project on an older CLI.
+
+  - Upgrade the `supabase` dev dependency to 3.6.0 or later. Doctor PD136 warns below it.
+  - Replace `[experimental] stack = true` in the Supabase project config with `[experimental.stack]` and `enabled = true`. PD136 now warns about the boolean form and prints the table form.
+  - `--local` neither reads nor sets `SUPABASE_EXPERIMENTAL_STACK`. Set `SUPABASE_EXPERIMENTAL_STACK_ENABLED` instead.
+  - `permdock rls verify --advisors` runs `supabase issues` only and no longer falls back to `supabase db advisors`.
+
+  With better-supabase 0.112.0 or later, `authorizer` from `permdock/better-supabase` gives an in-app agent run only read-only permissions unless the run passes `write: true`, because better-supabase now sends the run's `readOnly`. Pass `write: true` to `createAgentRuntime` for an agent that may write.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`f37008e`](https://github.com/ScaleDockHQ/permdock/commit/f37008e204eb654aa9ef1ab11540dd812a7c81c0) Thanks [@martijn00](https://github.com/martijn00)! - `AutomationMode` adds `"system"`, which runs as a `kind: "service"` principal holding the record's `roles` narrowed to its `operations` with no live publisher check. `createPermDock` in `permdock/workflow` accepts `"system"` records only when `systemAutomations: true` is set; otherwise they deny.
+
+- [#548](https://github.com/ScaleDockHQ/permdock/pull/548) [`310d426`](https://github.com/ScaleDockHQ/permdock/commit/310d426ee14bb7a0577136da73dcfc53222d6b8e) Thanks [@martijn00](https://github.com/martijn00)! - `permdock` adds `tenant.settings.<key>` condition references (usable as `cap.max`, backed in process by `tenantSettings` / `memoryTenantSettingsSource` and in SQL by `rls.settings`; an unset setting takes the approval branch), `rls.approvals.grants: true` to compile approval grants against the generated approval store, and `explainApprovalPolicy({ ..., call })` to report which band a proposed call falls in.
+
+### Patch Changes
+
+- [#549](https://github.com/ScaleDockHQ/permdock/pull/549) [`340e4cc`](https://github.com/ScaleDockHQ/permdock/commit/340e4cce1777a56c30819897391af7c6698400e7) Thanks [@martijn00](https://github.com/martijn00)! - PermDock is tested against better-supabase 0.115.0. The peer floor stays 0.109.0. From 0.115.0, only a person can decide a tool approval in better-supabase's assistant, and better-supabase's doctor asks for Supabase CLI 3.6.0, the same floor as PD136.
+
+- [#543](https://github.com/ScaleDockHQ/permdock/pull/543) [`441287a`](https://github.com/ScaleDockHQ/permdock/commit/441287a0324ac7a3395219b806ad1c7e7f2c880a) Thanks [@martijn00](https://github.com/martijn00)! - A `decide` or `can` whose evaluation threw, because its row or permission could not be read, now emits its decision event to `on('decision')`, `on('denied')` and the `DecisionSink`, once, like any other denial. The event's resource id is left out when reading it throws, instead of the read failing the event.
+
+- [#543](https://github.com/ScaleDockHQ/permdock/pull/543) [`8cbd9e1`](https://github.com/ScaleDockHQ/permdock/commit/8cbd9e173842807af6d0fe54f1a9888f13648aa0) Thanks [@martijn00](https://github.com/martijn00)! - Untrusted data whose getter or proxy throws while a sync schema reads it is now invalid data: `decide` denies with `validation` instead of throwing `PermDockValidationError` with `code: 'async-schema'`, and `can` answers `false` as before. Zod caused this by retrying a sync parse that throws on its async path. `async-schema` is kept for schemas that are really async.
+
 ## 0.49.0
 
 ### Minor Changes
