@@ -591,7 +591,24 @@ create policy ${policy("update")} on ${table}
 drop policy if exists ${policy("delete")} on ${table};
 create policy ${policy("delete")} on ${table}
   for delete to authenticated
-  using (${mine});
+  using (${mine});${
+    actorMayWrite
+      ? `
+drop policy if exists ${policy("insert_read_only_actors")} on ${table};
+create policy ${policy("insert_read_only_actors")} on ${table}
+  as restrictive for insert to authenticated
+  with check ((select ${qualified(ctx, ACTOR_MAY_WRITE)}()));
+drop policy if exists ${policy("update_read_only_actors")} on ${table};
+create policy ${policy("update_read_only_actors")} on ${table}
+  as restrictive for update to authenticated
+  using ((select ${qualified(ctx, ACTOR_MAY_WRITE)}()))
+  with check ((select ${qualified(ctx, ACTOR_MAY_WRITE)}()));
+drop policy if exists ${policy("delete_read_only_actors")} on ${table};
+create policy ${policy("delete_read_only_actors")} on ${table}
+  as restrictive for delete to authenticated
+  using ((select ${qualified(ctx, ACTOR_MAY_WRITE)}()));`
+      : ""
+  }
 
 -- approval delegations: whether a delegator's own rights match approvers.by; only permdock_is_approver calls it
 create or replace function ${covers}(p_delegator ${user}, p_approvers jsonb, p_tenant text, p_requester text)

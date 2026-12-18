@@ -58,6 +58,12 @@ describe("rls.approvals.delegations", () => {
         "u",
       ).exec(sql)?.[0];
       expect(statement).toContain(guard);
+      const restrictive = new RegExp(
+        `create policy "approval_delegations_${command}_read_only_actors"[^;]*;`,
+        "u",
+      ).exec(sql)?.[0];
+      expect(restrictive).toContain("as restrictive");
+      expect(restrictive).toContain(guard);
     }
     expect(
       /create policy "approval_delegations_read"[^;]*;/u.exec(sql)?.[0],
