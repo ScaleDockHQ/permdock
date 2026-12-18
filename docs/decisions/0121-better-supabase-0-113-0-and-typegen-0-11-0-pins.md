@@ -1,6 +1,6 @@
 # 0121. better-supabase 0.113.0 and postgrest-typegen 0.11.0 are the catalog pins and skip the release age
 
-- Status: accepted
+- Status: superseded by 0122 (2026-12-18)
 - Date: 2026-12-16
 - Amends: [0110](./0110-agent-tokens-default-to-no-tools-and-read-only.md) (the catalog pin; the peer floor stays 0.109.0)
 

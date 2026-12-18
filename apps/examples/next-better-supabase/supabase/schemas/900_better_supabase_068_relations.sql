@@ -1,6 +1,6 @@
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:57b2e0109a5ebf84dbdffb3badd44d74ab600fa08286b3089382d88703ae57a5
+-- @bsb-hash sha256:9e1fc74ed5b1f0befc730bdd0e62f76a5067dc2a672dce46237e4b0b8694c9db
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -53,6 +53,7 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_id uuid;
   v_created boolean := false;
   v_previous jsonb;
@@ -62,7 +63,7 @@ begin
   if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if link.data is not null and jsonb_typeof(link.data) <> 'object' then
@@ -176,12 +177,13 @@ declare
   v_source_id text;
   v_target_type text;
   v_target_id text;
+  v_service constant boolean := coalesce(auth.role() = 'service_role', false);
   v_old "better_supabase"."relations";
 begin
   if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (auth.role() = 'service_role' or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
     raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
 

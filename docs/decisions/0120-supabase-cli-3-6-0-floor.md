@@ -21,7 +21,7 @@ Checked on 3.6.0 with a running native stack: `supabase status` finds the stack 
 
 ## Consequences
 
-The release that runs in CI is the oldest one supported, so no untested release is claimed. PD136 and better-supabase's BS710 (3.3.0 in 0.113.0) name different floors until better-supabase raises its own. A project on both follows the higher one, which satisfies both doctors.
+The release that runs in CI is the oldest one supported, so no untested release is claimed. From better-supabase 0.115.0, its BS710 names the same 3.6.0 floor as PD136.
 
 When a later Supabase CLI refuses the boolean form, the CLI's own error replaces that half of PD136.
 

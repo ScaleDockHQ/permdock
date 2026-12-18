@@ -162,7 +162,7 @@ catalog:
   "@ai-sdk/otel": 1.0.196
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.113.0
+  better-supabase: 0.115.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.11.0
   supabase: 3.6.0
@@ -279,12 +279,9 @@ minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
-  # Published 2026-12-16 08:49 UTC and taken before its release age (decision 0121): it sends an agent's
-  # `tools` and `readOnly`, which PermDock's authorizer reads. Drop after 2026-12-17 08:50 UTC.
-  - better-supabase@0.113.0
-  # Published 2026-12-16 11:31 UTC and taken before its release age (decision 0121) so that the example's
-  # type generation moves with better-supabase. Drop after 2026-12-17 11:32 UTC.
-  - "@supabase/postgrest-typegen@0.11.0"
+  # Published 2026-12-18 07:34 UTC and taken before its release age (decision 0122): a ScaleDock
+  # release with provenance, moved to on the day it ships. Drop after 2026-12-19 07:35 UTC.
+  - better-supabase@0.115.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated
