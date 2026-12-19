@@ -2,7 +2,7 @@
   "small": {
     "cold": {
       "ms": 172,
-      "rssKb": 171840
+      "rssKb": 196984
     },
     "warm": {
       "ms": 117,
@@ -46,7 +46,7 @@
     },
     "doctorWarm": {
       "ms": 6336,
-      "rssKb": 606868,
+      "rssKb": 669016,
       "cpuMs": 8880
     }
   },

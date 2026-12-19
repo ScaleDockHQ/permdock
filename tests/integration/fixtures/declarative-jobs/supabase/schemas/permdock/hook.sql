@@ -7,9 +7,9 @@
 --   [auth.hook.custom_access_token]
 --   enabled = true
 --   uri = "pg-functions://postgres/permdock/custom_access_token_hook"
-
 create schema if not exists "permdock";
 revoke all on schema "permdock" from public;
+grant usage on schema "permdock" to supabase_auth_admin;
 
 -- the global roles of p_user as a json array; no client role may execute it
 create or replace function "permdock".global_roles_for(p_user uuid)
@@ -339,6 +339,8 @@ begin
   return jsonb_set(event, '{claims}', claims);
 end;
 $$;
+revoke execute on function "permdock".custom_access_token_hook(jsonb) from authenticated, anon, public;
+grant execute on function "permdock".custom_access_token_hook(jsonb) to supabase_auth_admin;
 
 -- the authorization version: bumped on every membership change, written to authz_ver
 create table "permdock"."permdock_authz_version" (
@@ -394,38 +396,47 @@ begin
 end;
 $$;
 revoke execute on function "permdock".permdock_bump_authz_version() from public, anon, authenticated;
+
 create or replace trigger "permdock_authz_version_insert"
   after insert on "better_supabase"."memberships"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_update"
   after update on "better_supabase"."memberships"
   referencing old table as permdock_old new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_delete"
   after delete on "better_supabase"."memberships"
   referencing old table as permdock_old
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_insert"
   after insert on "public"."platform_user_roles"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_update"
   after update on "public"."platform_user_roles"
   referencing old table as permdock_old new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_delete"
   after delete on "public"."platform_user_roles"
   referencing old table as permdock_old
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_insert"
   after insert on "better_supabase"."team_members"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_update"
   after update on "better_supabase"."team_members"
   referencing old table as permdock_old new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_delete"
   after delete on "better_supabase"."team_members"
   referencing old table as permdock_old
@@ -451,10 +462,12 @@ begin
 end;
 $$;
 revoke execute on function "permdock".permdock_broadcast_authz_version() from public, anon, authenticated;
+
 create or replace trigger permdock_authz_version_broadcast_insert
   after insert on "permdock"."permdock_authz_version"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_broadcast_authz_version();
+
 create or replace trigger permdock_authz_version_broadcast_update
   after update on "permdock"."permdock_authz_version"
   referencing new table as permdock_new
@@ -502,14 +515,17 @@ begin
 end;
 $$;
 revoke execute on function "permdock".permdock_bump_authz_version_role_keys() from public, anon, authenticated;
+
 create or replace trigger "permdock_authz_version_insert"
   after insert on "better_supabase"."membership_roles"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version_role_keys();
+
 create or replace trigger "permdock_authz_version_update"
   after update on "better_supabase"."membership_roles"
   referencing old table as permdock_old new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version_role_keys();
+
 create or replace trigger "permdock_authz_version_delete"
   after delete on "better_supabase"."membership_roles"
   referencing old table as permdock_old
@@ -841,8 +857,3 @@ as $$
   ) s
 $$;
 revoke execute on function "permdock".members_of(text, text) from public, anon, authenticated;
-
--- supabase_auth_admin: execute only; the hook reads with its owner's rights
-revoke execute on function "permdock".custom_access_token_hook(jsonb) from authenticated, anon, public;
-grant usage on schema "permdock" to supabase_auth_admin;
-grant execute on function "permdock".custom_access_token_hook(jsonb) to supabase_auth_admin;

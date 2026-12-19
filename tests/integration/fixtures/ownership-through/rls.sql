@@ -1064,7 +1064,9 @@ create policy "ledger_select"
   as permissive
   for select
   to authenticated
-  using ("id" = any(array(select m."ledger_id" from "ledger_members" m where m."user_id" = (select current_setting('app.user_id', true)) and (select mk."key"::text from "public"."org_roles" mk where mk."id" = m."role_id") = any('{reviewer}') and coalesce(m."via"::text, '') = any(array['staff']::text[]))));
+  using (
+    "id" = any(array(select m."ledger_id" from "ledger_members" m where m."user_id" = (select current_setting('app.user_id', true)) and (select mk."key"::text from "public"."org_roles" mk where mk."id" = m."role_id") = any('{reviewer}') and coalesce(m."via"::text, '') = any(array['staff']::text[])))
+  );
 
 drop policy if exists "payment_update_read_only_actors" on "public"."payment";
 create policy "payment_update_read_only_actors"
