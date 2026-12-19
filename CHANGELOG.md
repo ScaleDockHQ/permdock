@@ -2,6 +2,10 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.51.1 (2026-12-19)
+
+- `permdock/supabase` and `permdock/better-supabase` preserve `customRolesRead: "held"` and forward the held-role context through `definePermDock({ client })`, so requests holding only declared roles skip custom-role RPCs.
+
 ## 0.51.0 (2026-12-19)
 
 - Forward `clients` and `onSourceCall`, expose `permdockFor`, and add `customRolesRead: "held"` on `definePermDock` (`permdock/better-supabase`). Classify `workflowSdkWaiter().wake()` errors with bounded retries, parse flat `DB_URL` lines in `local-stack`, support internal route inventories in `permdock/openapi`, and generate restrictive read-only actor policies on `approval_delegations` under `rls.readOnlyActors`. Breaking: `authorizer` now defaults omitted agent `readOnly` to `true` (fail-closed) and drops the legacy peer-floor type cast.

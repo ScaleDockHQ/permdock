@@ -1,5 +1,11 @@
 # permdock
 
+## 0.51.1
+
+### Patch Changes
+
+- [#558](https://github.com/ScaleDockHQ/permdock/pull/558) [`1ba7470`](https://github.com/ScaleDockHQ/permdock/commit/1ba74703a978931979f2c1e02be8385d5d7bc2b9) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/supabase` and `permdock/better-supabase` preserve `customRolesRead: "held"` and forward the held-role context through `definePermDock({ client })`, so requests holding only declared roles skip custom-role RPCs.
+
 ## 0.51.0
 
 ### Minor Changes
