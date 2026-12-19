@@ -78,13 +78,24 @@ describe("createPermDock(better-supabase definition)", () => {
       seed: () => undefined,
       evict: () => undefined,
     };
+    const withStaleClaims = defineMiddleware<
+      "jwtClaims",
+      undefined,
+      Record<never, never>,
+      SupabaseJwtClaims | null
+    >({
+      key: "jwtClaims",
+      run: () => async () => ({
+        jwtClaims: { ...claims, memberships_truncated: true },
+      }),
+    });
     const app = definePermDock(policy, {
       subject,
       subjects,
       client: () => client(calls),
     });
     const { withPermDock } = createPermDock(app);
-    const handler = pipeline([withClaims(), withPermDock()], async () =>
+    const handler = pipeline([withStaleClaims(), withPermDock()], async () =>
       Response.json({}),
     );
     await handler(new Request("http://localhost/p"), {});

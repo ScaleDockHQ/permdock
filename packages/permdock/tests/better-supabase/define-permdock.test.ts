@@ -294,4 +294,63 @@ describe(definePermDock, () => {
       expect(source).not.toMatch(/^let\s/mu);
     }
   });
+
+  it("skips custom-role reads for declared roles when using a lazy client", async () => {
+    const calls: string[] = [];
+    const client = {
+      schema: () => ({
+        rpc: (fn: string) => {
+          calls.push(fn);
+          if (fn === "authz_version_for") {
+            return Promise.resolve({ data: 1, error: null });
+          }
+          if (fn === "custom_roles_version_for") {
+            return Promise.resolve({ data: 1, error: null });
+          }
+          return Promise.resolve({
+            data: {
+              active: true,
+              authzVersion: 1,
+              customRoles: [
+                {
+                  grants: [{ effect: "allow", permission: "project.update" }],
+                  name: "dispatcher",
+                  scope: "organization",
+                  tenant: orgA,
+                },
+              ],
+              id: hookClaims.sub,
+              memberships: [
+                { id: orgA, roles: ["dispatcher"], scope: "organization" },
+              ],
+              roles: [],
+            },
+            error: null,
+          });
+        },
+      }),
+    };
+
+    const app = definePermDock(orgPolicy, { client: () => client });
+    const declared = await app.fromClaims(hookClaims);
+    expect(
+      declared.can(orgPermissions.project.update, { organization_id: orgA }),
+    ).toBe(true);
+    expect(calls).toStrictEqual(["authz_version_for"]);
+
+    calls.length = 0;
+    const customApp = definePermDock(orgPolicy, { client: () => client });
+    const custom = await customApp.fromClaims({
+      ...hookClaims,
+      memberships: {
+        s: ["organization"],
+        r: ["dispatcher"],
+        e: [[0, "DYxaLj9LTG2On6Gyw9Tl9g", -1, 0]],
+      },
+    });
+    expect(
+      custom.can(orgPermissions.project.update, { organization_id: orgA }),
+    ).toBe(true);
+    expect(calls).toContain("subject_for");
+  });
 });

@@ -146,7 +146,7 @@ export function lazySupabaseSources<
   const build = supabaseClientSources<TUser, TPrincipal, V, TClient>(
     policy,
     caches,
-    options,
+    { ...options, customRolesRead: "all" },
   );
   let pending: Promise<SupabaseBuiltSources> | undefined;
   const loaded = (): Promise<SupabaseBuiltSources> => {
@@ -172,12 +172,24 @@ export function lazySupabaseSources<
       if (subject.principal === null || subject.principal === undefined) {
         return undefined;
       }
-      return {
-        globalRoles: async () =>
-          (await (await loaded()).customRoles(subject)?.globalRoles?.()) ?? [],
-        rolesFor: async (tenant) =>
-          (await (await loaded()).customRoles(subject)?.rolesFor(tenant)) ?? [],
+      const raw: CustomRoleSource = {
+        globalRoles: async (context) =>
+          (await (
+            await loaded()
+          )
+            .customRoles(subject)
+            ?.globalRoles?.(context)) ?? [],
+        rolesFor: async (tenant, context) =>
+          (await (
+            await loaded()
+          )
+            .customRoles(subject)
+            ?.rolesFor(tenant, context)) ?? [],
       };
+      if ((options.customRolesRead ?? "held") === "all") {
+        return raw;
+      }
+      return customRoleSource(raw, { policy, read: "held" });
     },
     subjects: caches.subjects,
   };
