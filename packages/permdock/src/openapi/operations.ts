@@ -426,6 +426,13 @@ export function operationPermissionsFromOpenApi(
       operation: OpenApiOperationRef,
       cause: OperationSkipCause,
     ) => void;
+    /**
+     * Internal operations (for example admin or private routes omitted from
+     * public OpenAPI) merged alongside the document. A key that also appears in
+     * the OpenAPI document with a different permission, scope list or
+     * enforcement throws a `TypeError`.
+     */
+    readonly internal?: Readonly<Record<string, OperationEntry>>;
   } = {},
 ): OperationPermissions {
   const operations: Record<string, OperationEntry> = {};
@@ -528,6 +535,38 @@ export function operationPermissionsFromOpenApi(
             ? permission
             : { ...extras, permission };
       }
+    }
+  }
+  if (options.internal !== undefined) {
+    for (const [label, entry] of Object.entries(options.internal)) {
+      const existing = operations[label];
+      if (existing !== undefined) {
+        const left = isPermission(existing)
+          ? { permission: existing.key, oauthScopes: [], enforcement: "kernel" }
+          : {
+              permission: existing.permission?.key ?? null,
+              oauthScopes: existing.oauthScopes ?? [],
+              enforcement: existing.enforcement ?? "kernel",
+            };
+        const right = isPermission(entry)
+          ? { permission: entry.key, oauthScopes: [], enforcement: "kernel" }
+          : {
+              permission: entry.permission?.key ?? null,
+              oauthScopes: entry.oauthScopes ?? [],
+              enforcement: entry.enforcement ?? "kernel",
+            };
+        if (
+          left.permission !== right.permission ||
+          left.enforcement !== right.enforcement ||
+          left.oauthScopes.join(",") !== right.oauthScopes.join(",")
+        ) {
+          throw new TypeError(
+            `PermDock: internal operation "${label}" contradicts the OpenAPI document`,
+          );
+        }
+        continue;
+      }
+      operations[label] = entry;
     }
   }
   return operationPermissions(

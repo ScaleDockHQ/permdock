@@ -23,6 +23,7 @@ import type { BetterSupabaseSubjectOptions } from "./subject.ts";
 
 import { definePermDock as defineApp } from "../app/define-permdock.ts";
 import { compact, isRecord } from "../core/compact.ts";
+import { customRoleSource } from "../core/custom-role-source.ts";
 import { getPermDock } from "../core/permdock.ts";
 import { ownedCaches, withMembers } from "../supabase/app-members.ts";
 import { subjectFromSupabaseClient } from "../supabase/client-subject.ts";
@@ -96,8 +97,14 @@ export type BetterSupabaseDefineOptions<TClient extends object = object> = Omit<
   /** The `supabase.hook.api` setting the hook file was generated with. */
   readonly api?: PostgrestSourcesOptions["api"];
   readonly clients?: Readonly<Record<string, string>>;
+  /**
+   * How custom roles are read from `postgrestSources`. Pass `"held"` to read
+   * only the roles the subject holds (matching `customRoleSource(..., { read:
+   * "held" })`).
+   */
+  readonly customRolesRead?: "all" | "held";
   readonly maxStaleMs?: number;
-  readonly onSourceCall?: (name: string) => void;
+  readonly onSourceCall?: PostgrestSourcesOptions["onSourceCall"];
 };
 
 type AppMembers<
@@ -134,6 +141,7 @@ export type BetterSupabasePermDock<
   readonly authorizer: (
     extra?: AuthorizerExtra<V>,
   ) => ReturnType<typeof authorizer<V>>;
+  readonly permdockFor: PermDockFor<V>;
   readonly next: (extra?: AuthorizerExtra<V>) => BetterSupabaseNext<V>;
   readonly getPermissions: <K extends string>(
     input: PermDockForInput,
@@ -186,12 +194,24 @@ export function definePermDock<
     subject: subjectOptions,
     api,
     sources: given,
-    clients: _clients,
+    clients,
+    customRolesRead,
     maxStaleMs: _maxStaleMs,
     cache: _cache,
-    onSourceCall: _onSourceCall,
+    onSourceCall,
     ...appOptions
   } = options;
+  const effectiveSubjectOptions: SupabaseSubjectOptions | undefined =
+    clients === undefined
+      ? subjectOptions
+      : { ...subjectOptions, clients: subjectOptions?.clients ?? clients };
+  const permdockForSubject: BetterSupabaseSubjectOptions | undefined =
+    effectiveSubjectOptions === undefined && apiKeys === undefined
+      ? undefined
+      : {
+          ...effectiveSubjectOptions,
+          ...(apiKeys === undefined ? {} : { apiKeys }),
+        };
   const app = defineApp(policy, {
     ...appOptions,
     versions: caches.versions,
@@ -205,13 +225,26 @@ export function definePermDock<
           policy,
           subjects: caches.subjects,
           ...(api === undefined ? {} : { api }),
+          ...(onSourceCall === undefined ? {} : { onSourceCall }),
         });
         return {
           memberships: pg.memberships,
-          customRoles: (subject): CustomRoleSource | undefined =>
-            subject.principal === null || subject.principal === undefined
-              ? undefined
-              : pg.customRoles(subject.principal),
+          customRoles: (subject): CustomRoleSource | undefined => {
+            if (subject.principal === null || subject.principal === undefined) {
+              return undefined;
+            }
+            const raw = pg.customRoles(subject.principal);
+            if (customRolesRead !== "held") {
+              return raw;
+            }
+            return customRoleSource(
+              {
+                globalRoles: async () => (await raw.globalRoles?.()) ?? [],
+                rolesFor: (tenant) => raw.rolesFor(tenant),
+              },
+              { policy, read: "held" },
+            );
+          },
           subjects: caches.subjects,
         };
       }),
@@ -222,7 +255,9 @@ export function definePermDock<
     versions: caches.versions,
     instances: caches.instances,
     subjects: caches.subjects,
-    ...(apiKeys === undefined ? {} : { subject: { apiKeys } }),
+    ...(permdockForSubject === undefined
+      ? {}
+      : { subject: permdockForSubject }),
   });
   const made = (extra?: AuthorizerExtra<V>): ReturnType<typeof authorizer<V>> =>
     authorizer({ policy: app, permdockFor: dock, ...extra });
@@ -242,7 +277,7 @@ export function definePermDock<
     ): Promise<PermDock<V>> => {
       const { version: _version, ...rest } = query ?? {};
       return app
-        .getPermDock(subjectFromSupabase(claims, subjectOptions), rest)
+        .getPermDock(subjectFromSupabase(claims, effectiveSubjectOptions), rest)
         .then((permdock) => withVersion(app, permdock, query));
     },
     fromClient: async (
@@ -250,7 +285,7 @@ export function definePermDock<
       query?: PermDockQuery,
     ): Promise<PermDock<V>> =>
       app.getPermDock(
-        await subjectFromSupabaseClient(client, subjectOptions),
+        await subjectFromSupabaseClient(client, effectiveSubjectOptions),
         query,
       ),
     server: (input: BetterSupabaseServerInput): Promise<PermDock<V>> => {
@@ -261,6 +296,7 @@ export function definePermDock<
       return app.getPermDock(input.subject, query);
     },
     authorizer: made,
+    permdockFor: dock,
     next: (extra?: AuthorizerExtra<V>): BetterSupabaseNext<V> => {
       const gate = made(extra);
       return {
@@ -286,7 +322,9 @@ export function definePermDock<
     ): Promise<Readonly<Record<K, PermissionState>>> =>
       getPermissions(dock, input, checks, query),
   };
-  return withMembers(app, { ...members, [SUPABASE_OPTIONS]: subjectOptions }, [
-    "fromClaims",
-  ]);
+  return withMembers(
+    app,
+    { ...members, [SUPABASE_OPTIONS]: effectiveSubjectOptions },
+    ["fromClaims"],
+  );
 }

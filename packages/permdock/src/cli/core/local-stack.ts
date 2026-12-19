@@ -68,21 +68,35 @@ const STACK_VARIABLE = "SUPABASE_EXPERIMENTAL_STACK_ENABLED";
 
 type Status = { readonly url?: string; readonly message?: string };
 
+function parseJsonAfterProgress(stdout: string): unknown {
+  const trimmed = stdout.trim();
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start === -1 || end === -1 || end < start) {
+    return JSON.parse(stdout);
+  }
+  return JSON.parse(trimmed.slice(start, end + 1));
+}
+
 function readStatus(stdout: string): Status {
-  const status: unknown = JSON.parse(stdout);
-  const url = field(field(status, "env"), "DB_URL");
-  if (typeof url === "string" && url !== "") {
-    return { url };
+  const status: unknown = parseJsonAfterProgress(stdout);
+  const flatUrl = field(status, "DB_URL");
+  if (typeof flatUrl === "string" && flatUrl !== "") {
+    return { url: flatUrl };
+  }
+  const nestedUrl = field(field(status, "env"), "DB_URL");
+  if (typeof nestedUrl === "string" && nestedUrl !== "") {
+    return { url: nestedUrl };
   }
   const message = field(field(status, "error"), "message");
   return typeof message === "string" ? { message } : {};
 }
 
 /**
- * `DB_URL` of the local Supabase stack, from `supabase status --output-format
- * json` in `cwd`, so each git worktree's stack is found without assumed ports.
- * The Supabase CLI reads `[experimental.stack] enabled` from the project config
- * itself. A status that finds no stack is asked again with
+ * `DB_URL` of the local Supabase stack, from `supabase status --env
+ * --output-format json` in `cwd`, so each git worktree's stack is found without
+ * assumed ports. The Supabase CLI reads `[experimental.stack] enabled` from the
+ * project config itself. A status that finds no stack is asked again with
  * `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1`, because a stack started with that
  * variable alone is invisible to a status run without it. A value the caller
  * set is left alone.
@@ -97,6 +111,7 @@ export async function localDbUrl(
 ): Promise<string> {
   const args = [
     "status",
+    "--env",
     "--output-format",
     "json",
     ...(options.stack === undefined ? [] : ["--stack", options.stack]),
