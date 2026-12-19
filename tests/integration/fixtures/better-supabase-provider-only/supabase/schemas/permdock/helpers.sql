@@ -1401,14 +1401,14 @@ create policy "approval_delegations_read" on "permdock".approval_delegations
   using (delegator = (select "permdock".permdock_user_id())::uuid or delegate = (select "permdock".permdock_user_id())::uuid);
 create policy "approval_delegations_insert" on "permdock".approval_delegations
   for insert to authenticated
-  with check (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()) and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
+  with check (delegator = (select "permdock".permdock_user_id())::uuid and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
 create policy "approval_delegations_update" on "permdock".approval_delegations
   for update to authenticated
-  using (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()))
-  with check (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()) and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
+  using (delegator = (select "permdock".permdock_user_id())::uuid)
+  with check (delegator = (select "permdock".permdock_user_id())::uuid and (tenant is null or tenant in (select m.id::text from "permdock".member_organization_ids() m(id))));
 create policy "approval_delegations_delete" on "permdock".approval_delegations
   for delete to authenticated
-  using (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()));
+  using (delegator = (select "permdock".permdock_user_id())::uuid);
 create policy "approval_delegations_insert_read_only_actors" on "permdock".approval_delegations
   as restrictive for insert to authenticated
   with check ((select "permdock".permdock_actor_may_write()));

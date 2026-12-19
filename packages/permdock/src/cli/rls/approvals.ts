@@ -540,9 +540,6 @@ export function approvalDelegationsSql(
       : "false";
   const policy = (name: string): string =>
     quoteIdent(`${DELEGATIONS.table}_${name}`);
-  const writable = actorMayWrite
-    ? ` and (select ${qualified(ctx, ACTOR_MAY_WRITE)}())`
-    : "";
   const managerCase = managers
     ? `
     when 'manager' then
@@ -553,7 +550,7 @@ export function approvalDelegationsSql(
       return coalesce(${qualified(ctx, MANAGES_FOR)}(p_delegator::text, p_requester, v_levels::text::integer, p_tenant), false);`
     : "";
   const meTyped = `${subjectIdSql(ctx)}::${user}`;
-  const mine = `delegator = ${meTyped}${writable}`;
+  const mine = `delegator = ${meTyped}`;
   const own = `${mine} and (tenant is null or ${member("tenant")})`;
   return `
 -- approval delegations: out-of-office covers a user writes for themselves; tableApprovalDelegationSource and permdock_is_approver read them
