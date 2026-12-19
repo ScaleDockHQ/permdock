@@ -487,6 +487,36 @@ describe(blockApprovalPolicySource, () => {
     );
   });
 
+  it("accepts a per-tenant client factory for multi-tenant blocks", async () => {
+    const calls: (string | undefined)[] = [];
+    const source = blockApprovalPolicySource(
+      (tenant) => {
+        calls.push(tenant);
+        return {
+          listPolicies: async (list) => ({
+            ok: true,
+            data:
+              list?.platform === true
+                ? [{ ...twoSteps, organizationId: null, action: "delete" }]
+                : [{ ...twoSteps, organizationId: tenant ?? "o1" }],
+          }),
+        };
+      },
+      { platform: true },
+    );
+    const policies = await source.approvalPoliciesFor({
+      tenants: ["o1", "o2"],
+    });
+    expect(calls).toStrictEqual(["o1", "o2", undefined]);
+    expect(
+      policies.map((entry) => [entry.tenant ?? null, entry.permission]),
+    ).toStrictEqual([
+      [null, "expense.delete"],
+      ["o1", "expense.read"],
+      ["o2", "expense.read"],
+    ]);
+  });
+
   it("rejects a step with escalateAfter", async () => {
     const source = policySource([
       {

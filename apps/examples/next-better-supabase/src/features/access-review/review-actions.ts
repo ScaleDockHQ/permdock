@@ -14,7 +14,7 @@ export const applyReview = protectAction(permissions.members.remove, {
   input,
   tenant: (value) => value.organizationId,
 })(async (value) => {
-  const { supabase } = await bsb.cached();
+  const { supabase } = await bsb.context();
   const apply = accessReviewApplier({
     client: supabase,
     reviews: reviewStore,
