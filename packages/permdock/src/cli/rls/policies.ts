@@ -77,12 +77,21 @@ function negate(sql: string | undefined): string | undefined {
   return sql === undefined ? undefined : `(${sql}) is not true`;
 }
 
+function distinctBranches(parts: readonly string[]): readonly string[] {
+  const distinct = [...new Set(parts)];
+  return distinct.includes("true") ? ["true"] : distinct;
+}
+
 function policyOf(
   name: string,
   branch: CompiledBranch,
   using: string | undefined,
   check: string | undefined,
   keys: readonly (string | undefined)[] = [branch.grantKey],
+  branches?: {
+    readonly using?: readonly string[];
+    readonly check?: readonly string[];
+  },
 ): CompiledPolicy {
   const deny = branch.effect === "deny";
   const policy: {
@@ -98,9 +107,15 @@ function policyOf(
   const finalCheck = deny ? negate(check) : check;
   if (finalUsing !== undefined) {
     policy.using = finalUsing;
+    if (branches?.using !== undefined && branches.using.length > 0) {
+      policy.usingBranches = branches.using;
+    }
   }
   if (finalCheck !== undefined) {
     policy.check = finalCheck;
+    if (branches?.check !== undefined && branches.check.length > 0) {
+      policy.checkBranches = branches.check;
+    }
   }
   const named = [
     ...new Set(keys.filter((key): key is string => key !== undefined)),
@@ -137,6 +152,11 @@ function perRolePolicies(
       branch,
       clauses.using,
       clauses.check,
+      [branch.grantKey],
+      {
+        ...(clauses.using === undefined ? {} : { using: [clauses.using] }),
+        ...(clauses.check === undefined ? {} : { check: [clauses.check] }),
+      },
     );
   });
 }
@@ -222,6 +242,10 @@ function collapsedPolicies(
           usings.length === 0 ? undefined : orSql(usings),
           checks.length === 0 ? undefined : orSql(checks),
           members.map((branch) => branch.grantKey),
+          {
+            ...(usings.length === 0 ? {} : { using: distinctBranches(usings) }),
+            ...(checks.length === 0 ? {} : { check: distinctBranches(checks) }),
+          },
         ),
       ];
     }),

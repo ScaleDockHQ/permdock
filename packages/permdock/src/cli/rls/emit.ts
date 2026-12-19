@@ -3,6 +3,7 @@ import type { RlsDialect, RlsTarget } from "../types.ts";
 import type { FieldView } from "./fields.ts";
 
 import { configError } from "../core/errors.ts";
+import { wrapSql } from "../sql/clauses.ts";
 import { quoteIdent, quoteQualified } from "../sql/quote.ts";
 import { supautilsRejections } from "../sql/supautils.ts";
 import { columnGrantSql, columnRevokeSql, fieldViewsSql } from "./fields.ts";
@@ -141,25 +142,281 @@ function tableSql(
   return lines.join("\n");
 }
 
+const PREDICATE_WIDTH = 100;
+
+function isSubquery(inner: string): boolean {
+  return /^\s*(?:select|with)\b/iu.test(inner);
+}
+
+/**
+ * Unwraps a single pair of outer parentheses when they enclose the entire
+ * expression and do not wrap a scalar subquery `(select ...)`.
+ */
+function unwrapGroup(sql: string): string | undefined {
+  const trimmed = sql.trim();
+  if (!trimmed.startsWith("(") || !trimmed.endsWith(")")) {
+    return undefined;
+  }
+  let depth = 0;
+  let singleQuoted = false;
+  let doubleQuoted = false;
+  for (let index = 0; index < trimmed.length; index += 1) {
+    const ch = trimmed[index];
+    if (singleQuoted) {
+      if (ch === "'" && trimmed[index + 1] === "'") {
+        index += 1;
+      } else if (ch === "'") {
+        singleQuoted = false;
+      }
+      continue;
+    }
+    if (doubleQuoted) {
+      if (ch === '"' && trimmed[index + 1] === '"') {
+        index += 1;
+      } else if (ch === '"') {
+        doubleQuoted = false;
+      }
+      continue;
+    }
+    if (ch === "'") {
+      singleQuoted = true;
+    } else if (ch === '"') {
+      doubleQuoted = true;
+    } else if (ch === "(") {
+      depth += 1;
+    } else if (ch === ")") {
+      depth -= 1;
+      if (depth === 0 && index < trimmed.length - 1) {
+        return undefined;
+      }
+    }
+  }
+  if (depth !== 0) {
+    return undefined;
+  }
+  const inner = trimmed.slice(1, -1).trim();
+  return isSubquery(inner) ? undefined : inner;
+}
+
+function isSqlBoundary(ch: string | undefined): boolean {
+  return ch === undefined || !/[A-Za-z0-9_$]/u.test(ch);
+}
+
+/**
+ * Splits `sql` on a top-level boolean operator (`or` or `and`), never splitting
+ * inside quotes, parentheses, `case ... end` blocks, `any(array(select ...))`,
+ * uncorrelated subqueries, or opaque fragments.
+ */
+function splitTopLevel(sql: string, operator: "or" | "and"): readonly string[] {
+  const parts: string[] = [];
+  const opLen = operator.length;
+  let depth = 0;
+  let caseDepth = 0;
+  let singleQuoted = false;
+  let doubleQuoted = false;
+  let start = 0;
+
+  for (let index = 0; index < sql.length; index += 1) {
+    const ch = sql[index];
+    if (singleQuoted) {
+      if (ch === "'" && sql[index + 1] === "'") {
+        index += 1;
+      } else if (ch === "'") {
+        singleQuoted = false;
+      }
+      continue;
+    }
+    if (doubleQuoted) {
+      if (ch === '"' && sql[index + 1] === '"') {
+        index += 1;
+      } else if (ch === '"') {
+        doubleQuoted = false;
+      }
+      continue;
+    }
+    if (ch === "'") {
+      singleQuoted = true;
+      continue;
+    }
+    if (ch === '"') {
+      doubleQuoted = true;
+      continue;
+    }
+    if (ch === "(") {
+      depth += 1;
+      continue;
+    }
+    if (ch === ")") {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth !== 0) {
+      continue;
+    }
+    if (
+      isSqlBoundary(sql[index - 1]) &&
+      sql.slice(index, index + 4).toLowerCase() === "case" &&
+      isSqlBoundary(sql[index + 4])
+    ) {
+      caseDepth += 1;
+      index += 3;
+      continue;
+    }
+    if (
+      caseDepth > 0 &&
+      isSqlBoundary(sql[index - 1]) &&
+      sql.slice(index, index + 3).toLowerCase() === "end" &&
+      isSqlBoundary(sql[index + 3])
+    ) {
+      caseDepth -= 1;
+      index += 2;
+      continue;
+    }
+    if (
+      caseDepth === 0 &&
+      isSqlBoundary(sql[index - 1]) &&
+      sql.slice(index, index + opLen).toLowerCase() === operator &&
+      isSqlBoundary(sql[index + opLen])
+    ) {
+      const segment = sql.slice(start, index).trim();
+      if (segment !== "") {
+        parts.push(segment);
+      }
+      start = index + opLen;
+      index += opLen - 1;
+    }
+  }
+  const tail = sql.slice(start).trim();
+  if (tail !== "") {
+    parts.push(tail);
+  }
+  return parts;
+}
+
+const IS_NOT_TRUE = /\s+is\s+not\s+true$/iu;
+
+/**
+ * Formats a SQL predicate (policy `USING`, `WITH CHECK`, or compound helper
+ * predicate) wrapped near `width` columns while preserving exact grouping, `IS
+ * NOT TRUE`, uncorrelated `(select ...)`, `ANY(ARRAY(SELECT ...))`, and opaque
+ * fragments.
+ */
+export function formatPredicate(
+  sql: string,
+  indent = "",
+  width: number = PREDICATE_WIDTH,
+): string {
+  const trimmed = sql.trim();
+  if (indent.length + trimmed.length <= width && !trimmed.includes("\n")) {
+    return trimmed;
+  }
+
+  const negMatch = IS_NOT_TRUE.exec(trimmed);
+  if (negMatch !== null) {
+    const prefix = trimmed.slice(0, negMatch.index).trim();
+    const inner = unwrapGroup(prefix);
+    if (inner !== undefined) {
+      const innerIndent = `${indent}  `;
+      const formattedInner = formatPredicate(inner, innerIndent, width);
+      if (
+        !formattedInner.includes("\n") &&
+        indent.length + formattedInner.length + 14 <= width
+      ) {
+        return `(${formattedInner}) is not true`;
+      }
+      return `(\n${innerIndent}${formattedInner}\n${indent}) is not true`;
+    }
+  }
+
+  const orParts = splitTopLevel(trimmed, "or");
+  if (orParts.length > 1) {
+    return orParts
+      .map((part) => formatPredicate(part, indent, width))
+      .join(`\n${indent}or `);
+  }
+
+  const andParts = splitTopLevel(trimmed, "and");
+  if (andParts.length > 1) {
+    return andParts
+      .map((part) => formatPredicate(part, indent, width))
+      .join(`\n${indent}and `);
+  }
+
+  const inner = unwrapGroup(trimmed);
+  if (inner !== undefined) {
+    const innerOr = splitTopLevel(inner, "or");
+    const innerAnd = innerOr.length > 1 ? [] : splitTopLevel(inner, "and");
+    if (innerOr.length > 1 || innerAnd.length > 1) {
+      const innerIndent = `${indent}  `;
+      const formattedInner = formatPredicate(inner, innerIndent, width);
+      return `(\n${innerIndent}${formattedInner}\n${indent})`;
+    }
+  }
+
+  return trimmed;
+}
+
+function formatPolicyClause(
+  keyword: "using" | "with check",
+  sql: string,
+  branches: readonly string[] | undefined,
+  negated: boolean,
+): string {
+  if (sql.includes("\n")) {
+    return `  ${keyword} (${sql})`;
+  }
+  const singleLine = `  ${keyword} (${sql})`;
+  if (singleLine.length <= PREDICATE_WIDTH) {
+    return singleLine;
+  }
+  if (branches !== undefined && branches.length > 1) {
+    if (negated) {
+      const branchIndent = "      ";
+      const body = branches
+        .map((branch) => formatPredicate(wrapSql(branch), branchIndent))
+        .join(`\n${branchIndent}or `);
+      return `  ${keyword} (\n    (\n${branchIndent}${body}\n    ) is not true\n  )`;
+    }
+    const branchIndent = "    ";
+    const body = branches
+      .map((branch) => formatPredicate(wrapSql(branch), branchIndent))
+      .join(`\n${branchIndent}or `);
+    return `  ${keyword} (\n${branchIndent}${body}\n  )`;
+  }
+  const formatted = formatPredicate(sql, "    ");
+  if (
+    !formatted.includes("\n") &&
+    `  ${keyword} (${formatted})`.length <= PREDICATE_WIDTH
+  ) {
+    return `  ${keyword} (${formatted})`;
+  }
+  return `  ${keyword} (\n    ${formatted}\n  )`;
+}
+
 /**
  * `drop policy if exists` and `create policy` for one policy, without the
  * table's grants.
  */
 export function policySql(item: CompiledPolicy): string {
   const target = quoteQualified(item.table);
+  const negated = item.effect === "deny";
   const lines = [
     `drop policy if exists ${quoteIdent(item.name)} on ${target};`,
     `create policy ${quoteIdent(item.name)}`,
     `  on ${target}`,
-    `  as ${item.effect === "deny" ? "restrictive" : "permissive"}`,
+    `  as ${negated ? "restrictive" : "permissive"}`,
     `  for ${item.command}`,
     `  to ${item.roles.join(", ")}`,
   ];
   if (item.using !== undefined) {
-    lines.push(`  using (${item.using})`);
+    lines.push(
+      formatPolicyClause("using", item.using, item.usingBranches, negated),
+    );
   }
   if (item.check !== undefined) {
-    lines.push(`  with check (${item.check})`);
+    lines.push(
+      formatPolicyClause("with check", item.check, item.checkBranches, negated),
+    );
   }
   return `${lines.join("\n")};\n`;
 }

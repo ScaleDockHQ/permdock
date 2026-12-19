@@ -5,16 +5,21 @@ import type { RlsGenerateInput } from "../generate-options.ts";
 
 import { dateAt } from "../../../core/time.ts";
 import {
+  convertSingleFileLayout,
   isSeedsDirectory,
   parseSplit,
   partPath,
+  pgDeltaHelperFamilyPath,
   pgDeltaPath,
+  pgDeltaPolicyPath,
   seedDeltaNote,
   seedsMigration,
   serviceRel,
+  splitHelperFamilies,
   underSchemaDir,
 } from "../../core/output-files.ts";
 import { declarativeSql } from "../../sql/declarative.ts";
+import { stampSqlOutput } from "../../sql/digest.ts";
 import { GRANTS_MARKER, SEEDS_MARKER } from "../../sql/markers.ts";
 import { splitUndiffed } from "../../sql/statements.ts";
 import {
@@ -36,6 +41,8 @@ export type SplitSql = {
   readonly policies: string;
   /** The policies part without the Realtime and Storage policies, for pg-delta. */
   readonly declarativePolicies: string;
+  /** Per-table policies (`schema.table` -> SQL), for localized pg-delta layout. */
+  readonly tablePolicies?: Readonly<Record<string, string>>;
   /** The `follows` child policies; written with or without the policies part. */
   readonly follows?: string;
   /** Plain Realtime policies for `<parent>/service/realtime/permdock.sql`. */
@@ -251,6 +258,10 @@ export function outputFiles(plan: {
   const label = grantsLabel(input.grantsOut);
   let grantsMarker = `${GRANTS_MARKER} schema=${plan.schema}`;
   const grants: string[] = [];
+  const localized =
+    pgDelta !== undefined &&
+    !placeholder &&
+    input.config.rls?.layout === "localized";
   for (const part of split) {
     switch (part) {
       case "helpers": {
@@ -270,12 +281,26 @@ export function outputFiles(plan: {
             ? sql.helpers
             : withHelperTables(sql.helpers, sql.readOnlyActors),
         );
+        if (localized) {
+          for (const entry of splitHelperFamilies(helpers)) {
+            files.push({
+              part: `helpers:${entry.family}`,
+              rel: pgDeltaHelperFamilyPath(
+                pgDelta.schemaDir,
+                plan.schema,
+                entry.family,
+              ),
+              text: entry.text,
+            });
+          }
+          break;
+        }
         if (label === undefined) {
-          files.push({ part, rel: at(part), text: helpers });
+          files.push({ part, rel: at(part), text: stampSqlOutput(helpers) });
           break;
         }
         const moved = moveUndiffed(helpers, label, part);
-        files.push({ part, rel: at(part), text: moved.sql });
+        files.push({ part, rel: at(part), text: stampSqlOutput(moved.sql) });
         grants.push(guardAuthAdminGrants(moved.grants));
         break;
       }
@@ -310,6 +335,19 @@ export function outputFiles(plan: {
         files.push({ part, rel: at(part), text: sql.indexes });
         break;
       case "policies":
+        if (localized && sql.tablePolicies !== undefined) {
+          const entries = Object.entries(sql.tablePolicies).toSorted(
+            ([a], [b]) => a.localeCompare(b),
+          );
+          for (const [table, tableText] of entries) {
+            files.push({
+              part: `policies:${table}`,
+              rel: pgDeltaPolicyPath(pgDelta.schemaDir, table),
+              text: tableText,
+            });
+          }
+          break;
+        }
         files.push({
           part,
           rel: at(part),
@@ -358,7 +396,7 @@ export function outputFiles(plan: {
       text: sql.follows,
     });
   }
-  if (pgDelta !== undefined && split.includes("policies")) {
+  if (pgDelta !== undefined) {
     if (sql.realtimePolicies !== undefined) {
       files.push({
         part: "realtime",
@@ -381,7 +419,25 @@ export function outputFiles(plan: {
       if (dataMigration || !underSchemaDir(file.rel, pgDelta.schemaDir)) {
         continue;
       }
-      files[index] = { ...file, text: declarativeSql(file.text) };
+      const transformed = declarativeSql(file.text);
+      files[index] = {
+        ...file,
+        text: file.part.startsWith("helpers")
+          ? stampSqlOutput(transformed)
+          : transformed,
+      };
+    }
+    if (localized) {
+      const conversion = convertSingleFileLayout({
+        cwd: input.cwd,
+        schemaDir: pgDelta.schemaDir,
+        schema: plan.schema,
+        plannedFiles: files,
+        apply: false,
+      });
+      if (!conversion.ok && conversion.error !== undefined) {
+        return conversion.error;
+      }
     }
   }
   if (input.grantsOut !== undefined) {

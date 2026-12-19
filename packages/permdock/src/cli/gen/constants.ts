@@ -3,6 +3,7 @@ import type { RlsStorageBucket } from "../types.ts";
 import type { GenModel } from "./model.ts";
 
 import { configError } from "../core/errors.ts";
+import { moduleDigest } from "./header.ts";
 import { camelCase, pascalCase } from "./model.ts";
 
 const IDENTIFIER = /^[A-Za-z_$][A-Za-z0-9_$]*$/u;
@@ -139,8 +140,18 @@ function sqlExports(names: ResolvedNames): readonly string[] {
   return exports;
 }
 
+const VOCABULARY_WIDTH = 100;
+
 function union(name: string, values: readonly string[]): string {
-  return `export type ${name} = ${values.length === 0 ? "never" : values.map((value) => JSON.stringify(value)).join(" | ")};`;
+  if (values.length === 0) {
+    return `export type ${name} = never;`;
+  }
+  const literals = values.map((value) => JSON.stringify(value));
+  const singleLine = `export type ${name} = ${literals.join(" | ")};`;
+  if (singleLine.length <= VOCABULARY_WIDTH) {
+    return singleLine;
+  }
+  return `export type ${name} =\n${literals.map((lit) => `  | ${lit}`).join("\n")};`;
 }
 
 function tuple(
@@ -148,10 +159,34 @@ function tuple(
   type: string,
   values: readonly string[],
 ): readonly string[] {
-  return [
-    union(type, values),
-    `export const ${name} = ${JSON.stringify(values)} as const satisfies readonly ${type}[];`,
-  ];
+  const literals = values.map((value) => JSON.stringify(value));
+  const singleLine = `export const ${name} = [${literals.join(",")}] as const satisfies readonly ${type}[];`;
+  const constDecl =
+    singleLine.length <= VOCABULARY_WIDTH
+      ? singleLine
+      : `export const ${name} = [\n${literals.map((lit) => `  ${lit},`).join("\n")}\n] as const satisfies readonly ${type}[];`;
+  return [union(type, values), constDecl];
+}
+
+/**
+ * The exact inputs that determine `constants.ts`, for per-module
+ * fingerprinting.
+ */
+export function constantsDigest(model: GenModel): string {
+  return moduleDigest({
+    scopes: model.scopes.map((scope) => scope.name),
+    roles: model.roles,
+    permissions: model.labels.permissions.map(([permission]) => permission),
+    plans: model.plans,
+    operations: model.operations.map((operation) => operation.name),
+    topics: model.topics,
+    buckets: model.buckets,
+  });
+}
+
+/** The exact inputs that determine `sql.ts`, for per-module fingerprinting. */
+export function sqlDigest(model: GenModel): string {
+  return moduleDigest({ names: model.names });
 }
 
 /**
