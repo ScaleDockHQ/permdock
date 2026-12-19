@@ -1409,6 +1409,16 @@ create policy "approval_delegations_update" on "permdock".approval_delegations
 create policy "approval_delegations_delete" on "permdock".approval_delegations
   for delete to authenticated
   using (delegator = (select "permdock".permdock_user_id())::uuid and (select "permdock".permdock_actor_may_write()));
+create policy "approval_delegations_insert_read_only_actors" on "permdock".approval_delegations
+  as restrictive for insert to authenticated
+  with check ((select "permdock".permdock_actor_may_write()));
+create policy "approval_delegations_update_read_only_actors" on "permdock".approval_delegations
+  as restrictive for update to authenticated
+  using ((select "permdock".permdock_actor_may_write()))
+  with check ((select "permdock".permdock_actor_may_write()));
+create policy "approval_delegations_delete_read_only_actors" on "permdock".approval_delegations
+  as restrictive for delete to authenticated
+  using ((select "permdock".permdock_actor_may_write()));
 
 -- approval delegations: whether a delegator's own rights match approvers.by; only permdock_is_approver calls it
 create or replace function "permdock".permdock_cover_approves(p_delegator uuid, p_approvers jsonb, p_tenant text, p_requester text)
