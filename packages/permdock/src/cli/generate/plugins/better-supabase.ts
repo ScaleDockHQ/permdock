@@ -9,7 +9,7 @@ import type {
 import type {
   BetterSupabaseGeneratedFile,
   BetterSupabaseGeneratorInput,
-  BetterSupabaseGeneratorV3,
+  BetterSupabaseGenerator,
   BetterSupabaseSnapshot,
   BridgeCasing,
   BridgeSchema,
@@ -47,7 +47,7 @@ export type {
   BetterSupabaseGeneratorModule,
   BetterSupabaseGeneratorProvenance,
   BetterSupabaseGeneratorTable,
-  BetterSupabaseGeneratorV3,
+  BetterSupabaseGenerator,
   BetterSupabaseSnapshot,
   BridgeCasing,
   BridgeColumn,
@@ -351,7 +351,7 @@ export function betterSupabase(
  */
 export function betterSupabaseGenerator(
   options: BetterSupabaseGeneratorOptions,
-): BetterSupabaseGeneratorV3 {
+): BetterSupabaseGenerator {
   const out = options.out ?? DEFAULT_BETTER_SUPABASE_OUT;
   assertNotDatabaseTypesOwner(out);
   const model = isPolicyModel(options.policy)

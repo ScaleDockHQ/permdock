@@ -37,7 +37,7 @@ export const VERCEL_PASSPORT_COOKIE = "_vercel_passport";
  * Where `subjectFromVercelPassport` reads a token from a `Request` or
  * `Headers`.
  */
-export type VercelPassportSource =
+export type VercelPassportTransport =
   | "header"
   | {
       readonly type: "cookie";
@@ -110,7 +110,7 @@ export type VercelPassportSubjectOptions = VerifierBase & {
    * `x-vercel-oidc-passport-token`) or `{ type: "cookie", name? }` (supporting
    * `<name>` and contiguous chunked `<name>.0`, `<name>.1`, … cookies).
    */
-  readonly source?: VercelPassportSource;
+  readonly source?: VercelPassportTransport;
 };
 
 /**
@@ -212,7 +212,7 @@ function cookieTokenOf(
 
 function tokenOf(
   input: VercelPassportInput,
-  source: VercelPassportSource = "header",
+  source: VercelPassportTransport = "header",
 ): string | undefined {
   if (input === undefined || input === null) {
     return undefined;

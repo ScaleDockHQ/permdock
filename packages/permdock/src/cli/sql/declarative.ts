@@ -62,7 +62,7 @@ export type ParseDeclarationsOptions = {
   readonly ownedTables?: ReadonlySet<string>;
 };
 
-export function identityKey(id: SqlObjectIdentity): string {
+function identityKey(id: SqlObjectIdentity): string {
   const qualified =
     id.schema === undefined ? id.name : `${id.schema}.${id.name}`;
   switch (id.kind) {

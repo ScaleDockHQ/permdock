@@ -51,7 +51,7 @@ const EMPTY_BODY_PATTERNS: readonly RegExp[] = [
  * `select false` or `where false`). A referenced deny-all stub is never
  * disposable: dropping it would break callers or change fail-closed semantics.
  */
-export function isEmptyHelper(decl: SqlDeclaration): boolean {
+function isEmptyHelper(decl: SqlDeclaration): boolean {
   if (decl.id.kind !== "function") {
     return false;
   }

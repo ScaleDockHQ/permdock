@@ -17,7 +17,7 @@ describe(declarativeSql, () => {
       "create table if not exists app.docs (id uuid);\ncreate unique index if not exists docs_id on app.docs (id);\n",
     );
     expect(out).toBe(
-      "create table app.docs (id uuid);\ncreate unique index docs_id on app.docs (id);\n",
+      "create table app.docs (id uuid);\n\ncreate unique index docs_id on app.docs (id);\n",
     );
   });
 
@@ -46,7 +46,7 @@ describe(declarativeSql, () => {
         `drop function if exists app.f();\n-- pg-topo:requires table:public.jobs\ncreate trigger "t" after insert on public.jobs;\n${sql}`,
       ),
     ).toBe(
-      `-- pg-topo:requires table:public.jobs\ncreate or replace trigger "t" after insert on public.jobs;\n${sql}`,
+      `-- pg-topo:requires table:public.jobs\ncreate or replace trigger "t" after insert on public.jobs;\n\n${sql}`,
     );
   });
 });

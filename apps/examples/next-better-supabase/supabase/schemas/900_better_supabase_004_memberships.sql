@@ -1,6 +1,6 @@
 -- better-supabase module: memberships
 -- @bsb-block memberships@3 managed
--- @bsb-hash sha256:f83b8ef6ffcaef559ff2159b325bcd63ca47a22a219436c14754f838043855a6
+-- @bsb-hash sha256:78077d2929c2093fe8e996b727a8270fa61ea374d4a9bcacd407e41f77edfccc
 -- Memberships with roles, member_organization_ids() and has_organization_role() for RLS policies, and membership_claims() for the access token hook. Adopt an existing memberships table through blocks.memberships.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,7 +9,7 @@ grant usage on schema better_supabase to supabase_auth_admin;
 set check_function_bodies = off;
 
 -- public.organization_memberships is the app's table, and it has every column this block needs.
-create index if not exists memberships_user_idx on "public"."organization_memberships" ("user_id");
+-- public.organization_memberships already has an index on (user_id), so this block adds none.
 
 alter table "public"."organization_memberships" enable row level security;
 

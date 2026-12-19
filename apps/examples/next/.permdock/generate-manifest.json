@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/permdock/bundle.ts",
+      "hash": "8c0e530f7aee566f67f11a65499a50ff69316a47454bb2584a04370cf6ab6d3e",
+      "plugin": "gen",
+      "task": "bundle"
+    },
+    {
+      "path": "src/permdock/client.ts",
+      "hash": "9609ad9f6db594295c992c336df03c18ed58aa6cb398fec706bc65719a8dd67c",
+      "plugin": "gen",
+      "task": "client"
+    },
+    {
+      "path": "src/permdock/types.ts",
+      "hash": "795965b13a9d1a10e04caaa8af8e33e0d87d58cf2f7d3be85acf3ede9169a609",
+      "plugin": "gen",
+      "task": "types"
+    }
+  ]
+}

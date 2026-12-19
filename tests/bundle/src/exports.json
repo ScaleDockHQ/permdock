@@ -864,6 +864,8 @@
     "subjectFromBetterAuth"
   ],
   "./better-supabase": [
+    "CONNECT_EVENT_ACTIONS",
+    "CONNECT_EVENT_OPERATIONS",
     "accessReviewApplier",
     "apiKeyClaimOptions",
     "apiKeyVerifier",
@@ -877,9 +879,12 @@
     "blockRunSource",
     "blockToolApproval",
     "bucketPolicy",
+    "connectEventAuthorizer",
+    "connectEventOperationMap",
     "credentialGuard",
     "defineBlocksConfig",
     "definePermDock",
+    "eveSubscriptionAuthorization",
     "getPermissions",
     "grantFingerprint",
     "handlerCan",
@@ -1006,6 +1011,7 @@
     "testDeliveryTransport",
     "testDirectoryStore",
     "testEntitlementSource",
+    "testGeneratePlugin",
     "testHttpAdapter",
     "testIdempotencyStore",
     "testInstanceCache",
@@ -1093,6 +1099,7 @@
     "saasTenantRoleNames"
   ],
   "./cli": [
+    "PLUGIN_API_VERSION",
     "PUSHED_POLICY_SCHEMA",
     "RUN_TICKET_SCHEMA",
     "SUPPORT_SESSION_SCHEMA",
@@ -1111,7 +1118,20 @@
   "./cli/plugins/supabase-hook": ["supabaseHook"],
   "./cli/plugins/powersync": ["powersync"],
   "./cli/plugins/supabase": ["supabase"],
-  "./cli/plugins/better-supabase": ["betterSupabase"],
+  "./cli/plugins/better-supabase": [
+    "DEFAULT_BETTER_SUPABASE_OUT",
+    "assertNotDatabaseTypesOwner",
+    "betterSupabase",
+    "betterSupabaseGenerator",
+    "columnAppName",
+    "emitBetterSupabaseBridge",
+    "loadLivePostgrestMetadata",
+    "normalizeSchemaInput",
+    "pgTypeToTsType",
+    "readSchemaFile",
+    "toCamelCase",
+    "validateBetterSupabaseSchema"
+  ],
   "./cli/plugins/openapi": ["openapi"],
   "./cli/plugins/scim": ["scim"],
   "./cli/plugins/schemas": [

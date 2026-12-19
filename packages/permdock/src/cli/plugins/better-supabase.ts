@@ -24,7 +24,7 @@ export type {
   BetterSupabaseGeneratorOptions,
   BetterSupabaseGeneratorProvenance,
   BetterSupabaseGeneratorTable,
-  BetterSupabaseGeneratorV3,
+  BetterSupabaseGenerator,
   BetterSupabasePluginOptions,
   BetterSupabaseSnapshot,
   BridgeCasing,

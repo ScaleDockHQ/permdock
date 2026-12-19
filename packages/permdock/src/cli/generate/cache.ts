@@ -60,7 +60,7 @@ function withoutFunctions(value: unknown, path: Set<object>): unknown {
  * Canonical text of plugin options or config. A function member contributes its
  * source text, so editing a callback is a different key.
  */
-export function optionsKey(value: unknown): string {
+function optionsKey(value: unknown): string {
   return canonicalJson(withoutFunctions(value, new Set()));
 }
 

@@ -130,7 +130,7 @@ $$;`);
     const update = policyOf(sql, "bookings_update_contacts");
     expect(update).toContain("as restrictive");
     expect(update).toContain("for update");
-    expect(update).toContain(
+    expect(update.replaceAll(/\s+/gu, " ")).toContain(
       'not (select "permdock".permdock_is_contact()) or',
     );
     // The signer role lists contact; the authenticated() grant does not.

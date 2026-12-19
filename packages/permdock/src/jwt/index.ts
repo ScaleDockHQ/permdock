@@ -81,7 +81,7 @@ export type {
   VercelOidcSubjectOptions,
   VercelPassportInput,
   VercelPassportPrincipal,
-  VercelPassportSource,
+  VercelPassportTransport,
   VercelPassportSubjectOptions,
 } from "./vercel.ts";
 export { joseTokenVerifier } from "./verifier.ts";

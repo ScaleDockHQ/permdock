@@ -177,8 +177,6 @@ export type HelperFamily = (typeof HELPER_FAMILIES)[number];
  * - `'localized'`: helper families under `<schema>/helpers/<family>.sql` and
  *   per-table policy files under `<tableSchema>/policies/<table>.sql`.
  */
-export type PgDeltaLayout = "single" | "localized";
-
 function splitTableSchema(
   table: string,
   defaultSchema = "public",

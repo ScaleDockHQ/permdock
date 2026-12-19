@@ -155,7 +155,7 @@ export type BetterSupabaseGeneratorModule = {
 };
 
 /** Structural view of better-supabase's `apiVersion: 3` `Generator`. */
-export type BetterSupabaseGeneratorV3 = {
+export type BetterSupabaseGenerator = {
   readonly apiVersion: 3;
   readonly name: string;
   readonly version: string;

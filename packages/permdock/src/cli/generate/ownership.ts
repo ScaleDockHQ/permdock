@@ -103,14 +103,14 @@ export function readOwnershipManifest(
   }
 }
 
-export function isMigrationPath(relPath: string): boolean {
+function isMigrationPath(relPath: string): boolean {
   const normalized = relPath.replaceAll("\\", "/").toLowerCase();
   return (
     normalized.startsWith("migrations/") || normalized.includes("/migrations/")
   );
 }
 
-export function isScaffoldPath(relPath: string): boolean {
+function isScaffoldPath(relPath: string): boolean {
   const normalized = relPath.replaceAll("\\", "/").toLowerCase();
   return (
     normalized.includes("scaffold") ||
@@ -119,7 +119,7 @@ export function isScaffoldPath(relPath: string): boolean {
   );
 }
 
-export function classifyStaleEntry(
+function classifyStaleEntry(
   cwd: string,
   entry: OwnedFileEntry,
 ): StaleOutput | undefined {

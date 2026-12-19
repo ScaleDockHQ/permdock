@@ -37,7 +37,7 @@ export type SupabaseSqlToolInfo = {
  * Reads `version` from the nearest `package.json` above `entry` matching
  * `name`. Works even when a package does not export `./package.json`.
  */
-export function packageVersionFromEntry(
+function packageVersionFromEntry(
   entry: string,
   name: string,
 ): string | undefined {

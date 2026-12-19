@@ -368,7 +368,7 @@ export default {
       const cwd = project();
       const unsplit = await generate(cwd);
       expect(unsplit.stdout).toContain(
-        "index suggestion: create index on public.memberships (user_id), or add indexes to rls.split",
+        "index suggestion: create index on public.memberships (user_id, scope, scope_id), or add indexes to rls.split",
       );
       const result = await rlsGenerate(
         ["--split", "indexes,policies", "--out", OUT],
@@ -379,10 +379,10 @@ export default {
       const indexes = read(cwd, part("indexes"));
       expect(indexes.split("\n", 1)[0]).toBe("-- permdock:indexes v1");
       expect(indexes).toContain(
-        'create index if not exists "permdock_memberships_user_id_idx" on "public"."memberships" ("user_id");',
+        'create index if not exists "permdock_memberships_user_id_scope_scope_id_cov_idx" on "public"."memberships" ("user_id", "scope", "scope_id") include ("role");',
       );
       expect(indexes).toContain(
-        'create index if not exists "permdock_contacts_user_id_idx" on "public"."contacts" ("user_id");',
+        'create index if not exists "permdock_contacts_user_id_customer_id_idx" on "public"."contacts" ("user_id", "customer_id");',
       );
       expect(indexes).toContain(
         'create index if not exists "permdock_invoice_organization_id_idx" on "public"."invoice" ("organization_id");',
@@ -412,7 +412,9 @@ export default {
       );
       const indexes = read(cwd, part("indexes"));
       expect(indexes).toContain('on "public"."invoices" ("organization_id");');
-      expect(indexes).toContain('on "public"."memberships" ("user_id");');
+      expect(indexes).toContain(
+        'on "public"."memberships" ("user_id", "scope", "scope_id") include ("role");',
+      );
       expect(indexes).not.toContain('"public"."asset"');
       expect(indexes).not.toContain('"public"."invoice"');
     });

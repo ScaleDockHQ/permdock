@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "out/third-party.txt",
+      "hash": "f83245de90aaec9f9a317c62529f054d6651bf63a098e74428b341efa6ae3d15",
+      "plugin": "fixture-plugin",
+      "task": "note"
+    }
+  ]
+}

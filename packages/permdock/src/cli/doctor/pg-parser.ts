@@ -16,7 +16,7 @@ import { filesOf } from "../shared/doctor-files.ts";
 import { supabaseConfig } from "../supabase-config.ts";
 import { resolveSchemas } from "../supabase-schemas.ts";
 
-export const PG_PARSER = "@supabase/pg-parser";
+const PG_PARSER = "@supabase/pg-parser";
 const DEFAULT_PG_MAJOR = 17;
 
 export type PgParserParseResult = {
