@@ -173,6 +173,13 @@ function realtimePolicies(
       warnings,
       "scope",
     );
+    const persist = grantKey(
+      facts,
+      topic.persist,
+      `${where}.persist`,
+      warnings,
+      "scope",
+    );
     if (read === undefined) {
       throw configError(`PermDock CLI: ${where}.read is required`);
     }
@@ -194,6 +201,18 @@ function realtimePolicies(
         effect: "allow",
         roles: ["authenticated"],
         check: condition(write),
+      });
+    }
+    if (persist !== undefined) {
+      policies.push({
+        name: policyName("realtime", `${pattern}_persist`, "insert"),
+        table: "realtime.messages",
+        command: "insert",
+        effect: "allow",
+        roles: ["authenticated"],
+        check: `extension = 'broadcast'
+    and ${TOPIC} ~ ${quoteLiteral(regex)}
+    and ${permitted(ctx, id, scope, persist)}`,
       });
     }
     return policies;

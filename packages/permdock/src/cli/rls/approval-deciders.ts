@@ -439,8 +439,12 @@ function deciderSql(
     decider.permission === undefined
       ? undefined
       : quoteLiteral(decider.permission.key);
-  const walked =
-    decider.chain ?? (isManagerChained(managers) ? managers.chain : undefined);
+  if ("chain" in decider && decider.chain !== undefined) {
+    throw new Error(
+      `rls.approvals.deciders.${name}.chain was removed; move it to rls.approvals.managers.chain`,
+    );
+  }
+  const walked = isManagerChained(managers) ? managers.chain : undefined;
   if (walked !== undefined) {
     return chainDeciderSql(ctx, {
       decider,
