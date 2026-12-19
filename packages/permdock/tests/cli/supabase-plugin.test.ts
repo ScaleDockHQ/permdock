@@ -52,7 +52,10 @@ function filesOf(dir: string): Record<string, string> {
   return Object.fromEntries(
     readdirSync(dir, { recursive: true, withFileTypes: true })
       .filter(
-        (entry) => entry.isFile() && !entry.parentPath.includes("node_modules"),
+        (entry) =>
+          entry.isFile() &&
+          !entry.parentPath.includes("node_modules") &&
+          !entry.parentPath.includes(".permdock"),
       )
       .map((entry) => {
         const path = join(entry.parentPath, entry.name);

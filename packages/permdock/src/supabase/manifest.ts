@@ -480,6 +480,12 @@ export type SupabaseManifestFieldView = {
   readonly table: string;
   /** `schema.view`: the `security_invoker` view clients read the table through. */
   readonly view: string;
+  /**
+   * The `jsonb` column on `view` holding `{ "<column>": { "read", "write" } }`
+   * decisions, keyed by database column name. Present only when the view
+   * defines it (`rls.fieldsColumn`).
+   */
+  readonly fieldsColumn?: string;
 };
 
 /** One entry of `rls.loggedReads`. */

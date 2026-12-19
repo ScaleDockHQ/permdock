@@ -63,6 +63,7 @@ import {
   readAuditOptions,
 } from "./logged-reads.ts";
 import { lookupViews, lookupViewsSql } from "./lookups.ts";
+import { minimizeHelpers } from "./minimal-helpers.ts";
 import { ownershipSql } from "./ownership.ts";
 import { permissionHoldersSql } from "./permission-holders.ts";
 import { permissionHelpersSql } from "./permission-keys.ts";
@@ -720,6 +721,55 @@ export function generateSql(
     actorGuards,
   } = generated;
   const seedsSplit = splitsPart(input.split, "seeds");
+  const managedTables = [
+    ...new Set(parentPolicies.map((item) => qualifySqlTable(item.table))),
+  ].toSorted();
+  const perTablePolicies: Record<string, string> = {};
+  for (const table of managedTables) {
+    const items = parentPolicies.filter(
+      (item) => qualifySqlTable(item.table) === table,
+    );
+    const tableViews = views.filter(
+      (view) => qualifySqlTable(view.table) === table,
+    );
+    perTablePolicies[table] = dialectRoles(
+      emitSql(items, "", force, tableViews),
+      ctx.dialect,
+    );
+  }
+  const fullHelpersSql = dialectRoles(
+    emitSql([], preamble, false, helpersOnly ? views : []),
+    ctx.dialect,
+  );
+  const emittedPolicyText = dialectRoles(
+    withHelperTables(emitSql(parentPolicies, "", force, views), helperTables),
+    ctx.dialect,
+  );
+  const helpersSqlText =
+    rls?.helpersProfile === "minimal"
+      ? minimizeHelpers(fullHelpersSql, {
+          policySql: emittedPolicyText,
+          providerRequires: [
+            "permdock_has",
+            "permdock_user_id",
+            "permdock_subject",
+            "permdock_bootstrap_permissions",
+            "permdock_actor_may_write",
+          ],
+          hooks:
+            input.config.supabase?.hook === undefined
+              ? []
+              : [
+                  "custom_access_token_hook",
+                  ...built.ctx.scopes.map(
+                    (scope) => `member_${scope.name}_ids_for`,
+                  ),
+                ],
+          ...(rls.retainHelpers === undefined
+            ? {}
+            : { retain: rls.retainHelpers }),
+        }).sql
+      : fullHelpersSql;
   return {
     ...generated,
     ...emitted,
@@ -743,17 +793,14 @@ export function generateSql(
       }),
     ),
     parts: (indexes) => ({
-      policies: dialectRoles(
-        withHelperTables(
-          emitSql(parentPolicies, "", force, views),
-          helperTables,
-        ),
-        ctx.dialect,
-      ),
+      policies: emittedPolicyText,
       declarativePolicies: dialectRoles(
         emitSql(parentPolicies, "", force, views),
         ctx.dialect,
       ),
+      ...(managedTables.length === 0
+        ? {}
+        : { tablePolicies: perTablePolicies }),
       ...(childPolicies.length === 0
         ? {}
         : {
@@ -768,10 +815,7 @@ export function generateSql(
       ...(storagePolicies === undefined
         ? {}
         : { storagePolicies: dialectRoles(storagePolicies, ctx.dialect) }),
-      helpers: dialectRoles(
-        emitSql([], preamble, false, helpersOnly ? views : []),
-        ctx.dialect,
-      ),
+      helpers: helpersSqlText,
       ...(actorGuards === undefined
         ? {}
         : { readOnlyActors: dialectRoles(actorGuards, ctx.dialect) }),

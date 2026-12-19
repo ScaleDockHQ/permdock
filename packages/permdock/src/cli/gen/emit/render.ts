@@ -6,9 +6,14 @@ import type { GenModel } from "../model.ts";
 
 import { bundleDigest, bundleModule } from "../bundle.ts";
 import { clientModule } from "../client.ts";
-import { constantsModule, sqlModule } from "../constants.ts";
+import {
+  constantsDigest,
+  constantsModule,
+  sqlDigest,
+  sqlModule,
+} from "../constants.ts";
 import { factoriesModule } from "../factories.ts";
-import { generatedHeader } from "../header.ts";
+import { generatedHeader, moduleDigest } from "../header.ts";
 import { hooksModule, policySpecifier } from "../hooks.ts";
 import { messagesDocument } from "../messages.ts";
 import {
@@ -82,6 +87,8 @@ export function renderGen(
   model: GenModel,
   context: RenderContext,
 ): readonly RenderedFile[] {
+  const headerFor = (moduleKind: string, hash: string): string =>
+    generatedHeader(moduleKind, { ...context.header, hash });
   const header = generatedHeader(kind, context.header);
   const own = (text: string): readonly RenderedFile[] => [
     { name: FILE_NAMES[kind], text },
@@ -89,29 +96,48 @@ export function renderGen(
   switch (kind) {
     case "constants":
       return [
-        ...own(constantsModule(model, header)),
+        ...own(constantsModule(model, headerFor(kind, constantsDigest(model)))),
         ...(context.fields
           ? [
               {
                 name: "fields.ts",
                 text: fieldsModule(
                   model,
-                  generatedHeader("fields", context.header),
+                  headerFor(
+                    "fields",
+                    moduleDigest({ resources: model.resources }),
+                  ),
                 ),
               },
             ]
           : []),
       ];
     case "types":
-      return own(typesModule(model, header));
+      return own(
+        typesModule(
+          model,
+          headerFor(
+            kind,
+            moduleDigest({ scopes: model.scopes, resources: model.resources }),
+          ),
+        ),
+      );
     case "sql":
-      return own(sqlModule(model, header));
+      return own(sqlModule(model, headerFor(kind, sqlDigest(model))));
     case "zod":
     case "valibot":
     case "arktype":
       return own(
         validatorModule(kind, model, {
-          header,
+          header: headerFor(
+            kind,
+            moduleDigest({
+              kind,
+              zodSpecifier: kind === "zod" ? context.zodSpecifier : undefined,
+              scopes: model.scopes,
+              resources: model.resources,
+            }),
+          ),
           zodSpecifier: context.zodSpecifier,
         }),
       );
@@ -124,14 +150,16 @@ export function renderGen(
     case "react":
     case "vue":
     case "svelte":
-    case "solid":
+    case "solid": {
+      const specifier = policySpecifier(context.file, context.policy);
       return own(
         hooksModule(
           kind,
-          policySpecifier(context.file, context.policy),
-          header,
+          specifier,
+          headerFor(kind, moduleDigest({ kind, specifier })),
         ),
       );
+    }
     case "messages":
       return own(messagesDocument(model, context.rel, context.previous));
     case "bundle": {

@@ -158,6 +158,12 @@ Every key PermDock reads, with the kinds of value it accepts. The command page o
 | `rls.capabilities`         | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
 | `rls.anonymousSignIns`     | a string                                                                  | [rls](/docs/cli/rls)                                                           |
 | `rls.fields`               | a string                                                                  | [rls](/docs/cli/rls)                                                           |
+| `rls.fieldsColumn`         | a boolean or a string                                                     | [rls](/docs/cli/rls)                                                           |
+| `rls.layout`               | `'single'` or `'localized'`                                               | [rls](/docs/cli/rls#declarative-schemas)                                       |
+| `rls.ownership`            | an object mapping tables to `'permdock'`, `'hybrid'` or `'external'`      | [rls](/docs/cli/rls)                                                           |
+| `rls.services`             | an array of service names (`'database'`, `'storage'`, `'realtime'`)       | [rls](/docs/cli/rls)                                                           |
+| `rls.helpersProfile`       | `'full'` or `'minimal'`                                                   | [rls](/docs/cli/rls)                                                           |
+| `rls.retainHelpers`        | an array of helper names to keep under `'minimal'`                        | [rls](/docs/cli/rls)                                                           |
 | `rls.revokeColumns`        | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
 | `rls.fieldWrites`          | a boolean                                                                 | [rls](/docs/cli/rls)                                                           |
 | `rls.policyName`           | a string                                                                  | [rls](/docs/cli/rls)                                                           |

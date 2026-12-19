@@ -447,6 +447,9 @@
               },
               "view": {
                 "type": "string"
+              },
+              "fieldsColumn": {
+                "type": "string"
               }
             }
           }

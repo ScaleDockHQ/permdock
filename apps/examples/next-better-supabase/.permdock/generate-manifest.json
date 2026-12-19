@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "src/generated/constants.ts",
+      "hash": "1f31bc2cfa68d1389de24b16c474f4de5ac46b370ceb733b5f5d78bb67403552",
+      "plugin": "gen",
+      "task": "constants"
+    },
+    {
+      "path": "supabase/schemas/permdock/functions/custom_access_token_hook.sql",
+      "hash": "9d695aab51970de389fba68e076490f4404587186417f5c7628f80bd23d54646",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/permdock/helpers.sql",
+      "hash": "8c637257f187450c2ad133d75751c164069ff7ba0ff67039c39a4b343f740514",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/permdock/indexes.sql",
+      "hash": "97667b9a46c9e3ff1c9a18bd118ae3f12ea33709eb05dbf706ae56019ed4d8aa",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/public/policies/permdock.sql",
+      "hash": "3389489c6bc75368cea379622a61d6d14ba8dc1b1c04296e6dc86cf2cc3c2fa6",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/service/realtime/authz.sql",
+      "hash": "d8a851bce0c6fdecbbb5d3c03466158d8377b5f27388a55b4c5ba41f33162cf8",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/service/realtime/permdock.sql",
+      "hash": "21e15d310267e4b9a2df942fc67b761733f5db861887c7f93f61393293a93433",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/service/storage/permdock.sql",
+      "hash": "992988a356643497f6e5b2861c0244d638ab6ac45c64b8220e2b2675c726f7d9",
+      "plugin": "rls",
+      "task": "sql"
+    }
+  ]
+}

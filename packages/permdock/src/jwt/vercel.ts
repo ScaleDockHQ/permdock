@@ -27,6 +27,24 @@ const VERCEL_JWKS = "https://oidc.vercel.com/.well-known/jwks";
  */
 export const VERCEL_PASSPORT_HEADER = "x-vercel-oidc-passport-token";
 
+/**
+ * Default cookie name when `source: { type: "cookie" }` is explicitly selected
+ * on `subjectFromVercelPassport`.
+ */
+export const VERCEL_PASSPORT_COOKIE = "_vercel_passport";
+
+/**
+ * Where `subjectFromVercelPassport` reads a token from a `Request` or
+ * `Headers`.
+ */
+export type VercelPassportTransport =
+  | "header"
+  | {
+      readonly type: "cookie";
+      /** Cookie name to read (and `<name>.0`, `<name>.1`, … when chunked). */
+      readonly name?: string;
+    };
+
 type VerifierBase = Omit<
   JoseTokenVerifierOptions,
   "typ" | "issuer" | "audience" | "discovery" | "profile"
@@ -87,6 +105,12 @@ export type VercelPassportSubjectOptions = VerifierBase & {
    * is the anonymous subject.
    */
   readonly sessionEnded?: (sid: string) => boolean | Promise<boolean>;
+  /**
+   * Where to read the token from a `Request` or `Headers`: `"header"` (default,
+   * `x-vercel-oidc-passport-token`) or `{ type: "cookie", name? }` (supporting
+   * `<name>` and contiguous chunked `<name>.0`, `<name>.1`, … cookies).
+   */
+  readonly source?: VercelPassportTransport;
 };
 
 /**
@@ -119,7 +143,77 @@ function strings(claims: JwtClaims, key: string): readonly string[] {
   );
 }
 
-function tokenOf(input: VercelPassportInput): string | undefined {
+function decodeCookieValue(raw: string): string {
+  const trimmed = raw.trim();
+  const unquoted =
+    trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')
+      ? trimmed.slice(1, -1)
+      : trimmed;
+  if (!unquoted.includes("%")) {
+    return unquoted;
+  }
+  try {
+    return decodeURIComponent(unquoted);
+  } catch {
+    return unquoted;
+  }
+}
+
+function cookieTokenOf(
+  cookieHeader: string | null,
+  cookieName: string,
+): string | undefined {
+  if (cookieHeader === null || cookieHeader === "" || cookieName === "") {
+    return undefined;
+  }
+  let exact: string | undefined;
+  const chunks = new Map<number, string>();
+  const prefix = `${cookieName}.`;
+  for (const part of cookieHeader.split(";")) {
+    const eq = part.indexOf("=");
+    if (eq <= 0) {
+      continue;
+    }
+    const name = part.slice(0, eq).trim();
+    const value = decodeCookieValue(part.slice(eq + 1));
+    if (name === cookieName) {
+      if (value !== "") {
+        exact = value;
+      }
+      continue;
+    }
+    if (name.startsWith(prefix)) {
+      const suffix = name.slice(prefix.length);
+      if (/^(?:0|[1-9]\d*)$/u.test(suffix)) {
+        const index = Number(suffix);
+        if (chunks.has(index)) {
+          return undefined;
+        }
+        chunks.set(index, value);
+      }
+    }
+  }
+  if (exact !== undefined) {
+    return exact;
+  }
+  if (chunks.size === 0) {
+    return undefined;
+  }
+  let combined = "";
+  for (let index = 0; index < chunks.size; index += 1) {
+    const chunk = chunks.get(index);
+    if (chunk === undefined) {
+      return undefined;
+    }
+    combined += chunk;
+  }
+  return combined === "" ? undefined : combined;
+}
+
+function tokenOf(
+  input: VercelPassportInput,
+  source: VercelPassportTransport = "header",
+): string | undefined {
   if (input === undefined || input === null) {
     return undefined;
   }
@@ -127,7 +221,13 @@ function tokenOf(input: VercelPassportInput): string | undefined {
     return input;
   }
   const headers = input instanceof Headers ? input : input.headers;
-  return headers.get(VERCEL_PASSPORT_HEADER) ?? undefined;
+  if (source === "header") {
+    return headers.get(VERCEL_PASSPORT_HEADER) ?? undefined;
+  }
+  return cookieTokenOf(
+    headers.get("cookie"),
+    source.name ?? VERCEL_PASSPORT_COOKIE,
+  );
 }
 
 type Verified =
@@ -276,7 +376,7 @@ export async function subjectFromVercelPassport(
   input: VercelPassportInput,
   options: VercelPassportSubjectOptions,
 ): Promise<Subject<VercelPassportPrincipal> | Subject> {
-  const token = tokenOf(input);
+  const token = tokenOf(input, options.source);
   if (token === undefined || token.length === 0) {
     return anonymousSubject();
   }

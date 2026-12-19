@@ -171,6 +171,8 @@ export {
   testSubjectResolver,
 } from "./conformance/identity.ts";
 export { testQualifierSource } from "./conformance/qualifiers.ts";
+export { testGeneratePlugin } from "./conformance/plugin.ts";
+export type { GeneratePluginConformanceOptions } from "./conformance/plugin.ts";
 export {
   jwtFixtureAudience,
   jwtFixtureIssuer,

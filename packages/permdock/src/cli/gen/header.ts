@@ -14,9 +14,14 @@ export type HeaderInfo = {
   readonly hash: string;
 };
 
+/** Digest of one generated module's actual inputs, base64url. */
+export function moduleDigest(input: unknown): string {
+  return createHash("sha256").update(canonicalJson(input)).digest("base64url");
+}
+
 /** The digest `--check` and doctor read to tell a stale file from a hand edit. */
 export function modelDigest(model: GenModel): string {
-  return createHash("sha256").update(canonicalJson(model)).digest("base64url");
+  return moduleDigest(model);
 }
 
 /**

@@ -2,9 +2,10 @@
 -- fail-closed: never target a bypass role
 -- 5 policies on 1 table: projects
 -- grant keys: projects.delete, projects.list, projects.read, projects.update
-
 alter table "public"."projects" enable row level security;
+
 revoke all on table "public"."projects" from anon, authenticated;
+
 grant select, update, delete on table "public"."projects" to authenticated;
 
 create policy "projects_select"
@@ -12,22 +13,31 @@ create policy "projects_select"
   as permissive
   for select
   to authenticated
-  using (("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.read')))) or ("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.list')))));
+  using (
+    ("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.read'))))
+    or ("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.list'))))
+  );
 
 create policy "projects_update"
   on "public"."projects"
   as permissive
   for update
   to authenticated
-  using ("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.update'))))
-  with check ("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.update'))));
+  using (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('projects.update')))
+  )
+  with check (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('projects.update')))
+  );
 
 create policy "projects_delete"
   on "public"."projects"
   as permissive
   for delete
   to authenticated
-  using ("organization_id" = any(array(select "permdock".permitted_organization_ids('projects.delete'))));
+  using (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('projects.delete')))
+  );
 
 create policy "projects_update_read_only_actors"
   on "public"."projects"

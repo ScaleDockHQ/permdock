@@ -38,7 +38,10 @@ export async function visibleQuotes(
         limit: 50,
       })
       .orThrow();
-    return rows;
+    return rows.map((row) => ({
+      ...row,
+      amount_minor: Number(row.amount_minor),
+    }));
   });
   return loaded;
 }

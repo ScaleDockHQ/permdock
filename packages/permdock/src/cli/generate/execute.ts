@@ -2,22 +2,27 @@ import { relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import type { ExitCode } from "../core/errors.ts";
-import type { CommandResult } from "../core/result.ts";
-import type { PermDockConfig } from "../types.ts";
+import type { GenKind, PermDockConfig } from "../types.ts";
 import type { GenerateRun, GenerateSummary } from "./pipeline.ts";
 import type { PermDockPlugin } from "./plugin.ts";
 
 import { breachText, budgetBreaches } from "../budgets/budgets.ts";
 import { suggestion } from "../core/args.ts";
 import { CliError } from "../core/errors.ts";
-import { runGen } from "../gen/gen.ts";
+import { FILE_NAMES } from "../gen/emit/render.ts";
+import { renderKinds, resolveGenConfig } from "../gen/gen.ts";
 import { requirePolicy } from "../project/load.ts";
 import { withSqlMemo } from "../sql/memo.ts";
-import { cacheDirectory } from "./cache.ts";
+import { cacheDirectory, expandInputPaths } from "./cache.ts";
 import { projectContext } from "./context.ts";
 import { withImportGraph } from "./import-graph.ts";
 import { runGenerate } from "./pipeline.ts";
-import { isPermDockPlugin } from "./plugin.ts";
+import {
+  definePlugin,
+  isPermDockPlugin,
+  pluginApiVersionError,
+} from "./plugin.ts";
+import { pluginVersion } from "./plugins/version.ts";
 
 export type GenerateRequest = {
   readonly cwd: string;
@@ -30,6 +35,8 @@ export type GenerateRequest = {
   readonly cacheDir?: string;
   readonly concurrency?: number;
   readonly db?: string;
+  readonly ownershipManifest?: string | false;
+  readonly prune?: boolean;
 };
 
 export type GenerateExecution = {
@@ -49,6 +56,10 @@ function pluginsOf(value: readonly unknown[] | undefined): PermDockPlugin[] {
   }
   const plugins: PermDockPlugin[] = [];
   for (const item of value) {
+    const versionError = pluginApiVersionError(item);
+    if (versionError !== undefined) {
+      throw new CliError("usage", versionError, { code: "config_invalid" });
+    }
     if (!isPermDockPlugin(item)) {
       throw new CliError(
         "usage",
@@ -59,6 +70,56 @@ function pluginsOf(value: readonly unknown[] | undefined): PermDockPlugin[] {
     plugins.push(item);
   }
   return plugins;
+}
+
+/**
+ * Folds `config.gen` into the same plugin task graph as every other generator.
+ * `--only` selects it explicitly by name (`gen`) and skips it when another
+ * owner (such as `--only rls`) is requested.
+ */
+function genConfigPlugin(
+  config: PermDockConfig,
+  policyPath: string | undefined,
+): PermDockPlugin {
+  const { kinds, dir } = resolveGenConfig(config);
+  const kindById = new Map<string, GenKind>(kinds.map((kind) => [kind, kind]));
+  return definePlugin({
+    name: "gen",
+    version: pluginVersion(),
+    inputs: (ctx) => ({
+      files: [
+        ...(ctx.schemaDir === undefined ? [] : [ctx.schemaDir]),
+        ...(config.operations === undefined ? [] : [config.operations]),
+      ],
+      options: {
+        gen: config.gen,
+        ...(policyPath === undefined ? {} : { policyPath }),
+      },
+    }),
+    plan: () =>
+      kinds.map((kind) => ({ id: kind, out: `${dir}/${FILE_NAMES[kind]}` })),
+    emit: async (task, _model, source) => {
+      if (source === undefined) {
+        return [];
+      }
+      const kind = kindById.get(task.id);
+      if (kind === undefined) {
+        return [];
+      }
+      const files = await renderKinds({
+        cwd: source.cwd,
+        config: source.config,
+        policy: source.policy,
+        policyPath:
+          policyPath !== undefined && policyPath !== ""
+            ? policyPath
+            : (source.config.policy ?? ""),
+        kinds: [kind],
+        dir,
+      });
+      return files.map((file) => ({ path: file.rel, contents: file.text }));
+    },
+  });
 }
 
 function selected(
@@ -98,8 +159,8 @@ export function localInput(cwd: string, url: string): string | undefined {
 }
 
 /**
- * One generate, including typed modules when `config.gen` is set. Validates the
- * policy and plugins before `runGenerate` writes.
+ * One generate, including typed modules when `config.gen` is set and selected.
+ * Validates the policy and plugins before `runGenerate` writes.
  */
 export function executeGenerate(
   input: GenerateRequest,
@@ -117,7 +178,12 @@ export function executeGenerate(
 async function generateOnce(
   input: GenerateRequest,
 ): Promise<GenerateExecution> {
-  const plugins = selected(pluginsOf(input.config.plugins), input.only);
+  const configured = pluginsOf(input.config.plugins);
+  const allPlugins =
+    input.config.gen === undefined
+      ? configured
+      : [...configured, genConfigPlugin(input.config, input.policyPath)];
+  const plugins = selected(allPlugins, input.only);
   const inputs = new Set<string>();
   if (input.policyPath !== undefined && input.policyPath !== "") {
     inputs.add(resolve(input.cwd, input.policyPath));
@@ -138,7 +204,7 @@ async function generateOnce(
   }
   for (const plugin of plugins) {
     const found = await plugin.inputs(project);
-    for (const file of found.files) {
+    for (const file of expandInputPaths(input.cwd, found.files)) {
       inputs.add(resolve(input.cwd, file));
     }
   }
@@ -157,69 +223,28 @@ async function generateOnce(
       : { concurrency: input.concurrency }),
     importGraph: loaded.files,
     ...(input.db === undefined ? {} : { db: input.db }),
+    ...(input.ownershipManifest === undefined
+      ? {}
+      : { ownershipManifest: input.ownershipManifest }),
+    ...(input.prune === undefined ? {} : { prune: input.prune }),
   });
   const written = run.files.map((file) => resolve(input.cwd, file.path));
   const breaches = input.check
     ? budgetBreaches(loaded.value, input.config).map(breachText)
     : [];
-  const budgetCode = (code: ExitCode): ExitCode =>
-    code === 0 && breaches.length > 0 ? 1 : code;
-  if (input.config.gen === undefined) {
-    return {
-      run,
-      code: budgetCode(run.code),
-      output: [
-        input.check || input.dryRun ? run.diff : "",
-        ...breaches,
-        ...run.notes,
-      ]
-        .filter((part) => part !== "")
-        .join("\n"),
-      summary: run.summary,
-      written,
-      inputs: [...inputs],
-    };
-  }
-  const typed = await typedModules(input);
+  const code: ExitCode = run.code === 0 && breaches.length > 0 ? 1 : run.code;
   return {
     run,
-    code: budgetCode(run.code === 0 ? typed.code : run.code),
+    code,
     output: [
       input.check || input.dryRun ? run.diff : "",
-      typed.output,
       ...breaches,
       ...run.notes,
     ]
       .filter((part) => part !== "")
       .join("\n"),
     summary: run.summary,
-    written: [...written, ...typed.written],
+    written,
     inputs: [...inputs],
   };
-}
-
-async function typedModules(
-  input: GenerateRequest,
-): Promise<CommandResult & { readonly written: readonly string[] }> {
-  const typed = await runGen({
-    cwd: input.cwd,
-    config: input.config,
-    kinds: [],
-    check: input.check,
-    dryRun: input.dryRun,
-    ...(input.policyPath === undefined || input.policyPath === ""
-      ? {}
-      : { from: input.policyPath }),
-  });
-  // SAFETY: runGen always sets data to an object. Check mode omits files.
-  const files: unknown = Reflect.get(typed.data as object, "files");
-  const written: string[] = [];
-  if (Array.isArray(files)) {
-    for (const file of files) {
-      // SAFETY: runGen file plans are objects whose path is a string.
-      const path = Reflect.get(file as object, "path") as string;
-      written.push(resolve(input.cwd, path));
-    }
-  }
-  return { ...typed, written };
 }

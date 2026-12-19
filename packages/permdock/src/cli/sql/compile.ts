@@ -89,6 +89,16 @@ export type CompiledPolicy = {
   readonly using?: string;
   readonly check?: string;
   /**
+   * Retained OR branches of `using` before string joining, for readable
+   * wrapping.
+   */
+  readonly usingBranches?: readonly string[];
+  /**
+   * Retained OR branches of `check` before string joining, for readable
+   * wrapping.
+   */
+  readonly checkBranches?: readonly string[];
+  /**
    * The grant keys the predicates check, for the summary at the top of the
    * policies file; never part of the policy SQL.
    */

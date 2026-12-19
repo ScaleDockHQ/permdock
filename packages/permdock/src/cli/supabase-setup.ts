@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import type { SupabaseHookManifest } from "../supabase/manifest.ts";
+import type { StagedFiles } from "./generate/plugin.ts";
 import type { SqlConnect } from "./pg.ts";
 import type { DoctorFinding } from "./shared/doctor-types.ts";
 import type { PermDockConfig } from "./types.ts";
@@ -9,6 +10,7 @@ import type { PermDockConfig } from "./types.ts";
 import { readMemberships } from "../core/read-memberships.ts";
 import { partPath, pgDeltaPath } from "./core/output-files.ts";
 import { sqlFiles } from "./files.ts";
+import { readTextWithStaged } from "./generate/staged.ts";
 import { pgConnector } from "./pg.ts";
 import { MIGRATION_DIRS } from "./shared/constants.ts";
 import { resolveSchemas } from "./supabase-schemas.ts";
@@ -56,17 +58,22 @@ function helperSources(
   config: PermDockConfig,
   hookOut: string,
   helpersSchema: string,
+  staged?: StagedFiles,
 ): readonly string[] {
   const hook = resolve(cwd, hookOut);
-  const files = new Set(
-    sqlFiles(cwd, config.doctor?.migrations ?? MIGRATION_DIRS),
-  );
+  const migrationRoots = config.doctor?.migrations ?? MIGRATION_DIRS;
+  const files = new Set(sqlFiles(cwd, migrationRoots));
   const out = config.rls?.out ?? "rls.sql";
   const schemas = resolveSchemas(cwd, config);
   const candidates = [partPath(out, "helpers")];
   if (schemas.mode === "pg-delta" && !out.includes("{part}")) {
     candidates.push(pgDeltaPath(schemas.schemaDir, "helpers", helpersSchema));
   }
+  const normalizedCandidates = new Set(
+    candidates.map((candidate) =>
+      candidate.replaceAll("\\", "/").replace(/^\.\//u, ""),
+    ),
+  );
   for (const candidate of candidates) {
     const path = resolve(cwd, candidate);
     if (path.endsWith(".sql") && existsSync(path)) {
@@ -81,6 +88,24 @@ function helperSources(
       }
     }
   }
+  if (staged !== undefined) {
+    const normalizedRoots = migrationRoots.map((root) =>
+      root.replaceAll("\\", "/").replace(/\/$/u, ""),
+    );
+    for (const key of staged.keys()) {
+      if (!key.endsWith(".sql")) {
+        continue;
+      }
+      const abs = resolve(cwd, key);
+      if (
+        normalizedCandidates.has(key) ||
+        normalizedRoots.some((root) => key.startsWith(`${root}/`)) ||
+        dirname(abs) === beside
+      ) {
+        files.add(abs);
+      }
+    }
+  }
   files.delete(hook);
   return [...files];
 }
@@ -89,6 +114,7 @@ export function missingHelpersInFiles(
   cwd: string,
   config: PermDockConfig,
   manifest: HelperManifest,
+  staged?: StagedFiles,
 ): readonly string[] {
   const found = new Set<string>();
   for (const file of helperSources(
@@ -96,11 +122,13 @@ export function missingHelpersInFiles(
     config,
     manifest.hook.out,
     manifest.helpers.schema,
+    staged,
   )) {
-    for (const name of helpersDefined(
-      readFileSync(file, "utf8"),
-      manifest.helpers.schema,
-    )) {
+    const text = readTextWithStaged(cwd, file, staged);
+    if (text === undefined) {
+      continue;
+    }
+    for (const name of helpersDefined(text, manifest.helpers.schema)) {
       found.add(name);
     }
   }

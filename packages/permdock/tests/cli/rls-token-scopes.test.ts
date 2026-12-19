@@ -109,8 +109,8 @@ describe("rls token scopes", () => {
       expect(sql).toContain(
         `select "permdock".permdock_api_key_allows(p_grant) and "permdock".permdock_token_scope_allows(p_grant) and nullif(`,
       );
-      expect(sql).toContain(
-        `((select "permdock".permdock_api_key_allows('note.read')) and (select "permdock".permdock_token_scope_allows('note.read')))`,
+      expect(sql.replaceAll(/\s+/gu, " ")).toContain(
+        `(select "permdock".permdock_api_key_allows('note.read')) and (select "permdock".permdock_token_scope_allows('note.read'))`,
       );
     });
 

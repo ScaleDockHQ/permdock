@@ -1,11 +1,17 @@
 import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { deparse } from "pgsql-parser";
 
 import type { SupabaseManifestTableRead } from "../../supabase/manifest.ts";
 import type { CommandResult } from "../core/result.ts";
+import type { StagedFiles } from "../generate/plugin.ts";
 import type { SqlConnect } from "../pg.ts";
 import type { SqlPolicy } from "../sql/ast.ts";
 import type { PermDockConfig } from "../types.ts";
+import type {
+  MinimizeHelpersOptions,
+  RetainedEmptyHelper,
+} from "./minimal-helpers.ts";
 import type { PolicyRename } from "./policy-renames.ts";
 
 import { isRecord } from "../../core/compact.ts";
@@ -20,9 +26,11 @@ import {
   sqlCalls,
 } from "../sql/ast.ts";
 import { taggedAccessPolicies } from "../sql/bsb-access.ts";
+import { parseSqlDeclarations } from "../sql/declarative.ts";
 import { callsHelper, helperCallKeys } from "../sql/helper-calls.ts";
 import { isStripeDataPipelineSchema } from "../sql/platform.ts";
 import { supabaseDir } from "../supabase-dir.ts";
+import { minimizeHelpers } from "./minimal-helpers.ts";
 import {
   doBlockRenames,
   doBody,
@@ -116,6 +124,88 @@ function summariseTableReads(
   };
 }
 
+export type { RetainedEmptyHelper } from "./minimal-helpers.ts";
+
+export type ReportedGrantChange = {
+  readonly object: string;
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+};
+
+export type ReportedObjectDiff = {
+  readonly added: readonly string[];
+  readonly removed: readonly string[];
+  readonly changedGrants: readonly ReportedGrantChange[];
+};
+
+export type ReportedDependency = {
+  readonly object: string;
+  readonly dependsOn: readonly string[];
+};
+
+function normalizeGrant(stmt: string): string {
+  return stmt.replaceAll(/\s+/gu, " ").trim().toLowerCase();
+}
+
+/**
+ * Compares two SQL documents by structured object identity, reporting added
+ * objects, removed objects, changed grants, and object dependencies.
+ */
+export function diffSqlObjects(
+  previousSql: string,
+  nextSql: string,
+): {
+  readonly diff: ReportedObjectDiff;
+  readonly dependencies: readonly ReportedDependency[];
+} {
+  const prevDoc = parseSqlDeclarations(previousSql);
+  const nextDoc = parseSqlDeclarations(nextSql);
+  const prevByKey = new Map(
+    prevDoc.declarations.map((decl) => [decl.key, decl]),
+  );
+  const nextByKey = new Map(
+    nextDoc.declarations.map((decl) => [decl.key, decl]),
+  );
+
+  const added = [...nextByKey.keys()]
+    .filter((key) => !prevByKey.has(key))
+    .toSorted();
+  const removed = [...prevByKey.keys()]
+    .filter((key) => !nextByKey.has(key))
+    .toSorted();
+
+  const changedGrants: ReportedGrantChange[] = [];
+  for (const [key, nextDecl] of nextByKey) {
+    const prevDecl = prevByKey.get(key);
+    if (prevDecl === undefined) {
+      continue;
+    }
+    const prevGrants = new Set(prevDecl.grants.map(normalizeGrant));
+    const nextGrants = new Set(nextDecl.grants.map(normalizeGrant));
+    const addedGrants = nextDecl.grants
+      .filter((grant) => !prevGrants.has(normalizeGrant(grant)))
+      .toSorted();
+    const removedGrants = prevDecl.grants
+      .filter((grant) => !nextGrants.has(normalizeGrant(grant)))
+      .toSorted();
+    if (addedGrants.length > 0 || removedGrants.length > 0) {
+      changedGrants.push({
+        object: key,
+        added: addedGrants,
+        removed: removedGrants,
+      });
+    }
+  }
+  changedGrants.sort((a, b) => a.object.localeCompare(b.object));
+
+  const dependencies: ReportedDependency[] = nextDoc.declarations
+    .filter((decl) => decl.dependencies.length > 0)
+    .map((decl) => ({ object: decl.key, dependsOn: decl.dependencies }))
+    .toSorted((a, b) => a.object.localeCompare(b.object));
+
+  return { diff: { added, removed, changedGrants }, dependencies };
+}
+
 /** What `permdock rls report --json` prints as `data`. */
 export type RlsReport = {
   /** `files` for the schema files and migrations, `database` for `pg_policies`. */
@@ -134,6 +224,12 @@ export type RlsReport = {
     readonly key: string;
     readonly roles: readonly string[];
   }[];
+  /** Object additions, removals and grant changes between previous and next SQL. */
+  readonly diff?: ReportedObjectDiff;
+  /** Object dependency edges for declared SQL objects. */
+  readonly dependencies?: readonly ReportedDependency[];
+  /** Retained empty/deny-all helpers and why each was kept. */
+  readonly retainedEmptyHelpers?: readonly RetainedEmptyHelper[];
 };
 
 const COMMANDS: readonly ReportCommand[] = [
@@ -201,23 +297,61 @@ function policyKey(schema: string, table: string, name: string): string {
 
 /**
  * The files `rls report` reads, in the order a later definition replaces an
- * earlier one: migrations, then the declarative schemas, then `rls.out`.
+ * earlier one: migrations, then the declarative schemas, then `rls.out`. When
+ * `staged` is supplied, staged SQL files in those locations are included even
+ * before they are written to disk.
  */
 export function reportFiles(
   cwd: string,
   config: PermDockConfig,
+  staged?: StagedFiles,
 ): readonly string[] {
+  const migrationRoots = (
+    config.doctor?.migrations ?? [
+      ...MIGRATION_DIRS,
+      `${supabaseDir(cwd)}/migrations`,
+    ]
+  ).map((dir) => dir.replaceAll("\\", "/").replace(/\/$/u, ""));
+  const schemaRoot = `${supabaseDir(cwd)}/schemas`
+    .replaceAll("\\", "/")
+    .replace(/\/$/u, "");
+  const outTargets = new Set(
+    outFiles(config.rls?.out).map((path) =>
+      path.replaceAll("\\", "/").replace(/^\.\//u, ""),
+    ),
+  );
+  const stagedMigrations: string[] = [];
+  const stagedSchemas: string[] = [];
+  const stagedOuts: string[] = [];
+  if (staged !== undefined) {
+    for (const key of [...staged.keys()].toSorted()) {
+      if (!key.endsWith(".sql")) {
+        continue;
+      }
+      if (migrationRoots.some((root) => key.startsWith(`${root}/`))) {
+        stagedMigrations.push(resolve(cwd, key));
+      } else if (key.startsWith(`${schemaRoot}/`)) {
+        stagedSchemas.push(resolve(cwd, key));
+      } else if (outTargets.has(key)) {
+        stagedOuts.push(resolve(cwd, key));
+      }
+    }
+  }
   return [
-    ...new Set(
-      sqlFiles(cwd, [
-        ...(config.doctor?.migrations ?? [
+    ...new Set([
+      ...sqlFiles(
+        cwd,
+        config.doctor?.migrations ?? [
           ...MIGRATION_DIRS,
           `${supabaseDir(cwd)}/migrations`,
-        ]),
-        `${supabaseDir(cwd)}/schemas`,
-        ...outFiles(config.rls?.out),
-      ]),
-    ),
+        ],
+      ),
+      ...stagedMigrations,
+      ...sqlFiles(cwd, [`${supabaseDir(cwd)}/schemas`]),
+      ...stagedSchemas,
+      ...sqlFiles(cwd, outFiles(config.rls?.out)),
+      ...stagedOuts,
+    ]),
   ];
 }
 
@@ -541,6 +675,14 @@ export async function rlsReport(input: {
   readonly tableReads?: readonly SupabaseManifestTableRead[];
   /** Grant key to the roles that hold it, from `keyHolders`. */
   readonly keyHolders?: ReadonlyMap<string, readonly string[]>;
+  /** Previous generated SQL for object/grant diff reporting. */
+  readonly previousSql?: string;
+  /** Next generated SQL for object/grant diff and dependency reporting. */
+  readonly nextSql?: string;
+  /** Minimal helper profile inputs to explain retained empty helpers. */
+  readonly minimalHelpers?: MinimizeHelpersOptions;
+  /** Pre-computed retained empty helpers to include in the report. */
+  readonly retainedEmptyHelpers?: readonly RetainedEmptyHelper[];
 }): Promise<RlsReport> {
   const reads =
     input.tableReads === undefined || input.tableReads.length === 0
@@ -556,12 +698,34 @@ export async function rlsReport(input: {
           await policiesFromFiles(input.cwd, input.config),
           undefined,
         );
+  const compared =
+    input.previousSql !== undefined && input.nextSql !== undefined
+      ? diffSqlObjects(input.previousSql, input.nextSql)
+      : input.nextSql === undefined
+        ? undefined
+        : {
+            diff: undefined,
+            dependencies: diffSqlObjects("", input.nextSql).dependencies,
+          };
+  const retainedEmpty =
+    input.retainedEmptyHelpers ??
+    (input.nextSql !== undefined && input.minimalHelpers !== undefined
+      ? minimizeHelpers(input.nextSql, input.minimalHelpers)
+          .retainedEmptyHelpers
+      : undefined);
   return {
     ...report,
     ...reads,
     ...(input.keyHolders === undefined
       ? {}
       : { keyHolders: holdersOf(report, input.keyHolders) }),
+    ...(compared?.diff === undefined ? {} : { diff: compared.diff }),
+    ...(compared?.dependencies === undefined
+      ? {}
+      : { dependencies: compared.dependencies }),
+    ...(retainedEmpty === undefined
+      ? {}
+      : { retainedEmptyHelpers: retainedEmpty }),
   };
 }
 
@@ -635,6 +799,57 @@ function renderTableReads(reads: TableReadsReport): readonly string[] {
   ];
 }
 
+function renderObjectDiff(diff: ReportedObjectDiff): readonly string[] {
+  const lines: string[] = [];
+  if (diff.added.length > 0) {
+    lines.push(`added objects: ${diff.added.join(", ")}`);
+  }
+  if (diff.removed.length > 0) {
+    lines.push(`removed objects: ${diff.removed.join(", ")}`);
+  }
+  if (diff.changedGrants.length > 0) {
+    lines.push("changed grants:");
+    for (const change of diff.changedGrants) {
+      const parts = [
+        ...(change.added.length === 0
+          ? []
+          : [`+${String(change.added.length)}`]),
+        ...(change.removed.length === 0
+          ? []
+          : [`-${String(change.removed.length)}`]),
+      ];
+      lines.push(`  ${change.object}: ${parts.join(", ")}`);
+    }
+  }
+  return lines;
+}
+
+function renderDependencies(
+  dependencies: readonly ReportedDependency[],
+): readonly string[] {
+  if (dependencies.length === 0) {
+    return [];
+  }
+  return [
+    "dependencies:",
+    ...dependencies.map(
+      (item) => `  ${item.object} -> ${item.dependsOn.join(", ")}`,
+    ),
+  ];
+}
+
+function renderRetainedEmptyHelpers(
+  helpers: readonly RetainedEmptyHelper[],
+): readonly string[] {
+  if (helpers.length === 0) {
+    return [];
+  }
+  return [
+    "retained empty helpers:",
+    ...helpers.map((item) => `  ${item.name}: ${item.reasons.join(", ")}`),
+  ];
+}
+
 function renderRlsReport(report: RlsReport): string {
   const { totals } = report;
   return [
@@ -645,6 +860,13 @@ function renderRlsReport(report: RlsReport): string {
     ...(report.keyHolders === undefined
       ? []
       : renderKeyHolders(report.keyHolders)),
+    ...(report.diff === undefined ? [] : renderObjectDiff(report.diff)),
+    ...(report.dependencies === undefined
+      ? []
+      : renderDependencies(report.dependencies)),
+    ...(report.retainedEmptyHelpers === undefined
+      ? []
+      : renderRetainedEmptyHelpers(report.retainedEmptyHelpers)),
     `${String(totals.policies)} policies on ${String(report.tables.length)} tables: ${String(totals.library)} library, ${String(totals.provider)} provider, ${String(totals.app)} app (from ${report.source === "files" ? "the schema files and migrations" : "pg_policies"})`,
   ].join("\n");
 }
@@ -656,6 +878,10 @@ export async function runRlsReport(input: {
   readonly connect?: SqlConnect;
   readonly tableReads?: readonly SupabaseManifestTableRead[];
   readonly keyHolders?: ReadonlyMap<string, readonly string[]>;
+  readonly previousSql?: string;
+  readonly nextSql?: string;
+  readonly minimalHelpers?: MinimizeHelpersOptions;
+  readonly retainedEmptyHelpers?: readonly RetainedEmptyHelper[];
 }): Promise<CommandResult> {
   try {
     const report = await rlsReport(input);

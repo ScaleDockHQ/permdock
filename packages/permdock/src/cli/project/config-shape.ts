@@ -95,6 +95,7 @@ const RLS = {
   capabilities: BOOLEAN,
   anonymousSignIns: STRING,
   fields: STRING,
+  fieldsColumn: BOOLEAN_OR_STRING,
   revokeColumns: BOOLEAN,
   fieldWrites: BOOLEAN,
   policyName: STRING,
@@ -129,6 +130,11 @@ const RLS = {
   readAudit: OBJECT,
   manages: OBJECT,
   supportSessions: STRING_OR_OBJECT,
+  layout: STRING,
+  ownership: STRING,
+  services: OBJECT,
+  helpersProfile: STRING,
+  retainHelpers: ARRAY,
 } as const satisfies Record<keyof RlsConfig, KeyShape>;
 
 const SUPABASE = { hook: OBJECT, schemas: STRING } as const satisfies Record<

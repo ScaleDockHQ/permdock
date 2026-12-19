@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 
 import type {
   SupabaseManifest,
   SupabaseManifestTableRead,
 } from "../../supabase/manifest.ts";
+import type { StagedFiles } from "../generate/plugin.ts";
 import type { PermDockConfig } from "../types.ts";
 import type { KeyReasons } from "./key-reasons.ts";
 import type { ReadPolicy } from "./table-reasons.ts";
@@ -13,6 +14,7 @@ import { isRecord } from "../../core/compact.ts";
 import { scopeList } from "../../core/scopes.ts";
 import { parseSupabaseManifest } from "../../supabase/manifest.ts";
 import { readJsonFile } from "../files.ts";
+import { readTextWithStaged } from "../generate/staged.ts";
 import { MANIFEST_FILE } from "../manifest-json.ts";
 import { loadConfiguredPolicy } from "../project/load.ts";
 import {
@@ -396,6 +398,8 @@ export async function tableReads(input: {
    * table.
    */
   readonly reasons?: KeyReasons;
+  /** In-memory files staged by upstream tasks in the current generate run. */
+  readonly staged?: StagedFiles;
 }): Promise<readonly TableRead[]> {
   const created = new Set<string>();
   const facts = new Map<string, TableFacts>();
@@ -404,10 +408,14 @@ export async function tableReads(input: {
     facts.set(table, found);
     return found;
   };
-  for (const file of reportFiles(input.cwd, input.config)) {
+  for (const file of reportFiles(input.cwd, input.config, input.staged)) {
+    const text = readTextWithStaged(input.cwd, file, input.staged);
+    if (text === undefined) {
+      continue;
+    }
     let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
     try {
-      nodes = await parseSqlFile(readFileSync(file, "utf8"));
+      nodes = await parseSqlFile(text);
     } catch (error) {
       if (error instanceof SqlSyntaxError) {
         continue;
@@ -498,6 +506,7 @@ export function manifestTableReads(
   config: PermDockConfig,
   manifest: SupabaseManifest,
   reasons?: KeyReasons,
+  staged?: StagedFiles,
 ): Promise<readonly TableRead[]> {
   const root = manifest.rls.scopes[0]?.name;
   if (root === undefined) {
@@ -522,20 +531,28 @@ export function manifestTableReads(
     root,
     fieldTables,
     ...(reasons === undefined ? {} : { reasons }),
+    ...(staged === undefined ? {} : { staged }),
   });
 }
 
 /**
- * `manifest` with `rls.tableReads` and `rls.sharedFunctions` from the files on
- * disk; both are empty when the files create no table.
+ * `manifest` with `rls.tableReads` and `rls.sharedFunctions` from the staged
+ * files and files on disk; both are empty when the files create no table.
  */
 export async function withTableReads<M extends SupabaseManifest>(
   cwd: string,
   config: PermDockConfig,
   manifest: M,
   reasons?: KeyReasons,
+  staged?: StagedFiles,
 ): Promise<M> {
-  const reads = await manifestTableReads(cwd, config, manifest, reasons);
+  const reads = await manifestTableReads(
+    cwd,
+    config,
+    manifest,
+    reasons,
+    staged,
+  );
   const sharedFunctions =
     reads.length === 0
       ? []
@@ -544,6 +561,7 @@ export async function withTableReads<M extends SupabaseManifest>(
           config,
           schema: manifest.rls.schema,
           tableReads: reads,
+          ...(staged === undefined ? {} : { staged }),
         });
   return {
     ...manifest,

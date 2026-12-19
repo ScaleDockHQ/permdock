@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"customers">;
+export type Insert = InsertOf<"customers">;
+export type Update = UpdateOf<"customers">;
 
 export const customersTable = /*#__PURE__*/ defineTable({"key":"customers","name":"customers","schema":"public","kind":"table","columns":{"id":{"db":"id","type":"uuid","hasDefault":true},"organization_id":{"db":"organization_id","type":"uuid"},"name":{"db":"name","type":"text"},"created_at":{"db":"created_at","type":"timestamptz","hasDefault":true},"updated_at":{"db":"updated_at","type":"timestamptz","hasDefault":true}},"primaryKey":["id"],"uniqueKeys":{"customers_id_organization_id_key":["id","organization_id"]},"relations":{"contacts":{"table":"contacts","kind":"many","nullable":true,"foreignKey":"contacts_customer_id_organization_id_fkey","columns":["id","organization_id"],"references":["customer_id","organization_id"],"direction":"reverse","onDelete":"cascade"},"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"customers_organization_id_fkey","columns":["organization_id"],"references":["id"],"direction":"forward","onDelete":"cascade"},"quotes":{"table":"quotes","kind":"many","nullable":true,"foreignKey":"quotes_customer_id_organization_id_fkey","columns":["id","organization_id"],"references":["customer_id","organization_id"],"direction":"reverse","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"created_at","updatedAt":"updated_at"},"tenant":"organization_id"},"share":{"kind":"row","permissions":[]}});

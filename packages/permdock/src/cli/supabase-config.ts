@@ -1,3 +1,6 @@
+import type { ParseError as JsoncParseError } from "jsonc-parser";
+
+import { parse as parseJsonc, printParseErrorCode } from "jsonc-parser";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join, posix } from "node:path";
@@ -93,34 +96,39 @@ function strings(value: unknown): readonly string[] | undefined {
 
 const ENV_VALUE = /^env\((?<name>[A-Za-z_][A-Za-z0-9_]*)\)$/u;
 
-/**
- * JSON with comments and trailing commas, as `supabase config convert` writes
- * `config.jsonc`, reduced to plain JSON outside string literals.
- */
-function stripJsonc(text: string): string {
-  let out = "";
-  let index = 0;
-  while (index < text.length) {
-    const char = text[index];
-    if (char === '"') {
-      let end = index + 1;
-      while (end < text.length && text[end] !== '"') {
-        end += text[end] === "\\" ? 2 : 1;
-      }
-      out += text.slice(index, end + 1);
-      index = end + 1;
-    } else if (char === "/" && text[index + 1] === "/") {
-      const end = text.indexOf("\n", index);
-      index = end === -1 ? text.length : end;
-    } else if (char === "/" && text[index + 1] === "*") {
-      const end = text.indexOf("*/", index + 2);
-      index = end === -1 ? text.length : end + 2;
+function lineAndColumn(
+  text: string,
+  offset: number,
+): { readonly line: number; readonly column: number } {
+  const clamped = Math.max(0, Math.min(offset, text.length));
+  let line = 1;
+  let column = 1;
+  for (let index = 0; index < clamped; index += 1) {
+    if (text[index] === "\n") {
+      line += 1;
+      column = 1;
     } else {
-      out += char;
-      index += 1;
+      column += 1;
     }
   }
-  return out.replaceAll(/,(?<space>\s*)(?<close>[\]}])/gu, "$<space>$<close>");
+  return { line, column };
+}
+
+function parseJsoncDocument(text: string): unknown {
+  const errors: JsoncParseError[] = [];
+  const value: unknown = parseJsonc(text, errors, {
+    allowTrailingComma: true,
+    disallowComments: false,
+    allowEmptyContent: false,
+  });
+  const [first] = errors;
+  if (first !== undefined) {
+    const { line, column } = lineAndColumn(text, first.offset);
+    throw new Error(
+      `invalid JSONC (${printParseErrorCode(first.error)}) at line ${String(line)}, column ${String(column)}`,
+    );
+  }
+  return value;
 }
 
 function parseDocument(
@@ -132,9 +140,8 @@ function parseDocument(
       return parse(text);
     case "json":
     case "jsonc": {
-      const value: unknown = JSON.parse(
-        format === "json" ? text : stripJsonc(text),
-      );
+      const value: unknown =
+        format === "json" ? JSON.parse(text) : parseJsoncDocument(text);
       const root = table(value);
       if (root === undefined) {
         throw new Error("the top level is not an object");
@@ -182,21 +189,17 @@ export function readSupabaseConfig(
     return { ok: false, file: found.file, error: describeError(error) };
   }
   const unresolved: string[] = [];
-  const read = (path: readonly string[]): unknown => {
-    let value: unknown = root;
-    for (const key of path) {
-      value = table(value)?.[key];
-    }
-    if (typeof value !== "string") {
-      return value;
-    }
+  const resolveEnvScalar = (
+    value: string,
+    label: string,
+  ): string | number | boolean | undefined => {
     const name = ENV_VALUE.exec(value)?.groups?.["name"];
     if (name === undefined) {
       return value;
     }
     const resolved = env[name];
     if (resolved === undefined) {
-      unresolved.push(`${path.join(".")} = env(${name})`);
+      unresolved.push(`${label} = env(${name})`);
       return undefined;
     }
     return /^-?\d+$/u.test(resolved)
@@ -204,6 +207,34 @@ export function readSupabaseConfig(
       : resolved === "true" || resolved === "false"
         ? resolved === "true"
         : resolved;
+  };
+  const read = (path: readonly string[]): unknown => {
+    let value: unknown = root;
+    for (const key of path) {
+      value = table(value)?.[key];
+    }
+    if (typeof value === "string") {
+      return resolveEnvScalar(value, path.join("."));
+    }
+    if (Array.isArray(value)) {
+      const out: unknown[] = [];
+      for (let index = 0; index < value.length; index += 1) {
+        const item: unknown = value[index];
+        if (typeof item === "string") {
+          const resolved = resolveEnvScalar(
+            item,
+            `${path.join(".")}[${String(index)}]`,
+          );
+          if (resolved !== undefined) {
+            out.push(resolved);
+          }
+        } else {
+          out.push(item);
+        }
+      }
+      return out;
+    }
+    return value;
   };
   const expiry = read(["auth", "jwt_expiry"]);
   const schemaPaths = strings(read(["db", "migrations", "schema_paths"]));

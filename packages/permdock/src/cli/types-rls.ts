@@ -170,9 +170,21 @@ export type RlsTableViaInput = RlsTableVia | readonly RlsTableVia[];
  * `exists` of `can_<resource>` on this row. `walk: "recursive"` is the manager
  * chain: one recursive set helper.
  */
+/**
+ * Who owns a table's RLS policies and table grants:
+ *
+ * - `'managed'`: PermDock generates policies and table grants.
+ * - `'helpers-only'`: hand-managed table; PermDock emits helpers (and optional
+ *   read-only actor guards) but never table grants or replacement policies.
+ * - `'external'`: owned outside PermDock; PermDock emits nothing for the table.
+ */
+export type RlsTableOwnership = "managed" | "helpers-only" | "external";
+
 export type RlsTableOwner = {
   readonly table?: string;
   readonly via?: RlsTableViaInput;
+  /** Policy and grant ownership for this table; overrides `rls.ownership`. */
+  readonly ownership?: RlsTableOwnership;
   /** Other resources stored in this table. They get no policies of their own. */
   readonly also?: readonly string[];
   /**
@@ -359,6 +371,37 @@ export type RlsConfig = {
     | "policies"
     | "hook"
   )[];
+  /**
+   * pg-delta file layout: `'single'` writes one `helpers.sql` and one
+   * `policies/permdock.sql`; `'localized'` writes helper families under
+   * `<schema>/helpers/<family>.sql` and per-table policy files under
+   * `<tableSchema>/policies/<table>.sql`.
+   */
+  readonly layout?: "single" | "localized";
+  /**
+   * Default policy and grant ownership for tables that do not set
+   * `rls.tables.<resource>.ownership`.
+   */
+  readonly ownership?: RlsTableOwnership;
+  /**
+   * Select Supabase Realtime and Storage policy emission independently of table
+   * ownership.
+   */
+  readonly services?: {
+    readonly realtime?: boolean;
+    readonly storage?: boolean;
+  };
+  /**
+   * Helper emission profile: `'full'` (default) emits all helpers for the
+   * policy; `'minimal'` keeps only helpers required by emitted policies,
+   * provider `requires`, hooks, external SQL references, and `retainHelpers`.
+   */
+  readonly helpersProfile?: "full" | "minimal";
+  /**
+   * Helper function names explicitly retained under `helpersProfile:
+   * 'minimal'`.
+   */
+  readonly retainHelpers?: readonly string[];
   /** `--target drizzle`: where each policy's `.link()` finds its table. */
   readonly drizzle?: {
     /** Module exporting the tables, as imported from `out`. Default `./schema`. */
@@ -585,6 +628,13 @@ export type RlsConfig = {
    * by default.
    */
   readonly fields?: "views" | "mask";
+  /**
+   * Opt-in row-level field decisions column on generated masked views (`fields:
+   * 'views' | 'mask'`). `true` adds a `permdock_fields` jsonb column (or a
+   * custom column name string) carrying `{ "<column>": { "read": boolean,
+   * "write": boolean } }` keyed by database column name. Omitted by default.
+   */
+  readonly fieldsColumn?: boolean | string;
   /**
    * With `fields: 'views'` or `'mask'`, grant `anon` and `authenticated` only
    * the unrestricted columns of the base table, so restricted columns are read

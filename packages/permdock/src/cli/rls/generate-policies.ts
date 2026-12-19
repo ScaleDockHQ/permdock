@@ -5,7 +5,7 @@ import type {
   CompiledPolicy,
 } from "../sql/compile.ts";
 import type { SchemaWrite } from "../sql/schema-writes.ts";
-import type { RlsTable } from "../types.ts";
+import type { RlsTable, RlsTableOwnership } from "../types.ts";
 import type { FieldView } from "./fields.ts";
 import type { GenerateContext } from "./generate-context.ts";
 import type {
@@ -37,9 +37,21 @@ import {
 import { realtimeStoragePolicies } from "./realtime-storage.ts";
 import { inheritTargets } from "./rows.ts";
 
+export type OverlappingOwner = {
+  readonly table: string;
+  readonly owners: readonly string[];
+  readonly reason: string;
+};
+
 export type GeneratedPolicies = {
   readonly compiled: CompiledGrants;
   readonly helpersOnly: boolean;
+  /** Default ownership applied to tables without an explicit `ownership`. */
+  readonly defaultOwnership: RlsTableOwnership;
+  /** Effective per-table ownership (`schema.table` -> ownership). */
+  readonly tableOwnership: Readonly<Record<string, RlsTableOwnership>>;
+  /** Tables where multiple owners conflict (config or hand-written schema). */
+  readonly overlappingOwners: readonly OverlappingOwner[];
   readonly force: boolean;
   readonly views: readonly FieldView[];
   /**
@@ -188,6 +200,69 @@ function databaseModeWarnings(
   }
 }
 
+function resolveTableOwnership(
+  input: RlsGenerateInput,
+  warnings: string[],
+): {
+  readonly defaultOwnership: RlsTableOwnership;
+  readonly byTable: ReadonlyMap<string, RlsTableOwnership>;
+  readonly overlappingOwners: readonly OverlappingOwner[];
+  readonly ownershipOf: (table: string) => RlsTableOwnership;
+} {
+  const rls = input.config.rls;
+  const defaultOwnership: RlsTableOwnership =
+    input.helpersOnly === true
+      ? "helpers-only"
+      : (rls?.ownership ??
+        (rls?.helpersOnly === true ? "helpers-only" : "managed"));
+  const byTable = new Map<string, RlsTableOwnership>();
+  const declaredByTable = new Map<
+    string,
+    { readonly resource: string; readonly ownership: RlsTableOwnership }[]
+  >();
+  for (const [resource, entry] of Object.entries(rls?.tables ?? {})) {
+    if (
+      typeof entry !== "object" ||
+      !("ownership" in entry) ||
+      entry.ownership === undefined
+    ) {
+      continue;
+    }
+    const tableName = qualifySqlTable(entry.table ?? resource);
+    const existing = declaredByTable.get(tableName) ?? [];
+    existing.push({ resource, ownership: entry.ownership });
+    declaredByTable.set(tableName, existing);
+    if (!byTable.has(tableName)) {
+      byTable.set(tableName, entry.ownership);
+    }
+  }
+  const overlappingOwners: OverlappingOwner[] = [];
+  for (const [table, entries] of declaredByTable) {
+    const distinct = [...new Set(entries.map((item) => item.ownership))];
+    if (distinct.length > 1) {
+      const owners = entries.map(
+        (item) => `${item.resource} (${item.ownership})`,
+      );
+      const reason = `conflicting ownership declarations in rls.tables for ${table}: ${owners.join(", ")}`;
+      overlappingOwners.push({ table, owners, reason });
+      warnings.push(`overlapping owners on ${table}: ${reason}`);
+    }
+  }
+  const ownershipOf = (table: string): RlsTableOwnership =>
+    byTable.get(qualifySqlTable(table)) ?? defaultOwnership;
+
+  for (const write of input.schemaWrites ?? []) {
+    const table = qualifySqlTable(write.table);
+    if (ownershipOf(table) === "managed") {
+      const owners = ["permdock (managed)", "app (schema write policies)"];
+      const reason = `${table} is configured as managed but already has hand-written write policies in schema files`;
+      overlappingOwners.push({ table, owners, reason });
+      warnings.push(`overlapping owners on ${table}: ${reason}`);
+    }
+  }
+  return { defaultOwnership, byTable, overlappingOwners, ownershipOf };
+}
+
 /**
  * The grants compiled into table policies, and the Realtime and Storage
  * policies beside them.
@@ -211,7 +286,12 @@ export function generatePolicies(
     input.skipClosures,
     rls?.rowHelpers !== undefined || inheritTargets(policy).length > 0,
   );
-  const helpersOnly = input.helpersOnly === true || rls?.helpersOnly === true;
+  const { defaultOwnership, byTable, overlappingOwners, ownershipOf } =
+    resolveTableOwnership(input, warnings);
+  const hasExplicitManaged = [...byTable.values()].includes("managed");
+  const helpersOnly =
+    defaultOwnership === "helpers-only" && !hasExplicitManaged;
+  const allNonManaged = defaultOwnership !== "managed" && !hasExplicitManaged;
   if (helpersOnly && (input.target !== "sql" || revokeColumns)) {
     return {
       refusal:
@@ -243,6 +323,9 @@ export function generatePolicies(
             revokeColumns,
             helpersOnly,
             mask: fieldsMode === "mask",
+            ...(options.fieldsColumn === undefined
+              ? {}
+              : { fieldsColumn: options.fieldsColumn }),
             actionBranches: compiled.actionBranches,
           },
           warnings,
@@ -275,14 +358,27 @@ export function generatePolicies(
     perRole: input.policyPerRole === true || rls?.policyPerRole === true,
     ...(policyName === undefined ? {} : { name: policyName }),
   });
+  const managedAssembled = assembled.filter(
+    (item) => ownershipOf(item.table) === "managed",
+  );
+  const helpersOnlyAssembled = assembled.filter(
+    (item) => ownershipOf(item.table) === "helpers-only",
+  );
+  const managedBranches = policyBranches.filter(
+    (branch) => ownershipOf(branch.table) === "managed",
+  );
   const actorKinds = readOnlyActorKinds(rls?.readOnlyActors);
+  const helpersOnlyWrites = (input.schemaWrites ?? []).filter(
+    (write) => ownershipOf(write.table) === "helpers-only",
+  );
   const actorGuards =
-    actorKinds === undefined || !helpersOnly
+    actorKinds === undefined ||
+    (helpersOnlyAssembled.length === 0 && helpersOnlyWrites.length === 0)
       ? []
       : helpersOnlyActorGuards(
-          readOnlyActorPolicies(assembled, actorMayWriteCall(ctx)),
+          readOnlyActorPolicies(helpersOnlyAssembled, actorMayWriteCall(ctx)),
           rls?.tables,
-          input.schemaWrites ?? [],
+          helpersOnlyWrites,
           actorMayWriteCall(ctx),
           qualified(ctx, ACTOR_MAY_WRITE),
           warnings,
@@ -317,29 +413,62 @@ export function generatePolicies(
   } catch (cause) {
     return { refusal: describeError(cause) };
   }
-  if (tablePolicies.length > 0 && helpersOnly) {
+  const realtimeSelected =
+    rls?.services?.realtime ?? (!allNonManaged && rls?.realtime !== undefined);
+  const storageSelected =
+    rls?.services?.storage ?? (!allNonManaged && rls?.storage !== undefined);
+  if (
+    tablePolicies.length > 0 &&
+    helpersOnly &&
+    rls?.services?.realtime === undefined &&
+    rls?.services?.storage === undefined
+  ) {
     warnings.push(
       "rls.realtime and rls.storage add policies, and --helpers-only writes none: no realtime.messages or storage.objects policy is written",
     );
   }
+  const selectedServiceBase = tablePolicies.filter((item) => {
+    const table = qualifySqlTable(item.table);
+    if (table === "realtime.messages") {
+      return realtimeSelected;
+    }
+    if (table === "storage.objects") {
+      return storageSelected;
+    }
+    return !allNonManaged;
+  });
   const servicePolicies =
-    tablePolicies.length === 0 || helpersOnly
+    selectedServiceBase.length === 0
       ? []
       : [
-          ...tablePolicies,
+          ...selectedServiceBase,
           ...(actorKinds === undefined
             ? []
-            : readOnlyActorPolicies(tablePolicies, actorMayWriteCall(ctx))),
+            : readOnlyActorPolicies(
+                selectedServiceBase,
+                actorMayWriteCall(ctx),
+              )),
         ];
-  const parentPolicies = helpersOnly
-    ? []
-    : withActors(assembled, policyBranches);
-  const childPolicies = helpersOnly
-    ? []
-    : withActors(followPolicies(ctx, policy, rls?.tables));
+  const parentPolicies = withActors(managedAssembled, managedBranches);
+  const childPolicies = withActors(
+    followPolicies(ctx, policy, rls?.tables).filter(
+      (item) => ownershipOf(item.table) === "managed",
+    ),
+  );
+  const tableOwnership: Record<string, RlsTableOwnership> = {};
+  for (const item of assembled) {
+    const table = qualifySqlTable(item.table);
+    tableOwnership[table] = ownershipOf(table);
+  }
+  for (const [table, own] of byTable) {
+    tableOwnership[table] = own;
+  }
   const generated = {
     compiled,
     helpersOnly,
+    defaultOwnership,
+    tableOwnership,
+    overlappingOwners,
     force,
     views,
     policies: [...parentPolicies, ...childPolicies],

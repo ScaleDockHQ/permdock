@@ -12,9 +12,10 @@
 --       }
 --     }
 --   }
-
 create schema if not exists "permdock";
 revoke all on schema "permdock" from public;
+grant usage on schema "permdock" to service_role;
+grant usage on schema "permdock" to supabase_auth_admin;
 
 -- the global roles of p_user as a json array; no client role may execute it
 create or replace function "permdock".global_roles_for(p_user uuid)
@@ -36,6 +37,7 @@ begin
 end;
 $$;
 revoke execute on function "permdock".global_roles_for(uuid) from public, anon, authenticated;
+grant execute on function "permdock".global_roles_for(uuid) to supabase_auth_admin;
 
 -- the membership entries the hook and subject_for read for p_user; no client role may execute it
 create or replace function "permdock".memberships_for(p_user uuid)
@@ -71,6 +73,7 @@ begin
 end;
 $$;
 revoke execute on function "permdock".memberships_for(uuid) from public, anon, authenticated;
+grant execute on function "permdock".memberships_for(uuid) to supabase_auth_admin;
 
 -- the membership entries of one tenant that subject_for(p_user, p_tenant) reads; no client role may execute it
 create or replace function "permdock".memberships_for(p_user uuid, p_tenant text)
@@ -258,6 +261,8 @@ begin
   return jsonb_set(event, '{claims}', claims);
 end;
 $$;
+grant execute on function "permdock".custom_access_token_hook(jsonb) to supabase_auth_admin;
+revoke execute on function "permdock".custom_access_token_hook(jsonb) from authenticated, anon, public;
 
 -- the authorization version: bumped on every membership change, written to authz_ver
 create table "permdock"."permdock_authz_version" (
@@ -266,6 +271,7 @@ create table "permdock"."permdock_authz_version" (
 );
 alter table "permdock"."permdock_authz_version" enable row level security;
 revoke all on table "permdock"."permdock_authz_version" from anon, authenticated, public;
+grant select on table "permdock"."permdock_authz_version" to supabase_auth_admin;
 
 -- bumps each listed user once, skipping users already deleted from auth.users; no client role may call it
 create or replace function "permdock".permdock_bump_authz_version_for(p_users uuid[])
@@ -313,26 +319,32 @@ begin
 end;
 $$;
 revoke execute on function "permdock".permdock_bump_authz_version() from public, anon, authenticated;
+
 create or replace trigger "permdock_authz_version_insert"
   after insert on "public"."organization_members"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_update"
   after update on "public"."organization_members"
   referencing old table as permdock_old new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_delete"
   after delete on "public"."organization_members"
   referencing old table as permdock_old
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_insert"
   after insert on "permdock"."user_roles"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_update"
   after update on "permdock"."user_roles"
   referencing old table as permdock_old new table as permdock_new
   for each statement execute function "permdock".permdock_bump_authz_version('user_id');
+
 create or replace trigger "permdock_authz_version_delete"
   after delete on "permdock"."user_roles"
   referencing old table as permdock_old
@@ -358,10 +370,12 @@ begin
 end;
 $$;
 revoke execute on function "permdock".permdock_broadcast_authz_version() from public, anon, authenticated;
+
 create or replace trigger permdock_authz_version_broadcast_insert
   after insert on "permdock"."permdock_authz_version"
   referencing new table as permdock_new
   for each statement execute function "permdock".permdock_broadcast_authz_version();
+
 create or replace trigger permdock_authz_version_broadcast_update
   after update on "permdock"."permdock_authz_version"
   referencing new table as permdock_new
@@ -404,6 +418,7 @@ begin
 end;
 $$;
 revoke execute on function "permdock".subject_for(uuid) from public, anon, authenticated;
+grant execute on function "permdock".subject_for(uuid) to service_role;
 
 -- the subject the hook would mint for p_user, with the memberships of p_tenant only, for a backend acting for a stored user; no client role may execute it
 create or replace function "permdock".subject_for(p_user uuid, p_tenant uuid)
@@ -442,6 +457,7 @@ begin
 end;
 $$;
 revoke execute on function "permdock".subject_for(uuid, uuid) from public, anon, authenticated;
+grant execute on function "permdock".subject_for(uuid, uuid) to service_role;
 
 -- the signed-in user's subject_for record, for a bootstrap that seeds the authorizer; null when anonymous or suspended
 create or replace function "permdock".permdock_subject()
@@ -516,6 +532,7 @@ begin
 end;
 $$;
 revoke execute on function "permdock".authz_version_for(uuid) from public, anon, authenticated;
+grant execute on function "permdock".authz_version_for(uuid) to service_role;
 
 -- the live memberships of one scope instance, for a backend that lists members over PostgREST; no client role may execute it
 create or replace function "permdock".members_of(p_scope text, p_id text)
@@ -543,9 +560,7 @@ as $$
   ) s
 $$;
 revoke execute on function "permdock".members_of(text, text) from public, anon, authenticated;
-
--- supabase.hook.api: security invoker wrappers in "public" for a backend that reaches the hook schema through the Data API; only service_role may execute them, and the security definer readers stay in "permdock"
-grant usage on schema "permdock" to service_role;
+grant execute on function "permdock".members_of(text, text) to service_role;
 
 create or replace function "public"."permdock_subject_for"(p_user uuid)
 returns jsonb
@@ -556,7 +571,6 @@ set search_path = ''
 as $$ select "permdock".subject_for(p_user) $$;
 revoke execute on function "public"."permdock_subject_for"(uuid) from public, anon, authenticated;
 grant execute on function "public"."permdock_subject_for"(uuid) to service_role;
-grant execute on function "permdock".subject_for(uuid) to service_role;
 
 create or replace function "public"."permdock_subject_for"(p_user uuid, p_tenant uuid)
 returns jsonb
@@ -567,7 +581,6 @@ set search_path = ''
 as $$ select "permdock".subject_for(p_user, p_tenant) $$;
 revoke execute on function "public"."permdock_subject_for"(uuid, uuid) from public, anon, authenticated;
 grant execute on function "public"."permdock_subject_for"(uuid, uuid) to service_role;
-grant execute on function "permdock".subject_for(uuid, uuid) to service_role;
 
 create or replace function "public"."permdock_members_of"(p_scope text, p_id text)
 returns jsonb
@@ -578,7 +591,6 @@ set search_path = ''
 as $$ select "permdock".members_of(p_scope, p_id) $$;
 revoke execute on function "public"."permdock_members_of"(text, text) from public, anon, authenticated;
 grant execute on function "public"."permdock_members_of"(text, text) to service_role;
-grant execute on function "permdock".members_of(text, text) to service_role;
 
 create or replace function "public"."permdock_authz_version_for"(p_user uuid)
 returns bigint
@@ -589,15 +601,7 @@ set search_path = ''
 as $$ select "permdock".authz_version_for(p_user) $$;
 revoke execute on function "public"."permdock_authz_version_for"(uuid) from public, anon, authenticated;
 grant execute on function "public"."permdock_authz_version_for"(uuid) to service_role;
-grant execute on function "permdock".authz_version_for(uuid) to service_role;
 
--- supabase_auth_admin: the grants and read policies the hook needs
-grant usage on schema "permdock" to supabase_auth_admin;
-grant execute on function "permdock".custom_access_token_hook(jsonb) to supabase_auth_admin;
-revoke execute on function "permdock".custom_access_token_hook(jsonb) from authenticated, anon, public;
-grant execute on function "permdock".memberships_for(uuid) to supabase_auth_admin;
-grant execute on function "permdock".global_roles_for(uuid) to supabase_auth_admin;
-grant select on table "permdock"."permdock_authz_version" to supabase_auth_admin;
 create policy "permdock_auth_admin_read_version" on "permdock"."permdock_authz_version"
   as permissive for select
   to supabase_auth_admin

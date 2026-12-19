@@ -42,6 +42,7 @@ export function supabaseHook(
         rest: ["hook", "generate"],
         check: false,
         emit: true,
+        ...(source.staged === undefined ? {} : { staged: source.staged }),
         io: quietIo,
         ...(options.out === undefined ? {} : { out: options.out }),
         ...(options.schemas === undefined ? {} : { schemas: options.schemas }),

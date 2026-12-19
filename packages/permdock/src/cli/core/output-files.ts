@@ -1,7 +1,17 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 
+import type { SqlDeclaration } from "../sql/declarative.ts";
+
 import { dateAt } from "../../core/time.ts";
+import { parseSqlDeclarations, renderDeclarative } from "../sql/declarative.ts";
+import { stampHelpers } from "../sql/digest.ts";
 import { applyFiles } from "./files.ts";
 import { replayedSeeds, seedDeltaSql, seedRest } from "./seed-delta.ts";
 import { shortDiff } from "./text-diff.ts";
@@ -147,29 +157,279 @@ export function outFiles(out: string | undefined): readonly string[] {
     : [out];
 }
 
+export const HELPER_FAMILIES = [
+  "core",
+  "membership",
+  "custom-roles",
+  "rows",
+  "approvals",
+  "graph",
+  "audit",
+  "shims",
+] as const;
+
+export type HelperFamily = (typeof HELPER_FAMILIES)[number];
+
+/**
+ * pg-delta layout for declarative schema files:
+ *
+ * - `'single'`: one `helpers.sql` and one `policies/permdock.sql`.
+ * - `'localized'`: helper families under `<schema>/helpers/<family>.sql` and
+ *   per-table policy files under `<tableSchema>/policies/<table>.sql`.
+ */
+function splitTableSchema(
+  table: string,
+  defaultSchema = "public",
+): { readonly schema: string; readonly table: string } {
+  const cleaned = table.replaceAll('"', "").trim();
+  const dot = cleaned.indexOf(".");
+  if (dot === -1) {
+    return { schema: defaultSchema, table: cleaned };
+  }
+  return { schema: cleaned.slice(0, dot), table: cleaned.slice(dot + 1) };
+}
+
+/**
+ * Per-table policy file under the table's actual schema:
+ * `<root>/<tableSchema>/policies/<table>.sql`.
+ */
+export function pgDeltaPolicyPath(
+  root: string,
+  table: string,
+  defaultSchema = "public",
+): string {
+  const base = root.replace(/\/$/u, "");
+  const parts = splitTableSchema(table, defaultSchema);
+  return `${base}/${parts.schema}/policies/${parts.table}.sql`;
+}
+
+/**
+ * One helper family file under the helper schema:
+ * `<root>/<schema>/helpers/<family>.sql`.
+ */
+export function pgDeltaHelperFamilyPath(
+  root: string,
+  schema: string,
+  family: HelperFamily,
+): string {
+  const base = root.replace(/\/$/u, "");
+  return `${base}/${schema}/helpers/${family}.sql`;
+}
+
 /**
  * pg-delta's per-schema, unnumbered layout: pg-delta orders statements by their
- * dependencies, so no file needs a number to apply first.
+ * dependencies, so no file needs a number to apply first. For `policies`, pass
+ * the table's actual schema (or a `table` name) so non-`public` schemas are
+ * never forced into `public`.
  */
 export function pgDeltaPath(
   root: string,
   part: SplitPart,
   schema: string,
+  options?: { readonly table?: string; readonly family?: HelperFamily },
 ): string {
+  const base = root.replace(/\/$/u, "");
   switch (part) {
     case "helpers":
+      return options?.family === undefined
+        ? `${base}/${schema}/helpers.sql`
+        : pgDeltaHelperFamilyPath(base, schema, options.family);
     case "indexes":
     case "seeds":
-      return `${root}/${schema}/${part}.sql`;
-    case "policies":
-      return `${root}/public/policies/permdock.sql`;
+      return `${base}/${schema}/${part}.sql`;
+    case "policies": {
+      if (options?.table !== undefined) {
+        return pgDeltaPolicyPath(base, options.table);
+      }
+      const policySchema = schema === "permdock" ? "public" : schema;
+      return `${base}/${policySchema}/policies/permdock.sql`;
+    }
     case "hook":
-      return `${root}/${schema}/functions/custom_access_token_hook.sql`;
+      return `${base}/${schema}/functions/custom_access_token_hook.sql`;
     default: {
       const exhaustive: never = part;
       return exhaustive;
     }
   }
+}
+
+function classifyHelperFamily(decl: SqlDeclaration): HelperFamily {
+  const name = decl.id.name.toLowerCase();
+  if (
+    decl.id.kind === "schema" ||
+    decl.id.kind === "extension" ||
+    decl.id.kind === "type" ||
+    name === "role_permissions" ||
+    name === "permdock_policy_bundle" ||
+    name === "permdock_user_id" ||
+    name === "permdock_has" ||
+    name === "permdock_has_for" ||
+    name === "permdock_has_permission" ||
+    name === "permdock_role_grant_keys" ||
+    name === "permdock_permission_keys" ||
+    name === "permdock_role_permissions" ||
+    name === "permdock_trusted_role_permissions" ||
+    name === "permdock_actor_may_write" ||
+    name === "permdock_subject" ||
+    name === "permdock_bootstrap_permissions"
+  ) {
+    return "core";
+  }
+  if (
+    name.includes("custom_role") ||
+    name === "permdock_ceiling" ||
+    name === "permdock_custom_keys" ||
+    name === "permdock_is_shared_role" ||
+    name === "permdock_role_in"
+  ) {
+    return "custom-roles";
+  }
+  if (
+    name.includes("approval") ||
+    name.includes("approver") ||
+    name.includes("_decides") ||
+    name.includes("manages_row") ||
+    name.includes("managed_row")
+  ) {
+    return "approvals";
+  }
+  if (name.includes("closure") || name.startsWith("permdock_restricted_")) {
+    return "graph";
+  }
+  if (
+    name.includes("read_audit") ||
+    name.startsWith("permdock_read_") ||
+    name.includes("break_glass")
+  ) {
+    return "audit";
+  }
+  if (
+    name.includes("_rows") ||
+    name.includes("_row_keys") ||
+    name.includes("_match") ||
+    name.startsWith("can_") ||
+    name.includes("_visible") ||
+    name.includes("_mask") ||
+    name.includes("_lookup")
+  ) {
+    return "rows";
+  }
+  if (
+    name.startsWith("member_") ||
+    name.startsWith("permitted_") ||
+    name.startsWith("managed_") ||
+    name.includes("authz_version") ||
+    name.includes("holders_") ||
+    name.includes("transfer_only") ||
+    name.includes("can_assign") ||
+    name.includes("assignment_")
+  ) {
+    return "membership";
+  }
+  if (decl.comments.some((line) => line.toLowerCase().includes("shim"))) {
+    return "shims";
+  }
+  return "core";
+}
+
+/**
+ * Splits helper SQL into declarative family files under `<schema>/helpers/`,
+ * preserving comments, grants and dependencies, and stamps each family file's
+ * final bytes.
+ */
+export function splitHelperFamilies(
+  sql: string,
+): readonly { readonly family: HelperFamily; readonly text: string }[] {
+  const doc = parseSqlDeclarations(sql);
+  const buckets = new Map<HelperFamily, SqlDeclaration[]>();
+  for (const decl of doc.declarations) {
+    const family = classifyHelperFamily(decl);
+    const list = buckets.get(family) ?? [];
+    list.push(decl);
+    buckets.set(family, list);
+  }
+  const result: { readonly family: HelperFamily; readonly text: string }[] = [];
+  for (const family of HELPER_FAMILIES) {
+    const items = buckets.get(family);
+    if (items === undefined || items.length === 0) {
+      continue;
+    }
+    const body = renderDeclarative({
+      header: [`-- permdock helpers (${family})`],
+      declarations: items,
+      upgrades: [],
+      externalExtensions: [],
+    });
+    result.push({ family, text: stampHelpers(body) });
+  }
+  return result;
+}
+
+export type LayoutConversionResult = {
+  readonly ok: boolean;
+  /** Legacy single-file paths on disk that would duplicate the localized files. */
+  readonly conflicts: readonly string[];
+  /** Legacy files removed when `apply: true`. */
+  readonly removed: readonly string[];
+  readonly error?: string;
+};
+
+/**
+ * Checked conversion helper from the legacy single-file pg-delta layout
+ * (`<schemaDir>/<schema>/helpers.sql`,
+ * `<schemaDir>/public/policies/permdock.sql`) to the localized layout
+ * (`<schema>/helpers/<family>.sql` and `<tableSchema>/policies/<table>.sql`).
+ *
+ * Refuses when legacy single-file producers remain on disk alongside localized
+ * files so pg-delta never sees duplicate object definitions. With `apply:
+ * true`, removes the legacy single files after verifying the planned
+ * replacements.
+ */
+export function convertSingleFileLayout(input: {
+  readonly cwd: string;
+  readonly schemaDir: string;
+  readonly schema: string;
+  readonly plannedFiles: readonly OutputFile[];
+  readonly apply?: boolean;
+}): LayoutConversionResult {
+  const root = input.schemaDir.replace(/\/$/u, "");
+  const plannedRels = new Set(input.plannedFiles.map((file) => file.rel));
+  const hasLocalizedHelpers = input.plannedFiles.some((file) =>
+    file.rel.startsWith(`${root}/${input.schema}/helpers/`),
+  );
+  const hasLocalizedPolicies = input.plannedFiles.some(
+    (file) =>
+      file.part.startsWith("policies") &&
+      file.rel.includes("/policies/") &&
+      file.rel !== `${root}/public/policies/permdock.sql`,
+  );
+
+  const legacyCandidates: string[] = [];
+  if (hasLocalizedHelpers) {
+    legacyCandidates.push(`${root}/${input.schema}/helpers.sql`);
+  }
+  if (hasLocalizedPolicies) {
+    legacyCandidates.push(`${root}/public/policies/permdock.sql`);
+  }
+
+  const conflicts = legacyCandidates.filter(
+    (rel) => !plannedRels.has(rel) && existsSync(resolve(input.cwd, rel)),
+  );
+  if (conflicts.length === 0) {
+    return { ok: true, conflicts: [], removed: [] };
+  }
+  if (input.apply !== true) {
+    return {
+      ok: false,
+      conflicts,
+      removed: [],
+      error: `duplicate SQL producers detected from the legacy single-file layout: ${conflicts.join(", ")}; remove them or run layout conversion with apply: true before writing localized files`,
+    };
+  }
+  for (const rel of conflicts) {
+    rmSync(resolve(input.cwd, rel), { force: true });
+  }
+  return { ok: true, conflicts: [], removed: conflicts };
 }
 
 /**

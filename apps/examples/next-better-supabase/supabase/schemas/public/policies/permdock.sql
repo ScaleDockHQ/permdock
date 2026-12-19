@@ -3,14 +3,18 @@
 -- 9 policies on 2 tables: quotes, staff
 -- grant keys: quotes.create, quotes.delete, quotes.list, quotes.read, quotes.send, quotes.update,
 --   staff.list, staff.read
-
 alter table "public"."staff" enable row level security;
+
 revoke all on table "public"."staff" from anon, authenticated;
+
 grant select on table "public"."staff" to authenticated;
 
 alter table "public"."quotes" enable row level security;
+
 revoke all on table "public"."quotes" from anon, authenticated;
+
 grant select on table "public"."quotes" to anon;
+
 grant select, insert, update, delete on table "public"."quotes" to authenticated;
 
 create policy "staff_select"
@@ -18,43 +22,81 @@ create policy "staff_select"
   as permissive
   for select
   to authenticated
-  using (("organization_id" = any(array(select "permdock".permitted_organization_ids('staff.read')))) or ("organization_id" = any(array(select "permdock".permitted_organization_ids('staff.list')))));
+  using (
+    ("organization_id" = any(array(select "permdock".permitted_organization_ids('staff.read'))))
+    or ("organization_id" = any(array(select "permdock".permitted_organization_ids('staff.list'))))
+  );
 
 create policy "quotes_select"
   on "public"."quotes"
   as permissive
   for select
   to authenticated
-  using ((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.read')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.read'))))) or (("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.list')))) or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.list'))))) or ((select "permdock".permdock_api_key_allows('quotes.list')) and ("customer_id" = any(array(select "permdock".member_customer_ids())))));
+  using (
+    (
+      ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.read'))))
+      or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.read'))))
+    )
+    or (
+      ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.list'))))
+      or ("customer_id" = any(array(select "permdock".permitted_customer_ids('quotes.list'))))
+    )
+    or (
+      (select "permdock".permdock_api_key_allows('quotes.list'))
+      and ("customer_id" = any(array(select "permdock".member_customer_ids())))
+    )
+  );
 
 create policy "quotes_select_anon"
   on "public"."quotes"
   as permissive
   for select
   to anon
-  using ("id" = any(array(select c.id::uuid from "permdock".permdock_capability_ids('quotes', 'guest', 'quotes.read') as c(id))));
+  using (
+    "id" = any(array(select c.id::uuid from "permdock".permdock_capability_ids('quotes', 'guest', 'quotes.read') as c(id)))
+  );
 
 create policy "quotes_update"
   on "public"."quotes"
   as permissive
   for update
   to authenticated
-  using (("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update')))) or (("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send')))) and ("status" = 'draft')))
-  with check (("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update')))) or (("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send')))) and ("status" = 'draft')));
+  using (
+    ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update'))))
+    or (
+      ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send'))))
+      and ("status" = 'draft')
+    )
+  )
+  with check (
+    ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.update'))))
+    or (
+      ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.send'))))
+      and ("status" = 'draft')
+    )
+  );
 
 create policy "quotes_delete"
   on "public"."quotes"
   as permissive
   for delete
   to authenticated
-  using ((("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete')))) and (select "permdock".permdock_assurance_met(array['aal2']::text[], null::text[], null::integer))) and ("status" = 'draft'));
+  using (
+    (
+      ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.delete'))))
+      and (select "permdock".permdock_assurance_met(array['aal2']::text[], null::text[], null::integer))
+    )
+    and ("status" = 'draft')
+  );
 
 create policy "quotes_insert"
   on "public"."quotes"
   as permissive
   for insert
   to authenticated
-  with check ("organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.create'))));
+  with check (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('quotes.create')))
+  );
 
 create policy "quotes_update_read_only_actors"
   on "public"."quotes"

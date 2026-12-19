@@ -1,6 +1,6 @@
 # 0122. better-supabase 0.115.0 is the catalog pin and skips the release age
 
-- Status: accepted
+- Status: superseded by 0123 (2026-12-19)
 - Date: 2026-12-18
 - Supersedes: [0121](./0121-better-supabase-0-113-0-and-typegen-0-11-0-pins.md) (the catalog pin)
 - Amends: [0110](./0110-agent-tokens-default-to-no-tools-and-read-only.md) (the catalog pin; the peer floor stays 0.109.0)

@@ -288,7 +288,7 @@ export type Models = {
       organization_id: string;
       customer_id: string;
       title: string;
-      amount_minor: number;
+      amount_minor: string;
       currency: string;
       created_at: string;
       updated_at: string;
@@ -300,7 +300,7 @@ export type Models = {
       organization_id: string;
       customer_id: string;
       title: string;
-      amount_minor: number;
+      amount_minor: string;
       currency: string;
       created_at?: string;
       updated_at?: string;
@@ -312,7 +312,7 @@ export type Models = {
       organization_id?: string;
       customer_id?: string;
       title?: string;
-      amount_minor?: number;
+      amount_minor?: string;
       currency?: string;
       created_at?: string;
       updated_at?: string;

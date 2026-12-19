@@ -37,7 +37,15 @@ export function providerReadsOf(
     rls.fieldViews === undefined || rls.fieldViews.length === 0
       ? undefined
       : Object.fromEntries(
-          rls.fieldViews.map((entry) => [entry.table, { view: entry.view }]),
+          rls.fieldViews.map((entry) => [
+            entry.table,
+            {
+              view: entry.view,
+              ...(entry.fieldsColumn === undefined
+                ? {}
+                : { fieldsColumn: entry.fieldsColumn }),
+            },
+          ]),
         );
   const logged: [string, ReadLogged][] = [];
   for (const entry of rls.loggedReads ?? []) {

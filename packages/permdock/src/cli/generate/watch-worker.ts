@@ -5,6 +5,7 @@ import { isRecord } from "../../core/compact.ts";
 import { describeError } from "../core/errors.ts";
 import { readConfig } from "../project/config.ts";
 import { executeGenerate } from "./execute.ts";
+import { DEFAULT_OWNERSHIP_MANIFEST_PATH } from "./ownership.ts";
 
 export type WatchReply =
   | {
@@ -101,7 +102,10 @@ export async function watchReply(value: unknown): Promise<WatchReply> {
     return {
       ok: true,
       summary: executed.summary,
-      written: executed.written,
+      written: [
+        ...executed.written,
+        resolve(request.cwd, DEFAULT_OWNERSHIP_MANIFEST_PATH),
+      ],
       inputs: [...executed.inputs, ...configPath],
     };
   } catch (error) {

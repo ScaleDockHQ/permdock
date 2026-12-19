@@ -201,6 +201,7 @@ const everyField = {
   subject: true,
   isApproverMany: true,
   requestApprovers: true,
+  doctor: { cwd: "packages/identity" },
 } as const satisfies Partial<AuthorizationProviderOptions>;
 
 const providers = [
@@ -257,8 +258,8 @@ const sources = readdirSync(SOURCE)
   }));
 
 describe("better-supabase peer floor", () => {
-  it("declares a 0.109 floor and installs it as better-supabase-floor", () => {
-    expect(peerFloor()).toBe("0.109.0");
+  it("declares a 0.118 floor and installs it as better-supabase-floor", () => {
+    expect(peerFloor()).toBe("0.118.0");
     const floor: unknown = JSON.parse(
       readFileSync(path.join(floorRoot(), "package.json"), "utf8"),
     );

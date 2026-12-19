@@ -67,6 +67,7 @@ export type {
   RlsSuspension,
   RlsTable,
   RlsTableOwner,
+  RlsTableOwnership,
   RlsTableVia,
   RlsTableViaInput,
   RlsTarget,

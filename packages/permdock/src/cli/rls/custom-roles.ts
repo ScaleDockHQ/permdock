@@ -1,9 +1,11 @@
 import type { RlsSqlContext } from "../sql/context.ts";
+import type { SqlDeclaration } from "../sql/declarative.ts";
 import type { RlsCustomRoleTable } from "../types.ts";
 
 import { sqlTextArray } from "../../core/sql.ts";
 import { byKey } from "../shared/compare.ts";
 import { tenantTypeOf } from "../sql/columns.ts";
+import { parseSqlDeclarations } from "../sql/declarative.ts";
 import { hasMemberFor, memberIdsHelper } from "../sql/names.ts";
 import {
   declaredArray,
@@ -20,6 +22,7 @@ import {
   rootName,
   signedIn,
 } from "../sql/shared.ts";
+import { statementRanges } from "../sql/statements.ts";
 import { QUALIFIER_PATTERN, withQualifiedKeys } from "./qualifiers.ts";
 
 /**
@@ -70,13 +73,219 @@ const READERS = {
   trusted: "permdock_trusted_role_permissions",
 } as const;
 
+export type CustomRolesSqlOptions = {
+  /**
+   * When `true`, emit desired-state declarative `CREATE TABLE` statements with
+   * identity keys and named checks inline instead of migration upgrade alters.
+   */
+  readonly declarative?: boolean;
+};
+
+type CustomRoleTableSpec = {
+  readonly name: string;
+  readonly table: string;
+  readonly column: string;
+  readonly isPermissions: boolean;
+  readonly leveled: boolean;
+  readonly qualifying: boolean;
+  readonly unique: string;
+  readonly tenantType: string;
+  readonly rootScope: string;
+};
+
+function customRoleTableSpecs(
+  ctx: RlsSqlContext,
+  custom: NonNullable<RlsSqlContext["customRoles"]>,
+): readonly CustomRoleTableSpec[] {
+  const tenantType = tenantTypeOf(ctx);
+  const rootScope = rootName(ctx);
+  return (
+    [
+      [CUSTOM_ROLES.permissions, "permission", true],
+      [CUSTOM_ROLES.includes, "include_role", false],
+    ] as const
+  ).map(([name, column, isPermissions]) => {
+    const leveled = custom.levels === true && isPermissions;
+    const qualifying = (custom.qualifiers?.length ?? 0) > 0 && isPermissions;
+    // `nulls not distinct` (Postgres 15) makes a null tenant, instance or level one
+    // key, which the old `coalesce(...)` expression index spelled out.
+    const unique = `tenant_id, scope, scope_id, role, ${column}${isPermissions ? ", effect" : ""}${leveled ? ", level" : ""}${qualifying ? ", qualifier" : ""}`;
+    return {
+      name,
+      table: qualified(ctx, name),
+      column,
+      isPermissions,
+      leveled,
+      qualifying,
+      unique,
+      tenantType,
+      rootScope,
+    };
+  });
+}
+
+function declarativeCustomRoleTableSql(spec: CustomRoleTableSpec): string {
+  const columns: string[] = [
+    "id bigint generated always as identity primary key",
+    `tenant_id ${spec.tenantType}`,
+    `scope text not null default ${quoteLiteral(spec.rootScope)}`,
+    "scope_id text",
+    "role text not null",
+    `${spec.column} text not null`,
+  ];
+  if (spec.isPermissions) {
+    columns.push(
+      "effect text not null default 'allow' check (effect in ('allow', 'deny'))",
+    );
+  }
+  if (spec.leveled) {
+    columns.push("level text check (level ~ '^[a-z][a-z0-9_]*$')");
+  }
+  if (spec.qualifying) {
+    columns.push(
+      `qualifier text check (qualifier ~ ${quoteLiteral(QUALIFIER_PATTERN)})`,
+    );
+  }
+  columns.push(
+    `constraint ${quoteIdent(`${spec.name}_shape`)} check (\n    case when scope = 'global' then tenant_id is null and scope_id is null\n    else tenant_id is not null or scope_id is null end\n  )`,
+  );
+  if (spec.qualifying) {
+    columns.push(
+      `constraint ${quoteIdent(`${spec.name}_qualifier_allow`)} check (effect = 'allow' or qualifier is null)`,
+    );
+  }
+  const uniqueName = quoteIdent(
+    `${spec.name}_nnd_${spec.qualifying ? "q_" : ""}key`,
+  );
+  const probeName = quoteIdent(`${spec.name}_probe_idx`);
+  const probeInclude = `scope_id, ${spec.column}${spec.isPermissions ? ", effect" : ""}${spec.leveled ? ", level" : ""}${spec.qualifying ? ", qualifier" : ""}`;
+  return `-- global: no tenant or instance; a tenant role: a tenant; a shared role: no tenant or instance
+create table ${spec.table} (
+  ${columns.join(",\n  ")}
+);
+create unique index ${uniqueName}
+  on ${spec.table} (${spec.unique}) nulls not distinct;
+-- the probe's equality columns lead, so one range scan reads a role's rows whatever its instance pin
+create index ${probeName}
+  on ${spec.table} (tenant_id, scope, role) include (${probeInclude});
+alter table ${spec.table} enable row level security;
+revoke all on table ${spec.table} from anon, authenticated, public;`;
+}
+
+function migrationCustomRoleTableUpgrades(spec: CustomRoleTableSpec): string {
+  const lines: string[] = [
+    `-- global: no tenant or instance; a tenant role: a tenant; a shared role: no tenant or instance`,
+    `alter table ${spec.table} drop constraint if exists ${quoteIdent(`${spec.name}_check`)};`,
+    `alter table ${spec.table} drop constraint if exists ${quoteIdent(`${spec.name}_shape`)};`,
+    `alter table ${spec.table} add constraint ${quoteIdent(`${spec.name}_shape`)} check (\n  case when scope = 'global' then tenant_id is null and scope_id is null\n  else tenant_id is not null or scope_id is null end\n);`,
+  ];
+  if (spec.leveled) {
+    lines.push(
+      `alter table ${spec.table} add column if not exists level text check (level ~ '^[a-z][a-z0-9_]*$');`,
+    );
+  }
+  if (spec.qualifying) {
+    lines.push(
+      `alter table ${spec.table} add column if not exists qualifier text check (qualifier ~ ${quoteLiteral(QUALIFIER_PATTERN)});`,
+      `alter table ${spec.table} drop constraint if exists ${quoteIdent(`${spec.name}_qualifier_allow`)};`,
+      `alter table ${spec.table} add constraint ${quoteIdent(`${spec.name}_qualifier_allow`)} check (effect = 'allow' or qualifier is null);`,
+    );
+  }
+  lines.push(
+    `-- a row identity for triggers the application adds, such as an audit trigger that reads the primary key`,
+    `alter table ${spec.table} add column if not exists id bigint generated always as identity primary key;`,
+  );
+  return lines.join("\n");
+}
+
+function migrationCustomRoleTableSql(spec: CustomRoleTableSpec): string {
+  const check = spec.isPermissions
+    ? `,\n  effect text not null default 'allow' check (effect in ('allow', 'deny'))`
+    : "";
+  const uniqueName = quoteIdent(
+    `${spec.name}_nnd_${spec.qualifying ? "q_" : ""}key`,
+  );
+  const probeName = quoteIdent(`${spec.name}_probe_idx`);
+  const probeInclude = `scope_id, ${spec.column}${spec.isPermissions ? ", effect" : ""}${spec.leveled ? ", level" : ""}${spec.qualifying ? ", qualifier" : ""}`;
+  return `create table if not exists ${spec.table} (
+  tenant_id ${spec.tenantType},
+  scope text not null default ${quoteLiteral(spec.rootScope)},
+  scope_id text,
+  role text not null,
+  ${spec.column} text not null${check}
+);
+${migrationCustomRoleTableUpgrades(spec)}
+create unique index if not exists ${uniqueName}
+  on ${spec.table} (${spec.unique}) nulls not distinct;
+-- the probe's equality columns lead, so one range scan reads a role's rows whatever its instance pin
+create index if not exists ${probeName}
+  on ${spec.table} (tenant_id, scope, role) include (${probeInclude});
+alter table ${spec.table} enable row level security;
+revoke all on table ${spec.table} from anon, authenticated, public;`;
+}
+
+/**
+ * Migration-only upgrade operations for the custom-role tables (idempotent
+ * column additions and constraint replacements). Declarative output puts these
+ * directly inside `CREATE TABLE`.
+ */
+export function customRolesUpgradeSql(ctx: RlsSqlContext): string {
+  const custom = ctx.customRoles;
+  if (custom === undefined || ctx.authorize !== "database") {
+    return "";
+  }
+  return customRoleTableSpecs(ctx, custom)
+    .map(migrationCustomRoleTableUpgrades)
+    .join("\n\n");
+}
+
+/**
+ * Desired-state declarative SQL for the custom-role tables, ceiling view and
+ * resolver functions, with identity keys and named checks inline in `CREATE
+ * TABLE`.
+ */
+export function customRolesDeclarativeSql(ctx: RlsSqlContext): string {
+  return customRolesSql(ctx, { declarative: true });
+}
+
+/**
+ * Structured declarations for custom roles, separating PermDock-owned objects,
+ * migration upgrades, and any extensions targeting externally owned tables.
+ */
+export function customRolesDeclarations(ctx: RlsSqlContext): {
+  readonly owned: readonly SqlDeclaration[];
+  readonly upgrades: readonly string[];
+  readonly externalExtensions: readonly SqlDeclaration[];
+} {
+  const sql = customRolesDeclarativeSql(ctx);
+  if (sql === "") {
+    return { owned: [], upgrades: [], externalExtensions: [] };
+  }
+  const doc = parseSqlDeclarations(sql);
+  const upgradeSql = customRolesUpgradeSql(ctx);
+  const upgradeStmts =
+    upgradeSql === ""
+      ? []
+      : statementRanges(upgradeSql).map((range) =>
+          upgradeSql.slice(range.start, range.end).trim(),
+        );
+  return {
+    owned: doc.declarations.filter((decl) => decl.owner === "permdock"),
+    upgrades: [...doc.upgrades, ...upgradeStmts],
+    externalExtensions: doc.externalExtensions,
+  };
+}
+
 /**
  * The custom-role objects: the tables (`database` mode), the ceiling view over
  * the `assignable` declared roles, and `permdock_custom_keys`, which resolves
  * one custom role to the grant keys it holds in a scope. A row in the tables
  * can never reach a key outside the view.
  */
-export function customRolesSql(ctx: RlsSqlContext): string {
+export function customRolesSql(
+  ctx: RlsSqlContext,
+  options: CustomRolesSqlOptions = {},
+): string {
   const custom = ctx.customRoles;
   if (custom === undefined) {
     return "";
@@ -86,58 +295,12 @@ export function customRolesSql(ctx: RlsSqlContext): string {
   const keys = qualified(ctx, CUSTOM_ROLES.keys);
   const chunks: string[] = [];
   if (ctx.authorize === "database") {
-    const tenantType = tenantTypeOf(ctx);
-    for (const [name, column, check] of [
-      [
-        CUSTOM_ROLES.permissions,
-        "permission",
-        `,
-  effect text not null default 'allow' check (effect in ('allow', 'deny'))`,
-      ],
-      [CUSTOM_ROLES.includes, "include_role", ""],
-    ] as const) {
-      const table = qualified(ctx, name);
-      const leveled =
-        custom.levels === true && name === CUSTOM_ROLES.permissions;
-      const qualifying =
-        (custom.qualifiers?.length ?? 0) > 0 &&
-        name === CUSTOM_ROLES.permissions;
-      // `nulls not distinct` (Postgres 15) makes a null tenant, instance or level one
-      // key, which the old `coalesce(...)` expression index spelled out.
-      const unique = `tenant_id, scope, scope_id, role, ${column}${name === CUSTOM_ROLES.permissions ? ", effect" : ""}${leveled ? ", level" : ""}${qualifying ? ", qualifier" : ""}`;
-      // A declarative file holds no drop: pg-delta drops the old `${name}_key` index
-      // itself, and a migration project drops it once.
-      const qualifierColumn = qualifying
-        ? `alter table ${table} add column if not exists qualifier text check (qualifier ~ ${quoteLiteral(QUALIFIER_PATTERN)});
-alter table ${table} drop constraint if exists ${quoteIdent(`${name}_qualifier_allow`)};
-alter table ${table} add constraint ${quoteIdent(`${name}_qualifier_allow`)} check (effect = 'allow' or qualifier is null);
-`
-        : "";
-      // A qualified table keys its unique index on the qualifier too, under its own name.
-      const index = `${leveled ? `alter table ${table} add column if not exists level text check (level ~ '^[a-z][a-z0-9_]*$');\n` : ""}${qualifierColumn}create unique index if not exists ${quoteIdent(`${name}_nnd_${qualifying ? "q_" : ""}key`)}`;
-      chunks.push(`create table if not exists ${table} (
-  tenant_id ${tenantType},
-  scope text not null default ${quoteLiteral(rootName(ctx))},
-  scope_id text,
-  role text not null,
-  ${column} text not null${check}
-);
--- global: no tenant or instance; a tenant role: a tenant; a shared role: no tenant or instance
-alter table ${table} drop constraint if exists ${quoteIdent(`${name}_check`)};
-alter table ${table} drop constraint if exists ${quoteIdent(`${name}_shape`)};
-alter table ${table} add constraint ${quoteIdent(`${name}_shape`)} check (
-  case when scope = 'global' then tenant_id is null and scope_id is null
-  else tenant_id is not null or scope_id is null end
-);
-${index}
-  on ${table} (${unique}) nulls not distinct;
--- the probe's equality columns lead, so one range scan reads a role's rows whatever its instance pin
-create index if not exists ${quoteIdent(`${name}_probe_idx`)}
-  on ${table} (tenant_id, scope, role) include (scope_id, ${column}${name === CUSTOM_ROLES.permissions ? ", effect" : ""}${leveled ? ", level" : ""}${qualifying ? ", qualifier" : ""});
--- a row identity for triggers the application adds, such as an audit trigger that reads the primary key
-alter table ${table} add column if not exists id bigint generated always as identity primary key;
-alter table ${table} enable row level security;
-revoke all on table ${table} from anon, authenticated, public;`);
+    for (const spec of customRoleTableSpecs(ctx, custom)) {
+      chunks.push(
+        options.declarative === true
+          ? declarativeCustomRoleTableSql(spec)
+          : migrationCustomRoleTableSql(spec),
+      );
     }
   }
   chunks.push(`-- the ceiling: keys of assignable declared roles, and the denies of those roles on the same permissions

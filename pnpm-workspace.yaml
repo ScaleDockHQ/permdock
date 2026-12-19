@@ -30,6 +30,7 @@ catalog:
   "@sentry/nextjs": 11.24.0
   "@t3-oss/env-nextjs": 0.13.11
   "@vercel/analytics": 2.0.1
+  "@vercel/functions": 4.0.3
   "@vercel/speed-insights": 2.1.1
   valibot: 1.6.0
   temporal-polyfill: 1.0.9
@@ -80,7 +81,7 @@ catalog:
   "@prisma/adapter-pg": 7.10.1
   "@prisma/client": 7.10.1
   prisma: 7.10.1
-  eve: 1.11.0
+  eve: 1.18.0
   expo: 58.0.23
   expo-constants: 58.0.16
   expo-linking: 58.0.17
@@ -102,6 +103,7 @@ catalog:
   fumadocs-ui: npm:@fumadocs/base-ui@16.17.3
   hono: 4.13.23
   jose: 6.3.0
+  "jsonc-parser": 3.3.1
   knip: 6.53.0
   lefthook: 2.3.2
   lucide-react: 1.89.0
@@ -162,7 +164,7 @@ catalog:
   "@ai-sdk/otel": 1.0.196
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.115.0
+  better-supabase: 0.118.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.11.0
   supabase: 3.6.0
@@ -188,9 +190,9 @@ catalog:
   "@playwright/test": 1.65.2
   babel-plugin-react-compiler: 1.0.0
   "@babel/core": 8.1.5
-  chat: 4.48.0
+  chat: 4.49.0
   resend: 6.42.0
-  workflow: 5.10.1
+  workflow: 5.13.0
   "@solidjs/start": 2.2.4
   "@sveltejs/kit": 3.5.1
   "@tanstack/react-start": 1.170.1
@@ -198,8 +200,8 @@ catalog:
   h3: 2.0.8
   "@solidjs/router": 1.0.1
   "@tanstack/react-router": 1.171.0
-  "@chat-adapter/slack": 4.48.0
-  "@chat-adapter/state-memory": 4.48.0
+  "@chat-adapter/slack": 4.49.0
+  "@chat-adapter/state-memory": 4.49.0
   "@dnd-kit/core": 6.3.1
   "@dnd-kit/modifiers": 9.0.0
   "@dnd-kit/sortable": 10.0.0
@@ -222,8 +224,8 @@ catalogs:
   peers:
     "@anthropic-ai/claude-agent-sdk": ">=0.2"
     # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor is the first
-    # release that reads an agent token the way PermDock does (decisions 0094 and 0110); `better-supabase-floor` aliases it.
-    better-supabase: ">=0.109.0"
+    # release that accepts doctor.cwd and the v3 generator plugin (decisions 0094, 0110, 0123); `better-supabase-floor` aliases it.
+    better-supabase: ">=0.118.0"
     chat: ">=4.45.0"
     "@modelcontextprotocol/server": ">=2"
     "@napi-rs/keyring": ">=1"
@@ -279,9 +281,9 @@ minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
-  # Published 2026-12-18 07:34 UTC and taken before its release age (decision 0122): a ScaleDock
-  # release with provenance, moved to on the day it ships. Drop after 2026-12-19 07:35 UTC.
-  - better-supabase@0.115.0
+  # Published 2026-12-19 18:25 UTC and taken before its release age (decision 0123): a ScaleDock
+  # release with provenance, moved to on the day it ships. Drop after 2026-12-20 18:26 UTC.
+  - better-supabase@0.118.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated
@@ -303,11 +305,16 @@ trustPolicyExclude:
   # workflow 5.10.1 reaches these through `@workflow/core` and `@workflow/world-vercel`: cli-exec,
   # functions and oidc 5.0.1 after 2027-01-02 00:55 UTC, oidc 5.0.2 and cli-config 0.5.0 after
   # 2027-01-06 15:40 UTC.
+  - "@vercel/cli-auth@0.4.4"
   - "@vercel/cli-config@0.5.0"
+  - "@vercel/cli-config@0.6.1"
   - "@vercel/cli-exec@1.1.0"
+  - "@vercel/cli-exec@2.0.2"
   - "@vercel/functions@3.12.1"
+  - "@vercel/functions@4.0.3"
   - "@vercel/oidc@5.0.1"
   - "@vercel/oidc@5.0.2"
+  - "@vercel/oidc@6.0.3"
   # The catalog pins: detect-agent after 2027-01-10 01:12 UTC, firewall after 2027-01-10 01:14 UTC.
   - "@vercel/detect-agent@2.0.0"
   - "@vercel/firewall@2.0.0"
@@ -323,6 +330,8 @@ peerDependencyRules:
     "@sveltejs/kit>typescript": "7"
     # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1. Drop once vercel/eve#6462 ships.
     "eve>solid-js": "1"
+    # Optional Vercel driver peer of unstorage 1.17.6 (reached through astro); better-supabase 0.118.0 requires @vercel/functions 4.
+    "unstorage>@vercel/functions": "4"
 
 # The VS Code TypeScript native preview looks for `@typescript/typescript-<platform>`
 # next to `node_modules/typescript` without following pnpm's symlinks.

@@ -208,6 +208,139 @@ schema_paths = [
       });
       expect(supabaseConfig(cwd)).toStrictEqual({});
     });
+
+    it("preserves glob braces and comment-like sequences inside JSONC strings verbatim", () => {
+      const cwd = project({
+        "supabase/config.jsonc": `{
+  // line comment
+  "auth": {
+    "hook": {
+      "custom_access_token": {
+        "enabled": true,
+        "uri": "pg-functions://postgres/permdock/custom_access_token_hook",
+      },
+    },
+  },
+  "db": {
+    "major_version": 17,
+    "migrations": {
+      "schema_paths": [
+        "schemas/{tables,views,}.sql",
+        "schemas/http://keep//slashes.sql",
+        "schemas/*not-a-comment*/.sql",
+      ],
+    },
+  },
+}
+`,
+      });
+      expect(readSupabaseConfig(cwd)).toStrictEqual({
+        ok: true,
+        file: "supabase/config.jsonc",
+        format: "jsonc",
+        config: {
+          majorVersion: 17,
+          schemaPaths: [
+            "schemas/{tables,views,}.sql",
+            "schemas/http://keep//slashes.sql",
+            "schemas/*not-a-comment*/.sql",
+          ],
+          customAccessTokenHook: {
+            enabled: true,
+            uri: "pg-functions://postgres/permdock/custom_access_token_hook",
+          },
+        },
+      });
+    });
+
+    it("rejects malformed JSONC with clear errors including line and column", () => {
+      for (const bad of [
+        '{ "auth": { "jwt_expiry": 60 ',
+        '{ "auth": { "jwt_expiry" 60 } }',
+        '{ "db": { "migrations": { "schema_paths": ["a",, "b"] } } }',
+        "/* unterminated comment",
+        "",
+        "[]",
+      ]) {
+        const cwd = project({ "supabase/config.jsonc": bad });
+        const result = readSupabaseConfig(cwd);
+        expect(result).toMatchObject({
+          ok: false,
+          file: "supabase/config.jsonc",
+        });
+        if (result !== undefined && !result.ok) {
+          expect(result.error.length).toBeGreaterThan(0);
+        }
+        expect(pd045(cwd)[0]?.code).toBe("PD045");
+      }
+    });
+
+    it("keeps TOML, JSON, JSONC and env() in parity for scalars and arrays", () => {
+      const env = {
+        JWT_EXPIRY: "1200",
+        PG_MAJOR: "17",
+        SCHEMA_GLOB: "schemas/{tables,views,}.sql",
+        PGDELTA_ON: "true",
+      };
+      const toml = readSupabaseConfig(
+        project({
+          "supabase/config.toml": `[auth]
+jwt_expiry = "env(JWT_EXPIRY)"
+
+[db]
+major_version = "env(PG_MAJOR)"
+
+[db.migrations]
+schema_paths = ["env(SCHEMA_GLOB)"]
+
+[experimental.pgdelta]
+enabled = "env(PGDELTA_ON)"
+`,
+        }),
+        env,
+      );
+      const json = readSupabaseConfig(
+        project({
+          "supabase/config.json": JSON.stringify({
+            auth: { jwt_expiry: "env(JWT_EXPIRY)" },
+            db: {
+              major_version: "env(PG_MAJOR)",
+              migrations: { schema_paths: ["env(SCHEMA_GLOB)"] },
+            },
+            experimental: { pgdelta: { enabled: "env(PGDELTA_ON)" } },
+          }),
+        }),
+        env,
+      );
+      const jsonc = readSupabaseConfig(
+        project({
+          "supabase/config.jsonc": `{
+  // parity check
+  "auth": { "jwt_expiry": "env(JWT_EXPIRY)", },
+  "db": {
+    "major_version": "env(PG_MAJOR)",
+    "migrations": { "schema_paths": ["env(SCHEMA_GLOB)",], },
+  },
+  "experimental": { "pgdelta": { "enabled": "env(PGDELTA_ON)", }, },
+}
+`,
+        }),
+        env,
+      );
+      expect(toml?.ok).toBe(true);
+      expect(json?.ok).toBe(true);
+      expect(jsonc?.ok).toBe(true);
+      if (toml?.ok === true && json?.ok === true && jsonc?.ok === true) {
+        expect(toml.config).toStrictEqual({
+          jwtExpiry: 1200,
+          majorVersion: 17,
+          schemaPaths: ["schemas/{tables,views,}.sql"],
+          pgDelta: { enabled: true, schemaDir: "supabase/schemas" },
+        });
+        expect(json.config).toStrictEqual(toml.config);
+        expect(jsonc.config).toStrictEqual(toml.config);
+      }
+    });
   });
 
   describe("PD045 unparseable config.toml", () => {

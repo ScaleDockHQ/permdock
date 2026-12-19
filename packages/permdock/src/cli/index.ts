@@ -1,7 +1,20 @@
 export { catalogPath } from "./catalog-path.ts";
 export { defineConfig } from "./project/config.ts";
-export { definePlugin } from "./generate/plugin.ts";
-export type { PermDockPlugin, PluginTask } from "./generate/plugin.ts";
+export { definePlugin, PLUGIN_API_VERSION } from "./generate/plugin.ts";
+export type {
+  PermDockPlugin,
+  PluginInit,
+  PluginInputs,
+  PluginTask,
+  StagedFiles,
+} from "./generate/plugin.ts";
+export type {
+  OwnedFileEntry,
+  OwnershipManifest,
+  StaleOutput,
+  StaleOutputReason,
+  StaleOutputStatus,
+} from "./generate/ownership.ts";
 export type { PolicyModel } from "./generate/model.ts";
 export type {
   ConfigChecks,

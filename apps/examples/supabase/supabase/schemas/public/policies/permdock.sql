@@ -2,9 +2,10 @@
 -- fail-closed: never target a bypass role
 -- 7 policies on 1 table: projects
 -- grant keys: project.create, project.delete, project.list, project.read, project.update
-
 alter table "public"."projects" enable row level security;
+
 revoke all on table "public"."projects" from anon, authenticated;
+
 grant select, insert, update, delete on table "public"."projects" to authenticated;
 
 create policy "projects_select"
@@ -12,29 +13,40 @@ create policy "projects_select"
   as permissive
   for select
   to authenticated
-  using (("organization_id" = any(array(select "permdock".permitted_organization_ids('project.read')))) or ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.list')))));
+  using (
+    ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.read'))))
+    or ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.list'))))
+  );
 
 create policy "projects_update"
   on "public"."projects"
   as permissive
   for update
   to authenticated
-  using ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.update'))))
-  with check ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.update'))));
+  using (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('project.update')))
+  )
+  with check (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('project.update')))
+  );
 
 create policy "projects_delete"
   on "public"."projects"
   as permissive
   for delete
   to authenticated
-  using ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.delete'))));
+  using (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('project.delete')))
+  );
 
 create policy "projects_insert"
   on "public"."projects"
   as permissive
   for insert
   to authenticated
-  with check ("organization_id" = any(array(select "permdock".permitted_organization_ids('project.create'))));
+  with check (
+    "organization_id" = any(array(select "permdock".permitted_organization_ids('project.create')))
+  );
 
 create policy "projects_update_read_only_actors"
   on "public"."projects"

@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "files": [
+    {
+      "path": "permdock.sql",
+      "hash": "739798fdddc8baad6ec868a0d093d7fa1f3f6646a3f974898ebdf9c3146f7ed8",
+      "plugin": "rls",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/permdock/functions/custom_access_token_hook.sql",
+      "hash": "a71b08b6967b7224efce34e9da5bbbbf19eb7ccf6f32da7fd767e34dc1892b36",
+      "plugin": "supabaseHook",
+      "task": "hook"
+    },
+    {
+      "path": "supabase/service/realtime/authz.sql",
+      "hash": "d8a851bce0c6fdecbbb5d3c03466158d8377b5f27388a55b4c5ba41f33162cf8",
+      "plugin": "supabaseHook",
+      "task": "hook"
+    }
+  ]
+}

@@ -26,7 +26,7 @@ export type RuntimeCacheLike = {
   set: (
     key: string,
     value: unknown,
-    options?: { readonly ttl?: number; readonly tags?: readonly string[] },
+    options?: { readonly ttl?: number; readonly tags?: string[] },
   ) => void | PromiseLike<void>;
   delete: (key: string) => void | PromiseLike<void>;
 };
@@ -34,7 +34,9 @@ export type RuntimeCacheLike = {
 /**
  * A `VersionStore` over Vercel Runtime Cache, so every function instance in a
  * region shares one version read. The entry carries the database read time and
- * expires after `ttlSeconds` (default 60, the longest `maxStaleMs`).
+ * expires after `ttlSeconds` (default 60, the longest `maxStaleMs`). Entries
+ * invalidate by key (`delete`), never by raw-id tags, so long, Unicode or
+ * delimiter-containing principal ids never hit Runtime Cache tag limits.
  */
 export function runtimeCacheVersionStore(
   cache: RuntimeCacheLike,
@@ -46,11 +48,7 @@ export function runtimeCacheVersionStore(
       return entryOf(await cache.get(`${KEY_PREFIX}${id}`));
     },
     async set(id, version, at): Promise<void> {
-      await cache.set(
-        `${KEY_PREFIX}${id}`,
-        { version, at },
-        { ttl, tags: [`${KEY_PREFIX}${id}`] },
-      );
+      await cache.set(`${KEY_PREFIX}${id}`, { version, at }, { ttl });
     },
     async delete(id): Promise<void> {
       await cache.delete(`${KEY_PREFIX}${id}`);
