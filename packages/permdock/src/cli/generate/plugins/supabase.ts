@@ -94,6 +94,7 @@ export function supabase(options: SupabasePluginOptions = {}): PermDockPlugin {
         rest: task.id === "hook" ? ["hook", "generate"] : ["inspect"],
         check: false,
         emit: true,
+        ...(source.staged === undefined ? {} : { staged: source.staged }),
         io: quietIo,
         ...compact<SupabaseOverrides>({
           out: task.id === "manifest" ? task.out : hookOut,

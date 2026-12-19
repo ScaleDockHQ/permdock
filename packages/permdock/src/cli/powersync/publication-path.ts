@@ -1,9 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync } from "node:fs";
+import { join, resolve } from "node:path";
 
+import type { StagedFiles } from "../generate/plugin.ts";
 import type { PermDockConfig } from "../types.ts";
 
 import { sqlFiles } from "../files.ts";
+import { readTextWithStaged } from "../generate/staged.ts";
 import { parseSqlLenient } from "../sql/ast.ts";
 import { resolveSchemas } from "../supabase-schemas.ts";
 
@@ -16,9 +18,23 @@ import { resolveSchemas } from "../supabase-schemas.ts";
 async function declaresPublication(
   cwd: string,
   schemaDir: string,
+  staged?: StagedFiles,
 ): Promise<boolean> {
-  for (const file of sqlFiles(cwd, [schemaDir])) {
-    for (const statement of await parseSqlLenient(readFileSync(file, "utf8"))) {
+  const normalizedRoot = schemaDir.replaceAll("\\", "/").replace(/\/$/u, "");
+  const files = new Set(sqlFiles(cwd, [schemaDir]));
+  if (staged !== undefined) {
+    for (const key of staged.keys()) {
+      if (key.endsWith(".sql") && key.startsWith(`${normalizedRoot}/`)) {
+        files.add(resolve(cwd, key));
+      }
+    }
+  }
+  for (const file of files) {
+    const text = readTextWithStaged(cwd, file, staged);
+    if (text === undefined) {
+      continue;
+    }
+    for (const statement of await parseSqlLenient(text)) {
       if (
         statement.kind === "CreatePublicationStmt" &&
         statement.node["pubname"] === "powersync"
@@ -39,12 +55,23 @@ async function declaresPublication(
 export async function publicationPath(
   cwd: string,
   config: PermDockConfig,
+  staged?: StagedFiles,
 ): Promise<string | undefined> {
   const schemas = resolveSchemas(cwd, config);
+  if (schemas.mode !== "pg-delta") {
+    return undefined;
+  }
+  const normalizedRoot = schemas.schemaDir
+    .replaceAll("\\", "/")
+    .replace(/\/$/u, "");
+  const hasStagedSchema =
+    staged !== undefined &&
+    [...staged.keys()].some(
+      (key) => key.endsWith(".sql") && key.startsWith(`${normalizedRoot}/`),
+    );
   if (
-    schemas.mode !== "pg-delta" ||
-    !existsSync(join(cwd, schemas.schemaDir)) ||
-    !(await declaresPublication(cwd, schemas.schemaDir))
+    (!existsSync(join(cwd, schemas.schemaDir)) && !hasStagedSchema) ||
+    !(await declaresPublication(cwd, schemas.schemaDir, staged))
   ) {
     return undefined;
   }

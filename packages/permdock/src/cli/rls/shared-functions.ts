@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-
 import type {
   SupabaseManifestPermissionFilter,
   SupabaseManifestRls,
@@ -7,10 +5,12 @@ import type {
   SupabaseManifestTableRead,
   SupabaseManifestTenantHelper,
 } from "../../supabase/manifest.ts";
+import type { StagedFiles } from "../generate/plugin.ts";
 import type { SqlCall } from "../sql/ast.ts";
 import type { PermDockConfig } from "../types.ts";
 
 import { isRecord } from "../../core/compact.ts";
+import { readTextWithStaged } from "../generate/staged.ts";
 import {
   SqlSyntaxError,
   parseSqlFile,
@@ -277,6 +277,7 @@ type SharedFunctionsInput = {
   readonly config: PermDockConfig;
   readonly schema: string;
   readonly tableReads: readonly SupabaseManifestTableRead[];
+  readonly staged?: StagedFiles;
 };
 
 /** What `permdock supabase inspect --functions` prints for one function. */
@@ -333,10 +334,14 @@ async function analyse(
 ): Promise<ReadonlyMap<string, Outcome>> {
   const reads = new Map(input.tableReads.map((read) => [read.table, read]));
   const byArity = new Map<string, Definition>();
-  for (const file of reportFiles(input.cwd, input.config)) {
+  for (const file of reportFiles(input.cwd, input.config, input.staged)) {
+    const text = readTextWithStaged(input.cwd, file, input.staged);
+    if (text === undefined) {
+      continue;
+    }
     let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
     try {
-      nodes = await parseSqlFile(readFileSync(file, "utf8"));
+      nodes = await parseSqlFile(text);
     } catch (error) {
       if (error instanceof SqlSyntaxError) {
         continue;

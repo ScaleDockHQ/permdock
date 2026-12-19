@@ -1,7 +1,7 @@
 import type { GenKind } from "../../types.ts";
 import type { PermDockPlugin } from "../plugin.ts";
 
-import { definePlugin, noted } from "../plugin.ts";
+import { definePlugin, noted, schemaInputs } from "../plugin.ts";
 import { pluginVersion } from "./version.ts";
 
 export type GenKindPluginOptions = {
@@ -61,7 +61,7 @@ export function kindPlugin(
     name: kind,
     version: pluginVersion(),
     after: kind === "constants" ? [] : ["constants"],
-    inputs: () => ({ files: [], options }),
+    inputs: (ctx) => schemaInputs(ctx, options),
     plan: () => [{ id: kind, out: `${dir}/${FILE[kind]}` }],
     emit: async (_task, model, source) => {
       if (source === undefined) {

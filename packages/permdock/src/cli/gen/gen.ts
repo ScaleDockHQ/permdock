@@ -96,6 +96,18 @@ export type GenInput = {
   readonly dryRun: boolean;
 };
 
+/**
+ * Validates and resolves the kinds and output directory configured under
+ * `config.gen`, including implicit `types` imports.
+ */
+export function resolveGenConfig(config: PermDockConfig): {
+  readonly kinds: readonly GenKind[];
+  readonly dir: string;
+} {
+  const kinds = kindsOf([], config, undefined);
+  return { kinds: withImports(kinds), dir: config.gen?.out ?? DEFAULT_GEN_OUT };
+}
+
 /** The files `permdock gen` writes: one per kind under the output directory. */
 export async function genFiles(
   input: GenInput,

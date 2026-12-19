@@ -1,6 +1,6 @@
 import type { PermDockPlugin } from "../plugin.ts";
 
-import { definePlugin } from "../plugin.ts";
+import { definePlugin, schemaInputs } from "../plugin.ts";
 import { pluginVersion } from "./version.ts";
 
 export type PowerSyncPluginOptions = { readonly out?: string };
@@ -14,7 +14,7 @@ export function powersync(
     name: "powersync",
     version: pluginVersion(),
     after: ["rls"],
-    inputs: () => ({ files: [], options }),
+    inputs: (ctx) => schemaInputs(ctx, options),
     plan: () => [{ id: "sync", out }],
     emit: async (task, _model, source) => {
       if (source === undefined) {
@@ -27,7 +27,7 @@ export function powersync(
         source.policy,
         source.config,
         task.out,
-        await publicationPath(source.cwd, source.config),
+        await publicationPath(source.cwd, source.config, source.staged),
       ).files.map((file) => ({ path: file.path, contents: file.text }));
     },
   });

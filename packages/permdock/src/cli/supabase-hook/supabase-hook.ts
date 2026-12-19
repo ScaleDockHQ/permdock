@@ -9,6 +9,7 @@ import type {
 } from "../../supabase/manifest.ts";
 import type { OutputFile } from "../core/output-files.ts";
 import type { CommandResult } from "../core/result.ts";
+import type { StagedFiles } from "../generate/plugin.ts";
 import type { CliIo, PermDockConfig, SupabaseSchemas } from "../types.ts";
 import type { SupabaseHookManifestDraft } from "./manifest.ts";
 import type { HookOverrides } from "./sql.ts";
@@ -26,6 +27,7 @@ import {
   writeOutputFiles,
 } from "../core/output-files.ts";
 import { readJsonFile, writeFileEnsuringDir } from "../files.ts";
+import { readTextWithStaged } from "../generate/staged.ts";
 import { formatManifestJson, MANIFEST_FILE } from "../manifest-json.ts";
 import { requirePolicy } from "../project/load.ts";
 import { tryKeyReasons } from "../rls/key-reasons.ts";
@@ -81,7 +83,11 @@ to permdock.manifest.json without a path; --check exits 1 when that file differs
  * when `rls.split` lists `hook`, or, without `rls.split`, when that file
  * carries the hook marker.
  */
-function splitHookOut(cwd: string, config: PermDockConfig): string | undefined {
+function splitHookOut(
+  cwd: string,
+  config: PermDockConfig,
+  staged?: StagedFiles,
+): string | undefined {
   const out = config.rls?.out;
   if (out?.includes("{part}") !== true) {
     return undefined;
@@ -91,10 +97,8 @@ function splitHookOut(cwd: string, config: PermDockConfig): string | undefined {
   if (split !== undefined) {
     return split.includes("hook") ? rel : undefined;
   }
-  const path = resolve(cwd, rel);
-  return existsSync(path) && readFileSync(path, "utf8").includes(HOOK_MARKER)
-    ? rel
-    : undefined;
+  const text = readTextWithStaged(cwd, rel, staged);
+  return text?.includes(HOOK_MARKER) === true ? rel : undefined;
 }
 
 /**
@@ -106,10 +110,11 @@ export function hookOut(
   config: PermDockConfig,
   schema?: string,
   flag?: SupabaseSchemas,
+  staged?: StagedFiles,
 ): string {
   const split =
     config.supabase?.hook?.out === undefined
-      ? splitHookOut(cwd, config)
+      ? splitHookOut(cwd, config, staged)
       : undefined;
   if (split !== undefined) {
     return split;
@@ -311,6 +316,8 @@ export async function runSupabase(input: {
    * `--dry-run`.
    */
   readonly emit?: boolean;
+  /** In-memory files staged by upstream tasks in the current generate run. */
+  readonly staged?: StagedFiles;
   readonly io: CliIo;
 }): Promise<SupabaseOutcome> {
   const [area, action] = input.rest;
@@ -348,6 +355,7 @@ export async function runSupabase(input: {
               policy,
             ),
             reasons,
+            input.staged,
           ),
         ),
       );
@@ -382,12 +390,19 @@ export async function runSupabase(input: {
             config,
             {
               ...overrides,
-              out: hookOut(input.cwd, input.config, input.schema, flag),
+              out: hookOut(
+                input.cwd,
+                input.config,
+                input.schema,
+                flag,
+                input.staged,
+              ),
               schemas: schemas.mode,
             },
             policy,
           ),
           reasons,
+          input.staged,
         ),
       ),
     );
@@ -484,7 +499,7 @@ export async function runSupabase(input: {
     const extra = [...receiveFile, ...grantsFile];
     const missing =
       input.db === undefined
-        ? missingHelpersInFiles(input.cwd, input.config, placed)
+        ? missingHelpersInFiles(input.cwd, input.config, placed, input.staged)
         : await missingHelpersInDb(input.db, placed);
     return {
       code: 0,

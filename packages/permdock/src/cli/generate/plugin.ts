@@ -3,6 +3,15 @@ import type { PermDockConfig } from "../types.ts";
 import type { ProjectContext } from "./context.ts";
 import type { PolicyModel } from "./model.ts";
 
+/** Current generate plugin contract version. */
+export const PLUGIN_API_VERSION = 1 as const;
+
+/**
+ * Read-only view of files staged in memory by earlier tasks of the same run.
+ * Keys are normalized POSIX paths relative to `cwd`.
+ */
+export type StagedFiles = ReadonlyMap<string, string>;
+
 /**
  * The loaded project. Built-in plugins use it to call the current generators. A
  * third-party plugin ignores it; `emit` stays a function of `task` and `model`
@@ -14,6 +23,8 @@ export type EmitSource = {
   readonly policy: Policy;
   /** `--db-url-stdin`. Index suggestions and hook helper checks read it. */
   readonly db?: string;
+  /** Files staged in memory by upstream tasks in this run. */
+  readonly staged?: StagedFiles;
 };
 
 /** One unit of emit. `out` is the file the task owns, relative to the project. */
@@ -22,10 +33,14 @@ export type PluginTask = {
   readonly out: string;
   /**
    * The task reads files other tasks of the run write, such as a manifest
-   * inspected from the generated policies: a writing run emits it after it
-   * writes the others.
+   * inspected from the generated policies: it runs after the earlier phase and
+   * receives their staged files in `source.staged`.
    */
   readonly after?: boolean;
+  /** Additional project-relative input files or globs for this task's cache key. */
+  readonly inputs?: readonly string[];
+  /** True when this task reads unsnapshotted live database state. */
+  readonly readsDatabase?: boolean;
 };
 
 export type EmittedFile = { readonly path: string; readonly contents: string };
@@ -64,6 +79,8 @@ export function noted(
 export type PluginInputs = {
   readonly files: readonly string[];
   readonly options: unknown;
+  /** True when the plugin reads unsnapshotted live database state. */
+  readonly readsDatabase?: boolean;
 };
 
 /** One doctor finding a plugin reports from the model. */
@@ -105,6 +122,7 @@ export type PluginCommandResult = {
  * `commands` names commands the plugin adds.
  */
 export type PermDockPlugin = {
+  readonly apiVersion: typeof PLUGIN_API_VERSION;
   readonly name: string;
   readonly version: string;
   readonly after: readonly string[];
@@ -139,6 +157,7 @@ export type PermDockPlugin = {
 };
 
 export type PluginInit = {
+  readonly apiVersion?: typeof PLUGIN_API_VERSION;
   readonly name: string;
   readonly version: string;
   readonly after?: readonly string[];
@@ -169,7 +188,14 @@ function emptyInputs(): PluginInputs {
 
 /** Freezes a plugin. The factory records options; `emit` loads the work. */
 export function definePlugin(init: PluginInit): PermDockPlugin {
+  const apiVersion = init.apiVersion ?? PLUGIN_API_VERSION;
+  if (apiVersion !== PLUGIN_API_VERSION) {
+    throw new Error(
+      `PermDock: plugin '${init.name}' targets apiVersion ${String(apiVersion)}; this CLI supports apiVersion ${String(PLUGIN_API_VERSION)}`,
+    );
+  }
   return Object.freeze({
+    apiVersion,
     name: init.name,
     version: init.version,
     after: Object.freeze([...(init.after ?? [])]),
@@ -188,15 +214,35 @@ export function definePlugin(init: PluginInit): PermDockPlugin {
   });
 }
 
+/** Returns an error message when `value` carries an unsupported `apiVersion`. */
+export function pluginApiVersionError(value: unknown): string | undefined {
+  if (value === null || typeof value !== "object") {
+    return undefined;
+  }
+  const apiVersion: unknown = Reflect.get(value, "apiVersion");
+  if (apiVersion === undefined || apiVersion === PLUGIN_API_VERSION) {
+    return undefined;
+  }
+  const name: unknown = Reflect.get(value, "name");
+  const label = typeof name === "string" && name !== "" ? `'${name}' ` : "";
+  const versionLabel =
+    typeof apiVersion === "number" || typeof apiVersion === "string"
+      ? String(apiVersion)
+      : JSON.stringify(apiVersion);
+  return `plugin ${label}targets apiVersion ${versionLabel}; this CLI supports apiVersion ${String(PLUGIN_API_VERSION)}`;
+}
+
 export function isPermDockPlugin(value: unknown): value is PermDockPlugin {
   if (value === null || typeof value !== "object") {
     return false;
   }
+  const apiVersion: unknown = Reflect.get(value, "apiVersion");
   const name: unknown = Reflect.get(value, "name");
   const version: unknown = Reflect.get(value, "version");
   const plan: unknown = Reflect.get(value, "plan");
   const emit: unknown = Reflect.get(value, "emit");
   return (
+    apiVersion === PLUGIN_API_VERSION &&
     typeof name === "string" &&
     name !== "" &&
     typeof version === "string" &&
