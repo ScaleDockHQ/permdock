@@ -69,14 +69,27 @@ function quoteKey(key: string): string {
   return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/u.test(key) ? key : JSON.stringify(key);
 }
 
-function columnTsType(col: BridgeColumn): string {
+function columnTsType(
+  col: BridgeColumn,
+  databaseRow: string | undefined,
+): string {
+  if (databaseRow !== undefined && col.json && col.tsType === "unknown") {
+    return `${databaseRow}[${JSON.stringify(col.db)}]`;
+  }
   return col.nullable ? `${col.tsType} | null` : col.tsType;
 }
 
-function renderRowProjection(entry: ResolvedMappedResource): string {
+function renderRowProjection(
+  entry: ResolvedMappedResource,
+  useDatabase: boolean,
+): string {
   const typeName = `${toPascalCase(entry.resource.name)}RowProjection`;
+  const schema = `BridgeDatabase[${JSON.stringify(entry.table.schema)}]`;
+  const row = useDatabase
+    ? `(${schema}["Tables"] & ${schema}["Views"])[${JSON.stringify(entry.table.name)}]["Row"]`
+    : undefined;
   const lines = entry.table.columns.map(
-    (col) => `  readonly ${quoteKey(col.app)}: ${columnTsType(col)};`,
+    (col) => `  readonly ${quoteKey(col.app)}: ${columnTsType(col, row)};`,
   );
   return `export type ${typeName} = {\n${lines.join("\n")}\n};`;
 }
@@ -110,7 +123,7 @@ function renderRpcTypeEntry(rpc: ResolvedRpcBinding): string {
     );
     const argsType =
       argsLines.length === 0
-        ? "Record<never, never>"
+        ? "Readonly<Record<string, never>>"
         : `{\n${argsLines.join("\n")}\n    }`;
     const returnsType = fn.returnsSet
       ? `readonly (${fn.returns})[]`
@@ -180,7 +193,9 @@ export function emitBetterSupabaseBridge(
   }
 
   for (const resource of validation.resources) {
-    sections.push(renderRowProjection(resource));
+    sections.push(
+      renderRowProjection(resource, options.databaseTypesImport !== undefined),
+    );
   }
 
   const mappedRowsBody =

@@ -387,20 +387,20 @@ revoke execute on function "app".permdock_trusted_role_permissions(text, text, u
 
 -- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view "app".permission_keys with (security_invoker = true) as
-  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
+  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, false as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age
   from (values
-    ('post.archive', 'global', 'allow', 'post.archive', false, false, null::text[], null::text[], null::integer),
-    ('post.create', 'global', 'allow', 'post.create', false, false, null::text[], null::text[], null::integer),
-    ('post.delete', 'global', 'allow', 'post.delete', false, false, null::text[], null::text[], null::integer),
-    ('post.list', 'global', 'allow', 'post.list', false, false, null::text[], null::text[], null::integer),
-    ('post.publish', 'global', 'allow', 'post.publish', false, false, null::text[], null::text[], null::integer),
-    ('post.read', 'global', 'allow', 'post.read', false, false, null::text[], null::text[], null::integer),
-    ('post.update', 'global', 'allow', 'post.update#1', false, false, null::text[], null::text[], null::integer),
-    ('post.create', 'tenant', 'allow', 'post.create', false, false, null::text[], null::text[], null::integer),
-    ('post.list', 'tenant', 'allow', 'post.list', false, false, null::text[], null::text[], null::integer),
-    ('post.read', 'tenant', 'allow', 'post.read', false, false, null::text[], null::text[], null::integer),
-    ('post.update', 'tenant', 'allow', 'post.update#2', true, false, null::text[], null::text[], null::integer)
-  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age);
+    ('post.archive', 'global', 'allow', 'post.archive', false),
+    ('post.create', 'global', 'allow', 'post.create', false),
+    ('post.delete', 'global', 'allow', 'post.delete', false),
+    ('post.list', 'global', 'allow', 'post.list', false),
+    ('post.publish', 'global', 'allow', 'post.publish', false),
+    ('post.read', 'global', 'allow', 'post.read', false),
+    ('post.update', 'global', 'allow', 'post.update#1', false),
+    ('post.create', 'tenant', 'allow', 'post.create', false),
+    ('post.list', 'tenant', 'allow', 'post.list', false),
+    ('post.read', 'tenant', 'allow', 'post.read', false),
+    ('post.update', 'tenant', 'allow', 'post.update#2', true)
+  ) v(permission, scope, effect, grant_key, conditioned);
 revoke all on table "app".permission_keys from anon, authenticated, public;
 grant select on table "app".permission_keys to authenticated;
 
@@ -596,10 +596,10 @@ begin
     where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
       or (pdk_w.scope = 'tenant' and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
   )
-  select pdk_k.key
-  from (select distinct pdk_w.key from pdk_w where pdk_w.effect = 'allow') pdk_k
-  where (exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'global' and pdk_h.effect = 'allow') and not exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'global' and pdk_h.effect = 'deny'))
-    or (exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'tenant' and pdk_h.effect = 'allow') and not exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'tenant' and pdk_h.effect = 'deny'))
+  select distinct pdk_h.key
+  from pdk_h
+  group by pdk_h.key, pdk_h.scope
+  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
   order by 1;
 end;
 $$;
@@ -695,10 +695,10 @@ begin
     where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
       or (pdk_w.scope = 'tenant' and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
   )
-  select pdk_k.key
-  from (select distinct pdk_w.key from pdk_w where pdk_w.effect = 'allow') pdk_k
-  where (exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'global' and pdk_h.effect = 'allow') and not exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'global' and pdk_h.effect = 'deny'))
-    or (exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'tenant' and pdk_h.effect = 'allow') and not exists (select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = 'tenant' and pdk_h.effect = 'deny'))
+  select distinct pdk_h.key
+  from pdk_h
+  group by pdk_h.key, pdk_h.scope
+  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
   order by 1;
 end;
 $$;

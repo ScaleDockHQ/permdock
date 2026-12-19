@@ -405,6 +405,7 @@ export function generatePolicies(
           ),
         ),
         rowConditions: new Set(policyRowConditionKeys(policy)),
+        ...(fieldsMode === undefined ? { branches: compiled.branches } : {}),
       },
       compact({ realtime: rls?.realtime, storage: rls?.storage }),
       warnings,

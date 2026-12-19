@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -312,6 +313,89 @@ describe("better-supabase generator bridge", () => {
         },
       }),
     ).toThrow(/custom\/types\.ts/u);
+  });
+
+  it("type-checks enum arrays, typed JSON and zero-argument set-returning helpers", () => {
+    const cwd = makeTempDir();
+    const schema = normalizeSchemaInput(
+      {
+        schemas: [{ name: "public" }],
+        tables: [
+          {
+            schema: "public",
+            name: "invoices",
+            columns: [
+              {
+                name: "payment_states",
+                format: "_state",
+                is_nullable: true,
+                enums: ["paid", "due"],
+              },
+              {
+                name: "history",
+                format: "state[]",
+                is_nullable: false,
+                enums: ["paid", "due"],
+              },
+              { name: "extra_info", format: "jsonb", is_nullable: true },
+            ],
+          },
+        ],
+        functions: [
+          {
+            schema: "public",
+            name: "member_organization_ids",
+            args: [],
+            return_type: "uuid",
+            is_set_returning_function: true,
+          },
+        ],
+      },
+      { casing: "camel" },
+    );
+    const { contents } = emitBetterSupabaseBridge(model, schema, {
+      databaseTypesImport: "./database.types",
+      mapping: { tables: { invoice: "public.invoices" } },
+    });
+    writeFileSync(join(cwd, "bridge.ts"), contents);
+    writeFileSync(
+      join(cwd, "database.types.ts"),
+      `
+export type Database = {
+  public: {
+    Tables: { invoices: { Row: { extra_info: { paid: boolean } | null } } };
+    Views: {};
+  };
+};`,
+    );
+    writeFileSync(
+      join(cwd, "consumer.ts"),
+      `
+import type { MappedResourceRows, BetterSupabaseRpcBindings } from "./bridge";
+type Invoice = MappedResourceRows["invoice"];
+type Members = BetterSupabaseRpcBindings["memberOrganizationIds"];
+const row: Invoice = { paymentStates: ["paid"], history: ["due"], extraInfo: { paid: true } };
+const states: Invoice["paymentStates"] = null;
+const paid: boolean | undefined = row.extraInfo?.paid;
+const args: Members["args"] = {};
+const ids: Members["returns"] = ["org-1"];
+// @ts-expect-error The column contains an array even when it has one value.
+const scalar: Invoice["paymentStates"] = "paid";
+// @ts-expect-error Every element must be a declared enum value.
+const bad: Invoice["history"] = ["unknown"];
+// @ts-expect-error The helper takes no user argument.
+const named: Members["args"] = { p_user: "other" };
+// @ts-expect-error A set of UUIDs is not a scalar.
+const id: Members["returns"] = "org-1";
+`,
+    );
+    const tsc = join(import.meta.dirname, "../../node_modules/.bin/tsc");
+    const checked = spawnSync(
+      tsc,
+      ["--ignoreConfig", "--noEmit", "--strict", "consumer.ts"],
+      { cwd, encoding: "utf8" },
+    );
+    expect(checked).toMatchObject({ status: 0, stdout: "", stderr: "" });
   });
 
   it("runs offline from snapshot and metadata files and live via injectable postgrest-typegen loader", async () => {

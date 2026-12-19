@@ -155,18 +155,32 @@ function keysView(
 ): string {
   const view = qualified(ctx, PERMISSION_HELPERS.keys);
   const rows = keyRows(grants);
+  const assuring = assured.size > 0;
+  const assurance = assuring
+    ? "v.assured, v.acr, v.amr, v.max_age"
+    : "false as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age";
   const body =
     rows.length === 0
       ? "  select null::text as permission, null::text as scope, null::text as effect, null::text as grant_key, null::boolean as conditioned, null::boolean as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age where false"
-      : `  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, v.assured, v.acr, v.amr, v.max_age
+      : `  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, ${assurance}
   from (values
     ${rows
-      .map(
-        ([permission, scope, effect, grant, conditioned]) =>
-          `(${[permission, scope, effect, grant].map(quoteLiteral).join(", ")}, ${String(conditioned)}, ${assuranceColumns(effect === "allow" && conditioned ? assured.get(grant) : undefined)})`,
-      )
+      .map(([permission, scope, effect, grant, conditioned]) => {
+        const columns = [permission, scope, effect, grant].map(quoteLiteral);
+        columns.push(String(conditioned));
+        if (assuring) {
+          columns.push(
+            assuranceColumns(
+              effect === "allow" && conditioned
+                ? assured.get(grant)
+                : undefined,
+            ),
+          );
+        }
+        return `(${columns.join(", ")})`;
+      })
       .join(",\n    ")}
-  ) v(permission, scope, effect, grant_key, conditioned, assured, acr, amr, max_age)`;
+  ) v(permission, scope, effect, grant_key, conditioned${assuring ? ", assured, acr, amr, max_age" : ""})`;
   return `-- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view ${view} with (security_invoker = true) as
 ${body};
@@ -242,10 +256,6 @@ set search_path = ''
 as $$
 ${sql}
 $$;`;
-}
-
-function heldSql(at: string, effect: "allow" | "deny"): string {
-  return `select 1 from pdk_h where pdk_h.key = pdk_k.key and pdk_h.scope = ${quoteLiteral(at)} and pdk_h.effect = '${effect}'`;
 }
 
 function keysFunction(
@@ -427,10 +437,10 @@ ${idsBody.sql}
     where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
       or (pdk_w.scope = ${quoteLiteral(scope)} and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
   )
-  select pdk_k.key
-  from (select distinct pdk_w.key from pdk_w where pdk_w.effect = 'allow') pdk_k
-  where (exists (${heldSql("global", "allow")}) and not exists (${heldSql("global", "deny")}))
-    or (exists (${heldSql(scope, "allow")}) and not exists (${heldSql(scope, "deny")}))
+  select distinct pdk_h.key
+  from pdk_h
+  group by pdk_h.key, pdk_h.scope
+  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
   order by 1`,
       vars: [...new Set([...hasBody.vars, ...idsBody.vars])],
     };
