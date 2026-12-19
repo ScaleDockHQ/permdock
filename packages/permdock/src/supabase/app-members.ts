@@ -1,13 +1,26 @@
 import type { AppCacheOptions } from "../core/app-caches.ts";
 import type { InstanceCache } from "../core/instance-cache.ts";
+import type {
+  CustomRoleSource,
+  CustomRoleSourceFactory,
+  MembershipSource,
+} from "../core/interfaces.ts";
+import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { SubjectCache } from "../core/subject-cache.ts";
+import type { Principal } from "../core/subject.ts";
 import type { VersionCache } from "../core/version-cache.ts";
+import type {
+  PostgrestSourcesOptions,
+  SupabaseRpcCaller,
+} from "./postgrest.ts";
 
 import { appCaches } from "../core/app-caches.ts";
 import { compact } from "../core/compact.ts";
+import { customRoleSource } from "../core/custom-role-source.ts";
 import { instanceCache } from "../core/instance-cache.ts";
 import { memorySubjectCache } from "../core/subject-cache.ts";
 import { memoryVersionCache } from "../core/version-cache.ts";
+import { postgrestSources } from "./postgrest.ts";
 
 export type OwnedCaches = {
   readonly versions: VersionCache;
@@ -40,8 +53,133 @@ export function ownedCaches(options: {
     options.maxStaleMs === undefined ? {} : { maxStaleMs: options.maxStaleMs };
   return {
     versions: options.versions ?? memoryVersionCache(stale),
-    instances: options.instances ?? instanceCache(),
+    instances:
+      options.instances ??
+      instanceCache(
+        options.maxStaleMs === undefined
+          ? undefined
+          : { maxAgeMs: options.maxStaleMs },
+      ),
     subjects: options.subjects ?? memorySubjectCache(stale),
+  };
+}
+
+export type SupabaseClientSourcesOptions = {
+  readonly api?: PostgrestSourcesOptions["api"];
+  readonly onSourceCall?: PostgrestSourcesOptions["onSourceCall"];
+  /**
+   * How custom roles are read from `postgrestSources`. Defaults to `"held"` so
+   * only roles held by the subject are read; pass `"all"` to read every custom
+   * role in the tenant.
+   */
+  readonly customRolesRead?: "all" | "held";
+};
+
+export type SupabaseBuiltSources = {
+  readonly memberships: MembershipSource;
+  readonly customRoles: CustomRoleSourceFactory;
+  readonly subjects: SubjectCache;
+};
+
+/**
+ * Builds the default `ClientSources` factory shared by `permdock/supabase` and
+ * `permdock/better-supabase` definitions.
+ */
+export function supabaseClientSources<
+  TUser,
+  TPrincipal extends Principal,
+  V extends PolicyVocabulary,
+  TClient extends object = SupabaseRpcCaller,
+>(
+  policy: Policy<TUser, TPrincipal, V>,
+  caches: Pick<OwnedCaches, "subjects">,
+  options: SupabaseClientSourcesOptions = {},
+): (client: TClient) => SupabaseBuiltSources {
+  const { api, onSourceCall, customRolesRead = "held" } = options;
+  return (sourceClient: TClient): SupabaseBuiltSources => {
+    // SAFETY: the sources factory runs only for a client that reads subject_for, which postgrestSources checks at call time.
+    const pg = postgrestSources(sourceClient as never, {
+      policy,
+      subjects: caches.subjects,
+      ...(api === undefined ? {} : { api }),
+      ...(onSourceCall === undefined ? {} : { onSourceCall }),
+    });
+    return {
+      memberships: pg.memberships,
+      customRoles: (subject): CustomRoleSource | undefined => {
+        if (subject.principal === null || subject.principal === undefined) {
+          return undefined;
+        }
+        const raw = pg.customRoles(subject.principal);
+        if (customRolesRead === "all") {
+          return raw;
+        }
+        return customRoleSource(
+          {
+            globalRoles: async () => (await raw.globalRoles?.()) ?? [],
+            rolesFor: (tenant) => raw.rolesFor(tenant),
+          },
+          { policy, read: "held" },
+        );
+      },
+      subjects: caches.subjects,
+    };
+  };
+}
+
+/**
+ * Lazy `ClientSources` backed by a `client` loader, so `permdockFor` and
+ * `authorizer` can share stable source objects before the admin client is
+ * created.
+ */
+export function lazySupabaseSources<
+  TUser,
+  TPrincipal extends Principal,
+  V extends PolicyVocabulary,
+  TClient extends object = SupabaseRpcCaller,
+>(
+  policy: Policy<TUser, TPrincipal, V>,
+  caches: Pick<OwnedCaches, "subjects">,
+  load: () => Promise<TClient>,
+  options: SupabaseClientSourcesOptions = {},
+): SupabaseBuiltSources {
+  const build = supabaseClientSources<TUser, TPrincipal, V, TClient>(
+    policy,
+    caches,
+    options,
+  );
+  let pending: Promise<SupabaseBuiltSources> | undefined;
+  const loaded = (): Promise<SupabaseBuiltSources> => {
+    pending ??= load().then(build);
+    return pending;
+  };
+  return {
+    memberships: {
+      name: "postgrest",
+      claimsFirst: true,
+      globalRolesFor: async (principal, context) =>
+        (await (
+          await loaded()
+        ).memberships.globalRolesFor?.(principal, context)) ?? [],
+      list: async (query) =>
+        (await (await loaded()).memberships.list?.(query)) ?? [],
+      membershipsFor: async (principal, query) =>
+        (await loaded()).memberships.membershipsFor(principal, query),
+      version: async (principal, context) =>
+        (await loaded()).memberships.version?.(principal, context),
+    },
+    customRoles: (subject): CustomRoleSource | undefined => {
+      if (subject.principal === null || subject.principal === undefined) {
+        return undefined;
+      }
+      return {
+        globalRoles: async () =>
+          (await (await loaded()).customRoles(subject)?.globalRoles?.()) ?? [],
+        rolesFor: async (tenant) =>
+          (await (await loaded()).customRoles(subject)?.rolesFor(tenant)) ?? [],
+      };
+    },
+    subjects: caches.subjects,
   };
 }
 

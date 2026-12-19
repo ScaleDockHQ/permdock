@@ -542,7 +542,7 @@ export function providerFunctions(
     ? setTemplate(MANAGED_USERS, "{tenant}")
     : undefined;
   const roleInHelper =
-    options.roleIn === true && rootTenant ? helpers.get(ROLE_IN) : undefined;
+    options.roleIn !== false && rootTenant ? helpers.get(ROLE_IN) : undefined;
   if (options.roleIn === true && roleInHelper === undefined) {
     problems.push(
       `roleIn: the manifest's rls.helpers has no ${rls.schema}.${ROLE_IN} at the root tenant scope. Set rls.customRoles in database mode, run \`permdock generate --only rls\`, then \`permdock supabase inspect --out\`.`,

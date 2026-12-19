@@ -66,6 +66,7 @@ export { definePermDock } from "./define-permdock.ts";
 export type {
   BetterSupabaseDefineOptions,
   BetterSupabaseNext,
+  BetterSupabaseNextOptions,
   BetterSupabasePermDock,
   BetterSupabaseQuery,
   BetterSupabaseServerInput,

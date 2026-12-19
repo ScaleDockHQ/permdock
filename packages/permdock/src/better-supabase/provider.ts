@@ -95,8 +95,9 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * Fill better-supabase's `tables` from the manifest's resource tables and the
    * catalog, so `share: "tenant"` cache entries can key on the grant. A table
    * is `tenant` when every select permission it checks is held at the tenant
-   * scope alone with no row condition, else `row`. Needs `catalog`; doctor
-   * BS428 checks each entry against the generated policies.
+   * scope alone with no row condition, else `row`. Default on when `catalog` is
+   * provided; `false` leaves it out. Doctor BS428 checks each entry against the
+   * generated policies.
    */
   readonly tables?: boolean;
   /**
@@ -104,14 +105,15 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * `tenant` under those keys. Sound only with `authorizationHooks({ widened:
    * widenedKeys(manifest) })`, whose `shareKey` keeps a caller who holds none
    * of the keys per user; without it two such callers would share rows that
-   * differ.
+   * differ. Off by default.
    */
   readonly widened?: boolean;
   /**
    * Fill better-supabase's `sharedFunctions` from the manifest's
    * `rls.sharedFunctions`, which `permdock supabase inspect` writes: the
-   * functions that pass BS430 and read only `tenant` tables. Needs `tables:
-   * true`; each entry's tables are `tenant` entries of `tables`, and doctor
+   * functions that pass BS430 and read only `tenant` tables. Default on when
+   * `tables` is active and the manifest lists shared functions; `false` leaves
+   * it out. Each entry's tables are `tenant` entries of `tables`, and doctor
    * BS430 checks the functions.
    */
   readonly sharedFunctions?: boolean;
@@ -120,13 +122,15 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * (`permdock_<root>_has(p_grant, p_tenant)` and
    * `permitted_<root>_permission_keys(p_id, p_keys)`) in better-supabase's
    * `permissionFilters`, with the position of their tenant argument, so a
-   * shared function may pass its own tenant parameter to them. Off by default.
+   * shared function may pass its own tenant parameter to them. Default on when
+   * the manifest lists `rls.tenantPureHelpers`; `false` leaves them out.
    */
   readonly tenantFilters?: boolean;
   /**
    * Fill better-supabase's `roleIn` with `permdock_role_in`, which the manifest
    * lists with `rls.customRoles` in `database` mode, so the `membership_roles`
-   * trigger refuses another tenant's custom role. Off by default.
+   * trigger refuses another tenant's custom role. Default on when the manifest
+   * lists `permdock_role_in` at the root tenant scope; `false` leaves it out.
    */
   readonly roleIn?: boolean;
   /**
@@ -168,9 +172,10 @@ export type AuthorizationProviderOptions<P = undefined> = {
    * `doctor.timeoutMs` for the `permdock doctor --format findings` run
    * better-supabase's doctor makes (BS705); better-supabase stops it after
    * 60,000 ms by default. `doctor.cwd` is the folder of `permdock.config.ts`,
-   * relative to the better-supabase project, passed as `--cwd`; it defaults to
-   * the manifest's `project.dir`, which `permdock supabase inspect` writes when
-   * the config sits in another folder, such as `packages/identity`.
+   * relative to the better-supabase project, passed as `doctor.cwd`; it
+   * defaults to the manifest's `project.dir`, which `permdock supabase inspect`
+   * writes when the config sits in another folder, such as
+   * `packages/identity`.
    */
   readonly doctor?: { readonly timeoutMs?: number; readonly cwd?: string };
   /**
@@ -222,17 +227,15 @@ function projectFolder(cwd: string): boolean {
   );
 }
 
-function doctorCommand(cwd: string | undefined): readonly string[] {
-  return cwd === undefined || cwd === "."
-    ? DOCTOR_COMMAND
-    : [...DOCTOR_COMMAND, "--cwd", cwd];
-}
+type ProviderDoctor = NonNullable<AuthorizationProvider["doctor"]> & {
+  readonly cwd?: string;
+};
 
 function doctorOf(
   options: AuthorizationProviderOptions["doctor"],
   project: string | undefined,
   problems: string[],
-): NonNullable<AuthorizationProvider["doctor"]> {
+): ProviderDoctor {
   let cwd = options?.cwd ?? project;
   if (cwd !== undefined && !projectFolder(cwd)) {
     problems.push(
@@ -240,16 +243,28 @@ function doctorOf(
     );
     cwd = undefined;
   }
-  const command = doctorCommand(cwd);
+  const resolvedCwd = cwd === undefined || cwd === "." ? undefined : cwd;
   const timeoutMs = options?.timeoutMs;
-  if (timeoutMs === undefined) return { command };
+  if (timeoutMs === undefined) {
+    return {
+      command: DOCTOR_COMMAND,
+      ...(resolvedCwd === undefined ? {} : { cwd: resolvedCwd }),
+    };
+  }
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0) {
     problems.push(
       `doctor.timeoutMs is ${String(timeoutMs)}; pass a positive whole number of milliseconds.`,
     );
-    return { command };
+    return {
+      command: DOCTOR_COMMAND,
+      ...(resolvedCwd === undefined ? {} : { cwd: resolvedCwd }),
+    };
   }
-  return { command, timeoutMs };
+  return {
+    command: DOCTOR_COMMAND,
+    ...(resolvedCwd === undefined ? {} : { cwd: resolvedCwd }),
+    timeoutMs,
+  };
 }
 
 function tenantScopeOf(
@@ -495,23 +510,28 @@ export function authorizationProvider<P = undefined>(
     );
   }
   const tenantScope = tenantScopeOf(manifest, options.scope);
+  const tablesEnabled = options.tables !== false && catalog !== undefined;
+  const rawTables = tablesEnabled
+    ? tablesOf(manifest, catalog, tenantScope, options.widened === true)
+    : undefined;
   const tables =
-    options.tables === true && catalog !== undefined
-      ? tablesOf(manifest, catalog, tenantScope, options.widened === true)
+    rawTables !== undefined &&
+    (options.tables === true || Object.keys(rawTables).length > 0)
+      ? rawTables
       : undefined;
-  if (options.sharedFunctions === true && options.tables !== true) {
+  if (options.sharedFunctions === true && !tablesEnabled) {
     problems.push(
       "sharedFunctions: true needs tables: true, because each listed table must be a `tenant` entry of `tables`.",
     );
   }
   const permissionFilters = permissionFiltersOf(
     rls,
-    options.tenantFilters === true,
+    options.tenantFilters !== false,
   );
   const tenantIdSets = tenantIdSetsOf(rls);
   const sharedFunctions =
-    options.sharedFunctions === true &&
-    options.tables === true &&
+    options.sharedFunctions !== false &&
+    tablesEnabled &&
     rls.sharedFunctions.length > 0
       ? Object.fromEntries(
           rls.sharedFunctions.map((entry) => [
@@ -581,18 +601,22 @@ export function authorizationProvider<P = undefined>(
           parent: scope.within,
         };
   });
+  const effectivePersonas =
+    options.personas === undefined && catalog !== undefined
+      ? "roles"
+      : options.personas;
   const fixtureRoles =
-    options.personas === "roles" && catalog !== undefined
+    effectivePersonas === "roles" && catalog !== undefined
       ? fixtureRolesOf(manifest, catalog, tenantScope, problems)
       : undefined;
   const personas =
-    options.personas === "roles"
+    effectivePersonas === "roles"
       ? fixtureRoles === undefined
         ? undefined
         : "roles"
-      : options.personas?.length === 0
+      : effectivePersonas?.length === 0
         ? undefined
-        : options.personas;
+        : effectivePersonas;
   // SAFETY: a catalog built from `permissions` uses that tree's keys; without the tree the keys stay strings.
   return freezeDeep({
     apiVersion: 1,
