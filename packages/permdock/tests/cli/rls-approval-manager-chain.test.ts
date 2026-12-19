@@ -245,7 +245,7 @@ describe("PD163", () => {
     expect(check(config)).toMatchObject([
       {
         code: "PD163",
-        severity: "info",
+        severity: "error",
         target: "rls.approvals.deciders.old.chain",
       },
     ]);

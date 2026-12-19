@@ -63,6 +63,7 @@ export type {
   NativeRefreshPowerSync,
   NativeRefreshSession,
   NativeRefreshSupabase,
+  NativeRefreshVersionSource,
 } from "./native-refresh.ts";
 export { PermDockProvider } from "./provider.tsx";
 export { memorySnapshotStorage } from "./storage.ts";

@@ -121,22 +121,8 @@ export type RlsApprovalDecider = {
   /** Only rows whose column equals the value, or one of the values. */
   readonly match?: Readonly<Record<string, string | readonly string[]>>;
   /**
-   * Walk the requester's own row up a self-referencing manager column instead
-   * of the user edges of `rls.approvals.managers`, so a requester or a manager
-   * in the middle of the chain without a user account does not end the walk.
-   * Each row up the chain resolves to its user at the end; a row without one
-   * decides nothing but passes the walk on. `requester` must be the object form
-   * pointing at `table`.
-   *
-   * Deprecated: set `rls.approvals.managers.chain` instead, so every decider
-   * and row helper shares one walk. This keeps working; `permdock doctor`
-   * reports it as PD163. It is not tagged `@deprecated` because the generator
-   * itself still reads it.
-   */
-  readonly chain?: RlsApprovalDeciderChain;
-  /**
    * How many steps up the chain the walk goes. Default 8, or the `depth` of
-   * `rls.approvals.managers.chain`; at most 32. Needs `chain` here or
+   * `rls.approvals.managers.chain`; at most 32. Needs
    * `rls.approvals.managers.chain`.
    */
   readonly depth?: number;

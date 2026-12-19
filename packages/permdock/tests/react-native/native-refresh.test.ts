@@ -454,4 +454,144 @@ describe(nativeRefresh, () => {
     await settle();
     expect(log).toStrictEqual(["refresh"]);
   });
+
+  it("defers session refresh and channel ownership when composed with an external owner and versionSource", async () => {
+    const { client, channels, log } = fakeSupabase({ version: 1, user: "u1" });
+    const appState = fakeAppState();
+    let emitVersion: ((v: number) => void) | undefined;
+    let unsubscribed = false;
+    let liveVersion = 1;
+    const versionSource = {
+      current: async () => liveVersion,
+      subscribe: (listener: (v: number) => void) => {
+        emitVersion = listener;
+        return () => {
+          unsubscribed = true;
+        };
+      },
+    };
+    const off = nativeRefresh({
+      supabase: client,
+      appState,
+      sessionOwner: "external",
+      versionSource,
+    })(() => {
+      log.push("refresh");
+    });
+    await settle();
+    // No duplicate Realtime channel was opened.
+    expect(channels).toStrictEqual([]);
+    // Emitting from versionSource updates the permission view without calling refreshSession.
+    emitVersion?.(2);
+    await settle();
+    expect(log).toStrictEqual(["refresh"]);
+    // Foreground catch-up compares token version (1) with versionSource.current() (3).
+    liveVersion = 3;
+    appState.emit("background");
+    expect(unsubscribed).toBe(true);
+    unsubscribed = false;
+    appState.emit("active");
+    await settle();
+    expect(log).toStrictEqual(["refresh", "refresh"]);
+    off();
+    expect(unsubscribed).toBe(true);
+  });
+
+  it("cancels in-flight work, leaves channels, and calls onSignOut when signed out", async () => {
+    const state: { version: number; user: string | null } = {
+      version: 1,
+      user: "u1",
+    };
+    const { client, channels, log } = fakeSupabase(state);
+    let resolveRefresh: (() => void) | undefined;
+    let authCallback:
+      | ((
+          event: string,
+          session: { access_token: string; user: { id: string } } | null,
+        ) => void)
+      | undefined;
+    const authClient: NativeRefreshSupabase<Channel> = {
+      ...client,
+      auth: {
+        ...client.auth,
+        refreshSession: () =>
+          new Promise<void>((resolve) => {
+            log.push("refreshSession");
+            resolveRefresh = resolve;
+          }),
+        onAuthStateChange: (cb) => {
+          authCallback = cb;
+          return { data: { subscription: { unsubscribe: () => undefined } } };
+        },
+      },
+    };
+    const off = nativeRefresh({
+      supabase: authClient,
+      appState: fakeAppState(),
+      onSignOut: () => {
+        log.push("onSignOut");
+      },
+    })(() => {
+      log.push("refresh");
+    });
+    await settle();
+    // Start a refresh pass, then sign out before it finishes.
+    channels[0]?.send();
+    await settle();
+    expect(log).toStrictEqual(["refreshSession"]);
+    state.user = null;
+    authCallback?.("SIGNED_OUT", null);
+    expect(channels[0]?.removed).toBe(true);
+    // Completing the stale refresh must not update the permission view.
+    resolveRefresh?.();
+    await settle();
+    expect(log).toStrictEqual(["refreshSession", "onSignOut"]);
+    off();
+  });
+
+  it("clears and re-subscribes on account switch", async () => {
+    const state: { version: number; user: string | null } = {
+      version: 1,
+      user: "u1",
+    };
+    const { client, channels, log } = fakeSupabase(state);
+    let authCallback:
+      | ((
+          event: string,
+          session: { access_token: string; user: { id: string } } | null,
+        ) => void)
+      | undefined;
+    const authClient: NativeRefreshSupabase<Channel> = {
+      ...client,
+      auth: {
+        ...client.auth,
+        onAuthStateChange: (cb) => {
+          authCallback = cb;
+          return { data: { subscription: { unsubscribe: () => undefined } } };
+        },
+      },
+    };
+    const off = nativeRefresh({
+      supabase: authClient,
+      appState: fakeAppState(),
+      sessionOwner: "external",
+      onSignOut: () => {
+        log.push("onSignOut");
+      },
+    })(() => {
+      log.push("refresh");
+    });
+    await settle();
+    expect(channels[0]?.topic).toBe("authz:u1");
+    state.user = "u2";
+    authCallback?.("SIGNED_IN", {
+      access_token: token({ authz_ver: 1 }),
+      user: { id: "u2" },
+    });
+    await settle();
+    expect(channels[0]?.removed).toBe(true);
+    expect(channels[1]?.topic).toBe("authz:u2");
+    expect(log).toStrictEqual(["onSignOut", "refresh"]);
+    off();
+  });
 });

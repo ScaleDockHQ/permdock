@@ -1063,7 +1063,7 @@ describe(authorizationProvider, () => {
     );
   });
 
-  it("fills roleIn from permdock_role_in only with roleIn: true", () => {
+  it("fills roleIn from permdock_role_in by default and skips it on roleIn: false", () => {
     const manifest = withRls({
       helpers: [
         ...supabaseHookManifestFixture.rls.helpers,
@@ -1077,7 +1077,11 @@ describe(authorizationProvider, () => {
     });
     expect(
       Object.keys(
-        authorizationProvider({ manifest, catalog: emptyCatalog }).functions,
+        authorizationProvider({
+          manifest,
+          catalog: emptyCatalog,
+          roleIn: false,
+        }).functions,
       ),
     ).not.toContain("roleIn");
     expect(
@@ -1089,11 +1093,7 @@ describe(authorizationProvider, () => {
     ).toContainEqual(
       expect.stringContaining("roleIn: the manifest's rls.helpers has no"),
     );
-    const provider = authorizationProvider({
-      manifest,
-      catalog: emptyCatalog,
-      roleIn: true,
-    });
+    const provider = authorizationProvider({ manifest, catalog: emptyCatalog });
     expect(provider.functions).toMatchObject({
       roleIn: "permdock.permdock_role_in({role}, {tenant})",
     });
@@ -2272,12 +2272,25 @@ describe(authorizationProvider, () => {
 });
 
 describe("authorizationProvider tables", () => {
-  it("sets no tables unless asked", () => {
+  it("derives tables by default when catalog is provided and skips on tables: false", () => {
     const provider = authorizationProvider({
       manifest: exampleManifest,
       catalog: exampleCatalog,
     });
-    expect(provider.tables).toBeUndefined();
+    expect(provider.tables?.["public.staff"]).toStrictEqual({
+      share: "row",
+      permissions: [],
+    });
+    expect(provider.personas).toBe("roles");
+
+    const disabled = authorizationProvider({
+      manifest: exampleManifest,
+      catalog: exampleCatalog,
+      tables: false,
+      personas: [],
+    });
+    expect(disabled.tables).toBeUndefined();
+    expect(disabled.personas).toBeUndefined();
   });
 
   it("shares a table per tenant only when every select key is held at the tenant scope", () => {
@@ -2285,7 +2298,6 @@ describe("authorizationProvider tables", () => {
     const provider = authorizationProvider({
       manifest: { ...manifest, rls: { ...manifest.rls, tableReads: [] } },
       catalog: exampleCatalog,
-      tables: true,
     });
     expect(provider.tables).toStrictEqual({
       quotes: { share: "row", permissions: ["quotes.list", "quotes.read"] },
@@ -2297,7 +2309,6 @@ describe("authorizationProvider tables", () => {
     const provider = authorizationProvider({
       manifest: exampleManifest,
       catalog: exampleCatalog,
-      tables: true,
     });
     expect(provider.tables?.["public.staff"]).toStrictEqual({
       share: "row",
@@ -2313,6 +2324,31 @@ describe("authorizationProvider tables", () => {
     });
     expect(provider.tables).toBeUndefined();
     expect(provider.problems?.join(" ")).toContain("tables: true");
+  });
+
+  it("derives tenantFilters by default from rls.tenantPureHelpers and skips on tenantFilters: false", () => {
+    const manifest = withRls({
+      tenantPureHelpers: [
+        {
+          name: "permdock.permdock_tenant_has",
+          keyArgument: "p_grant",
+          keyPosition: 0,
+          tenantArgument: "p_tenant",
+        },
+      ],
+    });
+    const enabled = authorizationProvider({ manifest, catalog: emptyCatalog });
+    expect(
+      enabled.permissionFilters?.["permdock.permdock_tenant_has"],
+    ).toStrictEqual({ keyArgument: 0, tenantArgument: 1 });
+    const disabled = authorizationProvider({
+      manifest,
+      catalog: emptyCatalog,
+      tenantFilters: false,
+    });
+    expect(
+      disabled.permissionFilters?.["permdock.permdock_tenant_has"],
+    ).toBeUndefined();
   });
 });
 
@@ -2342,21 +2378,10 @@ describe("authorizationProvider sharedFunctions", () => {
     };
   };
 
-  it("sets none unless asked", () => {
+  it("copies rls.sharedFunctions by default and skips on sharedFunctions: false", () => {
     const provider = authorizationProvider({
       manifest: withFunctions(),
       catalog: exampleCatalog,
-      tables: true,
-    });
-    expect(provider.sharedFunctions).toBeUndefined();
-  });
-
-  it("copies rls.sharedFunctions behind the option", () => {
-    const provider = authorizationProvider({
-      manifest: withFunctions(),
-      catalog: exampleCatalog,
-      tables: true,
-      sharedFunctions: true,
     });
     expect(provider.sharedFunctions).toStrictEqual({
       "public.page_payload": {
@@ -2364,12 +2389,19 @@ describe("authorizationProvider sharedFunctions", () => {
         permissions: ["orders.read"],
       },
     });
+    const disabled = authorizationProvider({
+      manifest: withFunctions(),
+      catalog: exampleCatalog,
+      sharedFunctions: false,
+    });
+    expect(disabled.sharedFunctions).toBeUndefined();
   });
 
-  it("names the missing tables option", () => {
+  it("names the missing tables option when tables is disabled", () => {
     const provider = authorizationProvider({
       manifest: withFunctions(),
       catalog: exampleCatalog,
+      tables: false,
       sharedFunctions: true,
     });
     expect(provider.sharedFunctions).toBeUndefined();

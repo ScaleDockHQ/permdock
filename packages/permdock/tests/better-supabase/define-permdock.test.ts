@@ -201,8 +201,25 @@ describe(definePermDock, () => {
     expect(states.read?.allowed).toBe(true);
     const gate = app.authorizer();
     expect(gate).toMatchObject({ apiVersion: 1 });
-    const next = app.next();
-    expect(next.authorization).toBe(next.authorizer);
+    const next = app.next({
+      hooks: {
+        delegation: true,
+        approvers: {
+          "ai-tool": { kind: "permission", permission: "post.read" },
+        },
+      },
+    });
+    expect(next.authorization).not.toBe(next.authorizer);
+    expect(next.authorization).toMatchObject({
+      apiVersion: 1,
+      name: "PermDock",
+    });
+    expect(next.authorization.sessionTags?.("u1")).toStrictEqual([
+      "permdock:u1",
+    ]);
+    expect(next.authorization.delegation).toBeDefined();
+    expect(next.authorization.approverOf).toBeDefined();
+    expect(next.authorizer).toMatchObject({ apiVersion: 1 });
     expect(next.versions).toBe(app.next().versions);
   });
 

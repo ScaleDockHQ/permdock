@@ -93,7 +93,26 @@ describe("rls realtime storage", () => {
   to authenticated
   with check (extension in ('broadcast', 'presence')`);
       expect(sql).toContain(`${IDS}('asset.update') x));`);
+      expect(sql).not.toContain("_persist_insert");
       expect(sql).not.toMatch(/alter table "realtime"|grant .* on "realtime"/u);
+    });
+
+    it("emits a distinct opt-in broadcast persistence policy when topic.persist is set", async () => {
+      const { code, sql } = await generate({
+        realtime: {
+          topics: {
+            "org:{organization}:assets": {
+              read: { key: "asset.read" },
+              persist: { key: "asset.update" },
+            },
+          },
+        },
+      });
+      expect(code).toBe(0);
+      expect(sql).toContain(
+        `create policy "permdock_realtime_org_organization_assets_persist_insert"`,
+      );
+      expect(sql).toContain(`with check (extension = 'broadcast'`);
     });
 
     it("writes storage.objects policies per bucket, keyed by the scope folder", async () => {

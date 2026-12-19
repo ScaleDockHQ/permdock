@@ -1,19 +1,22 @@
+import type { AuthorizationHooks } from "better-supabase/contract";
+
 import type {
   PermDockQuery,
   PermDockDefinition,
 } from "../app/define-permdock.ts";
-import type { AppOptions, ClientSources } from "../core/app.ts";
+import type { AppOptions } from "../core/app.ts";
 import type { PermissionCheck, PermissionState } from "../core/checks.ts";
-import type { CustomRoleSource } from "../core/interfaces.ts";
 import type { PermDock, SnapshotOptions } from "../core/permdock.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Snapshot } from "../core/snapshot-types.ts";
 import type { Principal, Subject } from "../core/subject.ts";
 import type { VersionCache } from "../core/version-cache.ts";
+import type { Warmable } from "../core/warm.ts";
 import type { SupabaseClaimsClient } from "../supabase/client-subject.ts";
 import type { PostgrestSourcesOptions } from "../supabase/postgrest.ts";
 import type { SupabaseSubjectOptions } from "../supabase/types.ts";
 import type { AuthorizerOptions } from "./authorizer.ts";
+import type { AuthorizationHooksOptions } from "./hooks.ts";
 import type {
   PermDockFor,
   PermDockForInput,
@@ -23,20 +26,32 @@ import type { BetterSupabaseSubjectOptions } from "./subject.ts";
 
 import { definePermDock as defineApp } from "../app/define-permdock.ts";
 import { compact, isRecord } from "../core/compact.ts";
-import { customRoleSource } from "../core/custom-role-source.ts";
 import { getPermDock } from "../core/permdock.ts";
-import { ownedCaches, withMembers } from "../supabase/app-members.ts";
+import {
+  lazySupabaseSources,
+  ownedCaches,
+  supabaseClientSources,
+  withMembers,
+} from "../supabase/app-members.ts";
 import { subjectFromSupabaseClient } from "../supabase/client-subject.ts";
 import { SUPABASE_OPTIONS } from "../supabase/definition-options.ts";
-import { postgrestSources } from "../supabase/postgrest.ts";
 import { subjectFromSupabase } from "../supabase/subject.ts";
 import { authorizer } from "./authorizer.ts";
+import { authorizationHooks } from "./hooks.ts";
 import { getPermissions, permdockFor } from "./permdock-for.ts";
 
 type AuthorizerExtra<V extends PolicyVocabulary> = Omit<
   AuthorizerOptions<V>,
   "policy" | "permdockFor"
 >;
+
+export type BetterSupabaseNextOptions<V extends PolicyVocabulary> =
+  AuthorizerExtra<V> & {
+    readonly hooks?: Omit<
+      AuthorizationHooksOptions<V>,
+      "policy" | "permdockFor"
+    >;
+  };
 
 /** The query `fromClaims` takes: a request, plus a known authorization version. */
 export type BetterSupabaseQuery = PermDockQuery & { readonly version?: number };
@@ -60,11 +75,12 @@ export type BetterSupabaseSnapshotQuery = Pick<
 };
 
 /**
- * What `next()` returns: `authorization`, `authorizer` and `versions` for
- * better-supabase's `createNext`, plus `getSnapshot` for the provider.
+ * What `next()` returns: `authorization` hooks, `authorizer` decision gate and
+ * `versions` for better-supabase's `createNext`, plus `getSnapshot` for the
+ * provider.
  */
 export type BetterSupabaseNext<V extends PolicyVocabulary> = {
-  readonly authorization: ReturnType<typeof authorizer<V>>;
+  readonly authorization: AuthorizationHooks & Warmable;
   readonly authorizer: ReturnType<typeof authorizer<V>>;
   readonly versions: VersionCache;
   /**
@@ -142,7 +158,9 @@ export type BetterSupabasePermDock<
     extra?: AuthorizerExtra<V>,
   ) => ReturnType<typeof authorizer<V>>;
   readonly permdockFor: PermDockFor<V>;
-  readonly next: (extra?: AuthorizerExtra<V>) => BetterSupabaseNext<V>;
+  readonly next: (
+    extra?: BetterSupabaseNextOptions<V>,
+  ) => BetterSupabaseNext<V>;
   readonly getPermissions: <K extends string>(
     input: PermDockForInput,
     checks: Readonly<Record<K, PermissionCheck>>,
@@ -212,44 +230,38 @@ export function definePermDock<
           ...effectiveSubjectOptions,
           ...(apiKeys === undefined ? {} : { apiKeys }),
         };
+  let pending: Promise<TClient> | undefined;
+  const loaded = (): Promise<TClient> => {
+    if (load === undefined) {
+      throw new TypeError(
+        "PermDock: client() needs the client option of definePermDock",
+      );
+    }
+    pending ??= Promise.resolve(load());
+    return pending;
+  };
+  const sourceOptions = {
+    ...(api === undefined ? {} : { api }),
+    ...(customRolesRead === undefined ? {} : { customRolesRead }),
+    ...(onSourceCall === undefined ? {} : { onSourceCall }),
+  };
+  const lazy =
+    load !== undefined &&
+    given === undefined &&
+    appOptions.memberships === undefined &&
+    appOptions.customRoles === undefined
+      ? lazySupabaseSources(policy, caches, loaded, sourceOptions)
+      : undefined;
   const app = defineApp(policy, {
     ...appOptions,
+    ...(lazy === undefined
+      ? {}
+      : { memberships: lazy.memberships, customRoles: lazy.customRoles }),
     versions: caches.versions,
     instances: caches.instances,
     subjects: caches.subjects,
-    sources:
-      given ??
-      ((sourceClient: TClient): ClientSources => {
-        // SAFETY: the sources factory runs only for a client that reads subject_for, which postgrestSources checks at call time.
-        const pg = postgrestSources(sourceClient as never, {
-          policy,
-          subjects: caches.subjects,
-          ...(api === undefined ? {} : { api }),
-          ...(onSourceCall === undefined ? {} : { onSourceCall }),
-        });
-        return {
-          memberships: pg.memberships,
-          customRoles: (subject): CustomRoleSource | undefined => {
-            if (subject.principal === null || subject.principal === undefined) {
-              return undefined;
-            }
-            const raw = pg.customRoles(subject.principal);
-            if (customRolesRead !== "held") {
-              return raw;
-            }
-            return customRoleSource(
-              {
-                globalRoles: async () => (await raw.globalRoles?.()) ?? [],
-                rolesFor: (tenant) => raw.rolesFor(tenant),
-              },
-              { policy, read: "held" },
-            );
-          },
-          subjects: caches.subjects,
-        };
-      }),
+    sources: given ?? supabaseClientSources(policy, caches, sourceOptions),
   });
-  let pending: Promise<TClient> | undefined;
   const dock: PermDockFor<V> = permdockFor({
     policy: app,
     versions: caches.versions,
@@ -262,15 +274,7 @@ export function definePermDock<
   const made = (extra?: AuthorizerExtra<V>): ReturnType<typeof authorizer<V>> =>
     authorizer({ policy: app, permdockFor: dock, ...extra });
   const members = {
-    client: (): Promise<TClient> => {
-      if (load === undefined) {
-        throw new TypeError(
-          "PermDock: client() needs the client option of definePermDock",
-        );
-      }
-      pending ??= Promise.resolve(load());
-      return pending;
-    },
+    client: loaded,
     fromClaims: (
       claims: Readonly<Record<string, unknown>> | null,
       query?: BetterSupabaseQuery,
@@ -297,10 +301,17 @@ export function definePermDock<
     },
     authorizer: made,
     permdockFor: dock,
-    next: (extra?: AuthorizerExtra<V>): BetterSupabaseNext<V> => {
-      const gate = made(extra);
+    next: (extra?: BetterSupabaseNextOptions<V>): BetterSupabaseNext<V> => {
+      const { hooks: hooksExtra, ...authorizerExtra } = extra ?? {};
+      const gate = made(authorizerExtra);
+      // SAFETY: hooksExtra comes from BetterSupabaseNextOptions<V> which omits policy and permdockFor.
+      const hooks = authorizationHooks({
+        policy: app,
+        permdockFor: dock,
+        ...hooksExtra,
+      } as AuthorizationHooksOptions<V>);
       return {
-        authorization: gate,
+        authorization: hooks,
         authorizer: gate,
         versions: caches.versions,
         getSnapshot: async (source, query): Promise<Snapshot> => {

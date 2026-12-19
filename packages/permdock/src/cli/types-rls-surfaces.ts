@@ -11,6 +11,12 @@ export type RlsRealtimeTopic = {
   readonly read: RlsPermissionRef;
   /** Send broadcast messages and track presence: `insert`. Absent: nobody may. */
   readonly write?: RlsPermissionRef;
+  /**
+   * Opt-in persisted broadcast replay (`insert` on `realtime.messages` for
+   * `extension = 'broadcast'`, distinct from live broadcast writes). Absent: no
+   * persistence policy is emitted.
+   */
+  readonly persist?: RlsPermissionRef;
 };
 
 export type RlsRealtime = {

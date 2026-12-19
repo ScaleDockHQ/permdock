@@ -13,10 +13,9 @@ const requester = {
 };
 
 /**
- * Manager deciders that walk a self-referencing staff table, where a requester
- * or a manager in the middle of the chain may have no user account.
- * `absence_edges` is the same request table over the user edges, for the
- * difference.
+ * Manager deciders that walk a self-referencing staff table via
+ * `rls.approvals.managers.chain`, where a requester or a manager in the middle
+ * of the chain may have no user account.
  */
 export default {
   permissions: "../custom-role-writes/permissions.ts",
@@ -26,34 +25,25 @@ export default {
     dialect: "supabase",
     approvals: {
       delegations: true,
-      managers: { ...staff, id: "id" },
+      managers: { chain: staff },
       deciders: {
         absence: {
           table: "public.absence_requests",
           requester,
           tenant: "organization_id",
           resource: "leave",
-          chain: staff,
         },
         absence_typed: {
           table: "public.absence_requests",
           requester,
           tenant: "organization_id",
           resource: "absence_request",
-          chain: staff,
-        },
-        absence_edges: {
-          table: "public.absence_requests",
-          requester,
-          tenant: "organization_id",
-          resource: "leave",
         },
         hours: {
           table: "public.hour_sheets",
           requester,
           tenant: "organization_id",
           resource: "time",
-          chain: staff,
           depth: 20,
         },
       },

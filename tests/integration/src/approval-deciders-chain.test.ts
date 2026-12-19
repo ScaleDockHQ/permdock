@@ -131,17 +131,11 @@ insert into public.hour_sheets values
 
 const TABLES = {
   absence: "public.absence_requests",
-  absence_edges: "public.absence_requests",
   absence_typed: "public.absence_requests",
   hours: "public.hour_sheets",
 } as const;
 type Name = keyof typeof TABLES;
-const NAMES: readonly Name[] = [
-  "absence",
-  "absence_edges",
-  "absence_typed",
-  "hours",
-];
+const NAMES: readonly Name[] = ["absence", "absence_typed", "hours"];
 
 let db: Postgres | undefined;
 
@@ -231,28 +225,20 @@ describe("approval deciders over a chain of rows", () => {
   it("finds the deciders of a requester without a user account", async () => {
     const managers = [BEN, ANNA, COVER, NARROW];
     const chain: boolean[] = [];
-    const edges: boolean[] = [];
     for (const who of managers) {
       chain.push(await decides(who, "absence", req(1)));
-      edges.push(await decides(who, "absence_edges", req(1)));
     }
     expect(chain).toStrictEqual([true, true, true, true]);
-    expect(edges).toStrictEqual([false, false, false, false]);
     expect(await decides(CLEO, "absence", req(1))).toBe(false);
     expect(await decidesMany(ANNA, "absence", [req(1)])).toStrictEqual([
       req(1),
     ]);
-    expect(await decidesMany(ANNA, "absence_edges", [req(1)])).toStrictEqual(
-      [],
-    );
     expect(await decidesMany(BEN, "hours", [req(41)])).toStrictEqual([req(41)]);
   });
 
   it("walks past a manager without a user account", async () => {
     expect(await decides(ANNA, "absence", req(2))).toBe(true);
     expect(await decides(ANNA, "absence", req(3))).toBe(true);
-    expect(await decides(ANNA, "absence_edges", req(2))).toBe(false);
-    expect(await decides(BEN, "absence_edges", req(2))).toBe(true);
     expect(
       await decidesMany(ANNA, "absence", [req(2), req(3), req(5)]),
     ).toStrictEqual([req(2), req(3)].toSorted());

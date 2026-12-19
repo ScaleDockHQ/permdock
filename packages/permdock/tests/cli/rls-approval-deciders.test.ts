@@ -60,13 +60,6 @@ const GOLDEN_SHA256 =
   "653ea4b259887b186489c2ab542d8fba6c5c465c17f03ff99b45a9d87fb85f40";
 
 /**
- * The SHA-256 of a `chain` decider without `active`. Re-recorded with the
- * golden above; the `chain` decider's own functions are as 0.44.0 wrote them.
- */
-const CHAIN_SHA256 =
-  "d8016cee8088823147dd671a60a86e1d7c8f9f65012d245248cb7e4c1a791d58";
-
-/**
  * The SHA-256 of self-referencing managers with a status filter, re-recorded
  * with the goldens above; its row helpers are as 0.44.0 wrote it.
  */
@@ -255,10 +248,10 @@ describe("rls.approvals.deciders", () => {
     resource: "leave",
   };
 
-  it("walks a chain of rows from the requester's own row when it sets chain", async () => {
+  it("walks a chain of rows from the requester's own row when managers sets chain", async () => {
     const sql = generated({
-      managers: lines,
-      deciders: { absence: { ...fromStaff, chain: staff } },
+      managers: { chain: staff },
+      deciders: { absence: fromStaff },
     });
     const many = sql.indexOf(
       'create or replace function "permdock".permdock_absence_decides_many(p_ids uuid[])',
@@ -292,14 +285,10 @@ describe("rls.approvals.deciders", () => {
 
   it("walks as deep as depth says and passes an inactive manager on", () => {
     const sql = generated({
-      managers: lines,
-      deciders: {
-        absence: {
-          ...fromStaff,
-          depth: 20,
-          chain: { ...staff, active: { status: "status", inactive: ["left"] } },
-        },
+      managers: {
+        chain: { ...staff, active: { status: "status", inactive: ["left"] } },
       },
+      deciders: { absence: { ...fromStaff, depth: 20 } },
     });
     const { walk, check } = walkAndCheck(sql);
     const inactive = `(b."status" is null or b."status" not in ('left'))`;
@@ -314,8 +303,8 @@ describe("rls.approvals.deciders", () => {
   it("ends a manager the day after endsOn, in the stated time zone", async () => {
     const chainOf = (active: Record<string, unknown>) =>
       generated({
-        managers: lines,
-        deciders: { absence: { ...fromStaff, chain: { ...staff, active } } },
+        managers: { chain: { ...staff, active } },
+        deciders: { absence: fromStaff },
       });
     const utc = chainOf({ endsOn: "ends_on" });
     expect(walkAndCheck(utc).check).toContain(
@@ -349,17 +338,9 @@ describe("rls.approvals.deciders", () => {
     }
   });
 
-  it("keeps the output of a chain without active, and of managers with a status list, byte for byte", () => {
+  it("keeps the output of managers with a status list byte for byte", () => {
     const hash = (sql: string): string =>
       createHash("sha256").update(sql).digest("hex");
-    expect(
-      hash(
-        generated({
-          managers: lines,
-          deciders: { absence: { ...fromStaff, chain: staff, depth: 20 } },
-        }),
-      ),
-    ).toBe(CHAIN_SHA256);
     expect(
       hash(
         generated({
@@ -375,10 +356,7 @@ describe("rls.approvals.deciders", () => {
 
   it("leaves covers out of the chain walk without delegations", () => {
     const sql = generated(
-      {
-        managers: lines,
-        deciders: { absence: { ...fromStaff, chain: staff } },
-      },
+      { managers: { chain: staff }, deciders: { absence: fromStaff } },
       false,
     );
     expect(sql).not.toContain("approval_delegations");
@@ -389,31 +367,33 @@ describe("rls.approvals.deciders", () => {
     expect(createHash("sha256").update(sql).digest("hex")).toBe(GOLDEN_SHA256);
   });
 
-  it("refuses a chain or depth it cannot walk", () => {
-    const one = (entry: Record<string, unknown>) => () =>
-      generated({ managers: lines, deciders: { absence: entry } });
-    expect(one({ ...fromStaff, requester: "user_id", chain: staff })).toThrow(
-      /requester` must be \{ column, table: 'public.staff', user \}/u,
+  it("refuses per-decider chain and invalid chain or depth", () => {
+    expect(() =>
+      generated({
+        managers: lines,
+        deciders: { absence: { ...fromStaff, chain: staff } },
+      }),
+    ).toThrow(/rls\.approvals\.deciders\.absence\.chain was removed/u);
+    const one =
+      (entry: Record<string, unknown>, managers?: Record<string, unknown>) =>
+      () =>
+        generated({
+          managers: managers ?? { chain: staff },
+          deciders: { absence: entry },
+        });
+    expect(one(fromStaff, { chain: { ...staff, tenant: undefined } })).toThrow(
+      /needs `tenant`/u,
     );
-    expect(
-      one({ ...fromStaff, chain: { ...staff, table: "public.people" } }),
-    ).toThrow(/pointing at that table's id/u);
-    expect(
-      one({ ...fromStaff, chain: { ...staff, tenant: undefined } }),
-    ).toThrow(/needs `chain.tenant`/u);
-    expect(one({ ...fromStaff, chain: { table: "public.staff" } })).toThrow(
-      /has a `chain` that is not/u,
-    );
-    expect(one({ ...fromStaff, depth: 20 })).toThrow(
+    expect(one({ ...fromStaff, depth: 20 }, lines)).toThrow(
       /sets `depth` without `chain`/u,
     );
     for (const depth of [0, 33, 2.5, "20"]) {
-      expect(one({ ...fromStaff, chain: staff, depth })).toThrow(
+      expect(one({ ...fromStaff, depth })).toThrow(
         /`depth` that is not a whole number from 1 to 32/u,
       );
     }
     const active = (value: unknown) =>
-      one({ ...fromStaff, chain: { ...staff, active: value } });
+      one(fromStaff, { chain: { ...staff, active: value } });
     for (const value of [
       { status: "s" },
       { inactive: ["left"] },
@@ -423,7 +403,7 @@ describe("rls.approvals.deciders", () => {
       "status",
     ]) {
       expect(active(value)).toThrow(
-        /deciders.absence.chain.active needs \{ status \}/u,
+        /managers.chain.active needs \{ status \}/u,
       );
     }
     expect(active({ endsOn: "ends_on", timeZone: "Mars/Olympus" })).toThrow(

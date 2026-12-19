@@ -13,13 +13,16 @@ export function pd163(input: DoctorInput): readonly DoctorFinding[] {
     return [];
   }
   return Object.entries(approvals.deciders).flatMap(([name, decider]) =>
-    typeof decider === "object" && decider?.chain !== undefined
+    typeof decider === "object" &&
+    decider !== null &&
+    "chain" in decider &&
+    decider.chain !== undefined
       ? [
           {
             code: "PD163",
-            severity: "info" as const,
+            severity: "error" as const,
             target: `rls.approvals.deciders.${name}.chain`,
-            message: `rls.approvals.deciders.${name}.chain is deprecated: the row helpers and the other deciders do not walk it`,
+            message: `rls.approvals.deciders.${name}.chain was removed: move it to rls.approvals.managers.chain`,
             fix: `move it to rls.approvals.managers.chain ({ table, id, reportsTo, user, tenant, active, depth }) and remove it from the decider; ${name}'s depth stays on the decider`,
           },
         ]

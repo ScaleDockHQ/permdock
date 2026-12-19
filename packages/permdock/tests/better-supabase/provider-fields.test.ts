@@ -247,7 +247,7 @@ describe("doctor", () => {
     );
   });
 
-  it("runs permdock from the manifest's project.dir", () => {
+  it("runs permdock from the manifest's project.dir via doctor.cwd", () => {
     expect(
       authorizationProvider({
         manifest: {
@@ -256,14 +256,8 @@ describe("doctor", () => {
         },
       }).doctor,
     ).toStrictEqual({
-      command: [
-        "permdock",
-        "doctor",
-        "--format",
-        "findings",
-        "--cwd",
-        "packages/identity",
-      ],
+      command: ["permdock", "doctor", "--format", "findings"],
+      cwd: "packages/identity",
     });
   });
 
@@ -277,14 +271,8 @@ describe("doctor", () => {
         doctor: { cwd: "packages/auth", timeoutMs: 90_000 },
       }).doctor,
     ).toStrictEqual({
-      command: [
-        "permdock",
-        "doctor",
-        "--format",
-        "findings",
-        "--cwd",
-        "packages/auth",
-      ],
+      command: ["permdock", "doctor", "--format", "findings"],
+      cwd: "packages/auth",
       timeoutMs: 90_000,
     });
   });

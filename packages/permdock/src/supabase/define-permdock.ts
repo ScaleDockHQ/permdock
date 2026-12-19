@@ -2,9 +2,8 @@ import type {
   PermDockDefinition,
   PermDockQuery,
 } from "../app/define-permdock.ts";
-import type { AppOptions, ClientSources } from "../core/app.ts";
+import type { AppOptions } from "../core/app.ts";
 import type { PermissionCheck, PermissionState } from "../core/checks.ts";
-import type { CustomRoleSource } from "../core/interfaces.ts";
 import type { PermDock } from "../core/permdock.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Principal, Subject } from "../core/subject.ts";
@@ -24,10 +23,13 @@ import type { SupabaseSubjectOptions } from "./types.ts";
 import { definePermDock as defineApp } from "../app/define-permdock.ts";
 import { isRecord } from "../core/compact.ts";
 import { isSubject } from "../core/subject.ts";
-import { ownedCaches, withMembers } from "./app-members.ts";
+import {
+  ownedCaches,
+  supabaseClientSources,
+  withMembers,
+} from "./app-members.ts";
 import { subjectFromSupabaseClient } from "./client-subject.ts";
 import { SUPABASE_OPTIONS } from "./definition-options.ts";
-import { postgrestSources } from "./postgrest.ts";
 import { createResolver, getPermissions } from "./resolver.ts";
 import { subjectFromSupabase } from "./subject.ts";
 
@@ -61,6 +63,8 @@ export type SupabaseDefineOptions<
   readonly client?: () => TClient | Promise<TClient>;
   /** The `supabase.hook.api` setting the hook file was generated with. */
   readonly api?: PostgrestSourcesOptions["api"];
+  /** How custom roles are read from `postgrestSources`. Defaults to `"held"`. */
+  readonly customRolesRead?: "all" | "held";
   /** The `maxStaleMs` of the caches this definition owns. */
   readonly maxStaleMs?: number;
   /**
@@ -120,6 +124,7 @@ export function definePermDock<
     client: load,
     subject: subjectOptions,
     api,
+    customRolesRead,
     onSourceCall,
     maxStaleMs: _maxStaleMs,
     cache: _cache,
@@ -133,21 +138,10 @@ export function definePermDock<
     subjects: caches.subjects,
     sources:
       given ??
-      ((client): ClientSources => {
-        const pg = postgrestSources(client, {
-          policy,
-          subjects: caches.subjects,
-          ...(api === undefined ? {} : { api }),
-          ...(onSourceCall === undefined ? {} : { onSourceCall }),
-        });
-        return {
-          memberships: pg.memberships,
-          customRoles: (subject): CustomRoleSource | undefined =>
-            subject.principal === null || subject.principal === undefined
-              ? undefined
-              : pg.customRoles(subject.principal),
-          subjects: caches.subjects,
-        };
+      supabaseClientSources(policy, caches, {
+        ...(api === undefined ? {} : { api }),
+        ...(customRolesRead === undefined ? {} : { customRolesRead }),
+        ...(onSourceCall === undefined ? {} : { onSourceCall }),
       }),
   });
   let pending: Promise<TClient> | undefined;

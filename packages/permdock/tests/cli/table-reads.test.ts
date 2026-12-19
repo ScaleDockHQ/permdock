@@ -508,37 +508,29 @@ create function public.note_total() returns numeric language sql stable as $$ se
       },
     ]);
     expect(await pd137({ cwd, config: {} })).toStrictEqual([]);
-    expect(authorizationProvider({ manifest })).toMatchObject({
-      permissionFilters: {
+    expect(authorizationProvider({ manifest }).permissionFilters).toStrictEqual(
+      {
         "permdock.permdock_organization_has_active": { keyArgument: 0 },
         "permdock.permitted_organization_permission_keys_active": {
           keyArgument: 0,
         },
+        "permdock.permdock_organization_has": {
+          keyArgument: 0,
+          tenantArgument: 1,
+        },
+        "permdock.permitted_organization_permission_keys": {
+          keyArgument: 1,
+          tenantArgument: 0,
+        },
       },
-    });
+    );
     expect(
-      authorizationProvider({ manifest }).permissionFilters,
-    ).not.toHaveProperty(["permdock.permdock_organization_has"]);
-    expect(
-      authorizationProvider({ manifest, tenantFilters: true })
+      authorizationProvider({ manifest, tenantFilters: false })
         .permissionFilters,
-    ).toStrictEqual({
-      "permdock.permdock_organization_has_active": { keyArgument: 0 },
-      "permdock.permitted_organization_permission_keys_active": {
-        keyArgument: 0,
-      },
-      "permdock.permdock_organization_has": {
-        keyArgument: 0,
-        tenantArgument: 1,
-      },
-      "permdock.permitted_organization_permission_keys": {
-        keyArgument: 1,
-        tenantArgument: 0,
-      },
-    });
+    ).not.toHaveProperty(["permdock.permdock_organization_has"]);
     // The id-set helper spans the caller's tenants, so it goes to
     // tenantIdSets, which only BS213 reads, and never to permissionFilters.
-    const provider = authorizationProvider({ manifest, tenantFilters: true });
+    const provider = authorizationProvider({ manifest });
     expect(provider.tenantIdSets).toStrictEqual({
       "permdock.permitted_organization_ids": { args: "text", idType: "uuid" },
     });

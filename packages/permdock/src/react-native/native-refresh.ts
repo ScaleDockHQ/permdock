@@ -33,7 +33,23 @@ export type NativeRefreshSupabase<
       readonly data: { readonly session: NativeRefreshSession | null };
     }>;
     readonly refreshSession: () => Promise<unknown>;
+    readonly onAuthStateChange?: (
+      callback: (event: string, session: NativeRefreshSession | null) => void,
+    ) => {
+      readonly data: {
+        readonly subscription: { readonly unsubscribe: () => void };
+      };
+    };
   };
+};
+
+/**
+ * Structural authorization version source, matching better-supabase's
+ * `AuthzVersionSource`.
+ */
+export type NativeRefreshVersionSource = {
+  readonly current: () => Promise<number | undefined>;
+  readonly subscribe: (listener: (version: number) => void) => () => void;
 };
 
 /** The `PowerSyncDatabase` methods `nativeRefresh` calls. */
@@ -74,6 +90,24 @@ export type NativeRefreshOptions<
   readonly netInfo?: NetInfoModule;
   /** Reconnects PowerSync after the session refresh. */
   readonly powersync?: NativeRefreshPowerSync<K>;
+  /**
+   * Who refreshes the Supabase session and reconnects PowerSync. Default
+   * `"permdock"` keeps standalone behaviour. Pass `"external"` when another
+   * owner already refreshes the session and reconnects PowerSync, so PermDock
+   * only updates its permission view.
+   */
+  readonly sessionOwner?: "permdock" | "external";
+  /**
+   * External authorization version source. When supplied, `nativeRefresh`
+   * subscribes to it instead of opening a second `authz:<uid>` Realtime channel
+   * and reads `current()` for foreground catch-up.
+   */
+  readonly versionSource?: NativeRefreshVersionSource;
+  /**
+   * Called on sign-out or account switch after cancelling in-flight work and
+   * closing subscriptions, so the app can clear persisted permission state.
+   */
+  readonly onSignOut?: () => void;
 };
 
 /** The `authz_ver` claim of an access token, read without verifying it. */
@@ -121,7 +155,8 @@ async function currentSession(
 export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
   options: NativeRefreshOptions<C, K>,
 ): RefreshTrigger {
-  const { supabase, powersync } = options;
+  const { supabase, powersync, versionSource, onSignOut } = options;
+  const ownsSession = options.sessionOwner !== "external";
   const versionRows = powersync?.manifest?.rows?.version;
   const source = powersync?.source;
   return (refresh) => {
@@ -131,20 +166,32 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
     let running = false;
     let again = false;
     let channel: C | undefined;
+    let offVersionSource: (() => void) | undefined;
     let joins = 0;
+    let sessionGeneration = 0;
+    let activeUserId: string | undefined;
     let watching: AbortController | undefined;
 
     const pass = async (): Promise<void> => {
-      try {
-        await supabase.auth.refreshSession();
-        if (powersync !== undefined) {
-          await powersync.db.disconnect();
-          await powersync.db.connect(powersync.connector);
+      const passGeneration = sessionGeneration;
+      if (ownsSession) {
+        try {
+          await supabase.auth.refreshSession();
+          if (closed || passGeneration !== sessionGeneration) {
+            return;
+          }
+          if (powersync !== undefined) {
+            await powersync.db.disconnect();
+            if (closed || passGeneration !== sessionGeneration) {
+              return;
+            }
+            await powersync.db.connect(powersync.connector);
+          }
+        } catch {
+          // The snapshot still re-reads; the next signal retries the session.
         }
-      } catch {
-        // The snapshot still re-reads; the next signal retries the session.
       }
-      if (!closed) {
+      if (!closed && passGeneration === sessionGeneration) {
         refresh();
       }
     };
@@ -164,7 +211,7 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
       running = true;
       void pass().finally(() => {
         running = false;
-        if (again) {
+        if (again && !closed) {
           again = false;
           signal();
         }
@@ -173,29 +220,43 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
 
     const versionSql =
       versionRows === undefined ? undefined : authzVersionQuery(versionRows);
-    const catchUp = source !== undefined || versionSql !== undefined;
+    const catchUp =
+      source !== undefined ||
+      versionSql !== undefined ||
+      versionSource !== undefined;
 
     const syncedVersion = async (user: string): Promise<number | undefined> => {
       if (source !== undefined) {
         return source.authzVersion();
       }
-      return versionSql === undefined || powersync === undefined
-        ? undefined
-        : highestVersion(await powersync.db.getAll(versionSql, [user]));
+      if (versionSql !== undefined && powersync !== undefined) {
+        return highestVersion(await powersync.db.getAll(versionSql, [user]));
+      }
+      if (versionSource !== undefined) {
+        return versionSource.current();
+      }
+      return undefined;
     };
 
     const checkVersion = async (): Promise<void> => {
       if (!catchUp) {
         return;
       }
+      const checkGeneration = sessionGeneration;
       const current = await currentSession(supabase);
-      if (current === null || closed) {
+      if (current === null || closed || checkGeneration !== sessionGeneration) {
         return;
       }
       const token = tokenVersion(current.access_token);
       try {
         const synced = await syncedVersion(current.user.id);
-        if (token !== undefined && synced !== undefined && synced > token) {
+        if (
+          !closed &&
+          checkGeneration === sessionGeneration &&
+          token !== undefined &&
+          synced !== undefined &&
+          synced > token
+        ) {
           signal();
         }
       } catch {
@@ -209,22 +270,50 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
         supabase.removeChannel(channel);
         channel = undefined;
       }
+      if (offVersionSource !== undefined) {
+        offVersionSource();
+        offVersionSource = undefined;
+      }
+    };
+
+    const cancelSessionWork = (): void => {
+      sessionGeneration += 1;
+      again = false;
+      held = false;
+      leave();
+      if (watching !== undefined) {
+        watching.abort();
+        watching = undefined;
+      }
     };
 
     const join = async (): Promise<void> => {
       joins += 1;
       const generation = joins;
+      const sessionGen = sessionGeneration;
       const current = await currentSession(supabase);
-      if (closed || generation !== joins || current === null) {
+      if (
+        closed ||
+        generation !== joins ||
+        sessionGen !== sessionGeneration ||
+        current === null
+      ) {
         return;
       }
-      channel = supabase.channel(authzUserTopic(current.user.id), {
-        config: { private: true },
-      });
-      channel.on("broadcast", { event: AUTHZ_EVENT }, () => {
-        signal();
-      });
-      channel.subscribe();
+      activeUserId = current.user.id;
+      if (versionSource === undefined) {
+        channel = supabase.channel(authzUserTopic(current.user.id), {
+          config: { private: true },
+        });
+        channel.on("broadcast", { event: AUTHZ_EVENT }, () => {
+          signal();
+        });
+        channel.subscribe();
+      } else {
+        offVersionSource = versionSource.subscribe(() => {
+          signal();
+        });
+      }
       if (
         versionSql !== undefined &&
         powersync !== undefined &&
@@ -243,6 +332,27 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
         );
       }
     };
+
+    const authSubscription = supabase.auth.onAuthStateChange?.(
+      (event, session) => {
+        if (closed) {
+          return;
+        }
+        if (event === "SIGNED_OUT" || session === null) {
+          activeUserId = undefined;
+          cancelSessionWork();
+          onSignOut?.();
+          return;
+        }
+        if (activeUserId !== undefined && session.user.id !== activeUserId) {
+          activeUserId = session.user.id;
+          cancelSessionWork();
+          onSignOut?.();
+          void join();
+          signal();
+        }
+      },
+    );
 
     void join();
     const offForeground = appStateForeground(options.appState)((active) => {
@@ -269,10 +379,10 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
           });
     return () => {
       closed = true;
-      leave();
+      cancelSessionWork();
+      authSubscription?.data.subscription.unsubscribe();
       offForeground();
       offOnline?.();
-      watching?.abort();
     };
   };
 }
