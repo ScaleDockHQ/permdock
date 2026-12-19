@@ -311,7 +311,11 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
             type: "object",
             required: ["table", "view"],
             additionalProperties: false,
-            properties: { table: { type: "string" }, view: { type: "string" } },
+            properties: {
+              table: { type: "string" },
+              view: { type: "string" },
+              fieldsColumn: { type: "string" },
+            },
           },
         },
         loggedReads: {

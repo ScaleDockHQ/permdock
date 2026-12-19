@@ -629,6 +629,13 @@ export type RlsConfig = {
    */
   readonly fields?: "views" | "mask";
   /**
+   * Opt-in row-level field decisions column on generated masked views (`fields:
+   * 'views' | 'mask'`). `true` adds a `permdock_fields` jsonb column (or a
+   * custom column name string) carrying `{ "<column>": { "read": boolean,
+   * "write": boolean } }` keyed by database column name. Omitted by default.
+   */
+  readonly fieldsColumn?: boolean | string;
+  /**
    * With `fields: 'views'` or `'mask'`, grant `anon` and `authenticated` only
    * the unrestricted columns of the base table, so restricted columns are read
    * through the view. Breaks `select *`.

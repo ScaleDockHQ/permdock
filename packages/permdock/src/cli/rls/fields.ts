@@ -32,12 +32,19 @@ export const FIELD_VIEWS = {
   mask: "_mask",
   /** `<table>_public`: the anonymous allowlist view `publicFields` adds. */
   public: "_public",
+  /**
+   * Default jsonb column holding `{ "<col>": { "read", "write" } }` decisions
+   * when opted in.
+   */
+  fieldsColumn: "permdock_fields",
 } as const;
 
 export type FieldColumn = {
   readonly name: string;
   /** `case when <mask> then col end`; absent when no grant limits the column. */
   readonly mask?: string;
+  /** Write decision SQL expression when `fieldsColumn` is enabled. */
+  readonly writeMask?: string;
 };
 
 export type FieldView = {
@@ -59,6 +66,8 @@ export type FieldView = {
   readonly companion?: string;
   /** `<helper schema>.<table>_mask`, set with `fields: 'mask'`. */
   readonly maskFunction?: string;
+  /** Opt-in jsonb column carrying per-field `{ read, write }` decisions. */
+  readonly fieldsColumn?: string;
 };
 
 function covers(branch: CompiledBranch, column: string): boolean {
@@ -237,16 +246,34 @@ export function fieldViews(
     readonly revokeColumns: boolean;
     readonly helpersOnly?: boolean;
     readonly mask?: boolean;
+    readonly fieldsColumn?: boolean | string;
     readonly actionBranches?: readonly CompiledBranch[];
   },
   warnings: string[],
 ): readonly FieldView[] {
+  const fieldsColumn =
+    options.fieldsColumn === true
+      ? FIELD_VIEWS.fieldsColumn
+      : typeof options.fieldsColumn === "string" && options.fieldsColumn !== ""
+        ? options.fieldsColumn
+        : undefined;
+  if (fieldsColumn !== undefined) {
+    quoteIdent(fieldsColumn);
+  }
   const byTable = new Map<string, CompiledBranch[]>();
+  const writesByTable = new Map<string, CompiledBranch[]>();
   for (const branch of branches) {
-    if (branch.command !== "select" || branch.coverage === true) {
+    if (branch.coverage === true) {
       continue;
     }
-    byTable.set(branch.table, [...(byTable.get(branch.table) ?? []), branch]);
+    if (branch.command === "select") {
+      byTable.set(branch.table, [...(byTable.get(branch.table) ?? []), branch]);
+    } else if (branch.command === "update" || branch.command === "insert") {
+      writesByTable.set(branch.table, [
+        ...(writesByTable.get(branch.table) ?? []),
+        branch,
+      ]);
+    }
   }
   const allBranches = [...branches, ...(options.actionBranches ?? [])];
   const views: FieldView[] = [];
@@ -295,15 +322,31 @@ export function fieldViews(
             branch.fields !== undefined && !branch.fields.includes(column),
         ) ||
         denies.some((branch) => branch.fields?.includes(column) === true));
+    const writes = writesByTable.get(table) ?? [];
+    const writeAllows = writes.filter(
+      (branch) => branch.effect === "allow" && branch.fields?.length !== 0,
+    );
+    const writeDenies = writes.filter((branch) => branch.effect === "deny");
+    const writeMaskFor = (column: string): string | undefined => {
+      if (fieldsColumn === undefined) {
+        return undefined;
+      }
+      if (writeAllows.length === 0) {
+        return "false";
+      }
+      return maskSql(ctx, writeAllows, writeDenies, column, "using");
+    };
     const columns = names.map((name): FieldColumn => {
       quoteIdent(name);
+      const writeMask = writeMaskFor(name);
+      const writePart = writeMask === undefined ? {} : { writeMask };
       if (!restricted(name)) {
-        return { name };
+        return { name, ...writePart };
       }
       const base = maskSql(ctx, allows, denies, name);
       const colClasses = classesOf(name);
       if (colClasses.length === 0) {
-        return { name, mask: base };
+        return { name, mask: base, ...writePart };
       }
       const reveal = classMaskSql(
         policy,
@@ -319,6 +362,7 @@ export function fieldViews(
           base === "false" || reveal === "false"
             ? "false"
             : (andSql(base, reveal) ?? "false"),
+        ...writePart,
       };
     });
     if (columns.every((column) => column.mask === undefined)) {
@@ -361,6 +405,7 @@ export function fieldViews(
       ...(options.mask === true
         ? { maskFunction: helperObjectName(ctx, table, FIELD_VIEWS.mask) }
         : {}),
+      ...(fieldsColumn === undefined ? {} : { fieldsColumn }),
     });
   }
   return views;
@@ -397,12 +442,46 @@ function grantView(name: string, roles: readonly string[]): string {
   ].join("\n");
 }
 
+function boolExprSql(mask: string | undefined, defaultTrue: boolean): string {
+  if (mask === undefined) {
+    return defaultTrue ? "true" : "false";
+  }
+  if (mask === "true" || mask === "false") {
+    return mask;
+  }
+  return `coalesce((${mask}), false)`;
+}
+
+function fieldsDecisionJsonSql(
+  view: FieldView,
+  restrictedMasked: boolean,
+): string {
+  const pairs = view.columns.map((column) => {
+    const readExpr =
+      column.mask === undefined
+        ? "true"
+        : restrictedMasked
+          ? "false"
+          : boolExprSql(column.mask, false);
+    const writeExpr = boolExprSql(column.writeMask, false);
+    return `${quoteLiteral(column.name)}, pg_catalog.jsonb_build_object('read', ${readExpr}, 'write', ${writeExpr})`;
+  });
+  return `pg_catalog.jsonb_build_object(${pairs.join(", ")})`;
+}
+
 function inlineViewSql(view: FieldView): string {
-  const targets = view.columns.map((column) =>
-    column.mask === undefined
-      ? quoteIdent(column.name)
-      : `case when ${column.mask} then ${quoteIdent(column.name)} end as ${quoteIdent(column.name)}`,
-  );
+  const targets = [
+    ...view.columns.map((column) =>
+      column.mask === undefined
+        ? quoteIdent(column.name)
+        : `case when ${column.mask} then ${quoteIdent(column.name)} end as ${quoteIdent(column.name)}`,
+    ),
+    ...(view.fieldsColumn === undefined
+      ? []
+      : [
+          `${fieldsDecisionJsonSql(view, false)} as ${quoteIdent(view.fieldsColumn)}`,
+        ]),
+  ];
   return `create or replace view ${quoteQualified(view.view)} with (security_invoker = true) as
 select
 ${selectList(targets)}
@@ -417,6 +496,11 @@ function companionSql(view: FieldView, companion: string): string {
       (column) =>
         `case when ${column.mask} then ${quoteIdent(column.name)} end as ${quoteIdent(column.name)}`,
     ),
+    ...(view.fieldsColumn === undefined
+      ? []
+      : [
+          `${fieldsDecisionJsonSql(view, false)} as ${quoteIdent(view.fieldsColumn)}`,
+        ]),
   ];
   const any = orSql(restricted.map((column) => column.mask ?? "false"));
   const name = companion.slice(0, companion.indexOf("."));
@@ -437,11 +521,18 @@ comment on view ${quoteQualified(companion)} is ${quoteLiteral(`${FIELD_VIEWS.co
 }
 
 function joinedViewSql(view: FieldView, companion: string): string {
-  const targets = view.columns.map((column) =>
-    column.mask === undefined
-      ? `t.${quoteIdent(column.name)}`
-      : `f.${quoteIdent(column.name)}`,
-  );
+  const targets = [
+    ...view.columns.map((column) =>
+      column.mask === undefined
+        ? `t.${quoteIdent(column.name)}`
+        : `f.${quoteIdent(column.name)}`,
+    ),
+    ...(view.fieldsColumn === undefined
+      ? []
+      : [
+          `coalesce(f.${quoteIdent(view.fieldsColumn)}, ${fieldsDecisionJsonSql(view, true)}) as ${quoteIdent(view.fieldsColumn)}`,
+        ]),
+  ];
   return `create or replace view ${quoteQualified(view.view)} with (security_invoker = true) as
 select
 ${selectList(targets)}

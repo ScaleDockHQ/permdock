@@ -90,12 +90,18 @@ export function providerEntries(
           {
             revokeColumns: options.revokeColumns,
             mask: options.fieldsMode === "mask",
+            ...(options.fieldsColumn === undefined
+              ? {}
+              : { fieldsColumn: options.fieldsColumn }),
           },
           [],
         )
           .map((view) => ({
             table: qualifySqlTable(view.table),
             view: qualifySqlTable(view.view),
+            ...(view.fieldsColumn === undefined
+              ? {}
+              : { fieldsColumn: view.fieldsColumn }),
           }))
           .toSorted(byTable);
   const actions = config.rls?.actions;

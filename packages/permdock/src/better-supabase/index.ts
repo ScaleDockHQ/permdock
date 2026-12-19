@@ -47,6 +47,26 @@ export type {
 } from "./policies.ts";
 export { apiKeyClaimOptions, apiKeyVerifier } from "./api-keys.ts";
 export type { ApiKeyVerifierOptions, ServiceRoles } from "./api-keys.ts";
+export {
+  CONNECT_EVENT_ACTIONS,
+  CONNECT_EVENT_OPERATIONS,
+  connectEventAuthorizer,
+  connectEventOperationMap,
+} from "./connect-events.ts";
+export type {
+  ConnectEventAction,
+  ConnectEventAuthorizationInput,
+  ConnectEventAuthorizer,
+  ConnectEventAuthorizerOptions,
+  ConnectEventOperationBinding,
+  ConnectEventPermissionMap,
+} from "./connect-events.ts";
+export { eveSubscriptionAuthorization } from "./eve-subscriptions.ts";
+export type {
+  EveSubscriptionAuthorization,
+  EveSubscriptionAuthorizationOptions,
+  EveSubscriptionReadInput,
+} from "./eve-subscriptions.ts";
 export { credentialGuard } from "./credentials.ts";
 export type { CredentialGuardOptions } from "./credentials.ts";
 export { toolPolicy } from "./mcp.ts";

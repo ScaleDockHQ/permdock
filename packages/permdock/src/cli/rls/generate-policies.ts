@@ -323,6 +323,9 @@ export function generatePolicies(
             revokeColumns,
             helpersOnly,
             mask: fieldsMode === "mask",
+            ...(options.fieldsColumn === undefined
+              ? {}
+              : { fieldsColumn: options.fieldsColumn }),
             actionBranches: compiled.actionBranches,
           },
           warnings,

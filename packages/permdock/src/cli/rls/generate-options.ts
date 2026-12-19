@@ -42,6 +42,7 @@ export type RlsGenerateInput = {
   readonly customRoles?: boolean;
   readonly capabilities?: boolean;
   readonly fields?: string;
+  readonly fieldsColumn?: boolean | string;
   readonly revokeColumns?: boolean;
   /**
    * `--split helpers,seeds,policies,hook`: one file per part, `{part}` in `out`
@@ -111,6 +112,7 @@ export function isRefusal(value: object): value is Refusal {
 
 export type GenerateOptions = {
   readonly fieldsMode: "views" | "mask" | undefined;
+  readonly fieldsColumn: boolean | string | undefined;
   readonly revokeColumns: boolean;
   /** `rls.fieldWrites`. */
   readonly fieldWrites: boolean;
@@ -129,12 +131,28 @@ export function generateOptions(
   ) {
     return { refusal: `rls.fields must be views or mask (got ${fieldsMode})` };
   }
+  const fieldsColumn = input.fieldsColumn ?? rls?.fieldsColumn;
+  if (
+    fieldsColumn !== undefined &&
+    fieldsColumn !== false &&
+    fieldsMode === undefined
+  ) {
+    return { refusal: "rls.fieldsColumn needs rls.fields views or mask" };
+  }
+  if (typeof fieldsColumn === "string" && fieldsColumn.trim() === "") {
+    return { refusal: "rls.fieldsColumn must be a non-empty column name" };
+  }
   const revokeColumns =
     input.revokeColumns === true || rls?.revokeColumns === true;
   if (revokeColumns && fieldsMode === undefined) {
     return { refusal: "rls.revokeColumns needs rls.fields views or mask" };
   }
-  return { fieldsMode, revokeColumns, fieldWrites: rls?.fieldWrites === true };
+  return {
+    fieldsMode,
+    fieldsColumn: fieldsColumn === false ? undefined : fieldsColumn,
+    revokeColumns,
+    fieldWrites: rls?.fieldWrites === true,
+  };
 }
 
 /**

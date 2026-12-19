@@ -95,6 +95,7 @@ const RLS = {
   capabilities: BOOLEAN,
   anonymousSignIns: STRING,
   fields: STRING,
+  fieldsColumn: BOOLEAN_OR_STRING,
   revokeColumns: BOOLEAN,
   fieldWrites: BOOLEAN,
   policyName: STRING,
