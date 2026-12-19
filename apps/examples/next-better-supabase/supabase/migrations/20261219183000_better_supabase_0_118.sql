@@ -220,6 +220,7 @@ begin
   v_from := old."status"::text;
   v_to := new."status"::text;
   v_move := (case v_from || '>' || v_to when 'open>settled' then 'settle' when 'open>expired' then 'expire' end);
+  -- An import may set a status the machine has no move for.
   if better_supabase.import_run() is not null then
     return null;
   end if;
