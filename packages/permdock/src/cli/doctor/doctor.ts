@@ -1,12 +1,8 @@
 import type { CommandResult } from "../core/result.ts";
-import type { Style } from "../core/style.ts";
 import type { SqlConnect } from "../pg.ts";
 import type { Project } from "../project/project.ts";
-import type {
-  DoctorFinding,
-  DoctorSeverity,
-  ReportedFinding,
-} from "../shared/doctor-types.ts";
+import type { SupabaseSqlToolInfo } from "../shared/app-peer.ts";
+import type { DoctorFinding, ReportedFinding } from "../shared/doctor-types.ts";
 import type {
   CliIo,
   DoctorSeverityOverride,
@@ -21,11 +17,11 @@ import { didYouMean } from "../core/args.ts";
 import { DOCS_BASE } from "../core/docs-base.ts";
 import { configError } from "../core/errors.ts";
 import { findingOf } from "../core/output.ts";
-import { createStyle } from "../core/style.ts";
 import { DOCTOR_REPORT_SCHEMA } from "../core/version.ts";
 import { listSourceFiles, rel } from "../files.ts";
 import { pgConnector } from "../pg.ts";
 import { loadProject } from "../project/project.ts";
+import { inspectSupabaseSqlTools } from "../shared/app-peer.ts";
 import { runSkillsInstall } from "../skills.ts";
 import { withSqlMemo } from "../sql/memo.ts";
 import { pd045, pd074, pd127, pd136 } from "../supabase-config.ts";
@@ -45,6 +41,7 @@ import { pd042, pd043, pd068, pd069 } from "./declarative.ts";
 import { pd140 } from "./dynamic-sql.ts";
 import { pd169, pd170 } from "./field-classes.ts";
 import { pd018, pd023, pd025, pd029, pd055 } from "./fixtures.ts";
+import { formatDoctor } from "./format.ts";
 import { pd158 } from "./graphql.ts";
 import { eventsOf, pd085, pd167 } from "./hook-role.ts";
 import { pd092 } from "./lockfile.ts";
@@ -60,6 +57,7 @@ import { pd111 } from "./perf-limit.ts";
 import { pd112 } from "./perf-snapshot.ts";
 import { pd103, pd104, pd105, pd106, pd107, pd108, pd139 } from "./perf-sql.ts";
 import { pd109, pd110, pd114 } from "./perf-token.ts";
+import { pd172 } from "./pg-parser.ts";
 import { pd125, prestartPd125 } from "./pg-topo.ts";
 import { pd164 } from "./plans.ts";
 import { pd131 } from "./policy-count.ts";
@@ -164,6 +162,7 @@ export type DoctorReport = {
   readonly ignored: readonly IgnoredFinding[];
   readonly errors: number;
   readonly warnings: number;
+  readonly tools?: readonly SupabaseSqlToolInfo[];
 };
 
 /**
@@ -670,6 +669,7 @@ export const DOCTOR_CHECKS: readonly DoctorCheck[] = [
     run: pd125,
     prestart: prestartPd125,
   },
+  { code: "PD172", groups: ["supabase", "sql", "pg-parser"], run: pd172 },
   { code: "PD124", database: true, groups: ["supabase", "rls"], run: pd124 },
   {
     code: "PD138",
@@ -844,6 +844,9 @@ async function doctorRun(input: DoctorRunInput): Promise<CommandResult> {
     ignored,
     errors,
     warnings,
+    ...(judged.has("PD172") || judged.has("PD125")
+      ? { tools: inspectSupabaseSqlTools(input.cwd) }
+      : {}),
   };
   const code: 0 | 1 = errors > 0 || (input.strict && warnings > 0) ? 1 : 0;
   return {
@@ -1010,53 +1013,4 @@ function severityOverrides(
     out.set(upper, level);
   }
   return out;
-}
-
-function formatDoctor(report: DoctorReport, color: boolean): string {
-  const style = createStyle(color);
-  const lines = [style.paint("bold", "permdock doctor"), ""];
-  for (const change of report.fixed) {
-    lines.push(`  ${style.okMark} fixed ${change}`);
-  }
-  if (report.fixed.length > 0) {
-    lines.push("");
-  }
-  for (const finding of report.findings) {
-    const mark = markOf(finding.severity, style);
-    lines.push(
-      `  ${mark} ${style.paint("bold", finding.code)}  ${finding.message}`,
-    );
-    lines.push(
-      `           ${style.paint("dim", `fix: ${finding.fix} [${finding.id}]`)}`,
-    );
-  }
-  for (const item of report.ignored) {
-    lines.push(`  ${style.paint("dim", `ignored ${item.id}: ${item.reason}`)}`);
-  }
-  if (report.findings.length === 0) {
-    lines.push("  no findings");
-  }
-  lines.push("");
-  const notes = report.findings.filter(
-    (finding) => finding.severity === "info",
-  ).length;
-  lines.push(
-    `  ${String(report.errors)} error${report.errors === 1 ? "" : "s"}, ${String(report.warnings)} warning${report.warnings === 1 ? "" : "s"}${notes === 0 ? "" : `, ${String(notes)} note${notes === 1 ? "" : "s"}`}`,
-  );
-  return `${lines.join("\n")}\n`;
-}
-
-function markOf(severity: DoctorSeverity, style: Style): string {
-  switch (severity) {
-    case "error":
-      return style.errorMark;
-    case "warning":
-      return style.warnMark;
-    case "info":
-      return style.infoMark;
-    default: {
-      const unknown: never = severity;
-      return unknown;
-    }
-  }
 }

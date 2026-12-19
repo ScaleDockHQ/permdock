@@ -73,6 +73,7 @@ export type {
 export {
   subjectFromVercelOidc,
   subjectFromVercelPassport,
+  VERCEL_PASSPORT_COOKIE,
   VERCEL_PASSPORT_HEADER,
 } from "./vercel.ts";
 export type {
@@ -80,6 +81,7 @@ export type {
   VercelOidcSubjectOptions,
   VercelPassportInput,
   VercelPassportPrincipal,
+  VercelPassportSource,
   VercelPassportSubjectOptions,
 } from "./vercel.ts";
 export { joseTokenVerifier } from "./verifier.ts";

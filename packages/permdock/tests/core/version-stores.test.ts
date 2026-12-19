@@ -1,4 +1,6 @@
-import { describe, expect, it } from "vitest";
+import type { RuntimeCache } from "@vercel/functions";
+
+import { describe, expect, expectTypeOf, it } from "vitest";
 
 import type { QueryableLike, RuntimeCacheLike } from "../../src/index.ts";
 
@@ -25,10 +27,59 @@ function mapCache(): RuntimeCacheLike {
 describe("a runtime cache version store", () => {
   testVersionStore(runtimeCacheVersionStore(mapCache()));
 
+  it("is type-compatible with @vercel/functions RuntimeCache", () => {
+    expectTypeOf<RuntimeCache>().toExtend<RuntimeCacheLike>();
+    const accept = (cache: RuntimeCache) => runtimeCacheVersionStore(cache);
+    expect(accept).toBeTypeOf("function");
+  });
+
   it("treats a value of another shape as a miss", async () => {
     const cache = mapCache();
     await cache.set("permdock:authz-version:u", 4);
     expect(await runtimeCacheVersionStore(cache).get("u")).toBeUndefined();
+  });
+
+  it("handles long (>256 char), Unicode and delimiter-containing ids without violating Runtime Cache tag constraints", async () => {
+    const data = new Map<string, unknown>();
+    const ttls: (number | undefined)[] = [];
+    const strictVercelCache: RuntimeCacheLike = {
+      get: (key) => data.get(key) ?? null,
+      set: (key, value, options) => {
+        for (const tag of options?.tags ?? []) {
+          if (Buffer.byteLength(tag, "utf8") > 256) {
+            throw new Error(`tag exceeds 256 bytes: ${String(tag.length)}`);
+          }
+          if (/[^\u0021-\u007E]|[,;\s]/u.test(tag)) {
+            throw new Error(`tag contains disallowed characters: ${tag}`);
+          }
+        }
+        ttls.push(options?.ttl);
+        data.set(key, value);
+      },
+      delete: (key) => {
+        data.delete(key);
+      },
+    };
+
+    const store = runtimeCacheVersionStore(strictVercelCache, {
+      ttlSeconds: 45,
+    });
+    const ids = [
+      `user:${"a".repeat(300)}`,
+      "user:日本語:🚀:ümlaut",
+      "urn:org,team;user name\t\n:42",
+    ];
+
+    for (const [index, id] of ids.entries()) {
+      await store.set(id, index + 1, 1000 + index);
+      expect(await store.get(id)).toStrictEqual({
+        version: index + 1,
+        at: 1000 + index,
+      });
+      await store.delete(id);
+      expect(await store.get(id)).toBeUndefined();
+    }
+    expect(ttls).toStrictEqual([45, 45, 45]);
   });
 });
 

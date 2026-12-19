@@ -82,6 +82,72 @@ function plainField(field: string): string[] {
   return field.includes(".") ? [] : [field];
 }
 
+function normalizeWhere(where: string | undefined): string {
+  return where === undefined
+    ? ""
+    : where.trim().replaceAll(/\s+/gu, " ").toLowerCase();
+}
+
+function uniqueColumns(columns: readonly string[]): readonly string[] {
+  const out: string[] = [];
+  for (const column of columns) {
+    if (!out.includes(column)) {
+      out.push(column);
+    }
+  }
+  return out;
+}
+
+function targetKey(target: IndexTarget): string {
+  return [
+    target.table,
+    target.columns.join(","),
+    (target.include ?? []).join(","),
+    normalizeWhere(target.where),
+  ].join("\u0000");
+}
+
+/**
+ * Existing index metadata for one table: ordered key columns plus optional
+ * `include` columns and partial `where` predicate.
+ */
+export type TableIndexFact = {
+  readonly columns: readonly string[];
+  readonly include?: readonly string[];
+  readonly where?: string;
+};
+
+function toIndexFact(
+  entry: readonly string[] | TableIndexFact,
+): TableIndexFact {
+  return "columns" in entry ? entry : { columns: entry };
+}
+
+/**
+ * Whether `existing` serves `target`: its ordered key columns lead with
+ * `target.columns`, its `where` predicate matches `target.where`, and its key
+ * plus `include` columns hold every column in `target.include`.
+ */
+export function indexCoversTarget(
+  existing: TableIndexFact,
+  target: IndexTarget,
+): boolean {
+  if (
+    existing.columns.length < target.columns.length ||
+    !target.columns.every((column, at) => existing.columns[at] === column)
+  ) {
+    return false;
+  }
+  if (normalizeWhere(existing.where) !== normalizeWhere(target.where)) {
+    return false;
+  }
+  if (target.include === undefined || target.include.length === 0) {
+    return true;
+  }
+  const available = new Set([...existing.columns, ...(existing.include ?? [])]);
+  return target.include.every((column) => available.has(column));
+}
+
 /**
  * Every index the generated SQL reads through: the row columns policies filter
  * on (scope keys and selective condition fields), and the membership tables'
@@ -97,13 +163,22 @@ export function indexTargets(
     columns: readonly string[],
     shape: Pick<IndexTarget, "include" | "where"> = {},
   ): void => {
+    const dedupedColumns = uniqueColumns(columns);
+    const dedupedInclude =
+      shape.include === undefined
+        ? undefined
+        : uniqueColumns(
+            shape.include.filter((column) => !dedupedColumns.includes(column)),
+          );
     const target: IndexTarget = {
       table: qualifySqlTable(table),
-      columns,
-      ...(shape.include === undefined ? {} : { include: shape.include }),
+      columns: dedupedColumns,
+      ...(dedupedInclude === undefined || dedupedInclude.length === 0
+        ? {}
+        : { include: dedupedInclude }),
       ...(shape.where === undefined ? {} : { where: shape.where }),
     };
-    targets.set(`${target.table}\u0000${columns[0] ?? ""}`, target);
+    targets.set(targetKey(target), target);
   };
   for (const { table, column } of rowColumns) {
     add(table, [column]);
@@ -127,18 +202,54 @@ export function indexTargets(
       });
     }
   }
+  if (ctx.hookTeams !== undefined) {
+    const { disabledAt, table, team, user } = ctx.hookTeams;
+    add(
+      table,
+      [user, team],
+      disabledAt === undefined
+        ? {}
+        : { where: `${quoteIdent(disabledAt)} is null` },
+    );
+  }
   for (const source of [...(ctx.sources ?? []), ...(ctx.memberSources ?? [])]) {
-    add(source.sql.table, [source.sql.user]);
     const users = source.sql.userThrough;
     if (users !== undefined) {
+      add(source.sql.table, [source.sql.user]);
       add(users.table, [users.key]);
+      continue;
     }
+    const stream = source.sql.stream;
+    if (stream === undefined) {
+      add(source.sql.table, [source.sql.user]);
+      continue;
+    }
+    const keyColumns =
+      "column" in stream.scope
+        ? [source.sql.user, stream.scope.column, stream.id]
+        : [source.sql.user, stream.id];
+    add(source.sql.table, keyColumns, {
+      ...(typeof stream.roles === "string" ? { include: [stream.roles] } : {}),
+      ...(stream.disabledAt === undefined
+        ? {}
+        : { where: `${quoteIdent(stream.disabledAt)} is null` }),
+    });
   }
-  return [...targets.values()].toSorted((a, b) =>
-    `${a.table}.${a.columns.join(",")}` < `${b.table}.${b.columns.join(",")}`
-      ? -1
-      : 1,
+  const unique = [...targets.values()];
+  const minimal = unique.filter(
+    (candidate, index) =>
+      !unique.some(
+        (other, otherIndex) =>
+          otherIndex !== index &&
+          other.table === candidate.table &&
+          indexCoversTarget(other, candidate),
+      ),
   );
+  return minimal.toSorted((a, b) => {
+    const left = targetKey(a);
+    const right = targetKey(b);
+    return left < right ? -1 : left > right ? 1 : 0;
+  });
 }
 
 /** A stable index name under Postgres' identifier limit. */
@@ -172,25 +283,24 @@ export function indexesSql(targets: readonly IndexTarget[]): string {
 
 /**
  * What a database holds for the target tables: each table's columns and its
- * indexes' key columns.
+ * indexes' key columns (plus optional included columns and predicates).
  */
 export type TableIndexFacts = {
   readonly columns: Readonly<Record<string, readonly string[]>>;
   /**
-   * Key columns of each non-partial index in order, cut at the first
-   * expression.
+   * Key columns (or full `TableIndexFact`) of each index in order, cut at the
+   * first expression.
    */
-  readonly indexes: Readonly<Record<string, readonly (readonly string[])[]>>;
+  readonly indexes: Readonly<
+    Record<string, readonly (readonly string[] | TableIndexFact)[]>
+  >;
 };
 
 /**
- * Every live column of the tables in `$1` (`schema.table`), as `target` and
- * `name`.
- */
-/**
  * Drops the targets a database already serves or cannot hold: a target on a
  * table or column the database lacks (with a warning), and one an existing
- * index leads with (its key columns start with the target's).
+ * index serves (matching ordered key prefix, `where` predicate and `include`
+ * columns).
  */
 export function pruneIndexTargets(
   targets: readonly IndexTarget[],
@@ -208,7 +318,8 @@ export function pruneIndexTargets(
       );
       return false;
     }
-    const absent = target.columns.filter((column) => !columns.includes(column));
+    const needed = [...target.columns, ...(target.include ?? [])];
+    const absent = needed.filter((column) => !columns.includes(column));
     if (absent.length > 0) {
       warnings.push(
         `no index suggested on ${target.table} (${target.columns.join(", ")}): the table has no column ${absent.join(", ")}`,
@@ -216,7 +327,7 @@ export function pruneIndexTargets(
       return false;
     }
     return !(facts.indexes[target.table] ?? []).some((index) =>
-      target.columns.every((column, at) => index[at] === column),
+      indexCoversTarget(toIndexFact(index), target),
     );
   });
   return { targets: kept, warnings };

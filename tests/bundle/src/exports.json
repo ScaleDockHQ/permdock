@@ -275,6 +275,7 @@
     "vouchApproval"
   ],
   "./jwt": [
+    "VERCEL_PASSPORT_COOKIE",
     "VERCEL_PASSPORT_HEADER",
     "credentialTrust",
     "delegationRequest",

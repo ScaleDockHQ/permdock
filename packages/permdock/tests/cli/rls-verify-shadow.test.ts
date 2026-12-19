@@ -9,7 +9,12 @@ import type {
   ShadowPgDelta,
 } from "../../src/cli/rls/verify-shadow.ts";
 
-import { verifyShadow } from "../../src/cli/rls/verify-shadow.ts";
+import {
+  detectPgliteUnsupportedFeatures,
+  rehearseShadow,
+  smokeTestPglite,
+  verifyShadow,
+} from "../../src/cli/rls/verify-shadow.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TMP = join(HERE, "../../tmp");
@@ -362,5 +367,245 @@ describe("rls verify --shadow", () => {
     });
     expect(result.code).toBe(2);
     expect(result.output).toContain("supabase.schemas");
+  });
+
+  describe("rehearseShadow (disposable local rehearsal)", () => {
+    it("loads proposed schema, runs fixtures, verifies second diff is empty and cleans up", async () => {
+      const steps: string[] = [];
+      let planCalls = 0;
+      const delta: ShadowPgDelta = {
+        ...fakeDelta([]),
+        planSchemaFiles: () => {
+          planCalls += 1;
+          steps.push(`plan:${String(planCalls)}`);
+          return Promise.resolve({
+            plan: {
+              deltas:
+                planCalls === 1 ? [{ verb: "add", fact: { id: POLICY } }] : [],
+            },
+            loadDiagnostics: [],
+            targetDiagnostics: [],
+            driftDiagnostics: [],
+          });
+        },
+      };
+      const cleaned: string[] = [];
+      const pool = pools();
+
+      const result = await rehearseShadow({
+        ...base,
+        cwd: app(),
+        loadDelta: () => Promise.resolve(delta),
+        openPool: pool.open,
+        provisionDisposable: (baseUrl, label) => {
+          steps.push(`provision:${label}`);
+          return Promise.resolve({
+            url: `${baseUrl}_${label}`,
+            cleanup: () => {
+              cleaned.push(label);
+              return Promise.resolve();
+            },
+          });
+        },
+        applySchema: (_p, files) => {
+          steps.push(`apply:${String(files.length)}`);
+          return Promise.resolve();
+        },
+        runFixtures: () => {
+          steps.push("fixtures");
+          return Promise.resolve({ ok: true });
+        },
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        code: 0,
+        loadedFiles: 2,
+        fixtureFailures: [],
+        secondDiffFindings: [],
+      });
+      expect(steps).toStrictEqual([
+        "provision:rehearsal",
+        "provision:load-shadow",
+        "plan:1",
+        "apply:2",
+        "fixtures",
+        "provision:second-diff",
+        "plan:2",
+      ]);
+      expect(cleaned).toStrictEqual([
+        "second-diff",
+        "load-shadow",
+        "rehearsal",
+      ]);
+      expect(pool.ended).toHaveLength(3);
+    });
+
+    it("fails when fixtures fail or the second diff is non-empty", async () => {
+      let planCalls = 0;
+      const delta: ShadowPgDelta = {
+        ...fakeDelta([]),
+        planSchemaFiles: () => {
+          planCalls += 1;
+          return Promise.resolve({
+            plan: {
+              deltas:
+                planCalls === 2
+                  ? [
+                      {
+                        verb: "set",
+                        id: POLICY,
+                        attr: "qual",
+                        from: "false",
+                        to: "true",
+                      },
+                    ]
+                  : [],
+            },
+            loadDiagnostics: [],
+            targetDiagnostics: [],
+            driftDiagnostics: [],
+          });
+        },
+      };
+
+      const result = await rehearseShadow({
+        ...base,
+        cwd: app(),
+        loadDelta: () => Promise.resolve(delta),
+        openPool: pools().open,
+        runFixtures: () =>
+          Promise.resolve({
+            ok: false,
+            failures: ["tenant isolation fixture failed"],
+          }),
+      });
+
+      expect(result.ok).toBe(false);
+      expect(result.code).toBe(1);
+      expect(result.fixtureFailures).toStrictEqual([
+        "tenant isolation fixture failed",
+      ]);
+      expect(result.secondDiffFindings).toHaveLength(1);
+      expect(result.output).toContain("tenant isolation fixture failed");
+      expect(result.output).toContain("second-diff:");
+    });
+  });
+
+  describe("smokeTestPglite (@supabase/lite)", () => {
+    it("refuses SQLite drivers and never treats SQLite as an RLS target", async () => {
+      const dir = app();
+      writeFileSync(
+        join(dir, "supabase/config.toml"),
+        '[db]\ndriver = "sqlite"\n',
+      );
+      let loaded = false;
+      const result = await smokeTestPglite({
+        cwd: dir,
+        config: {},
+        loadLite: () => {
+          loaded = true;
+          return Promise.resolve(undefined);
+        },
+      });
+      expect(loaded).toBe(false);
+      expect(result).toMatchObject({
+        ok: false,
+        status: "unsupported",
+        executedFiles: 0,
+        unsupportedFeatures: ["sqlite-driver:sqlite"],
+      });
+      expect(result.output).toContain("never an RLS target");
+    });
+
+    it("identifies unsupported platform features and skips cleanly when @supabase/lite is absent", async () => {
+      const files = [
+        {
+          name: "supabase/schemas/extras.sql",
+          sql: [
+            "create extension if not exists pg_cron;",
+            "create extension if not exists pg_net;",
+            "alter publication supabase_realtime add table public.notes;",
+            "grant execute on function permdock.hook() to supabase_auth_admin;",
+          ].join("\n"),
+        },
+      ];
+      expect(detectPgliteUnsupportedFeatures(files)).toStrictEqual([
+        "hosted_auth_admin",
+        "pg_cron",
+        "pg_net",
+        "supabase_realtime_publication",
+      ]);
+
+      const skipped = await smokeTestPglite({
+        cwd: app(),
+        config: {},
+        files,
+        loadLite: () => Promise.resolve(undefined),
+      });
+      expect(skipped).toMatchObject({
+        ok: false,
+        status: "skipped",
+        executedFiles: 0,
+        unsupportedFeatures: [
+          "hosted_auth_admin",
+          "pg_cron",
+          "pg_net",
+          "supabase_realtime_publication",
+        ],
+      });
+    });
+
+    it("runs SQL files and smoke queries against an injected @supabase/lite runner and closes it", async () => {
+      const executed: string[] = [];
+      let closed = false;
+      const result = await smokeTestPglite({
+        cwd: app(),
+        config: {},
+        files: [
+          {
+            name: "supabase/schemas/app.sql",
+            sql: "create table public.notes (id uuid primary key);",
+          },
+          {
+            name: "supabase/schemas/rls.sql",
+            sql: "alter table public.notes enable row level security;",
+          },
+        ],
+        queries: [
+          {
+            name: "rls-enabled",
+            sql: "select relrowsecurity from pg_class where relname = 'notes'",
+            assert: (rows) => rows[0]?.["relrowsecurity"] === true,
+          },
+        ],
+        loadLite: () =>
+          Promise.resolve({
+            createPglite: () =>
+              Promise.resolve({
+                exec: (sql) => {
+                  executed.push(sql);
+                  return Promise.resolve();
+                },
+                query: () =>
+                  Promise.resolve({ rows: [{ relrowsecurity: true }] }),
+                close: () => {
+                  closed = true;
+                  return Promise.resolve();
+                },
+              }),
+          }),
+      });
+
+      expect(result).toMatchObject({
+        ok: true,
+        status: "passed",
+        executedFiles: 2,
+        unsupportedFeatures: [],
+        failures: [],
+      });
+      expect(executed).toHaveLength(2);
+      expect(closed).toBe(true);
+    });
   });
 });

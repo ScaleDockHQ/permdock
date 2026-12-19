@@ -428,6 +428,9 @@ catalogs:
     '@vercel/firewall':
       specifier: 2.0.0
       version: 2.0.0
+    '@vercel/functions':
+      specifier: 3.12.1
+      version: 3.12.1
     '@vercel/speed-insights':
       specifier: 2.1.1
       version: 2.1.1
@@ -560,6 +563,9 @@ catalogs:
     jose:
       specifier: 6.3.0
       version: 6.3.0
+    jsonc-parser:
+      specifier: 3.3.1
+      version: 3.3.1
     knip:
       specifier: 6.53.0
       version: 6.53.0
@@ -2862,6 +2868,9 @@ importers:
       '@vercel/detect-agent':
         specifier: 'catalog:'
         version: 2.0.0
+      '@vercel/functions':
+        specifier: 'catalog:'
+        version: 3.12.1(@aws-sdk/credential-provider-web-identity@3.972.49)(ws@8.23.1)
       '@vitest/coverage-v8':
         specifier: 'catalog:'
         version: 5.1.0(vitest@5.1.0)
@@ -2925,6 +2934,9 @@ importers:
       jose:
         specifier: 'catalog:'
         version: 6.3.0
+      jsonc-parser:
+        specifier: 'catalog:'
+        version: 3.3.1
       kysely:
         specifier: 0.29.9
         version: 0.29.9

@@ -9,6 +9,7 @@ import {
   subjectFromCiOidc,
   subjectFromVercelOidc,
   subjectFromVercelPassport,
+  VERCEL_PASSPORT_COOKIE,
   VERCEL_PASSPORT_HEADER,
 } from "../../src/jwt/index.ts";
 
@@ -347,5 +348,115 @@ describe(subjectFromVercelPassport, () => {
       "user",
       null,
     ]);
+  });
+
+  it("reads an explicit cookie source, reassembles chunked cookies, and keeps header default isolated", async () => {
+    const token = await sign(PASSPORT_ISSUER, passportClaims());
+    const partSize = Math.ceil(token.length / 3);
+    const c0 = token.slice(0, partSize);
+    const c1 = token.slice(partSize, partSize * 2);
+    const c2 = token.slice(partSize * 2);
+
+    const singleCookieReq = new Request("https://app.acme.dev/", {
+      headers: { cookie: `other=1; ${VERCEL_PASSPORT_COOKIE}=${token}` },
+    });
+    const customCookieReq = new Request("https://app.acme.dev/", {
+      headers: { cookie: `acme_passport=${encodeURIComponent(token)}` },
+    });
+    const chunkedReq = new Request("https://app.acme.dev/", {
+      headers: {
+        cookie: `${VERCEL_PASSPORT_COOKIE}.2=${c2}; ${VERCEL_PASSPORT_COOKIE}.0=${c0}; theme=dark; ${VERCEL_PASSPORT_COOKIE}.1=${c1}`,
+      },
+    });
+    const gappedChunkReq = new Request("https://app.acme.dev/", {
+      headers: {
+        cookie: `${VERCEL_PASSPORT_COOKIE}.0=${c0}; ${VERCEL_PASSPORT_COOKIE}.2=${c2}`,
+      },
+    });
+    const duplicateChunkReq = new Request("https://app.acme.dev/", {
+      headers: {
+        cookie: `${VERCEL_PASSPORT_COOKIE}.0=${c0}; ${VERCEL_PASSPORT_COOKIE}.0=${c0}; ${VERCEL_PASSPORT_COOKIE}.1=${c1}${c2}`,
+      },
+    });
+    const headerOnlyReq = new Request("https://app.acme.dev/", {
+      headers: { [VERCEL_PASSPORT_HEADER]: token },
+    });
+
+    const results = await Promise.all([
+      // Default header mode ignores cookies
+      subjectFromVercelPassport(singleCookieReq, PASSPORT_OPTIONS),
+      // Explicit cookie mode reads single cookie
+      subjectFromVercelPassport(singleCookieReq, {
+        ...PASSPORT_OPTIONS,
+        source: { type: "cookie" },
+      }),
+      // Explicit cookie mode with custom name
+      subjectFromVercelPassport(customCookieReq, {
+        ...PASSPORT_OPTIONS,
+        source: { type: "cookie", name: "acme_passport" },
+      }),
+      // Chunked cookies reassembled in index order
+      subjectFromVercelPassport(chunkedReq, {
+        ...PASSPORT_OPTIONS,
+        source: { type: "cookie" },
+      }),
+      // Gap in chunk sequence fails closed
+      subjectFromVercelPassport(gappedChunkReq, {
+        ...PASSPORT_OPTIONS,
+        source: { type: "cookie" },
+      }),
+      // Duplicate chunk index fails closed
+      subjectFromVercelPassport(duplicateChunkReq, {
+        ...PASSPORT_OPTIONS,
+        source: { type: "cookie" },
+      }),
+      // Cookie mode ignores header-only request
+      subjectFromVercelPassport(headerOnlyReq, {
+        ...PASSPORT_OPTIONS,
+        source: { type: "cookie" },
+      }),
+    ]);
+
+    expect(results.map((s) => s.principal?.kind ?? null)).toStrictEqual([
+      null,
+      "user",
+      "user",
+      "user",
+      null,
+      null,
+      null,
+    ]);
+  });
+
+  it("enforces all verification checks on cookie-sourced Passport tokens", async () => {
+    const wrongEnv = await sign(
+      PASSPORT_ISSUER,
+      passportClaims({ environment: "preview" }),
+    );
+    const wrongTyp = await sign(
+      PASSPORT_ISSUER,
+      passportClaims({ typ: undefined }),
+    );
+    const ended = await sign(PASSPORT_ISSUER, passportClaims());
+
+    const results = await Promise.all([
+      subjectFromVercelPassport(
+        new Headers({ cookie: `${VERCEL_PASSPORT_COOKIE}=${wrongEnv}` }),
+        { ...PASSPORT_OPTIONS, source: { type: "cookie" } },
+      ),
+      subjectFromVercelPassport(
+        new Headers({ cookie: `${VERCEL_PASSPORT_COOKIE}=${wrongTyp}` }),
+        { ...PASSPORT_OPTIONS, source: { type: "cookie" } },
+      ),
+      subjectFromVercelPassport(
+        new Headers({ cookie: `${VERCEL_PASSPORT_COOKIE}=${ended}` }),
+        {
+          ...PASSPORT_OPTIONS,
+          source: { type: "cookie" },
+          sessionEnded: (sid) => sid === "sess_1",
+        },
+      ),
+    ]);
+    expect(results.map((s) => s.principal)).toStrictEqual([null, null, null]);
   });
 });
