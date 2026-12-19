@@ -30,8 +30,6 @@ import {
 import { combineWhere, matchGrantee } from "../grantee-match.ts";
 import { flattenGrantee } from "../grantee.ts";
 import { requirementCondition } from "../requires-conditions.ts";
-import { expandRoleNames } from "../role-loading.ts";
-import { customRoleOwnerOf } from "../scopes.ts";
 import { isSupportForbidden, supportForbidDeny } from "../support-tenant.ts";
 import {
   inWithin,
@@ -193,24 +191,17 @@ function roleScope(
         state.resource,
         state.policy.resources,
         state.now,
-        (held) => {
-          if (custom === undefined) {
-            return expandRoleNames(
-              held.roles,
-              state.declared,
-              state.env.customRoles,
-              customRoleOwnerOf(held, state.scopes),
-              state.env.customLookup,
-            ).roles;
-          }
-          return holdsCustomRole(held, custom, state.scopes)
-            ? [custom.name]
-            : [];
-        },
+        // holdsRole already established a declared name. Expansion only
+        // removes unknown and duplicate names, so it cannot change includes.
+        custom === undefined
+          ? undefined
+          : (held): readonly string[] =>
+              holdsCustomRole(held, custom, state.scopes) ? [custom.name] : [],
         state.env.within,
         state.walkRole,
         permission.kind === "instance",
         state.options.scope,
+        state.roles.tenantCandidates,
       );
     const scopeMatch = matchWriteScope(
       matchRow,

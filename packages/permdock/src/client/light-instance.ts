@@ -7,9 +7,9 @@ import type {
 } from "../core/snapshot-types.ts";
 
 import { compact } from "../core/compact.ts";
-import { snapshotHeader } from "../core/snapshot-compact.ts";
 import { snapshotReads } from "../core/snapshot-reads.ts";
 import { subjectFromSnapshot } from "../core/snapshot-subject.ts";
+import { snapshotHeader } from "../core/snapshot-wire.ts";
 
 const NOT_LOADED: Decision = {
   outcome: "denied",

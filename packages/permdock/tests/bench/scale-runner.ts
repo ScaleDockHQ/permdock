@@ -98,6 +98,7 @@ async function cappedAsync<T>(
 /** Measurements of one cell `--check` takes before it fails the cell. */
 const ATTEMPTS = 3;
 const CHECK = process.argv.includes("--check");
+const FIXED = process.argv.includes("--fixed");
 const ONLY = process.argv.includes("--quick") || CHECK;
 const memberships = ONLY ? [1, 150] : MEMBERSHIP_TIERS;
 const roleTiers = ONLY ? [1, 20] : ROLE_TIERS;
@@ -309,7 +310,65 @@ async function check(): Promise<void> {
   }
 }
 
+/** Fixed work for comparing revisions: no wall-clock cap and no baseline writes. */
+function runFixed(): void {
+  const tenant = tenantId(0);
+  const update = permissions.item.update;
+  const expected = filterRows.filter(
+    (row) => row.orgId === tenant && row.ownerId === "u-scale",
+  );
+  for (const [members, roles, custom] of [
+    [1, 1, 0],
+    [12, 5, 50],
+    [150, 20, 0],
+  ] as const) {
+    const user = userFor(members, roles, custom);
+    const options = { tenant, customRoles: sourceFor(members, custom) };
+    const build = () => getPermDockSync(policy, user, options);
+    const instance = build();
+    for (let warm = 0; warm < 10; warm += 1) {
+      build();
+    }
+    instance.filter(update, filterRows.slice(0, 1000));
+    const builds = Array.from({ length: 200 }, () => {
+      const start = performance.now();
+      build();
+      return performance.now() - start;
+    });
+    const passes = Array.from({ length: 3 }, () => {
+      const kept: (typeof filterRows)[number][] = [];
+      const start = performance.now();
+      for (let at = 0; at < filterRows.length; at += 5000) {
+        kept.push(...instance.filter(update, filterRows.slice(at, at + 5000)));
+      }
+      const elapsed = performance.now() - start;
+      if (
+        kept.length !== expected.length ||
+        kept.some((row, index) => row !== expected[index])
+      ) {
+        throw new Error("PermDock: filter returned unexpected rows");
+      }
+      return elapsed;
+    });
+    process.stdout.write(
+      `${JSON.stringify({
+        members,
+        roles,
+        custom,
+        buildMedianMs: builds.toSorted((a, b) => a - b)[100],
+        rows: filterRows.length,
+        kept: expected.length,
+        filterMs: passes,
+      })}\n`,
+    );
+  }
+}
+
 async function run(): Promise<void> {
+  if (FIXED) {
+    runFixed();
+    return;
+  }
   if (CHECK) {
     await check();
     return;
@@ -340,8 +399,10 @@ async function run(): Promise<void> {
 // oxlint-disable-next-line unicorn/prefer-top-level-await
 run()
   .then(() => {
-    flush();
-    process.stdout.write(CHECK ? "checked\n" : `done ${OUT}\n`);
+    if (!FIXED) {
+      flush();
+      process.stdout.write(CHECK ? "checked\n" : `done ${OUT}\n`);
+    }
   })
   .catch((error: unknown) => {
     throw error;

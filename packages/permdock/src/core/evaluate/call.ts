@@ -1,5 +1,6 @@
 import type { AuthEvent } from "../event-types.ts";
 import type { Scope } from "../scopes.ts";
+import type { Membership } from "../subject.ts";
 import type { ResourceRoleWalk } from "../tenancy.ts";
 import type { EvaluationCall, HeldRoles, Rows } from "./state.ts";
 
@@ -9,7 +10,7 @@ import { resourceRoleCondition } from "../grantee-conditions.ts";
 import { resolveRelated } from "../relation-walk.ts";
 import { expandRoleNames } from "../role-loading.ts";
 import { isRowPair } from "../row-pair.ts";
-import { customRoleOwnerOf } from "../scopes.ts";
+import { customRoleOwnerOf, tenantOf } from "../scopes.ts";
 import { inWithin, isMembershipExpired } from "../tenancy.ts";
 import { PermDockValidationError } from "../validation-error.ts";
 import { validateBoundary } from "../validation.ts";
@@ -87,12 +88,26 @@ export function heldRoles(
     return {
       global: known.global,
       matching: known.matching,
+      tenantCandidates: known.tenantCandidates,
       denials: known.denials.map((denial) => ({ ...denial })),
     };
   }
   const matching = new Set<string>(global.roles);
   const denials: HeldRoles["denials"] = [];
-  for (const membership of subject.principal?.memberships ?? []) {
+  const memberships = subject.principal?.memberships ?? [];
+  const tenant = subject.principal?.tenant;
+  const tenantCandidates: Membership[] | undefined =
+    tenant === undefined || memberships.length < 2 ? undefined : [];
+  for (const membership of memberships) {
+    // Expiry contributes a denial even outside the selected tenant or team.
+    // Its clock is the decision's, not the instance's.
+    if (
+      tenantCandidates !== undefined &&
+      (membership.expiresAt !== undefined ||
+        tenantOf(membership, scopes) === tenant)
+    ) {
+      tenantCandidates.push(membership);
+    }
     if (!inWithin(membership, scopes, env.within)) {
       continue;
     }
@@ -114,10 +129,11 @@ export function heldRoles(
     slot.roles = {
       global,
       matching,
+      tenantCandidates,
       denials: denials.map((denial) => ({ ...denial })),
     };
   }
-  return { global, matching, denials };
+  return { global, matching, tenantCandidates, denials };
 }
 
 /** A support membership the policy says needs an actor, held without one. */

@@ -87,9 +87,9 @@ export function customRoleOwnersOf(
 export function heldRoleNamesByOwner(
   principal: Principal | null,
   scopes: readonly Scope[],
-): (owner: string) => readonly string[] {
-  let byOwner: Map<string, Set<string>> | undefined;
-  return (owner) => {
+): (owners: readonly string[]) => readonly string[] {
+  let byOwner: Map<string, Membership[]> | undefined;
+  return (owners) => {
     if (byOwner === undefined) {
       const now = nowSeconds();
       byOwner = new Map();
@@ -104,17 +104,25 @@ export function heldRoleNamesByOwner(
         if (held === undefined) {
           continue;
         }
-        let names = byOwner.get(held);
-        if (names === undefined) {
-          names = new Set();
-          byOwner.set(held, names);
+        const group = byOwner.get(held);
+        if (group === undefined) {
+          byOwner.set(held, [membership]);
+        } else {
+          group.push(membership);
         }
+      }
+    }
+    // A batch needs one union in owner order, even when a later membership
+    // contributes another role to the first owner.
+    const names = new Set<string>();
+    for (const owner of owners) {
+      for (const membership of byOwner.get(owner) ?? []) {
         for (const name of membership.roles) {
           names.add(name);
         }
       }
     }
-    return [...(byOwner.get(owner) ?? [])];
+    return [...names];
   };
 }
 
@@ -198,17 +206,17 @@ export function memberOfFields(
   scope: string,
   scopes: readonly Scope[],
 ): readonly string[] {
-  return [
-    ...new Set(
-      Object.values(resource.relations).flatMap((relation) =>
-        isFieldRelation(relation) &&
-        relation.memberOf !== undefined &&
-        resolveScope(scopes, relation.memberOf) === scope
-          ? [relation.field]
-          : [],
-      ),
-    ),
-  ];
+  const fields = new Set<string>();
+  for (const relation of Object.values(resource.relations)) {
+    if (
+      isFieldRelation(relation) &&
+      relation.memberOf !== undefined &&
+      resolveScope(scopes, relation.memberOf) === scope
+    ) {
+      fields.add(relation.field);
+    }
+  }
+  return [...fields];
 }
 
 /**
@@ -398,6 +406,7 @@ export function matchScopedMembership(
   walk?: ResourceRoleWalk,
   instance = false,
   only?: string,
+  tenantCandidates?: readonly Membership[],
 ): ScopeMatch {
   if (scope === "global") {
     return { ok: true };
@@ -409,7 +418,6 @@ export function matchScopedMembership(
   if (principal === null) {
     return { ok: false, reason: "no-membership" };
   }
-  const memberships = principal.memberships ?? [];
   const root = rootScope(scopes);
   const declared =
     typeof scope === "string" && findScope(scopes, scope) !== undefined;
@@ -419,9 +427,14 @@ export function matchScopedMembership(
     typeof scope === "string" &&
     declared &&
     root !== undefined &&
-    scopeChain(scopes, scope).includes(root)
+    (scope === root || scopeChain(scopes, scope).includes(root))
       ? root
       : undefined;
+  // Resource roles and managing scopes are independent of the active tenant.
+  const memberships =
+    (activeRoot === undefined ? undefined : tenantCandidates) ??
+    principal.memberships ??
+    [];
   let sawExpired = false;
   let sawWrongScope = false;
   let sawTenantMismatch = false;

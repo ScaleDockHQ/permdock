@@ -7,7 +7,7 @@ import type { SnapshotGrantTerms } from "./snapshot-types.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import { findPermission } from "./permission-registry.ts";
 import { sha256Digest } from "./sha256.ts";
-import { expandGrants } from "./snapshot-compact.ts";
+import { expandGrants } from "./snapshot-wire.ts";
 
 const PREFIX = "gf1:";
 

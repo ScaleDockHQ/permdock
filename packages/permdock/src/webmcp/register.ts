@@ -26,7 +26,7 @@ import {
   listPermissions,
 } from "../core/permission-registry.ts";
 import { resourceRef } from "../core/resource-ref.ts";
-import { expandGrants } from "../core/snapshot-compact.ts";
+import { expandGrants } from "../core/snapshot-wire.ts";
 import { ignoreRejection, isThenable } from "../core/thenable.ts";
 import {
   approvalToolRefusal,

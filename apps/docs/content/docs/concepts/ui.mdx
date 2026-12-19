@@ -370,9 +370,9 @@ const refreshOn = [supabaseRealtimeRefresh(supabase, { userId })];
 
 What a client component imports to name a permission counts too. The `definePermissions` module brings its row schemas and their validator library into the browser; `permdock gen --kind client` writes the same tree as plain handles that bring nothing ([permission handles](/docs/cli/gen#permission-handles-for-client-code)).
 
-`permdock/react` ships the snapshot evaluator in its entry, so a provider with a synchronous `snapshot` answers every check on the first render and in a server render: `tests/bundle` measures `PermDockProvider`, `Protected` and `usePermission` at 21,184 B gzip.
+`permdock/react` ships the snapshot evaluator in its entry, so a provider with a synchronous `snapshot` answers every check on the first render and in a server render. The `saas client react` fixture in `tests/bundle` measures `PermDockProvider`, `Protected` and `usePermission` at about 29.3 KB gzip, excluding React.
 
-`permdock/react/lazy` has the same exports and loads the evaluator as a separate chunk. The server writes a `typeLevel` table into the snapshot ([wire formats](/docs/concepts/wire-formats#snapshot)); `usePermission(permission)` and `<Protected permission>` answer from that table and return `{ allowed, status, outcome }`, and the chunk loads only when a hook needs a `Decision` or row data. The initial download measures 14,690 B gzip, and the chunk adds about 7.0 KB when it loads. Choose it for pages that gate nothing client-side in the shell.
+`permdock/react/lazy` has the same exports. Its initial download includes the snapshot reader and validation, about 18.0 KB gzip for the same fixture. The evaluator, role bundle expansion and snapshot writer load in a separate chunk. Choose this entry when the page can render from the snapshot's [typeLevel table](/docs/concepts/wire-formats#snapshot). `usePermission(permission)` and `<Protected permission>` answer from that table without loading the chunk.
 
 | Call on `permdock/react/lazy`                                                                              | Needs the evaluator |
 | ---------------------------------------------------------------------------------------------------------- | ------------------- |

@@ -19,9 +19,9 @@ import type {
 } from "./types.ts";
 
 import { compact } from "../core/compact.ts";
-import { snapshotHeader } from "../core/snapshot-compact.ts";
 import { emptySnapshot } from "../core/snapshot-empty.ts";
 import { snapshotClaim } from "../core/snapshot-sign.ts";
+import { snapshotHeader } from "../core/snapshot-wire.ts";
 import { parseSnapshot } from "../core/snapshot.ts";
 import { nowSeconds } from "../core/tenancy.ts";
 import { secondsOf } from "../core/time.ts";

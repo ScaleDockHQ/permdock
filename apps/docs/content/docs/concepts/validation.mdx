@@ -77,7 +77,9 @@ guarded.registerTool(
 
 ### filter
 
-`filter(permission, rows)` validates each row like any other check. Pass `{ trusted: true }` when the rows came from your own query and you want to skip the schema calls.
+On a server instance, `filter(permission, rows)` assumes the rows came from your own query. Pass `{ trusted: false }` for untrusted rows so `'boundary'` validates each one. The `'always'` mode validates every row regardless of `trusted`.
+
+For a scope inside the active tenant, the instance narrows the memberships it searches across rows. It still checks expiry and evaluates grants and denies for each row. A resource with [logged reads](/docs/concepts/elevated-access#logged-reads) emits a read event for every row returned.
 
 ## Choosing a mode per environment
 

@@ -211,7 +211,7 @@ describe("listings on a server instance", () => {
         expect(delegationAllows(base, permission)).toBe(
           delegationAllows(copy, permission),
         );
-        expect(filterIds(base, permission, ids)).toStrictEqual(
+        expect(base.filterIds(permission, ids)).toStrictEqual(
           filterIds(copy, permission, ids),
         );
         for (const conditioned of [undefined, true]) {
@@ -220,7 +220,7 @@ describe("listings on a server instance", () => {
               ...(conditioned === undefined ? {} : { conditioned }),
               ...(tenant === undefined ? {} : { tenant }),
             };
-            expect(permittedScopeIds(base, permission, query)).toStrictEqual(
+            expect(base.permittedScopeIds(permission, query)).toStrictEqual(
               permittedScopeIds(copy, permission, query),
             );
             for (const scope of scopes) {
@@ -229,10 +229,10 @@ describe("listings on a server instance", () => {
                 ...(tenant === undefined ? {} : { within: tenant }),
               };
               expect(
-                permittedIds(base, permission, scope, options),
+                base.permittedIds(permission, scope, options),
               ).toStrictEqual(permittedIds(copy, permission, scope, options));
               expect(
-                permittedScopeIds(base, permission, { ...query, scope }),
+                base.permittedScopeIds(permission, { ...query, scope }),
               ).toStrictEqual(
                 permittedScopeIds(copy, permission, { ...query, scope }),
               );

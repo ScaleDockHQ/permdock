@@ -64,10 +64,10 @@ import {
 import { snapshotOf } from "./instance-snapshot.ts";
 import { attachInternals } from "./internals.ts";
 import {
-  filterIds,
-  mayUseOf,
-  permittedIds,
-  permittedScopeIds,
+  filterIdsFrom,
+  mayUseFrom,
+  permittedIdsFrom,
+  permittedScopeIdsFrom,
 } from "./may-use.ts";
 import { filterMemberships } from "./membership-filter.ts";
 import { getResource, listPermissions } from "./permission-registry.ts";
@@ -909,22 +909,28 @@ export function buildInstance(
         : of(assignableAt(tenant, options?.scope));
     },
     mayUse(permission) {
-      mayUseFor ??= mayUseOf(instance);
+      mayUseFor ??= mayUseFrom(expandedView, instance);
       return mayUseFor(permission);
     },
     mayUseMany(permissions) {
-      mayUseFor ??= mayUseOf(instance);
+      mayUseFor ??= mayUseFrom(expandedView, instance);
       const use = mayUseFor;
       return permissions.map((permission) => use(permission));
     },
     permittedIds(permission, scope, options) {
-      return permittedIds(instance, permission, scope, options);
+      return permittedIdsFrom(
+        expandedView,
+        instance,
+        permission,
+        scope,
+        options,
+      );
     },
     permittedScopeIds(permission, options) {
-      return permittedScopeIds(instance, permission, options);
+      return permittedScopeIdsFrom(expandedView, instance, permission, options);
     },
     filterIds(permission, ids) {
-      return filterIds(instance, permission, ids);
+      return filterIdsFrom(expandedView, instance, permission, ids);
     },
     async derive(options: DeriveOptions): Promise<PermDock> {
       const env = await deriveEnv(
@@ -968,21 +974,20 @@ export function buildInstance(
       return result;
     },
   });
-  return Object.freeze(
-    withExpandedView(instance, (key) =>
-      snapshotOf(
-        policy,
-        snapshotSubject,
-        compact<Parameters<typeof snapshotOf>[2]>({
-          customRoles: envBase.customRoles,
-          customGrants,
-          omitAssignable: true,
-          omitTypeLevel: true,
-          simulated: envBase.simulated,
-          tenants: key === undefined ? undefined : "all",
-          only: key === undefined ? undefined : { key, lookup: customLookup },
-        }),
-      ),
-    ),
-  );
+  function expandedView(key?: string): ExpandedSnapshot {
+    return snapshotOf(
+      policy,
+      snapshotSubject,
+      compact<Parameters<typeof snapshotOf>[2]>({
+        customRoles: envBase.customRoles,
+        customGrants,
+        omitAssignable: true,
+        omitTypeLevel: true,
+        simulated: envBase.simulated,
+        tenants: key === undefined ? undefined : "all",
+        only: key === undefined ? undefined : { key, lookup: customLookup },
+      }),
+    );
+  }
+  return Object.freeze(withExpandedView(instance, expandedView));
 }
