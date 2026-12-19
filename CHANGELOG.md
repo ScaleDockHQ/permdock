@@ -2,6 +2,12 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.51.0 (2026-12-19)
+
+- Forward `clients` and `onSourceCall`, expose `permdockFor`, and add `customRolesRead: "held"` on `definePermDock` (`permdock/better-supabase`). Classify `workflowSdkWaiter().wake()` errors with bounded retries, parse flat `DB_URL` lines in `local-stack`, support internal route inventories in `permdock/openapi`, and generate restrictive read-only actor policies on `approval_delegations` under `rls.readOnlyActors`. Breaking: `authorizer` now defaults omitted agent `readOnly` to `true` (fail-closed) and drops the legacy peer-floor type cast.
+- Retire per-decider `rls.approvals.deciders[].chain` (`PD163` is now an error; configure the chain on `rls.approvals.managers.chain` instead). Share `supabaseClientSources` and `lazySupabaseSources` across `permdock/supabase` and `permdock/better-supabase`, defaulting `customRolesRead` to `"held"` and unifying `maxStaleMs`. Fix `definePermDock(...).next()` so `authorization` holds `authorizationHooks` and `authorizer` holds the decision gate. Default `authorizationProvider` metadata (`tables`, `sharedFunctions`, `tenantFilters`, `roleIn`, and `personas: "roles"`) and `doctor.cwd`. Add single-owner `nativeRefresh` options (`sessionOwner`, `versionSource`, `onSignOut`) and opt-in `RlsRealtimeTopic.persist` RLS policy generation.
+- `permdock/cli` stages generation outputs atomically through a unified plugin task graph, tracks generated files in `.permdock/generate-manifest.json`, splits declarative SQL from upgrade statements with localized per-table layouts and per-table ownership, checks SQL with `@supabase/pg-parser`, and adds `betterSupabaseGenerator` for `better-supabase` generator API v3. `permdock/rls` adds opt-in `fieldsColumn` row-level field decisions and fixes generated index collisions; `permdock/better-supabase` raises the `better-supabase` peer floor to `>=0.118.0` (needed for `doctor.cwd` and generator API v3) and adds `eveSubscriptionAuthorization` and Connect event permission helpers; `permdock/jwt` adds Vercel Passport cookie helpers.
+
 ## 0.50.0 (2026-12-18)
 
 - A `decide` or `can` whose evaluation threw, because its row or permission could not be read, now emits its decision event to `on('decision')`, `on('denied')` and the `DecisionSink`, once, like any other denial. The event's resource id is left out when reading it throws, instead of the read failing the event.
