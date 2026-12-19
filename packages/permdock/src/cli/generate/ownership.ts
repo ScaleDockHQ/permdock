@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
-import { resolve } from "node:path";
+import { isAbsolute, resolve } from "node:path";
 
 import { isRecord } from "../../core/compact.ts";
 import { applyFiles } from "../core/files.ts";
@@ -188,6 +188,9 @@ export function planOwnership(input: {
   const currentByPath = new Map<string, OwnedFileEntry>();
   for (const file of input.emitted) {
     const path = normalizeProjectPath(input.cwd, file.path);
+    if (isAbsolute(path)) {
+      continue;
+    }
     const managed =
       file.managed ?? (!isMigrationPath(path) && !isScaffoldPath(path));
     currentByPath.set(path, {

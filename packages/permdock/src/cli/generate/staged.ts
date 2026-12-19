@@ -10,14 +10,26 @@ import { CliError } from "../core/errors.ts";
  * `./`.
  */
 export function normalizeProjectPath(cwd: string, filePath: string): string {
-  const rel = relative(cwd, resolve(cwd, filePath));
+  const resolved = resolve(cwd, filePath);
+  const rel = relative(cwd, resolved);
+  if (
+    isAbsolute(filePath) &&
+    (rel === "" ||
+      rel === ".." ||
+      rel.startsWith("../") ||
+      rel.startsWith("..\\") ||
+      isAbsolute(rel))
+  ) {
+    return resolved.replaceAll("\\", "/");
+  }
   return normalize(rel).replaceAll("\\", "/").replace(/^\.\//u, "");
 }
 
 /**
- * Ensures `filePath` stays inside `cwd` and returns its normalized relative
- * POSIX path. Rejects empty paths, absolute paths outside `cwd`, and `..`
- * traversals before anything is written.
+ * Ensures relative output paths stay inside `cwd` and returns the normalized
+ * POSIX path. Explicit absolute paths (such as `--out /tmp/...`) are allowed;
+ * empty paths and relative `..` traversals are rejected before anything is
+ * written.
  */
 export function assertProjectRelativePath(
   cwd: string,
@@ -31,13 +43,16 @@ export function assertProjectRelativePath(
   }
   const resolved = resolve(cwd, filePath);
   const rel = relative(cwd, resolved);
-  if (
+  const outside =
     rel === "" ||
     rel === ".." ||
     rel.startsWith("../") ||
     rel.startsWith("..\\") ||
-    isAbsolute(rel)
-  ) {
+    isAbsolute(rel);
+  if (outside) {
+    if (isAbsolute(filePath)) {
+      return resolved.replaceAll("\\", "/");
+    }
     throw new CliError(
       "usage",
       `${owner} would write ${filePath} outside the project directory`,
