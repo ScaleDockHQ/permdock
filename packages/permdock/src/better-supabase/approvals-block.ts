@@ -844,7 +844,9 @@ async function listed(
  * would grant denies.
  */
 export function blockApprovalPolicySource(
-  approvals: BlockApprovalPoliciesClient,
+  approvals:
+    | BlockApprovalPoliciesClient
+    | ((tenant: string | undefined) => BlockApprovalPoliciesClient),
   options: BlockApprovalPolicySourceOptions = {},
 ): ApprovalPolicySource {
   return Object.freeze({
@@ -852,10 +854,22 @@ export function blockApprovalPolicySource(
     async approvalPoliciesFor(query: {
       readonly tenants: readonly string[];
     }): Promise<readonly ApprovalPolicy[]> {
-      const [own, platform] = await Promise.all([
-        listed(approvals, false),
-        options.platform === true ? listed(approvals, true) : [],
-      ]);
+      const ownPromise =
+        typeof approvals === "function"
+          ? Promise.all(
+              query.tenants.map((tenant) => listed(approvals(tenant), false)),
+            ).then((lists) => lists.flat())
+          : listed(approvals, false);
+      const platformPromise =
+        options.platform === true
+          ? listed(
+              typeof approvals === "function"
+                ? approvals(undefined)
+                : approvals,
+              true,
+            )
+          : Promise.resolve([]);
+      const [own, platform] = await Promise.all([ownPromise, platformPromise]);
       return [...platform, ...own]
         .filter(enabledIn(query.tenants))
         .flatMap((entry) => policiesOf(entry, options));

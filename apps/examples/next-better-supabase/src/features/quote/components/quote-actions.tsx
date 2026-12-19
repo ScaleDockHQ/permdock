@@ -35,7 +35,7 @@ function ActionButton(props: {
 
 function RenameButton(props: { readonly quote: QuoteRecord }) {
   const handle = useProtectedAction(
-    renameQuote,
+    renameQuote.bind(null, props.quote.id),
     permissions.quotes.update,
     props.quote,
   );
@@ -44,13 +44,10 @@ function RenameButton(props: { readonly quote: QuoteRecord }) {
       label="Rename"
       disabled={!handle.gate.allowed}
       onClick={() => {
-        void handle.run([
-          props.quote.id,
-          {
-            title: `${props.quote.title} revised`,
-            organizationId: props.quote.organization_id,
-          },
-        ]);
+        void handle.run({
+          title: `${props.quote.title} revised`,
+          organizationId: props.quote.organization_id,
+        });
       }}
     />
   );

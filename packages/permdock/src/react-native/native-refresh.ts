@@ -301,6 +301,7 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
         return;
       }
       activeUserId = current.user.id;
+      leave();
       if (versionSource === undefined) {
         channel = supabase.channel(authzUserTopic(current.user.id), {
           config: { private: true },
@@ -342,6 +343,12 @@ export function nativeRefresh<C extends RealtimeRefreshChannel, K = unknown>(
           activeUserId = undefined;
           cancelSessionWork();
           onSignOut?.();
+          return;
+        }
+        if (activeUserId === undefined && event === "SIGNED_IN") {
+          activeUserId = session.user.id;
+          void join();
+          signal();
           return;
         }
         if (activeUserId !== undefined && session.user.id !== activeUserId) {

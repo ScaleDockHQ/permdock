@@ -56,7 +56,7 @@ export default function OrganizationLayout(
     <PermDockProvider snapshot={snapshot}>
       <AuthzSync />
       <SidebarProvider>
-        <Sidebar>
+        <Sidebar collapsible="none">
           <SidebarHeader>
             <OrganizationSwitch />
           </SidebarHeader>

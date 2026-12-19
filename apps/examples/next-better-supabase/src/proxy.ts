@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 
 import { NextResponse } from "next/server";
 import { mayAccess } from "permdock";
+import { subjectFromBetterSupabase } from "permdock/better-supabase";
 
 import { env } from "./env.ts";
 import { bsb } from "./lib/supabase/server.ts";
@@ -62,7 +63,12 @@ async function hint(
   const tenant = await organizationId(slug);
   if (
     tenant === undefined ||
-    mayAccess(policy, auth.claims, permissions.quotes.list, { tenant })
+    mayAccess(
+      policy,
+      subjectFromBetterSupabase(auth),
+      permissions.quotes.list,
+      { tenant },
+    )
   ) {
     return response;
   }

@@ -594,4 +594,54 @@ describe(nativeRefresh, () => {
     expect(log).toStrictEqual(["onSignOut", "refresh"]);
     off();
   });
+
+  it("joins and signals when booting signed out and signing in later", async () => {
+    const state: { version: number; user: string | null } = {
+      version: 1,
+      user: null,
+    };
+    const { client, channels, log } = fakeSupabase(state);
+    let authCallback:
+      | ((
+          event: string,
+          session: { access_token: string; user: { id: string } } | null,
+        ) => void)
+      | undefined;
+    const authClient: NativeRefreshSupabase<Channel> = {
+      ...client,
+      auth: {
+        ...client.auth,
+        onAuthStateChange: (cb) => {
+          authCallback = cb;
+          return { data: { subscription: { unsubscribe: () => undefined } } };
+        },
+      },
+    };
+    const off = nativeRefresh({
+      supabase: authClient,
+      appState: fakeAppState(),
+      sessionOwner: "external",
+    })(() => {
+      log.push("refresh");
+    });
+    await settle();
+    expect(channels).toStrictEqual([]);
+    expect(log).toStrictEqual([]);
+    // User signs in after boot: nativeRefresh must subscribe and signal once.
+    state.user = "u1";
+    authCallback?.("SIGNED_IN", {
+      access_token: token({ authz_ver: 1 }),
+      user: { id: "u1" },
+    });
+    await settle();
+    expect(channels).toHaveLength(1);
+    expect(channels[0]?.topic).toBe("authz:u1");
+    expect(log).toStrictEqual(["refresh"]);
+    // Subsequent broadcast triggers refresh.
+    channels[0]?.send();
+    await settle();
+    expect(log).toStrictEqual(["refresh", "refresh"]);
+    off();
+    expect(channels[0]?.removed).toBe(true);
+  });
 });

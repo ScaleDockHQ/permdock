@@ -43,7 +43,7 @@ export async function insertQuote(input: {
   readonly amountMinor: number;
   readonly currency: string;
 }): Promise<string> {
-  const { supabase } = await bsb.cached();
+  const { supabase } = await bsb.context();
   const id = crypto.randomUUID();
   const { error } = await supabase
     .from("quotes")
@@ -66,7 +66,7 @@ export async function patchQuote(
   id: string,
   patch: { readonly title?: string; readonly status?: QuoteRecord["status"] },
 ): Promise<void> {
-  const { supabase } = await bsb.cached();
+  const { supabase } = await bsb.context();
   const { error } = await supabase.from("quotes").update(patch).eq("id", id);
   if (error !== null) {
     throw new Error(error.message);
@@ -74,7 +74,7 @@ export async function patchQuote(
 }
 
 export async function removeQuote(id: string): Promise<void> {
-  const { supabase } = await bsb.cached();
+  const { supabase } = await bsb.context();
   const { error } = await supabase.from("quotes").delete().eq("id", id);
   if (error !== null) {
     throw new Error(error.message);

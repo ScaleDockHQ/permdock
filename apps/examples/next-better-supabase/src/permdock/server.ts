@@ -1,7 +1,6 @@
 import "server-only";
 import { forbidden, unauthorized } from "next/navigation";
 import {
-  approvalPolicies,
   limits,
   memoryDecisionSink,
   memoryLimitStore,
@@ -15,7 +14,6 @@ import { needsStepUp } from "../features/auth/step-up.ts";
 import { bsb, freshMemberships } from "../lib/supabase/server.ts";
 import { appPolicy } from "../policy.ts";
 import {
-  approvalPolicySource,
   approvalStore,
   compiledRoles,
   stripeEntitlements,
@@ -34,7 +32,7 @@ export const {
   permdockHandler,
   protectAction,
 } = createPermDock(appPolicy, {
-  subject: async () => subjectFromBetterSupabase((await bsb.cached()).session),
+  subject: async () => subjectFromBetterSupabase(await bsb.getClaims()),
   tenant: tenantOfRequest,
   // A grant the caller holds but whose assurance the session lacks (an
   // `aal1` token for `supabaseMfa()`) is a step-up, not a missing role: 401,
@@ -47,7 +45,6 @@ export const {
     forbidden();
   },
   store: approvalStore,
-  approvalPolicies: approvalPolicies(approvalPolicySource),
   memberships: freshMemberships,
   customRoles: compiledRoles,
   entitlements: stripeEntitlements,
