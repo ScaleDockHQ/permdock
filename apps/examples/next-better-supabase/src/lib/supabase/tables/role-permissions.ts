@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"role_permissions">;
+export type Insert = InsertOf<"role_permissions">;
+export type Update = UpdateOf<"role_permissions">;
 
 export const role_permissionsTable = /*#__PURE__*/ defineTable({"key":"role_permissions","name":"role_permissions","schema":"public","kind":"table","columns":{"role_id":{"db":"role_id","type":"uuid"},"permission":{"db":"permission","type":"text"},"created_at":{"db":"created_at","type":"timestamptz","hasDefault":true}},"primaryKey":["role_id","permission"],"uniqueKeys":{},"relations":{"role":{"table":"roles","kind":"one","nullable":false,"foreignKey":"role_permissions_role_id_fkey","columns":["role_id"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"timestamps":{"createdAt":"created_at"}},"share":{"kind":"row","permissions":["roles.manage"]}});

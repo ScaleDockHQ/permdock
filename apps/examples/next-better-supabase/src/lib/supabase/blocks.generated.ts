@@ -18,6 +18,7 @@ import type { SecurityEventsEvents } from "better-supabase/blocks/security-event
 import type { SsoEvents } from "better-supabase/blocks/sso";
 import type { ImpersonationEvents } from "better-supabase/blocks/impersonation";
 import type { TeamsEvents } from "better-supabase/blocks/teams";
+import type { UsageEvents } from "better-supabase/blocks/usage";
 import { permissionsBlock as permissionsBlockInstance } from "better-supabase/blocks/permissions";
 import { accessRequestsBlock as accessRequestsBlockInstance } from "better-supabase/blocks/access-requests";
 import { apiKeysBlock as apiKeysBlockInstance } from "better-supabase/blocks/api-keys";
@@ -72,7 +73,7 @@ export const blocks = {
 } as const;
 
 /** Every installed block's events: type to data. @public */
-export type BlockEvents = AccessRequestsEvents & ApiKeysEvents & ApprovalsEvents & AuditEvents & OrganizationsEvents & RelationsEvents & AutomationsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SsoEvents & ImpersonationEvents & TeamsEvents;
+export type BlockEvents = AccessRequestsEvents & ApiKeysEvents & ApprovalsEvents & AuditEvents & OrganizationsEvents & RelationsEvents & AutomationsEvents & ServiceAccountsEvents & SettingsEvents & ShareLinksEvents & SecurityEventsEvents & SsoEvents & ImpersonationEvents & TeamsEvents & UsageEvents;
 
 /**
  * The installed blocks' event types under the configured names, for
@@ -163,6 +164,7 @@ export const blockEvents: Events<BlockEvents> = {
     "team.updated",
     "team_member.added",
     "team_member.deleted",
+    "usage_lease.status_changed",
   ],
 };
 

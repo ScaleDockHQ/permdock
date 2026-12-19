@@ -2,6 +2,11 @@
 /* oxlint-disable */
 /* eslint-disable */
 
+import type { InsertOf, RowOf, UpdateOf } from "../generated.ts";
 import { defineTable } from "better-supabase";
+
+export type Row = RowOf<"quote_overviews">;
+export type Insert = InsertOf<"quote_overviews">;
+export type Update = UpdateOf<"quote_overviews">;
 
 export const quote_overviewsTable = /*#__PURE__*/ defineTable({"key":"quote_overviews","name":"quote_overviews","schema":"public","kind":"table","columns":{"organization_id":{"db":"organization_id","type":"uuid"},"total":{"db":"total","type":"int4","hasDefault":true}},"primaryKey":["organization_id"],"uniqueKeys":{},"relations":{"organization":{"table":"organizations","kind":"one","nullable":false,"foreignKey":"quote_overviews_organization_id_fkey","columns":["organization_id"],"references":["id"],"direction":"forward","onDelete":"cascade"}},"flags":{"tenant":"organization_id"},"share":{"kind":"tenant","permissions":["quotes.list"]}});

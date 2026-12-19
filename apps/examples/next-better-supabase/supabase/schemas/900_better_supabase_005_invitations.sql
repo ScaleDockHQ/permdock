@@ -1,6 +1,6 @@
 -- better-supabase module: invitations
 -- @bsb-block invitations@2 managed
--- @bsb-hash sha256:46a1e99b36c81be26f72e28b0447d71199c381ac5b041b578afff66bb31382e2
+-- @bsb-hash sha256:a15b9f3bc3b9091154debb654e112471ffb010426fadc117488630d887b3a038
 -- invite_member(tenant, email, role) returns a single-use token whose hash is stored; accept_invitation(token) checks the signed-in user's confirmed email and, again, the inviter's authority. Roles follow the access model; a null tenant invites to a platform role, stored in platform_invitations.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -12,19 +12,17 @@ create table "better_supabase"."invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz
 );
-alter table "better_supabase"."invitations" alter column "tenant_id" set not null;
-alter table "better_supabase"."invitations" alter column "role" drop default;
-alter table "better_supabase"."invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."invitations" add column "revoked_at" timestamptz;
 create unique index invitations_open_email_idx
   on "better_supabase"."invitations" ("tenant_id", lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
 create index invitations_tenant_created_idx on "better_supabase"."invitations" ("tenant_id", "created_at");
-alter table "better_supabase"."invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
@@ -62,17 +60,16 @@ create table "better_supabase"."platform_invitations" (
   "role" text not null,
   "token_hash" text not null unique,
   "expires_at" timestamptz not null,
-  "accepted_at" timestamptz
+  "accepted_at" timestamptz,
+  "invited_by" uuid references auth.users (id) on delete set null,
+  "created_at" timestamptz not null default now(),
+  "updated_at" timestamptz not null default now(),
+  "accepted_by" uuid references auth.users (id) on delete set null,
+  "declined_at" timestamptz,
+  "revoked_at" timestamptz
 );
-alter table "better_supabase"."platform_invitations" add column "invited_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."platform_invitations" add column "created_at" timestamptz not null default now();
-alter table "better_supabase"."platform_invitations" add column "accepted_by" uuid references auth.users (id) on delete set null;
-alter table "better_supabase"."platform_invitations" add column "declined_at" timestamptz;
-alter table "better_supabase"."platform_invitations" add column "revoked_at" timestamptz;
-
 create unique index platform_invitations_open_email_idx
   on "better_supabase"."platform_invitations" (lower("email")) where "accepted_at" is null and "declined_at" is null and "revoked_at" is null;
-alter table "better_supabase"."platform_invitations" add column "updated_at" timestamptz not null default now();
 create trigger bsb_updated_at before update on "better_supabase"."platform_invitations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
