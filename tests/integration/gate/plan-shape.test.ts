@@ -1,6 +1,6 @@
 import type { PoolClient } from "pg";
 
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -123,9 +123,11 @@ describe("rls-bench plan shapes, 1k tier", () => {
     scale = new Pool({ connectionString: url.toString() });
     const dir = mkdtempSync(join(tmpdir(), "permdock-gate-"));
     try {
+      const projectDir = join(dir, "project");
+      cpSync(SCALE_PROJECT, projectDir, { recursive: true });
       const out = join(dir, "rls.sql");
       const result = await rlsGenerate(["--target", "sql", "--out", out], {
-        cwd: SCALE_PROJECT,
+        cwd: projectDir,
       });
       if (result.code !== 0) {
         throw new Error(`rls generate: ${result.stdout}${result.stderr}`);

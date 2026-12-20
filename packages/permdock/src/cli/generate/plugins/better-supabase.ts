@@ -1,4 +1,5 @@
 import type { Policy } from "../../../core/policy-types.ts";
+import type { PermDockConfig } from "../../types.ts";
 import type { PolicyModel } from "../model.ts";
 import type {
   PermDockPlugin,
@@ -158,8 +159,10 @@ function formatDiagnosticNote(diagnostic: BridgeDiagnostic): string {
   return `[${diagnostic.code}] (${diagnostic.severity}) ${diagnostic.message}`;
 }
 
+type RlsTablesConfig = NonNullable<PermDockConfig["rls"]>["tables"];
+
 function tablesFromConfig(
-  configTables: Readonly<Record<string, unknown>> | undefined,
+  configTables: RlsTablesConfig,
 ): Record<string, string> {
   const result: Record<string, string> = {};
   if (configTables === undefined) {
@@ -178,6 +181,27 @@ function tablesFromConfig(
     }
   }
   return result;
+}
+
+/**
+ * Resolves the table and RPC mappings shared by `betterSupabase()` emission and
+ * `doctor` validation, merging `config.rls.tables` under explicit plugin
+ * `options.tables`.
+ */
+function resolveBridgeMapping(
+  config: PermDockConfig | undefined,
+  options: BetterSupabasePluginOptions,
+): BridgeResourceMapping {
+  const mergedTables = {
+    ...tablesFromConfig(config?.rls?.tables),
+    ...options.tables,
+  };
+  return {
+    ...(Object.keys(mergedTables).length === 0 ? {} : { tables: mergedTables }),
+    ...(options.functions === undefined
+      ? {}
+      : { functions: options.functions }),
+  };
 }
 
 async function resolvePluginSchema(
@@ -285,26 +309,13 @@ export function betterSupabase(
       if (schema === undefined) {
         return [];
       }
-      // SAFETY: `rls.tables` is a plain object mapping resource names to strings or table descriptors when present.
-      const configTables = tablesFromConfig(
-        source?.config.rls?.tables as
-          | Readonly<Record<string, unknown>>
-          | undefined,
-      );
-      const mergedTables = { ...configTables, ...options.tables };
+      const mapping = resolveBridgeMapping(source?.config, options);
       const result = emitBetterSupabaseBridge(model, schema, {
         out: task.out,
         ...(options.databaseTypesImport === undefined
           ? {}
           : { databaseTypesImport: options.databaseTypesImport }),
-        mapping: {
-          ...(Object.keys(mergedTables).length === 0
-            ? {}
-            : { tables: mergedTables }),
-          ...(options.functions === undefined
-            ? {}
-            : { functions: options.functions }),
-        },
+        mapping,
       });
       const errors = result.validation.diagnostics.filter(
         (d) => d.severity === "error",
@@ -327,12 +338,11 @@ export function betterSupabase(
       if (schema === undefined) {
         return [];
       }
-      const validation = validateBetterSupabaseSchema(model, schema, {
-        ...(options.tables === undefined ? {} : { tables: options.tables }),
-        ...(options.functions === undefined
-          ? {}
-          : { functions: options.functions }),
-      });
+      const validation = validateBetterSupabaseSchema(
+        model,
+        schema,
+        resolveBridgeMapping(ctx.config, options),
+      );
       return validation.diagnostics.map((d) => ({
         code: d.code,
         severity: d.severity,

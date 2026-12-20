@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "permdock.sql",
-      "hash": "8890502946734a91ce98d3d3a2ba03aeb853a94a440573a3cbc81d72e65a2834",
+      "hash": "552672afcbb325da94b97e2be61cfdbcd29ec2e7bfe5a0f4932626df41444aeb",
       "plugin": "rls",
       "task": "sql"
     },

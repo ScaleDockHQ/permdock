@@ -57,6 +57,11 @@ export type RlsGenerateInput = {
    */
   readonly schemaWrites?: readonly SchemaWrite[];
   /**
+   * Hand-written SQL texts from the project's schema folder used to retain
+   * referenced helpers under `rls.helpersProfile: "minimal"`.
+   */
+  readonly externalSql?: readonly string[];
+  /**
    * migra only: the privileges `supabase db diff` drops go here (`-` prints
    * them); needs the `helpers` or `hook` part.
    */

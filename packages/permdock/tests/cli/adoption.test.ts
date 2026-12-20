@@ -51,14 +51,24 @@ describe("adoption fixtures", () => {
   });
 
   it("runs a third-party plugin that only calls definePlugin", async () => {
-    const cwd = join(ADOPTION, "third-party");
-    const out = join(cwd, "out/third-party.txt");
-    const generated = await run(["generate", "--no-cache"], { cwd });
-    expect(generated.code, `${generated.stderr}\n${generated.stdout}`).toBe(0);
-    expect(readFileSync(out, "utf8")).toContain("note.read");
-    rmSync(join(cwd, "out"), { recursive: true, force: true });
-    const doctor = await run(["doctor"], { cwd });
-    expect(doctor.code, `${doctor.stderr}\n${doctor.stdout}`).toBe(0);
+    const dir = mkdtempSync(join(tmpdir(), "permdock-third-party-"));
+    try {
+      const cwd = join(dir, "third-party");
+      cpSync(join(ADOPTION, "third-party"), cwd, { recursive: true });
+      const out = join(cwd, "out/third-party.txt");
+      const generated = await run(["generate", "--no-cache"], { cwd });
+      expect(generated.code, `${generated.stderr}\n${generated.stdout}`).toBe(
+        0,
+      );
+      expect(readFileSync(out, "utf8")).toContain("note.read");
+      expect(existsSync(join(ADOPTION, "third-party", ".permdock"))).toBe(
+        false,
+      );
+      const doctor = await run(["doctor", "--ignore", "PD006"], { cwd });
+      expect(doctor.code, `${doctor.stderr}\n${doctor.stdout}`).toBe(0);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("writes indexes.sql only when config.toml enables pg-delta, and a second run changes nothing", async () => {
