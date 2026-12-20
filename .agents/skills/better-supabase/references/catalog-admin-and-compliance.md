@@ -12,7 +12,7 @@ Records inserts, updates and deletes with the actor and changed columns for tabl
 - Docs: https://bettersupabase.com/docs/blocks/audit
 - Client: `auditBlock` from `better-supabase/blocks/audit`
 - Modes: `managed`
-- Works with: `permissions`, `organizations`, `data-lifecycle`
+- Works with: `permissions`, `organizations`, `data-lifecycle`, `housekeeping`
 
 ## impersonation
 
@@ -23,7 +23,7 @@ Lets platform staff view the app as a user: time-limited, read-only by default, 
 - Client: `impersonationBlock` from `better-supabase/blocks/impersonation`
 - Modes: `managed`, `custom`
 - Requires: `permissions`, `audit`, `housekeeping`
-- Works with: `invitations`, `approvals`, `housekeeping`
+- Works with: `invitations`, `approvals`, `memberships`, `partners`, `housekeeping`
 - Events (`ImpersonationEvents`): `support_session.ended`, `support_session.started`
 
 ## data-lifecycle
@@ -36,7 +36,7 @@ Data exports per user or organization from every installed module's tables and t
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
 - Works with: `*`, `imports`
-- Events (`DataLifecycleEvents`): `data_export.completed`, `data_export.failed`, `data_export.requested`, `data_subject_request.extended`, `data_subject_request.fulfilled`, `data_subject_request.received`, `data_subject_request.refused`, `data_subject_request.verified`, `legal_hold.placed`, `legal_hold.released`, `organization.deletion_cancelled`, `organization.deletion_requested`, `organization.purged`
+- Events (`DataLifecycleEvents`): `data_export.completed`, `data_export.failed`, `data_export.requested`, `data_subject_request.extended`, `data_subject_request.fulfilled`, `data_subject_request.received`, `data_subject_request.refused`, `data_subject_request.restriction_lifted`, `data_subject_request.verified`, `legal_hold.placed`, `legal_hold.released`, `organization.deletion_cancelled`, `organization.deletion_requested`, `organization.purged`
 
 ## metrics
 
@@ -63,7 +63,7 @@ Compliance frameworks and their controls, evidence linked to controls (attachmen
 - Entities: `control`, `control_framework`, `evidence_task`, `compliance_policy`
 - Tables: `controls`, `control_frameworks`, `evidence_tasks`, `compliance_policies`
 - Permission keys: `compliance.read`, `compliance.manage`, `compliance.collect`
-- Events (`ComplianceEvents`): `compliance_policy.published`, `control.created`, `control.evidence_added`, `control.updated`, `control_framework.imported`, `evidence_task.missed`
+- Events (`ComplianceEvents`): `compliance_policy.archived`, `compliance_policy.published`, `compliance_policy.restored`, `control.created`, `control.evidence_added`, `control.updated`, `control_framework.imported`, `evidence_task.missed`
 
 ## consents
 
@@ -79,3 +79,33 @@ Consent per record and purpose: the purposes an organization asks consent for wi
 - Tables: `consents`, `consent_purposes`
 - Permission keys: `consents.read`, `consents.record`, `consents.manage`
 - Events (`ConsentsEvents`): `consent.expired`, `consent.granted`, `consent.refused`, `consent.withdrawn`, `consent_purpose.created`, `consent_purpose.updated`, `consent_receipt.issued`, `consent_signal.recorded`
+
+## reports
+
+Report definitions as plain JSON over declared entities (filter tree, row and column groupings with date buckets, measures, sort, limit), compiled to SQL that runs with the caller's row level security, pivots, dashboards of number cards and charts, and exports through the queue that run as the requester.
+
+- Title: Reports
+- Docs: https://bettersupabase.com/docs/blocks/reports
+- Client: `reportsBlock` from `better-supabase/blocks/reports`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `queue`, `outbox`, `audit`
+- Entities: `report`, `report_dashboard`, `report_panel`, `report_export`
+- Tables: `reports`, `report_dashboards`, `report_panels`, `report_exports`
+- Permission keys: `reports.read`, `reports.write`, `reports.manage`, `reports.export`
+- Events (`ReportsEvents`): `report.created`, `report.deleted`, `report.updated`, `report_dashboard.created`, `report_dashboard.deleted`, `report_dashboard.updated`, `report_export.completed`, `report_export.failed`, `report_export.requested`
+
+## sync
+
+Outbound sync to outside systems such as accounting packages: connections with credentials held by reference, id maps between local and remote records, a status per record with leases, retries with backoff and rate limit holds, pull cursors and webhook de-duplication, behind a provider port.
+
+- Title: Sync
+- Docs: https://bettersupabase.com/docs/blocks/sync
+- Client: `syncBlock` from `better-supabase/blocks/sync`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `queue`, `outbox`, `audit`, `credentials`
+- Entities: `sync_connection`, `sync_id_map`, `sync_state`
+- Tables: `sync_connections`, `sync_id_maps`, `sync_states`
+- Permission keys: `sync.read`, `sync.request`, `sync.manage`
+- Events (`SyncEvents`): `sync_connection.created`, `sync_connection.deleted`, `sync_connection.updated`, `sync_state.conflicted`, `sync_state.failed`, `sync_state.synced`

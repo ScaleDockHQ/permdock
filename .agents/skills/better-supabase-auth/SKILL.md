@@ -127,6 +127,10 @@ on `claims_changed` (the claims fingerprint, support target included, moved)
 and tells the other tabs over a `BroadcastChannel`. The route reads the
 verified claims only; pass `sessionStatusRoute(bsb, { verifySession: true })`
 so it asks Auth and can report `ended` or `banned`.
+For bearer callers (APIs, mobile, MCP), `createServer(betterSupabase, { auth: { verifyBearerSession: true } })`
+refuses a token whose session ended (`invalid`, code `SESSION_REVOKED`): one
+Auth call per session, cached for 30 seconds, and immediate for a sign-out in
+the same process. It is off by default and skips OAuth client tokens.
 
 Done when the irreversible action returns `SESSION_REVOKED` for a signed-out
 session in a test.
@@ -148,8 +152,8 @@ A token carries the claims from when Auth issued it, so a revoked role or
 membership lasts until the next refresh. When that window matters:
 
 - Write policies that read the source of truth, for example
-  `organization_id in (select better_supabase.member_organization_ids())`, instead of
-  the claim.
+  `organization_id = any(array(select better_supabase.member_organization_ids()))`
+  with an index that leads with `organization_id`, instead of the claim.
 - For signed-out, banned or deleted users, add the `sessions` SQL module and a
   restrictive policy with `using ((select better_supabase.session_active()))`
   on the tables that guard sensitive data.
@@ -179,7 +183,7 @@ membership lasts until the next refresh. When that window matters:
   session-derived stale time; `sessionStale` is gone.
 - For a page whose islands all need the session and some data, read them in
   one query: name an app function in `blocks.sessions.options.bootstrap` and
-  call `bsb.bootstrap({ rpc, tenant, redirect })` in each island. It checks
+  call `bsb.currentUser({ rpc, tenant, redirect })` in each island. It checks
   `session_active()`, returns the live authorization version
   (`authzVersion`) next to the token's (`tokenAuthzVersion`, `stale` when the
   live one is ahead), the tenant and the data, and runs once per request for the same arguments. With it,
@@ -190,7 +194,7 @@ membership lasts until the next refresh. When that window matters:
   `SessionSnapshot` without verifying the token again.
 - Data that is fine to share across devices or instances goes through
   `bsb.remote(fn)` and `"use cache: remote"`, with `bsb.cached({ scope:
-  "remote", key })` or `bsb.bootstrap({ scope: "remote", key })` inside.
+  "remote", key })` or `bsb.currentUser({ scope: "remote", key })` inside.
   The key holds the user, Auth session, tenant and authorization version,
   never the token. Outside Vercel, set `cacheHandlers.remote` (doctor
   BS608).
@@ -199,13 +203,13 @@ membership lasts until the next refresh. When that window matters:
 - `bsb.evictSession(userId)` reaches the server caches and the caller's
   router only; another user's browser keeps its private entries until they
   go stale.
-- Sign in and out from a Server Action with `bsb.signInWithPassword`, `verifyOtp`,
+- Sign in and out from a Server Action with `createAuthFlows(bsb).signInWithPassword` (from `better-supabase/next/sign-in`), `verifyOtp`,
   `signInWithOAuth` and `exchangeCodeForSession`, `verifyMfa` or `signOut`, then
   `redirect(result.data.redirectTo)`. The result is plain data
   (`redirectTo`, `mfa`, `user`); reads later in the action (`bsb.context()`,
   `bsb.getClaims()`) see the new session, so build the landing
   context from them.
-- Start email link flows with `bsb.signInWithOtp`, `resetPasswordForEmail`,
+- Start email link flows with `createAuthFlows(bsb).signInWithOtp`, `resetPasswordForEmail`,
   `signUp` or `resend`, or with the browser client: auth-js stores the PKCE
   verifier in a cookie that `exchangeCodeForSession` reads on the link's
   callback.
@@ -242,8 +246,8 @@ On iOS, Android and Expo web routes, read
    tenant switch, call `supabase.auth.refreshSession()`, then
    `await sync.reconnect()`.
 4. In Expo web loaders, read the session, the live version and the page data
-   with `bsb.bootstrap(request, { rpc })`, check permissions with
-   `bsb.getAccess(request, { bootstrap })`, and tag app-side caches with
+   with `bsb.currentUser(request, { rpc })`, check permissions with
+   `bsb.getAccess(request, { currentUser })`, and tag app-side caches with
    `bsb.cached(request, { tables })`.
 5. On an emulator or a phone against the local stack, add the LAN address to
    `auth.loopbackAliases`; `10.0.2.2` and `10.0.3.2` are accepted already.

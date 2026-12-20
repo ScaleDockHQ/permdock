@@ -11,7 +11,7 @@ export default defineConfig({
   auth: {
     authorization: authorizationProvider(), // from the authorization package
   },
-  blocks: { permissions: { model: "provider" } },
+  blocks: [{ block: "permissions", model: "provider" }],
 });
 ```
 

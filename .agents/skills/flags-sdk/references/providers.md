@@ -27,7 +27,7 @@ pnpm i flags @flags-sdk/vercel
 
 ### Setup
 
-> **Prerequisite**: The Vercel CLI must be installed and authenticated. If it is not installed, run `pnpm i -g vercel`. For authentication or linking issues, follow the `vercel-cli` skill if it's already available. If it isn't, suggest the user install it with `npx skills add vercel/vercel@vercel-cli` (don't auto-install it) and rely on `vercel <command> --help` in the meantime.
+> **Prerequisite**: The Vercel CLI must be installed and authenticated. If the CLI is missing, follow the [Vercel CLI installation steps](https://vercel.com/docs/cli#installing-vercel-cli). For authentication or linking issues, follow the `vercel-cli` skill if it's already available. If it isn't, suggest the user install it with `npx skills add vercel/vercel@vercel-cli` (don't auto-install it) and rely on `vercel <command> --help` in the meantime.
 
 The following steps integrate a flag into an app and need a linked project for `vercel env pull` ([Set up the SDK](../SKILL.md#set-up-the-sdk), step 2). To only inspect or change remote flags, use the `vercel-flags` skill instead.
 
@@ -118,6 +118,14 @@ export const sharedFeature = flag({
 ```
 
 Use `vercelAdapter` alongside this adapter for the consumer's own flags. Both use the consumer's OIDC token; do not mint an SDK key for a connection. Run `vercel env pull` in the consumer project for local development. Connections apply across environments, and the token selects the source environment; custom environments use preview.
+
+Verify access before you declare or render connected flags. A client that is rejected with 401 serves `defaultValue`, with no visible error on the page. It picks up the real value on its own after access is fixed; no restart is needed:
+
+1. List the source project's connections: `vercel flags connections list --project <source> --scope <team> --non-interactive`. If the consumer project is missing, add it with `vercel flags connections add <consumer> --project <source> --scope <team> --non-interactive`.
+2. Confirm a real read with the consumer's credentials, outside the running app: a one-off script that calls `createClient({ projectId: 'prj_source' }).evaluate('<flag-key>')` from `@vercel/flags-core`, run with `node --env-file=.env.local`. Continue when it returns the flag's value. If it fails right after adding the connection, wait briefly and try again.
+3. Then add the `flag()` declarations and render them.
+
+If a connected flag only ever returns its `defaultValue`, the client was likely rejected because access is not in place. Fix access; the client picks up the real value on its own, with no restart.
 
 For direct core access, use `@vercel/flags-core` version 1.11.0 or later with `createClient({ projectId: 'prj_source' })`. The `projectId` option cannot be combined with an SDK key. CLI management requires Vercel CLI version 63.0.0 or later; use the `vercel-flags` skill for the connection workflow, or see the [CLI reference](https://vercel.com/docs/cli/flags#project-connections). See [Project Connections](https://vercel.com/docs/flags/vercel-flags/project-connections) for permissions and setup.
 

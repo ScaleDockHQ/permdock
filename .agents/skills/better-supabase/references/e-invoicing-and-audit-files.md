@@ -30,8 +30,38 @@ await invoices.receiveEInvoices({ organizationId, channel }).orThrow();
 - `syncEInvoices` moves pending deliveries to `delivered` or `rejected`.
   `receiveEInvoices` makes purchase bills of the company that owns the sender's
   participant id; documents it can't match stay `unmatched`.
+- A German buyer takes XRechnung 3.0: `xrechnungFormat` (or `toUbl(invoice,
+  { profile: "xrechnung-3.0" })`) with `xrechnungValidator()`. It needs a buyer
+  reference (the Leitweg-ID), an IBAN, the seller's contact name, phone and
+  email, and the city and postal code of both parties; `toUbl` throws naming
+  what is missing.
+- `respondToEInvoice({ organizationId, invoiceId, channel, answer: { code,
+  reasons, actions } })` answers the seller of a received invoice (Peppol
+  Invoice Response: `UQ`, `CA`, `AP`, `RE`, `PD`). The log keeps the last code
+  as `responseCode`, for sent and received documents. The answer is reserved
+  before the send: `E_INVOICE_RESPONSE_PENDING` means another answer is on its
+  way or may have arrived, so retry with the same answer. `AP`, `CA`, `RE`, `PD`
+  and `acceptEInvoice` need a person, not an agent.
+- `applyInvoiceResponse({ channel, messageId, response })` takes the parsed
+  document and refuses one that is not from the buyer or not about that invoice
+  (`E_INVOICE_RESPONSE_MISMATCH`).
 - The delivery log is `e_invoice_deliveries`. Docs:
   `https://bettersupabase.com/docs/concepts/e-invoicing`.
+
+## Factur-X and ordering documents
+
+- `toCii(invoice, { seller, buyer })` writes the invoice as CII and
+  `embedFacturX(pdf, cii, { writer, modifiedAt })` puts it in the PDF through a
+  `FacturXWriter` over the app's PDF library. The writer and the renderer answer
+  for PDF/A-3; don't claim it before a validator such as veraPDF says so.
+  `fromCii(xml)` reads the XML of a received one.
+- `toUblOrder`, `fromUblOrder`, `toUblOrderResponse`, `toUblDespatchAdvice` and
+  `toUblCatalogue` write the Peppol documents around an order. They take the
+  data of the `inventory`, `rfqs`, `shipments` and `catalog` blocks and an `item`
+  callback. Send them with `channel.sendDocument`.
+- A received order is a request from outside: take prices from your own list.
+- Docs: `https://bettersupabase.com/docs/concepts/factur-x` and
+  `https://bettersupabase.com/docs/concepts/ordering-documents`.
 
 ## Audit files (SAF-T)
 

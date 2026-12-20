@@ -86,4 +86,4 @@ Each rule file contains:
 
 ## Full Compiled Document
 
-For the complete guide with all rules expanded: `FULL_GUIDE.md`
+For the complete guide with all rules expanded: `REFERENCE.md`

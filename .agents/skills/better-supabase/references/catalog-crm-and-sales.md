@@ -28,7 +28,7 @@ Calls, emails, meetings, notes and tasks logged on one or more registered record
 - Client: `activitiesBlock` from `better-supabase/blocks/activities`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `ai-files`, `queue`, `bookings`, `contacts`, `tasks`
+- Works with: `outbox`, `notifications`, `ai-files`, `queue`, `bookings`, `contacts`, `tasks`, `imports`
 - Entities: `activity`
 - Tables: `activities`
 - Permission keys: `activities.read`, `activities.write`, `activities.manage`, `activities.read_restricted`
@@ -44,11 +44,11 @@ Deals on pipelines: amounts in minor units, a company and contacts, a deal team,
 - Client: `dealsBlock` from `better-supabase/blocks/deals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `notifications`, `numbering`, `activities`, `pipelines`
+- Works with: `outbox`, `notifications`, `numbering`, `activities`, `custom-fields`, `imports`, `document-links`, `pipelines`
 - Entities: `deal`
 - Tables: `deals`
 - Permission keys: `deals.read`, `deals.write`, `deals.manage`
-- Events (`DealsEvents`): `deal.archived`, `deal.closed`, `deal.created`, `deal.deleted`, `deal.reopened`, `deal.restored`, `deal.updated`
+- Events (`DealsEvents`): `deal.archived`, `deal.closed`, `deal.created`, `deal.purged`, `deal.reopened`, `deal.restored`, `deal.updated`
 
 ## quotes
 
@@ -59,11 +59,11 @@ Quotes with sections, optional lines, discounts, prices with or without tax, tax
 - Client: `quotesBlock` from `better-supabase/blocks/quotes`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `imports`
+- Works with: `document-links`, `outbox`, `promotions`, `notifications`, `numbering`, `legal-entities`, `deals`, `relations`, `catalog`, `automations`, `orders`, `invoices`, `inventory`, `templates`, `state-machine`, `imports`
 - Entities: `quote`
 - Tables: `quotes`
 - Permission keys: `quotes.read`, `quotes.write`, `quotes.manage`
-- Events (`QuotesEvents`): `quote.accepted`, `quote.changes_requested`, `quote.created`, `quote.expired`, `quote.rejected`, `quote.revised`, `quote.sent`, `quote.updated`, `quote.viewed`, `quote.withdrawn`
+- Events (`QuotesEvents`): `quote.accepted`, `quote.changes_requested`, `quote.created`, `quote.expired`, `quote.rejected`, `quote.revised`, `quote.sent`, `quote.status_changed`, `quote.updated`, `quote.viewed`, `quote.withdrawn`
 - Actions: `quotes.from_deal`
 
 ## goals
@@ -89,11 +89,12 @@ Contracts with counterparties from draft through review and signature to active,
 - Client: `contractsBlock` from `better-supabase/blocks/contracts`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `versions`, `signatures`, `reminders`
-- Works with: `outbox`, `audit`
-- Entities: `contract`, `contract_obligation`
-- Tables: `contracts`, `contract_obligations`
-- Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`
-- Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
+- Works with: `document-links`, `quotes`, `outbox`, `audit`, `state-machine`
+- Entities: `contract`, `contract_obligation`, `contract_coverage`
+- Tables: `contracts`, `contract_obligations`, `contract_coverages`
+- Permission keys: `contracts.read`, `contracts.write`, `contracts.manage`, `contracts.revise`, `contracts.override`
+- Events (`ContractsEvents`): `contract.created`, `contract.renewed`, `contract.status_changed`, `contract.updated`, `contract_coverage.activated`, `contract_coverage.override_applied`, `contract_obligation.created`, `contract_obligation.status_changed`, `contract_obligation.updated`
+- Actions: `contracts.from_quote`
 
 ## mail-sync
 
@@ -167,7 +168,7 @@ Multi-step outreach sequences whose steps send email through mail-sync, create w
 - Client: `sequencesBlock` from `better-supabase/blocks/sequences`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `enrollments`
-- Works with: `mail-sync`, `contacts`, `tasks`, `outbox`, `audit`, `consents`
+- Works with: `mail-sync`, `contacts`, `tasks`, `outbox`, `audit`, `consents`, `notifications`
 - Entities: `sequence`
 - Tables: `sequences`
 - Permission keys: `sequences.read`, `sequences.enroll`, `sequences.manage`
@@ -184,3 +185,33 @@ Scores people, and optionally companies, under a tenant-editable score model. Ea
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `contacts`, `scores`
 - Works with: `enrichment`, `segments`, `mail-sync`
+
+## campaigns
+
+Marketing campaigns to a segment: per-channel consent checked at send time, a suppression list that holds an address back on one channel or every channel, throttled batches for your sender, bounce, complaint and one-click unsubscribe feedback, and conversions attributed to the campaign that reached the record.
+
+- Title: Campaigns
+- Docs: https://bettersupabase.com/docs/blocks/campaigns
+- Client: `campaignsBlock` from `better-supabase/blocks/campaigns`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`, `segments`
+- Works with: `consents`, `approvals`, `outbox`, `audit`, `data-lifecycle`
+- Entities: `campaign`, `campaign_recipient`, `campaign_suppression`, `campaign_conversion`
+- Tables: `campaigns`, `campaign_recipients`, `campaign_suppressions`, `campaign_conversions`
+- Permission keys: `campaigns.read`, `campaigns.write`, `campaigns.send`, `campaigns.manage`
+- Events: `campaign.cancelled`, `campaign.created`, `campaign.launched`, `campaign.sent`, `campaign.test_sent`, `campaign.updated`, `campaign_conversion.recorded`, `campaign_recipient.bounced`, `campaign_recipient.complained`, `campaign_recipient.skipped`, `campaign_recipient.unsubscribed`, `campaign_suppression.created`, `campaign_suppression.deleted`
+
+## telephony
+
+Phone numbers and a call log behind a provider port: calls from a provider's webhooks or logged by hand, linked to the contact or record whose phone matches, with recording kept only as the number's mode and the caller's consent allow.
+
+- Title: Telephony
+- Docs: https://bettersupabase.com/docs/blocks/telephony
+- Client: `telephonyBlock` from `better-supabase/blocks/telephony`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`
+- Works with: `outbox`, `audit`, `data-lifecycle`
+- Entities: `call`, `phone_number`
+- Tables: `calls`, `phone_numbers`
+- Permission keys: `telephony.read`, `telephony.write`, `telephony.manage`
+- Events: `call.completed`, `call.linked`, `call.missed`, `call.started`, `phone_number.created`, `phone_number.deleted`, `phone_number.updated`

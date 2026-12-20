@@ -12,7 +12,7 @@ Recurrence rules and reminders. Expansion follows RFC 5545 in TypeScript. Delive
 - Docs: https://bettersupabase.com/docs/blocks/reminders
 - Client: `remindersBlock` from `better-supabase/blocks/reminders`
 - Modes: `managed`, `custom`
-- Requires: `memberships`, `permissions`, `queue`
+- Requires: `memberships`, `permissions`, `queue`, `recurrence`
 - Works with: `notifications`, `outbox`, `subjects`
 - Entities: `reminder`
 - Tables: `reminders`
@@ -29,7 +29,7 @@ Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence ove
 - Client: `calendarBlock` from `better-supabase/blocks/calendar`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `recurrence`
-- Works with: `share-links`, `reminders`, `outbox`, `leave`, `organizations`
+- Works with: `share-links`, `reminders`, `outbox`, `leave`, `organizations`, `employees`
 - Entities: `calendar_event`, `calendar`
 - Tables: `calendar_events`, `calendars`
 - Permission keys: `calendar.manage`, `calendar.write`, `calendar.read`
@@ -37,7 +37,7 @@ Calendars, events with RFC 5545 recurrence (RRULE, EXDATE and per-occurrence ove
 
 ## bookings
 
-Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
+Bookable resources with weekly hours and exceptions, services with durations and buffers, and bookings that a gist exclusion constraint (btree_gist) keeps from overlapping per seat. Parties take several seats and combine linked resources; a policy per service sets confirmation, deposits, a cancel window and fees; a waitlist offers freed slots. Holds expire; recurring series book every occurrence; a share link opens public booking; confirmed bookings mirror into the calendar and reminders.
 
 - Title: Bookings
 - Docs: https://bettersupabase.com/docs/blocks/bookings
@@ -48,7 +48,7 @@ Bookable resources with weekly hours and exceptions, services with durations and
 - Entities: `booking`
 - Tables: `bookings`
 - Permission keys: `bookings.manage`, `bookings.create`, `bookings.read`
-- Events (`BookingsEvents`): `booking.archived`, `booking.cancelled`, `booking.confirmed`, `booking.expired`, `booking.reserved`, `booking.restored`
+- Events (`BookingsEvents`): `booking.archived`, `booking.cancelled`, `booking.charge_added`, `booking.charge_paid`, `booking.charge_waived`, `booking.confirmed`, `booking.expired`, `booking.no_show_recorded`, `booking.reserved`, `booking.restored`, `booking_loan_car.reserved`, `booking_loan_car.returned`, `booking_pencil.confirmed`, `booking_pencil.created`, `booking_pencil.released`, `booking_waitlist_entry.claimed`, `booking_waitlist_entry.created`, `booking_waitlist_entry.expired`, `booking_waitlist_entry.offered`, `booking_waitlist_entry.withdrawn`
 
 ## passes
 
@@ -67,7 +67,7 @@ Admission passes on QR codes and NFC tags, signed with the signing-keys block: a
 
 ## recurrence
 
-An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range and rrule_next gives the first after an instant, matching the TypeScript expander in better-supabase/recurrence.
+An RFC 5545 expander in SQL: rrule_occurrences lists the instants a rule starts in a range, rrule_next gives the first after an instant, and rrule_problem and rrule_normalize check and rewrite a rule on write, matching validateRrule, normalizeRrule and the expander in better-supabase/recurrence.
 
 - Title: Recurrence
 - Docs: https://bettersupabase.com/docs/blocks/sql

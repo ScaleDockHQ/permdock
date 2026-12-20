@@ -12,7 +12,7 @@ supabase-js, and don't use the service role for anything a user does.
 
 1. Start the stack (`supabase start`) and write `.env.local` with
    `better-supabase dev env`. In a sandbox without Docker, start it with
-   `SUPABASE_EXPERIMENTAL_STACK=1` (the Supabase CLI's native stack).
+   `SUPABASE_EXPERIMENTAL_STACK_ENABLED=1` (the Supabase CLI's native stack).
 2. Add the rows the test needs to `supabase/seed.ts`, including one row
    owned by another tenant, then `supabase db reset`.
 3. Write the RLS test with `asUser` for each role that matters.
@@ -60,6 +60,34 @@ expect(await alice.db.customers.get(OTHER_ORGANIZATION_CUSTOMER)).toMatchObject(
 - Check both directions: the user sees their own rows and never sees another tenant's.
 - `alice.sql` runs the same checks over direct Postgres.
 - Assert on `result.error.kind` (`not_found`, `forbidden`, `conflict`, `validation`), not on messages.
+
+## Business flows
+
+`testFlow` runs a chain of blocks, with the automations between them, in one
+transaction that rolls back. Use it when one document is made from another:
+
+```ts
+await testFlow(
+  {
+    postgres,
+    tenant: ACME,
+    users: { seller: { sub: aliceId } },
+    blocks,
+    actions,
+  },
+  async (t) => {
+    await t
+      .as("seller")
+      .quotes.decide({ quoteId, decision: "accepted" })
+      .orThrow();
+    await t.drain();
+    await t.expectEvents(["quote.accepted", "order.placed"]);
+    await t.expectTrace({ type: "order", id: orderId }, ["quote", "deal"]);
+  },
+);
+```
+
+`drain` runs the automations on the new events and fails on a failed action.
 
 ## API tests
 
@@ -122,6 +150,10 @@ a nonzero exit. `--json` puts the report, with each finding's code, under `data`
 `tests.authenticate_as(user, claims)`, `tests.clear_authentication()` and
 `tests.rls_enabled('public')` for `supabase test db`. Put
 `select tests.rls_enabled('public');` in a test so tables without RLS fail CI.
+`tests.set_claims(user, claims)` and `tests.set_service_claims(claims)` set the
+same claims as `authenticate_as` and `authenticate_as_service` but keep the
+current role, for a test that reads as the table owner while the code under
+test reads `auth.uid()`; never write `set_config('request.jwt.claims', ...)`.
 `tests.import_run_fixture(source, entities, state)` creates a run in `pending`,
 `running`, `stale` or `canceled`. `tests.age_import_run(run, interval)` moves
 its lease and heartbeat into the past. `tests.bulk_touch_subjects(entity, n)`

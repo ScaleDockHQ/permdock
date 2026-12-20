@@ -6,12 +6,12 @@ and installs the extension in the generated schema, so
 `createSupabase(schema)` applies it with no `.use()` call:
 
 ```ts
-blocks: {
-  "updated-at": {},                                     // created_at, updated_at
-  trash: { options: { deletedAt: "archived_at" } },     // default deleted_at
-  "created-by": {},                                     // created_by, updated_by
-  memberships: {},                                      // organization_id
-}
+blocks: [
+  "updated-at", // created_at, updated_at
+  { block: "trash", options: { deletedAt: "archived_at" } }, // default deleted_at
+  "created-by", // created_by, updated_by
+  "memberships", // organization_id
+],
 ```
 
 An app with its own tenancy sets `auth.tenant.column` instead of

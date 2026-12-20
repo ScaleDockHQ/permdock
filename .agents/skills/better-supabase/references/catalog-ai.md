@@ -21,7 +21,7 @@ Chats, projects, participants and a message tree (or one linear list) in the can
 - Client: `aiChatBlock` from `better-supabase/blocks/ai-chat`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `streams`
-- Works with: `share-links`, `entitlements`, `ai-keys`, `approvals`, `data-lifecycle`, `teams`, `usage`
+- Works with: `share-links`, `entitlements`, `ai-keys`, `approvals`, `data-lifecycle`, `teams`, `usage`, `agents`, `contacts`
 - Entities: `ai_chat`, `ai_project`
 - Tables: `ai_chats`, `ai_projects`
 - Permission keys: `ai_chat.read`, `ai_chat.create`, `ai_chat.share`, `ai_chat.moderate`, `ai_chat.manage`
@@ -52,7 +52,7 @@ Documents and chunks for retrieval with an embedding and a tsvector each, scoped
 - Client: `knowledgeBlock` from `better-supabase/blocks/knowledge`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `vector-search`
-- Works with: `ai-chat`, `ai-files`, `queue`, `subjects`, `teams`
+- Works with: `ai-chat`, `ai-files`, `drive`, `queue`, `subjects`, `teams`
 - Entities: `knowledge_document`
 - Tables: `knowledge_documents`
 - Permission keys: `knowledge.read`, `knowledge.write`, `knowledge.manage`
@@ -124,16 +124,18 @@ A tenant's own provider keys as credential_ref rows, and a registry of provider 
 
 ## prompts
 
-Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; only the service role reads and writes them.
+Versioned prompt templates by name, per tenant or for the whole system, with labels such as production that point at one version; a label that moves records prompt_label.changed. Only the service role reads and writes them.
 
 - Title: Prompts
 - Docs: https://bettersupabase.com/docs/blocks/prompts
 - Client: `promptsBlock` from `better-supabase/blocks/prompts`
 - Modes: `managed`
+- Works with: `outbox`, `audit`
+- Events (`PromptsEvents`): `prompt_label.changed`
 
 ## ai-evals
 
-Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs; only the service role reads and writes them.
+Evaluation datasets of inputs and expected outputs (imported or taken from rated ai-chat replies), runs against a prompt version and model, a score per scorer and item, and a regression compare between two runs. A judge is calibrated against human labels, and a monitor scores a sample of finished ai-chat runs. Only the service role reads and writes them.
 
 - Title: AI evals
 - Docs: https://bettersupabase.com/docs/blocks/ai-evals
