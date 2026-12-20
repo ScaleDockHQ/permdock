@@ -100,6 +100,8 @@ export type CheckContext = {
   readonly policy: Policy | undefined;
   /** Tenant instances built so far, owned by the instance that checks. */
   readonly views: Map<string, unknown>;
+  /** Policy classification only. Each listing must call `checkWith` again. */
+  untenanted?: readonly Permission[];
 };
 
 /** A fresh context for one instance. */
@@ -318,21 +320,21 @@ export function grantedKeySetsWith(
   options: GrantedKeySetsOptions = {},
 ): GrantedKeySets {
   const policy = context.policy;
-  const untenanted =
-    policy === undefined
-      ? []
-      : listPermissions(policy.permissions).filter(
-          (permission) =>
-            isUntenanted(policy, permission) &&
-            checkWith(context, permdock, permission).outcome === "granted",
-        );
-  const everywhere = untenanted.map((permission) => permission.key);
+  const everywhere: string[] = [];
+  if (policy !== undefined) {
+    context.untenanted ??= listPermissions(policy.permissions).filter(
+      (permission) => isUntenanted(policy, permission),
+    );
+    for (const permission of context.untenanted) {
+      if (checkWith(context, permdock, permission).outcome === "granted") {
+        everywhere.push(permission.key);
+      }
+    }
+  }
   const sets: (readonly string[])[] = [];
   const indexOf = new Map<string, number>();
   const store = (keys: Iterable<string>): number => {
-    const sorted = [...new Set(keys)].toSorted((left, right) =>
-      left < right ? -1 : Number(left > right),
-    );
+    const sorted = [...new Set(keys)].toSorted();
     const signature = sorted.join(KEY_SEPARATOR);
     let index = indexOf.get(signature);
     if (index === undefined) {
@@ -350,13 +352,14 @@ export function grantedKeySetsWith(
     if (byTenant.has(tenant) || tenant === "") {
       continue;
     }
-    const listed = permdock
-      .grantedPermissions({
-        tenant,
-        ...(options.scope === undefined ? {} : { scope: options.scope }),
-      })
-      .map((permission) => permission.key);
-    byTenant.set(tenant, store([...everywhere, ...listed]));
+    const keys = [...everywhere];
+    for (const permission of permdock.grantedPermissions({
+      tenant,
+      ...(options.scope === undefined ? {} : { scope: options.scope }),
+    })) {
+      keys.push(permission.key);
+    }
+    byTenant.set(tenant, store(keys));
   }
   // fromEntries defines own properties, so a tenant named `__proto__` is a key like any other.
   return Object.freeze({

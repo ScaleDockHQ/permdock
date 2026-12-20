@@ -1,6 +1,7 @@
 import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { Permission } from "./permission-types.ts";
 import type { Grant, Policy } from "./policy-types.ts";
+import type { KeyHolding } from "./snapshot-requires.ts";
 import type {
   ExpandedSnapshot,
   SnapshotAssignable,
@@ -79,6 +80,23 @@ export function snapshotOf(
     new Set(roles),
     now,
   );
+  // Both the inline conditions and the wire table use the same subject and instant.
+  const holdings = new Map<string, KeyHolding>();
+  const holding = (key: string): KeyHolding => {
+    let held = holdings.get(key);
+    if (held === undefined) {
+      held = keyHolding(
+        policy,
+        subject,
+        key,
+        now,
+        options.customRoles,
+        customGrants,
+      );
+      holdings.set(key, held);
+    }
+    return held;
+  };
   // A grant held through many memberships is one object: its grantee is read once.
   const periodBounds = new Map<Grant, boolean>();
   const isPeriodBound = (grant: Grant): boolean => {
@@ -102,6 +120,7 @@ export function snapshotOf(
         customGrants,
         "not-entitled",
         options.only,
+        holding,
       ),
       grants: collectSnapshotGrants(
         policy,
@@ -111,6 +130,7 @@ export function snapshotOf(
         customGrants,
         "held",
         options.only,
+        holding,
       )
         // `delegated` already narrows a read-only actor; without it the client has no actor to check.
         .filter(
@@ -127,15 +147,7 @@ export function snapshotOf(
               })
             : item,
         ),
-      holding: (key: string) =>
-        keyHolding(
-          policy,
-          subject,
-          key,
-          now,
-          options.customRoles,
-          customGrants,
-        ),
+      holding,
       include: includePrefixes(options.include),
       tenants: options.tenants,
       maxGrantsPerTenant: options.maxGrantsPerTenant,

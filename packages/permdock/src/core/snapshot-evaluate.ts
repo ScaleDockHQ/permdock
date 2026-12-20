@@ -290,6 +290,8 @@ export function evaluateSnapshot(
   options: DecideOptions,
   // `can()` reads only the outcome: the decision is neither frozen nor given a token.
   outcomeOnly = false,
+  // Listings can exclude other tenants' grants before evaluating a key.
+  candidates?: readonly SnapshotGrant[],
 ): Decision {
   let clock = options.now === undefined ? undefined : epochSeconds(options.now);
   const now = (): number => (clock ??= nowSeconds());
@@ -351,7 +353,7 @@ export function evaluateSnapshot(
       : { current: own, next: own };
   const denials: Denial[] = [];
   const allows: SnapshotGrant[] = [];
-  for (const grant of grantsOf(snapshot, permission.key)) {
+  for (const grant of candidates ?? grantsOf(snapshot, permission.key)) {
     if (tracer !== undefined) {
       tracer.evaluated += 1;
     }
@@ -533,6 +535,15 @@ export function evaluateSnapshot(
     permission.kind === "collection"
       ? "*"
       : rowIdOf(current, snapshot.ids?.[permission.resource]);
+  // Rowless listings and `can()` discard the grant details and obligations.
+  if (outcomeOnly && !requiresApproval(matched.approval)) {
+    return {
+      outcome: "granted",
+      subject,
+      matched: { role: matched.role, permission: matched.permission },
+      token: "",
+    };
+  }
   const token = outcomeOnly
     ? ""
     : decisionToken({

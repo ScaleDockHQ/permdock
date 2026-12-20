@@ -252,6 +252,45 @@ describe("permdock.check", () => {
 });
 
 describe("permdock.grantedKeySets", () => {
+  it("checks selfData and emits each tenantless decision again on every listing", () => {
+    let own = true;
+    const live = definePolicy(permissions, {
+      ...options,
+      selfData: [
+        {
+          permissions: [permissions.profile.update],
+          data: (user: Principal) => ({ user_id: own ? user.id : "other" }),
+        },
+      ],
+    });
+    const pd = getPermDockSync(live, people.member);
+    const events: unknown[] = [];
+    pd.on("decision", (event) => {
+      events.push(event);
+    });
+    const filter = { scope: "organization", tenants: ["B", "T", "B", ""] };
+    expect(pd.grantedKeySets(filter)).toStrictEqual({
+      noTenant: 0,
+      sets: [
+        ["profile.update"],
+        ["profile.update", "quote.read", "quote.update"],
+      ],
+      tenants: { B: 1, T: 1 },
+    });
+    own = false;
+    expect(pd.grantedKeySets(filter)).toStrictEqual({
+      noTenant: 0,
+      sets: [[], ["quote.read", "quote.update"]],
+      tenants: { B: 1, T: 1 },
+    });
+    expect(events).toMatchObject([
+      { permission: "profile.update", outcome: "granted" },
+      { permission: "organization.list", outcome: "denied" },
+      { permission: "profile.update", outcome: "denied" },
+      { permission: "organization.list", outcome: "denied" },
+    ]);
+  });
+
   it("lists the keys check grants per tenant, each list once", () => {
     const sets = getPermDockSync(policy, people.member).grantedKeySets();
     expect(sets.sets[sets.noTenant]).toStrictEqual(["profile.update"]);

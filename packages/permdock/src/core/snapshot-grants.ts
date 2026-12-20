@@ -2,6 +2,7 @@ import type { CustomGrant, CustomRoleLookup } from "./custom-roles.ts";
 import type { GranteeMatch } from "./grantee.ts";
 import type { Permission, ResourceNode } from "./permission-types.ts";
 import type { Grant, Policy } from "./policy-types.ts";
+import type { KeyHolding } from "./snapshot-requires.ts";
 import type { SnapshotRequires } from "./snapshot-types.ts";
 import type { CustomRole, Membership, Subject } from "./subject.ts";
 
@@ -24,10 +25,7 @@ import { flattenGrantee } from "./grantee.ts";
 import { idText } from "./ids.ts";
 import { getResource, listPermissions } from "./permission-registry.ts";
 import { declaredRoleNames, grantList } from "./policy.ts";
-import {
-  requirementCondition,
-  requirementFields,
-} from "./requires-conditions.ts";
+import { keyHolding, requirementFields } from "./requires-conditions.ts";
 import { isPrincipalRelation } from "./resource-relations.ts";
 import { expandRoleNames } from "./role-loading.ts";
 import {
@@ -36,6 +34,7 @@ import {
   scopeList,
   tenantOf,
 } from "./scopes.ts";
+import { placeRequirements } from "./snapshot-requires.ts";
 import { narrowSupportSubject, supportForbidGrants } from "./support-tenant.ts";
 import { nowSeconds } from "./tenancy.ts";
 
@@ -135,6 +134,8 @@ export function collectSnapshotGrants(
   customGrants: readonly CustomGrant[] = customGrantsFor(policy, customRoles),
   mode: "held" | "not-entitled" = "held",
   only?: { readonly key: string; readonly lookup: CustomRoleLookup },
+  holding: (key: string) => KeyHolding = (key) =>
+    keyHolding(policy, subject, key, now, customRoles, customGrants),
 ): readonly SnapshotGrantItem[] {
   const skip = (grant: Grant, match: GranteeMatch): boolean =>
     mode === "held"
@@ -165,6 +166,16 @@ export function collectSnapshotGrants(
       ).roles,
     ),
   }));
+  // The first scoped role narrows the search, not the checks on each membership.
+  const byRole = new Map<string, typeof held>();
+  const holdingRole = (name: string): typeof held => {
+    let matching = byRole.get(name);
+    if (matching === undefined) {
+      matching = held.filter((entry) => entry.roles.has(name));
+      byRole.set(name, matching);
+    }
+    return matching;
+  };
   // No cascade: a scoped role counts only on a membership of its own scope.
   const holds = (
     entry: (typeof held)[number],
@@ -184,15 +195,8 @@ export function collectSnapshotGrants(
     if (grant.requires === undefined || grant.effect !== "allow") {
       return { grant: merged };
     }
-    const requirement = requirementCondition(
-      policy,
-      subject,
-      grant.requires,
-      resource,
-      now,
-      customRoles,
-      customGrants,
-    );
+    const fields = requirementFields(resource, scopes);
+    const requirement = placeRequirements(grant.requires, fields, holding);
     return {
       grant:
         requirement === undefined
@@ -201,10 +205,7 @@ export function collectSnapshotGrants(
               ...merged,
               where: combineWhere(merged.where, requirement) ?? requirement,
             }),
-      requires: {
-        keys: grant.requires,
-        fields: requirementFields(resource, scopes),
-      },
+      requires: { keys: grant.requires, fields },
     };
   };
   const out: SnapshotGrantItem[] = [];
@@ -227,6 +228,9 @@ export function collectSnapshotGrants(
     const resource = getResource(policy.permissions, grant.permission.resource);
     const allItems = flattenGrantee(grant.to);
     const planItems = allItems.filter((item) => item.kind === "plan");
+    if (mode === "not-entitled" && planItems.length === 0) {
+      continue;
+    }
     const roleItems = allItems.filter((item) => item.kind === "role");
     const scoped = roleItems.filter((item) => item.scope !== "global");
     if (roleItems.length > 0 && subject.principal === null) {
@@ -236,6 +240,11 @@ export function collectSnapshotGrants(
       (item) => item.scope !== "global" || global.roles.includes(item.role),
     );
     if (!globalOk) {
+      continue;
+    }
+    const first = scoped[0];
+    const pool = first === undefined ? undefined : holdingRole(first.role);
+    if (pool?.length === 0) {
       continue;
     }
     // When a grant combines scoped roles with plan(), evaluate plan() per membership's tenant
@@ -256,11 +265,11 @@ export function collectSnapshotGrants(
       continue;
     }
     const merged = withRequirement(grant, match.where, resource);
-    if (scoped.length === 0) {
+    if (pool === undefined) {
       out.push(merged);
       continue;
     }
-    for (const entry of held) {
+    for (const entry of pool) {
       if (
         !keepsPermission(entry.membership, grant.permission.key) ||
         !scoped.every((item) => item.kind === "role" && holds(entry, item))
