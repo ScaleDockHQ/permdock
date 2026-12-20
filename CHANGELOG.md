@@ -2,6 +2,12 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.51.2 (2026-12-20)
+
+- Regenerate RLS to check a scope-only Storage read once per statement and list permission keys with a smaller grant map. The better-supabase bridge preserves enum arrays, rejects arguments on zero-argument RPCs and uses `databaseTypesImport` for otherwise untyped JSON columns.
+- `getPermDockSync` and `getPermDock` do less work when building an instance, and `filter` searches fewer memberships for users in many tenants. Bundlers can drop snapshot decoding from server-only checks, and `permdock/react/lazy` defers the snapshot writer and role bundle expansion until the evaluator loads.
+- `permdock/react-native` `nativeRefresh` now joins its channel or `versionSource` and signals a refresh when an app starts signed out and receives `SIGNED_IN` later, and `permdock/better-supabase` `blockApprovalPolicySource` also accepts a per-tenant client factory `(tenant) => client`.
+
 ## 0.51.1 (2026-12-19)
 
 - `permdock/supabase` and `permdock/better-supabase` preserve `customRolesRead: "held"` and forward the held-role context through `definePermDock({ client })`, so requests holding only declared roles skip custom-role RPCs.
