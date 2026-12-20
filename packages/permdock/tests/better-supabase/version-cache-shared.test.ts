@@ -184,6 +184,26 @@ describe("the better-supabase version cache adapter", () => {
     expect(cache.stats().evictions).toBe(1);
   });
 
+  it("ignores a read that an evict overtook", async () => {
+    const bs = createVersionCache({ maxStaleMs: 30_000 });
+    const cache = betterSupabaseVersionCache(bs);
+    const { promise, resolve } = Promise.withResolvers<number>();
+    const entered = Promise.withResolvers<undefined>();
+    const pending = cache.current(
+      { id: USER },
+      () => {
+        entered.resolve(undefined);
+        return promise;
+      },
+      READ,
+    );
+    await entered.promise;
+    cache.evict(USER);
+    resolve(7);
+    await pending;
+    expect(await bs.get(USER)).toBeUndefined();
+  });
+
   it("returns one adapter per cache", () => {
     const bs = createVersionCache({ maxStaleMs: 30_000 });
     expect(betterSupabaseVersionCache(bs)).toBe(betterSupabaseVersionCache(bs));
