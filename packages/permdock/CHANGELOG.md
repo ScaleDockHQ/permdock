@@ -1,5 +1,15 @@
 # permdock
 
+## 0.51.2
+
+### Patch Changes
+
+- [#560](https://github.com/ScaleDockHQ/permdock/pull/560) [`9d439b4`](https://github.com/ScaleDockHQ/permdock/commit/9d439b43037bd728d1d8f767116e09d1b8efa890) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/react-native` `nativeRefresh` now joins its channel or `versionSource` and signals a refresh when an app starts signed out and receives `SIGNED_IN` later, and `permdock/better-supabase` `blockApprovalPolicySource` also accepts a per-tenant client factory `(tenant) => client`.
+
+- [#561](https://github.com/ScaleDockHQ/permdock/pull/561) [`186be5c`](https://github.com/ScaleDockHQ/permdock/commit/186be5ca49874eeb44ad4c239c8210454e15365c) Thanks [@martijn00](https://github.com/martijn00)! - Regenerate RLS to check a scope-only Storage read once per statement and list permission keys with a smaller grant map. The better-supabase bridge preserves enum arrays, rejects arguments on zero-argument RPCs and uses `databaseTypesImport` for otherwise untyped JSON columns.
+
+- [#561](https://github.com/ScaleDockHQ/permdock/pull/561) [`e573f21`](https://github.com/ScaleDockHQ/permdock/commit/e573f21648b9568ff452d47c287c7f093968d1c6) Thanks [@martijn00](https://github.com/martijn00)! - `getPermDockSync` and `getPermDock` do less work when building an instance, and `filter` searches fewer memberships for users in many tenants. Bundlers can drop snapshot decoding from server-only checks, and `permdock/react/lazy` defers the snapshot writer and role bundle expansion until the evaluator loads.
+
 ## 0.51.1
 
 ### Patch Changes
