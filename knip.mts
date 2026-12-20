@@ -34,11 +34,7 @@ const config: KnipConfig = {
     "apps/examples/expo": {
       entry: ["src/**/*.{ts,tsx}"],
       // Expo resolves these native peers and config plugins at build time.
-      ignoreDependencies: [
-        "babel-plugin-react-compiler",
-        "expo-modules-core",
-        "expo-updates",
-      ],
+      ignoreDependencies: ["babel-plugin-react-compiler", "expo-modules-core"],
     },
     "apps/examples/monorepo": {
       entry: ["permdock.config.ts", "src/**/*.ts", "packages/*/src/**/*.ts"],
