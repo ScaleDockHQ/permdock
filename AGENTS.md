@@ -15,6 +15,8 @@ Rules (`.agents/rules/*.mdc`): always-on `git-workflow.mdc` and `writing.mdc`; s
 
 Full list: [`docs/agents/commands.md`](./docs/agents/commands.md).
 
+Update `typescript` and `oxlint-tsgolint` in one commit. Keep `ts59` and `ts6` pinned for [compatibility tests](./docs/agents/typescript-7-1.md).
+
 ```bash
 pnpm agent:check --plan [paths...] # impact plan
 pnpm agent:check [paths...]        # fast local checks

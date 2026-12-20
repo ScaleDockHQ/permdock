@@ -8,6 +8,8 @@ Thanks for contributing to PermDock. This repository is a pnpm 12 + Turborepo mo
 - pnpm 12.18.0: `devEngines` in the root `package.json` fails any other version
 - TypeScript 7 comes from the workspace catalog; nothing to install globally
 
+For [TypeScript upgrades](./docs/agents/typescript-7-1.md), update the default catalog and `oxlint-tsgolint` together. Leave the `ts59` and `ts6` compatibility pins unchanged.
+
 npm and Yarn are not supported. On Node.js 26, enable pnpm with Corepack:
 
 ```bash
