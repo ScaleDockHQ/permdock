@@ -63,6 +63,34 @@ function counting(reads: Read[], roles = stored): CustomRoleSource {
 }
 
 describe("CustomRoleSource.rolesForMany", () => {
+  it("passes independent copies of the ordered union to the batch and shared reads", () => {
+    const held: (readonly string[])[] = [];
+    getPermDockSync(
+      policy,
+      member({ T: ["member", "admin"], B: ["admin", "viewer"] }),
+      {
+        customRoles: {
+          rolesFor: () => [],
+          rolesForMany(_tenants, context) {
+            const names = context?.held ?? [];
+            held.push([...names]);
+            // SAFETY: a source can mutate the plain array it received at runtime.
+            (names as string[]).pop();
+            return [];
+          },
+          sharedRoles(context) {
+            held.push(context?.held ?? []);
+            return [];
+          },
+        },
+      },
+    );
+    expect(held).toStrictEqual([
+      ["member", "admin", "viewer"],
+      ["member", "admin", "viewer"],
+    ]);
+  });
+
   it("reads the roles of every tenant of the subject in one call", () => {
     const reads: Read[] = [];
     const permdock = getPermDockSync(

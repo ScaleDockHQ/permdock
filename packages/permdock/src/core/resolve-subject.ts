@@ -437,30 +437,27 @@ function finishSubject(
             ? { ...options, tenant: supportBound }
             : options,
         );
-  const withMemberships: Principal = freezeCopy(
-    compact<Principal>({
-      ...assembled.principal,
-      roles,
-      memberships,
-      plans:
-        plans.length > 0
-          ? plans
-          : contact
-            ? undefined
-            : assembled.principal.plans,
-      tenant: activeTenant,
-      unheldTenant:
-        activeTenant === undefined
-          ? (options.tenant ?? supportBound)
-          : undefined,
-    }),
-  );
   return freezeCopy(
     compact<Subject>({
-      principal: withMemberships,
+      principal: compact<Principal>({
+        ...assembled.principal,
+        roles,
+        memberships,
+        plans:
+          plans.length > 0
+            ? plans
+            : contact
+              ? undefined
+              : assembled.principal.plans,
+        tenant: activeTenant,
+        unheldTenant:
+          activeTenant === undefined
+            ? (options.tenant ?? supportBound)
+            : undefined,
+      }),
       actor: assembled.actor,
       delegation: assembled.delegation,
-      context: freezeCopy(context),
+      context,
       session: assembled.session,
       expiresAt: assembled.expiresAt,
       issuedAt: assembled.issuedAt,
@@ -677,21 +674,23 @@ function resolveAssembled(
   const withPlans = (
     resolved: readonly Membership[],
   ): readonly string[] | Promise<readonly string[]> =>
-    entitlementsOf(
-      assembled,
-      activeTenantOf(
-        policy,
-        assembled,
-        applyRoleKinds(
-          policy,
-          assembled.principal?.roles,
-          normalizeMemberships(resolved, scopeList(policy.scopes)),
-        ).memberships,
-        options,
-      ),
-      options,
-      auth,
-    );
+    options.entitlements === undefined
+      ? []
+      : entitlementsOf(
+          assembled,
+          activeTenantOf(
+            policy,
+            assembled,
+            applyRoleKinds(
+              policy,
+              assembled.principal?.roles,
+              normalizeMemberships(resolved, scopeList(policy.scopes)),
+            ).memberships,
+            options,
+          ),
+          options,
+          auth,
+        );
   if (
     isThenable(assembled.context) ||
     isThenable(memberships) ||

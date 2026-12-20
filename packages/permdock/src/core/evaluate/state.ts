@@ -31,6 +31,8 @@ export type BreakGlass = {
 export type HeldRoles = {
   readonly global: ReturnType<typeof expandRoleNames>;
   readonly matching: ReadonlySet<string>;
+  /** Candidates for scopes rooted in the active tenant, in membership order. */
+  readonly tenantCandidates: readonly Membership[] | undefined;
   readonly denials: Denial[];
 };
 
@@ -71,7 +73,6 @@ export type EvaluationCall = {
 export type EvaluationState = EvaluationCall &
   Rows & {
     readonly scopes: readonly Scope[];
-    readonly declared: ReadonlySet<string>;
     readonly roles: HeldRoles;
     readonly purposes: readonly string[];
     readonly walkRole: ResourceRoleWalk | undefined;

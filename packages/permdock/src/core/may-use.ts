@@ -1,3 +1,4 @@
+import type { ExpandedView } from "./expanded-view.ts";
 import type { PermDock } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
 import type { ResourceNode } from "./permission-types.ts";
@@ -15,6 +16,7 @@ import { expandedViewOf } from "./expanded-view.ts";
 import { getResource } from "./permission-registry.ts";
 import { resolveScope, scopeList, tenantOf } from "./scopes.ts";
 import { expandSnapshot } from "./snapshot-compact.ts";
+import { grantsOf } from "./snapshot-index.ts";
 import {
   isMembershipExpired,
   nowSeconds,
@@ -84,22 +86,15 @@ function withinDelegation(
   );
 }
 
-/** One instance's expanded snapshot, its grants indexed by permission key. */
-type UseView = {
-  readonly snapshot: ExpandedSnapshot;
-  readonly byPermission: ReadonlyMap<string, readonly SnapshotGrant[]>;
-};
-
-function buildView(permdock: PermDock): UseView {
-  const snapshot =
-    expandedViewOf(permdock)?.() ?? expandSnapshot(permdock.snapshot());
-  const byPermission = new Map<string, SnapshotGrant[]>();
-  for (const grant of snapshot.grants) {
-    const list = byPermission.get(grant.permission) ?? [];
-    list.push(grant);
-    byPermission.set(grant.permission, list);
-  }
-  return { snapshot, byPermission };
+/** Only wrappers and snapshot instances need the wire decoder. */
+function readView(permdock: PermDock): ExpandedView {
+  return (key) =>
+    expandedViewOf(permdock)?.(key) ??
+    expandSnapshot(
+      key === undefined
+        ? permdock.snapshot()
+        : permdock.snapshot({ tenants: "all" }),
+    );
 }
 
 /**
@@ -112,8 +107,7 @@ export function delegationAllows(
   permission: Permission,
 ): boolean {
   try {
-    const snapshot =
-      expandedViewOf(permdock)?.() ?? expandSnapshot(permdock.snapshot());
+    const snapshot = readView(permdock)();
     return withinDelegation(permdock, permission, snapshot.delegated);
   } catch {
     return false;
@@ -143,8 +137,8 @@ export function lacksOnlyScope(
     return false;
   }
   try {
-    const view = buildView(permdock);
-    const { delegated } = view.snapshot;
+    const view = readView(permdock)();
+    const { delegated } = view;
     return (
       !withinDelegation(permdock, permission, delegated) &&
       withinCeiling(permdock, permission, delegated) &&
@@ -162,37 +156,36 @@ export function lacksOnlyScope(
 export function mayUseOf(
   permdock: PermDock,
 ): (permission: Permission) => boolean {
-  let view: UseView | undefined;
+  return mayUseFrom(readView(permdock), permdock);
+}
+
+export function mayUseFrom(
+  read: ExpandedView,
+  permdock: PermDock,
+): (permission: Permission) => boolean {
+  let view: ExpandedSnapshot | undefined;
   return (permission) => {
     try {
-      view ??= buildView(permdock);
-      return mayUseIn(permdock, permission, view);
+      view ??= read();
+      return (
+        withinDelegation(permdock, permission, view.delegated) &&
+        grantsReach(permdock, permission, view)
+      );
     } catch {
       return false;
     }
   };
 }
 
-function mayUseIn(
-  permdock: PermDock,
-  permission: Permission,
-  view: UseView,
-): boolean {
-  return (
-    withinDelegation(permdock, permission, view.snapshot.delegated) &&
-    grantsReach(permdock, permission, view)
-  );
-}
-
 /** Whether a grant allows `permission` for some row, whatever the token says. */
 function grantsReach(
   permdock: PermDock,
   permission: Permission,
-  { snapshot, byPermission }: UseView,
+  snapshot: ExpandedSnapshot,
 ): boolean {
   const tenant = permdock.subject.principal?.tenant;
   const scopes = scopeList(snapshot.scopes);
-  const grants = (byPermission.get(permission.key) ?? []).filter((grant) => {
+  const grants = grantsOf(snapshot, permission.key).filter((grant) => {
     const owner =
       grant.membership === undefined
         ? undefined
@@ -240,11 +233,27 @@ export function permittedIds(
   permdock: PermDock,
   permission: Permission,
   scope: string,
+  options?: PermittedIdsOptions,
+): readonly string[] {
+  return permittedIdsFrom(
+    readView(permdock),
+    permdock,
+    permission,
+    scope,
+    options,
+  );
+}
+
+export function permittedIdsFrom(
+  read: ExpandedView,
+  permdock: PermDock,
+  permission: Permission,
+  scope: string,
   options: PermittedIdsOptions = {},
 ): readonly string[] {
   try {
     return permittedIdsIn(
-      listingOf(permdock, permission),
+      read(permission.key),
       permdock,
       permission,
       scope,
@@ -253,20 +262,6 @@ export function permittedIds(
   } catch {
     return [];
   }
-}
-
-/**
- * What a listing of `permission` reads: the instance's grants of that
- * permission in every tenant, with its scopes and delegated ceiling.
- */
-function listingOf(
-  permdock: PermDock,
-  permission: Permission,
-): ExpandedSnapshot {
-  return (
-    expandedViewOf(permdock)?.(permission.key) ??
-    expandSnapshot(permdock.snapshot({ tenants: "all" }))
-  );
 }
 
 function permittedIdsIn(
@@ -373,10 +368,24 @@ function listingScope(
 export function permittedScopeIds(
   permdock: PermDock,
   permission: Permission,
+  options?: PermittedScopeIdsOptions,
+): readonly string[] {
+  return permittedScopeIdsFrom(
+    readView(permdock),
+    permdock,
+    permission,
+    options,
+  );
+}
+
+export function permittedScopeIdsFrom(
+  read: ExpandedView,
+  permdock: PermDock,
+  permission: Permission,
   options: PermittedScopeIdsOptions = {},
 ): readonly string[] {
   try {
-    const snapshot = listingOf(permdock, permission);
+    const snapshot = read(permission.key);
     const listing = listingScope(snapshot, permdock, permission, options.scope);
     if (listing === undefined) {
       return [];
@@ -429,11 +438,20 @@ export function filterIds(
   permission: Permission,
   ids: readonly string[],
 ): readonly string[] {
+  return filterIdsFrom(readView(permdock), permdock, permission, ids);
+}
+
+export function filterIdsFrom(
+  read: ExpandedView,
+  permdock: PermDock,
+  permission: Permission,
+  ids: readonly string[],
+): readonly string[] {
   if (ids.length === 0) {
     return [];
   }
   try {
-    const snapshot = listingOf(permdock, permission);
+    const snapshot = read(permission.key);
     const listing = listingScope(snapshot, permdock, permission, undefined);
     const node = nodeOf(permdock, permission);
     if (

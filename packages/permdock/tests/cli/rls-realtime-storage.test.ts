@@ -174,6 +174,43 @@ describe("rls realtime storage", () => {
       expect(output).not.toContain("whose grants carry row conditions");
     });
 
+    it("lifts a plain folder check only for reads without another row guard", async () => {
+      const files = {
+        buckets: {
+          files: {
+            scope: "organization",
+            read: { key: "asset.update" },
+            write: { key: "asset.update" },
+          },
+        },
+      };
+      const row = storedRow("asset", 1, "uuid", "uuid", "organization_id");
+      const actions = {
+        accept: "none",
+        pay: "none",
+        disable: "none",
+        update: "select",
+      };
+      const { sql } = await generate({ storage: files, actions });
+      expect(sql).toContain(
+        `(${row})."organization_id" = any(array(select "permdock".permitted_organization_ids('asset.update')))`,
+      );
+      expect(sql).toContain(
+        `with check (bucket_id = 'files'\n    and "permdock".can_asset(${row}, 'asset.update'::text))`,
+      );
+      const guarded = await generate({
+        storage: files,
+        actions,
+        tenantAuthentication: {
+          table: "auth_settings",
+          columns: { tenant: "org_id", aal: "aal" },
+        },
+      });
+      expect(guarded.sql).toContain(
+        `using (bucket_id = 'files'\n    and "permdock".can_asset(${row}, 'asset.update'::text))`,
+      );
+    });
+
     it("casts a text id and a text scope column when idTypes says so", async () => {
       const { code, sql } = await generate({
         idTypes: { "*": "text" },

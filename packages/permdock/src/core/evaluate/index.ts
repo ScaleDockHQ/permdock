@@ -176,8 +176,7 @@ export function evaluate(
   }
 
   // The subject.
-  const declared = declaredRoleNames(policy);
-  const roles = heldRoles(call, scopes, declared);
+  const roles = heldRoles(call, scopes, declaredRoleNames(policy));
   if (lacksActor(call, scopes)) {
     return deniedNow(settled, { role: null, reason: "actor-required" });
   }
@@ -186,7 +185,6 @@ export function evaluate(
     current: rows.current,
     next: rows.next,
     scopes,
-    declared,
     roles,
     purposes: purposesOf(call.subject),
     walkRole: walkRoleFor(call),

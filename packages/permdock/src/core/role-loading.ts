@@ -77,7 +77,7 @@ export function customRolesFor(
   tenants: readonly string[],
   auth: AuthEvent[],
   globalHeld: readonly string[] | undefined,
-  heldIn: (tenant: string) => readonly string[],
+  heldIn: (owners: readonly string[]) => readonly string[],
   memo?: SourceMemo,
 ): CustomRole[] | Promise<CustomRole[]> {
   if (source === undefined) {
@@ -100,9 +100,12 @@ export function customRolesFor(
       loaded.push([]);
     }
   };
-  const heldInAny = (): string[] => [
-    ...new Set(tenants.flatMap((tenant) => heldIn(tenant))),
-  ];
+  let union: ReadonlySet<string> | undefined;
+  const heldInAny = (): string[] => {
+    union ??= new Set(heldIn(tenants));
+    // The batch and shared readers must each get their own array.
+    return [...union];
+  };
   if (tenants.length > 1 && source.rolesForMany !== undefined) {
     const read = source.rolesForMany.bind(source);
     const asked = new Set(tenants);
@@ -114,7 +117,7 @@ export function customRolesFor(
     for (const tenant of tenants) {
       try {
         loaded.push(
-          source.rolesFor(tenant, compact({ held: heldIn(tenant), memo })),
+          source.rolesFor(tenant, compact({ held: heldIn([tenant]), memo })),
         );
       } catch {
         auth.push({

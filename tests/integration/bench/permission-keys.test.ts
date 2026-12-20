@@ -20,9 +20,11 @@ const USERS = {
   mixed: "00000000-0000-4000-8000-0000000000f2",
   custom: "00000000-0000-4000-8000-0000000000f3",
   auditor: "00000000-0000-4000-8000-0000000000f4",
+  multi: "00000000-0000-4000-8000-0000000000f5",
 } as const;
 
 const REVIEWER = ["area3.read", "area3.update", "area7.delete"];
+const TENANTS = Array.from({ length: 12 }, (_, i) => `org-${String(i)}`);
 
 const SETUP = `
 create role authenticated nologin;
@@ -53,13 +55,15 @@ insert into public.organization_members values
   ('acme', '${USERS.mixed}', 'editor'),
   ('acme', '${USERS.mixed}', 'frozen'),
   ('globex', '${USERS.mixed}', 'admin'),
-  ('acme', '${USERS.custom}', 'reviewer');
+  ('acme', '${USERS.custom}', 'reviewer'),
+  ${TENANTS.map((id) => `('${id}', '${USERS.multi}', 'admin')`).join(",\n  ")};
 `;
 
 const DATABASE_ROWS = `
 insert into permdock.custom_role_permissions (tenant_id, role, permission) values
 ${REVIEWER.map((key) => `  ('acme', 'reviewer', '${key}')`).join(",\n")};
-insert into permdock.user_roles (user_id, role) values ('${USERS.auditor}', 'auditor');
+insert into permdock.user_roles (user_id, role) values
+  ('${USERS.auditor}', 'auditor'), ('${USERS.multi}', 'auditor');
 `;
 
 const JWT_CLAIMS: Readonly<Record<string, Record<string, unknown>>> = {
@@ -83,6 +87,14 @@ const JWT_CLAIMS: Readonly<Record<string, Record<string, unknown>>> = {
     ],
   },
   [USERS.auditor]: { user_role: ["auditor"] },
+  [USERS.multi]: {
+    user_role: ["auditor"],
+    memberships: TENANTS.map((id) => ({
+      scope: "tenant",
+      id,
+      roles: ["admin"],
+    })),
+  },
 };
 
 const keys = listPermissions(permissions).map((leaf) => leaf.key);
@@ -126,9 +138,13 @@ for (const mode of ["database", "jwt"] as const) {
       if (result.code !== 0) {
         throw new Error(`rls generate: ${result.stdout}`);
       }
+      const sql = readFileSync(out, "utf8");
+      process.stderr.write(
+        `PERMISSION_SQL_BYTES ${mode} ${String(Buffer.byteLength(sql))}\n`,
+      );
       db = await startPostgres([
         SETUP,
-        readFileSync(out, "utf8"),
+        sql,
         mode === "database" ? DATABASE_ROWS : "",
       ]);
     }, 240_000);
@@ -227,6 +243,65 @@ for (const mode of ["database", "jwt"] as const) {
           results.filter((result) => result.one * 3 >= result.each),
         ).toStrictEqual([]);
       });
+    });
+
+    it("lists overlapping global and tenant keys once and measures the bootstrap across twelve tenants", async () => {
+      if (db === undefined) {
+        throw new Error("PermDock: Postgres was not started");
+      }
+      const target = db;
+      const claims = {
+        sub: USERS.multi,
+        role: "authenticated",
+        ...(mode === "jwt" ? JWT_CLAIMS[USERS.multi] : {}),
+      };
+      await target.as(
+        {
+          role: "authenticated",
+          settings: { "request.jwt.claims": JSON.stringify(claims) },
+        },
+        async () => {
+          const all =
+            "select k from permdock.permitted_tenant_permission_keys('org-0') k";
+          const filtered =
+            "select k from permdock.permitted_tenant_permission_keys('org-0', array['area1.read','area1.read',null,'area2.delete','unknown']) k";
+          const bootstrap =
+            "select permdock.permdock_bootstrap_permissions() as payload";
+          expect(
+            (await target.tester.query<{ k: string }>(all)).rows.map(
+              (row) => row.k,
+            ),
+          ).toStrictEqual(keys.toSorted());
+          expect((await target.tester.query(filtered)).rows).toStrictEqual([
+            { k: "area1.read" },
+            { k: "area2.delete" },
+          ]);
+          const result = await target.tester.query<{
+            payload: { tenants: Record<string, string> };
+          }>(bootstrap);
+          expect(
+            Object.keys(result.rows[0]?.payload.tenants ?? {}).toSorted(),
+          ).toStrictEqual(TENANTS.toSorted());
+          for (const [name, sql] of Object.entries({
+            all,
+            filtered,
+            bootstrap,
+          })) {
+            const times: number[] = [];
+            for (let i = 0; i < 16; i += 1) {
+              const plan = await target.tester.query<{
+                "QUERY PLAN": [{ "Execution Time": number }];
+              }>(`explain (analyze, format json) ${sql}`);
+              const ms = plan.rows[0]?.["QUERY PLAN"][0]["Execution Time"];
+              if (ms !== undefined && i > 0) times.push(ms);
+            }
+            expect(times).toHaveLength(15);
+            process.stderr.write(
+              `PERMISSION_MS ${mode}.${name} ${median(times).toFixed(3)}\n`,
+            );
+          }
+        },
+      );
     });
 
     it.runIf(mode === "database")(

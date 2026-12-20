@@ -284,6 +284,13 @@ const PG_STRING_TYPES = new Set([
   "macaddr",
 ]);
 
+function enumTsType(values: readonly string[], format: string): string {
+  const union = values.map((value) => JSON.stringify(value)).join(" | ");
+  return format.startsWith("_") || format.endsWith("[]")
+    ? `readonly (${union})[]`
+    : union;
+}
+
 /** Maps a Postgres format/udt name to its TypeScript type. */
 export function pgTypeToTsType(
   format: string,
@@ -303,9 +310,8 @@ export function pgTypeToTsType(
 
   const enumValues = enumsByName.get(base) ?? enumsByName.get(normalized);
   if (enumValues !== undefined && enumValues.length > 0) {
-    const union = enumValues.map((v) => JSON.stringify(v)).join(" | ");
     return {
-      tsType: isArray ? `readonly (${union})[]` : union,
+      tsType: enumTsType(enumValues, format),
       json: false,
       values: enumValues,
     };
@@ -570,7 +576,7 @@ function normalizeFromPostgrestMetadata(
               : mapped.values;
           const tsType =
             colValues !== undefined && mapped.values === undefined
-              ? colValues.map((v) => JSON.stringify(v)).join(" | ")
+              ? enumTsType(colValues, col.format)
               : mapped.tsType;
           const readonly =
             col.is_generated === true || col.is_updatable === false;

@@ -222,6 +222,52 @@ describe("rls-bench plan shapes, 1k tier", () => {
     },
   );
 
+  it("checks a scope-only Storage read once and returns the same folders as the row helper", async () => {
+    const objects = await pool().query<{ name: string }>(
+      "select name from storage.objects where bucket_id = 'files'",
+    );
+    const { ids, expected, rowCalls, scopeCalls } = await asCaller(
+      async (client) => {
+        const counters = async () => {
+          const counts = await client.query<{
+            funcname: string;
+            calls: string;
+          }>(
+            `select funcname, sum(calls) as calls from pg_stat_xact_user_functions
+           where funcname in ('can_item', 'permitted_tenant_ids') group by funcname`,
+          );
+          return new Map(
+            counts.rows.map((row) => [row.funcname, Number(row.calls)]),
+          );
+        };
+        const before = await counters();
+        const visible = await client.query<{ name: string }>(
+          "select name from storage.objects where bucket_id = 'files' order by name",
+        );
+        const after = await counters();
+        const calls = (name: string) =>
+          (after.get(name) ?? 0) - (before.get(name) ?? 0);
+        const reference = await client.query<{ name: string }>(
+          `select name from unnest($1::text[]) as files(name)
+         where permdock.can_item(json_populate_record(null::public.item,
+           json_build_object('id', split_part(name, '/', 1)::uuid, 'orgId', split_part(name, '/', 1)::uuid)),
+           'item.read') order by name`,
+          [objects.rows.map((row) => row.name)],
+        );
+        return {
+          ids: visible.rows,
+          expected: reference.rows,
+          rowCalls: calls("can_item"),
+          scopeCalls: calls("permitted_tenant_ids"),
+        };
+      },
+    );
+    expect(ids).toHaveLength(CALLER_TENANTS);
+    expect(ids).toStrictEqual(expected);
+    expect(rowCalls).toBe(0);
+    expect(scopeCalls).toBe(1);
+  });
+
   // A permission every tenant role reaches leads the whole set with the
   // caller's tenants, so the helper reads the tenant column's index and returns
   // exactly the rows the table policy shows.

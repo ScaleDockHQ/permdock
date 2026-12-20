@@ -86,11 +86,14 @@ function keyRows(text: string): readonly string[] {
 describe("permission-key helpers", () => {
   it("maps a permission key to its unconditional allows and every deny, and its conditioned keys apart", () => {
     const text = sql(base);
+    expect(text).toContain(
+      "false as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age",
+    );
     expect(keyRows(text)).toStrictEqual([
-      "('invoice.read', 'tenant', 'allow', 'invoice.read#1', false, false, null::text[], null::text[], null::integer)",
-      "('invoice.read', 'tenant', 'allow', 'invoice.read#2', true, false, null::text[], null::text[], null::integer)",
-      "('invoice.void', 'tenant', 'allow', 'invoice.void#1', false, false, null::text[], null::text[], null::integer)",
-      "('invoice.void', 'tenant', 'deny', 'invoice.void#2', false, false, null::text[], null::text[], null::integer)",
+      "('invoice.read', 'tenant', 'allow', 'invoice.read#1', false)",
+      "('invoice.read', 'tenant', 'allow', 'invoice.read#2', true)",
+      "('invoice.void', 'tenant', 'allow', 'invoice.void#1', false)",
+      "('invoice.void', 'tenant', 'deny', 'invoice.void#2', false)",
     ]);
     expect(text).toContain(
       'grant select on table "permdock".permission_keys to authenticated;',

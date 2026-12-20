@@ -1,5 +1,9 @@
 import type { Policy } from "../../index.ts";
-import type { CompiledPolicy, SqlCommand } from "../sql/compile.ts";
+import type {
+  CompiledBranch,
+  CompiledPolicy,
+  SqlCommand,
+} from "../sql/compile.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
 import type {
   RlsPermissionRef,
@@ -13,7 +17,10 @@ import { idTypeOf, scopeTypeOf } from "../sql/columns.ts";
 import { tableFor } from "../sql/compile.ts";
 import { graphSqlName } from "../sql/names.ts";
 import { qualified, quoteLiteral, quoteQualified } from "../sql/quote.ts";
+import { memoizes } from "./helper-bodies.ts";
+import { accessSql } from "./helpers.ts";
 import { permittedByPermissionHelper } from "./permission-keys.ts";
+import { hasSupportSessions } from "./support-tenant.ts";
 
 /**
  * What the policies may name: the declared scopes and the permission keys with
@@ -23,6 +30,8 @@ export type HelperTableFacts = {
   readonly scopes: ReadonlySet<string>;
   readonly keys: ReadonlySet<string>;
   readonly rowConditions: ReadonlySet<string>;
+  /** Absent when field security changes which branches the row helper sees. */
+  readonly branches?: readonly CompiledBranch[];
 };
 
 const SCOPE_SEGMENT = /^\{([a-z][a-z0-9_]*)\}$/u;
@@ -261,6 +270,49 @@ function folderSql(folder: number): string {
   return `(case when length(name) - length(replace(name, '/', '')) >= ${n} then split_part(name, '/', ${n}) end)`;
 }
 
+/**
+ * Only an exact match with the compiler's plain scope predicate can run outside
+ * the row helper. Its support, tenant authentication and memo guards live
+ * outside the branches. Keep the composite cast: the table owns the column
+ * type.
+ */
+function storageReadAccess(
+  ctx: RlsSqlContext,
+  facts: HelperTableFacts,
+  key: string,
+  scope: string,
+  field: string,
+): string | undefined {
+  if (
+    facts.branches === undefined ||
+    scope === "global" ||
+    facts.rowConditions.has(key) ||
+    hasSupportSessions(ctx) ||
+    ctx.tenantAuthentication !== undefined ||
+    memoizes(ctx)
+  ) {
+    return undefined;
+  }
+  const matches = facts.branches.filter(
+    (branch) => branch.permissionKey === key,
+  );
+  const [branch] = matches;
+  if (
+    matches.length !== 1 ||
+    branch?.command !== "select" ||
+    branch.resource !== resourceOf(key) ||
+    branch.effect !== "allow" ||
+    branch.coverage === true ||
+    !branch.roles.includes("authenticated") ||
+    branch.using !== undefined ||
+    branch.grantKey !== key ||
+    branch.access !== accessSql(ctx, scope, key, field)
+  ) {
+    return undefined;
+  }
+  return branch.access;
+}
+
 function storagePolicies(
   ctx: RlsSqlContext,
   facts: HelperTableFacts,
@@ -272,7 +324,7 @@ function storagePolicies(
     const where = `rls.storage.buckets['${id}']`;
     declaredScope(facts, bucket.scope, `${where}.scope`);
     const folder = folderOf(bucket, where);
-    const condition = (key: string): string => {
+    const condition = (key: string, command: SqlCommand): string => {
       const resource = resourceOf(key);
       const sql = graphSqlName(resource);
       if (sql === undefined) {
@@ -293,8 +345,16 @@ function storagePolicies(
       }
       const table = quoteQualified(tableFor(resource, ctx.graph?.tables));
       const row = `json_populate_record(null::${table}, json_build_object(${pairs.join(", ")}))`;
+      const access =
+        command === "select" && scopeField !== undefined
+          ? storageReadAccess(ctx, facts, key, bucket.scope, scopeField)
+          : undefined;
+      const check =
+        access === undefined
+          ? `${qualified(ctx, `can_${sql}`)}(${row}, ${quoteLiteral(key)}::text)`
+          : `(${row}).${access}`;
       return `bucket_id = ${quoteLiteral(id)}
-    and ${qualified(ctx, `can_${sql}`)}(${row}, ${quoteLiteral(key)}::text)`;
+    and ${check}`;
     };
     const commands: readonly [
       SqlCommand,
@@ -324,7 +384,7 @@ function storagePolicies(
         );
         return [];
       }
-      const expression = condition(key);
+      const expression = condition(key, command);
       return [
         {
           name: policyName("storage", id, command),
@@ -351,8 +411,8 @@ function storagePolicies(
  * `rls.storage` describe. A topic admits a row only where the subject holds the
  * permission in the scope instance its segment names, through an allow without
  * a row condition. A bucket builds a row whose id and scope column are the
- * folder, each cast to that column's type, and calls `can_<resource>` so the
- * resource's row conditions apply.
+ * folder, each cast to that column's type. Unless a read is a plain scope
+ * check, it calls `can_<resource>` so the resource's row conditions apply.
  */
 export function realtimeStoragePolicies(
   ctx: RlsSqlContext,

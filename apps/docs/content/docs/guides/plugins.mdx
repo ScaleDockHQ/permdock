@@ -56,6 +56,24 @@ The factories are `rls` from `permdock/cli/plugins/rls`, `supabaseHook` from `pe
 
 `gen.kinds` in the config is the shorthand for the same plugins and keeps working. `permdock generate --only rls` runs one of them. Repeat `--only` for more than one. Plugin order is the `plugins` array, then each plugin's `after` list.
 
+## Database types in the better-supabase bridge
+
+Pass `databaseTypesImport` to `betterSupabase()` or `betterSupabaseGenerator()` to use the `Database` type that better-supabase generates. The import path is relative to the bridge file.
+
+```ts
+betterSupabase({
+  snapshot: "better-supabase.snapshot.json",
+  out: "src/lib/supabase/permdock-bridge.generated.ts",
+  databaseTypesImport: "./database.types",
+  tables: { invoice: "public.invoices" },
+  casing: "camel",
+});
+```
+
+For a JSON column that would otherwise have type `unknown`, `MappedResourceRows["invoice"]` reads the type from the table or view's `Row` by database column name. The projection still uses the app's casing. Explicit JSON types from the generator model take precedence. The bridge never writes `database.types.ts`.
+
+Enum arrays keep their element union even when the metadata lists the values only on the column. In `BetterSupabaseRpcBindings`, a helper with no arguments takes an empty object. A `setof` result is a readonly array.
+
 ## A third-party plugin
 
 ```ts
