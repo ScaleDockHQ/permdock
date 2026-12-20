@@ -176,7 +176,6 @@ catalog:
   package-manager-detector: 1.10.0
   smol-toml: 1.9.1
   diff: 9.0.0
-  fastest-levenshtein: 1.0.16
   "@vercel/detect-agent": 2.0.0
   "@vercel/firewall": 2.0.2
   botid: 1.5.16

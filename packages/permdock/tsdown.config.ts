@@ -206,7 +206,6 @@ export default defineConfig({
       "fast-string-width",
       "fast-uri",
       "fast-wrap-ansi",
-      "fastest-levenshtein",
       "json-schema-traverse",
       "jsonc-parser",
       "package-manager-detector",

@@ -12,7 +12,6 @@ const ROOT = path.resolve(import.meta.dirname, "../..");
 const CLI_ONLY_PACKAGES = [
   "@clack/prompts",
   "diff",
-  "fastest-levenshtein",
   "jiti",
   "oxc-parser",
   "package-manager-detector",
