@@ -344,6 +344,9 @@ function assignableCustomRoles(
             leaf.on === undefined ? root : resolveScope(scopes, leaf.on),
           ),
         );
+  if (assignsAt?.size === 0) {
+    return { roles: [], inert: [] };
+  }
   const out = new Map<string, Role>();
   const inert = new Set<string>();
   for (const role of tenantCustomRoles(policy, customRoles)) {

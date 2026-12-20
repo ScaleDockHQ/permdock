@@ -602,13 +602,16 @@ function customRolesOfSql(parts: Parts, tenantType: string): string {
       ) h
       cross join lateral (
         select t.tenant_id, t.scope, t.scope_id, t.role, t.grants, t.includes from ${compiled} t
-        where t.scope = h.scope and t.role = h.role
-          and (t.tenant_id is null and t.scope_id is null or t.tenant_id = h.tenant::${tenantType})
+        where t.tenant_id = h.tenant::${tenantType} and t.scope = h.scope and t.role = h.role
           and (t.scope_id is null or t.scope_id = h.id)
+        union all
+        select t.tenant_id, t.scope, t.scope_id, t.role, t.grants, t.includes from ${compiled} t
+        where t.tenant_id is null and t.scope = h.scope and t.role = h.role and t.scope_id is null
       ) c
       union
-      select t.tenant_id, t.scope, t.scope_id, t.role, t.grants, t.includes from ${compiled} t
-      where t.scope = 'global' and t.tenant_id is null and t.role in (select jsonb_array_elements_text(held))
+      select t.tenant_id, t.scope, t.scope_id, t.role, t.grants, t.includes
+      from jsonb_array_elements_text(held) r(role)
+      join ${compiled} t on t.tenant_id is null and t.scope = 'global' and t.role = r.role and t.scope_id is null
     ) c;
   -- the custom-role version of each tenant where a held role is a custom one, so a cached record is served only at the version it was read at
   select coalesce(jsonb_object_agg(v.tenant, ${quoteIdent(parts.schema)}.${CUSTOM_ROLES_VERSION_FOR}(v.tenant::${tenantType})), '{}'::jsonb)

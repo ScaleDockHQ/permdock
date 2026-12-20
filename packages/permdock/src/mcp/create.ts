@@ -34,11 +34,15 @@ export function createPermDock<TUser, TPrincipal extends Principal = Principal>(
   if (actorKind === undefined) {
     throw new TypeError("permdock/mcp: actorKind must be a non-empty string");
   }
-  const policyScopes: ReadonlySet<string> = new Set(
-    listPermissions(policy.permissions).flatMap((permission) =>
-      scopesReaching(policy, permission),
-    ),
-  );
+  let policyScopes = policy.index.mcpScopes.get(policy);
+  if (policyScopes === undefined) {
+    policyScopes = new Set(
+      listPermissions(policy.permissions).flatMap((permission) =>
+        scopesReaching(policy, permission),
+      ),
+    );
+    policy.index.mcpScopes.set(policy, policyScopes);
+  }
   const kernel = createAgentKernel<McpCall, TUser>(
     // SAFETY: the kernel reads the principal only through the policy's own subject function.
     policy as Policy<TUser>,

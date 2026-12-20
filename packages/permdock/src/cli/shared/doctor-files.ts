@@ -8,6 +8,7 @@ export const nodeFiles: DoctorFiles = Object.freeze({
   list: (path: string) => readdirSync(path),
   isDirectory: (path: string) =>
     statSync(path, { throwIfNoEntry: false })?.isDirectory() === true,
+  disk: true,
 });
 
 export function filesOf(input: Pick<DoctorInput, "files">): DoctorFiles {

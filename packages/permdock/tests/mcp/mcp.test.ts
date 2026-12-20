@@ -1399,4 +1399,14 @@ describe("permdock/mcp and an id from another tenant", () => {
     });
     expect(ran).toStrictEqual(["a1"]);
   });
+
+  it("caches derived MCP scopes on the policy index across instances", () => {
+    const first = createPermDock(scoped.policy, { subject: () => admin });
+    const cached = scoped.policy.index.mcpScopes.get(scoped.policy);
+    expect(cached).toBeDefined();
+    expect(cached?.has("asset:delete")).toBe(true);
+    const second = createPermDock(scoped.policy, { subject: () => admin });
+    expect(scoped.policy.index.mcpScopes.get(scoped.policy)).toBe(cached);
+    expect(first).not.toBe(second);
+  });
 });

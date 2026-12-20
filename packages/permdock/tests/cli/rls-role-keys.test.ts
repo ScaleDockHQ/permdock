@@ -122,9 +122,11 @@ describe("custom roles in the helpers", () => {
   it("matches the tenant of a role held on a sub-scope by the tenant column", () => {
     const ids = grantBodies(nested({})).ids("team").sql;
     expect(ids).toContain(
-      `(not pdk_s.shared and c.tenant_id = (m."org_id")::uuid or pdk_s.shared and c.tenant_id is null)`,
+      `where c.tenant_id is null and c.scope = 'team' and c.scope_id is null and c.role = m."role"::text`,
     );
-    expect(ids).toContain(`c.scope_id = m."team_id"::text`);
+    expect(ids).toContain(
+      `where c.tenant_id = (m."org_id")::uuid and c.scope = 'team' and (c.scope_id is null or c.scope_id = m."team_id"::text) and c.role = m."role"::text`,
+    );
     const listed = grantBodies({ ...nested({}), grantSet: true }).ids(
       "team",
     ).sql;
@@ -138,7 +140,9 @@ describe("custom roles in the helpers", () => {
     expect(ids).toContain("with pdk_m as (");
     expect(ids).toContain("where p_grant = any(pdk_m.keys)");
     expect(ids).not.toContain("permdock_custom_keys");
-    expect(ids.match(/permdock_is_shared_role\(/gu)).toHaveLength(1);
+    expect(ids).not.toContain("permdock_is_shared_role(");
+    expect(ids).toContain("select 0 as pri, c.scope_id, c.grant_keys");
+    expect(ids).toContain("select 1 as pri, c.scope_id, c.grant_keys");
   });
 
   it("probes per membership when the grant keys are listed", () => {

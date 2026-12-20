@@ -3,6 +3,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
+  readFileSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -146,11 +147,29 @@ console.log(JSON.stringify(await pd125({ cwd: ${JSON.stringify(cwd)}, config: {}
     expect(await run()).toStrictEqual(["table:public:t:"]);
     const kinds = join(cacheDir, "sql-facts");
     const [version] = readdirSync(kinds);
-    const dir = join(kinds, version ?? "", "pg-topo-2");
-    const [file] = readdirSync(dir);
+    const manifestPath = join(
+      kinds,
+      version ?? "",
+      "pg-topo-2",
+      "manifest.json",
+    );
+    // SAFETY: test inspects the packed manifest structure written by memo.ts.
+    const manifest = JSON.parse(readFileSync(manifestPath, "utf8")) as {
+      readonly v: number;
+      readonly entries: Record<string, unknown>;
+      readonly files: Record<string, unknown>;
+    };
+    const [entryHash] = Object.keys(manifest.entries);
+    expect(entryHash).toBeDefined();
     writeFileSync(
-      join(dir, file ?? ""),
-      JSON.stringify({ diagnostics: [], producers: {} }),
+      manifestPath,
+      JSON.stringify({
+        ...manifest,
+        entries: {
+          ...manifest.entries,
+          [entryHash ?? ""]: { diagnostics: [], producers: {} },
+        },
+      }),
     );
     expect(await run()).toStrictEqual([]);
     writeFileSync(

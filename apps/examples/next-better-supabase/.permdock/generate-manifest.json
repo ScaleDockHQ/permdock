@@ -9,13 +9,13 @@
     },
     {
       "path": "supabase/schemas/permdock/functions/custom_access_token_hook.sql",
-      "hash": "9d695aab51970de389fba68e076490f4404587186417f5c7628f80bd23d54646",
+      "hash": "9f771febdab5d2f02d548e52e261bfc3023fd851de51c52ad58a55f490408f47",
       "plugin": "rls",
       "task": "sql"
     },
     {
       "path": "supabase/schemas/permdock/helpers.sql",
-      "hash": "6aeb35eb4b91f95ba43990bbca0235e10c0b167ee16bd10521ba5187bd782b42",
+      "hash": "07dad15dda5d54f1590ce2a795eecc71be5c14573d745e28dfe0214e3264ee02",
       "plugin": "rls",
       "task": "sql"
     },

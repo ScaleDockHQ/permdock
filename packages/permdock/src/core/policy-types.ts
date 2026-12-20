@@ -800,6 +800,11 @@ export type PolicyIndex = {
    * on first use under the list of custom roles it was built from.
    */
   readonly customRecords: WeakMap<object, Map<string | null, CustomRecordMemo>>;
+  /**
+   * The OAuth scopes reachable by any permission in the policy, cached per
+   * immutable policy object for `permdock/mcp`.
+   */
+  readonly mcpScopes: WeakMap<object, ReadonlySet<string>>;
 };
 
 /** What `customRoleRecord` derives once per list of roles and tenant. */

@@ -522,16 +522,27 @@ function reached(build: Build, condition: RelatedCondition): GraphSql {
       cap !== undefined && condition.depth >= cap
         ? ""
         : ` and ${c}.depth <= ${String(condition.depth)}`;
+    // Cast the RHS to text, never `c.ancestor`, so `(resource, ancestor, depth)` stays indexable.
+    if (idTypeOfBuild(build, condition.resource) === "text") {
+      return [
+        text(
+          `select ${fromClosure(build, condition.resource, `${c}.descendant`)} as id from ${quoteSqlName(closure)} ${c} where ${c}.resource = `,
+        ),
+        { value: condition.resource },
+        text(`${depth} and ${c}.ancestor in (`),
+        ...held,
+        text(")"),
+      ];
+    }
+    const h = nextAlias(build, "h");
     return [
       text(
         `select ${fromClosure(build, condition.resource, `${c}.descendant`)} as id from ${quoteSqlName(closure)} ${c} where ${c}.resource = `,
       ),
       { value: condition.resource },
-      text(
-        `${depth} and ${fromClosure(build, condition.resource, `${c}.ancestor`)} in (`,
-      ),
+      text(`${depth} and ${c}.ancestor in (select (${h}.id)::text from (`),
       ...held,
-      text(")"),
+      text(`) ${h}(id))`),
     ];
   }
   const d = nextAlias(build, "d");
@@ -616,9 +627,13 @@ function closedRows(build: Build, above: RestrictedAncestors): GraphSql {
     const c = nextAlias(build, "c");
     const a = nextAlias(build, "a");
     const q = nextAlias(build, "q");
+    const ancestorRef =
+      idTypeOfBuild(build, above.resource) === "text"
+        ? asId(build, above.resource, col(a, above.id))
+        : `(${asId(build, above.resource, col(a, above.id))})::text`;
     return [
       text(
-        `select ${fromClosure(build, above.resource, `${c}.descendant`)} as id from ${quoteSqlName(closure)} ${c} join ${table} ${a} on ${asId(build, above.resource, col(a, above.id))} = ${fromClosure(build, above.resource, `${c}.ancestor`)} where ${c}.resource = `,
+        `select ${fromClosure(build, above.resource, `${c}.descendant`)} as id from ${quoteSqlName(closure)} ${c} join ${table} ${a} on ${c}.ancestor = ${ancestorRef} where ${c}.resource = `,
       ),
       { value: above.resource },
       text(

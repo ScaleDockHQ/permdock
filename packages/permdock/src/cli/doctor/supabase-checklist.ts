@@ -1,12 +1,54 @@
 import { join } from "node:path";
 
 import type { DoctorFiles, DoctorFinding } from "../shared/doctor-types.ts";
+import type { SqlFactsReader } from "../sql/memo.ts";
 
+import { isRecord } from "../../core/compact.ts";
 import { parseSqlLenient, readPolicy } from "../sql/ast.ts";
+import { sqlFileFacts } from "../sql/memo.ts";
 
 const SQL_ROOTS = ["supabase/schemas", "supabase/migrations"] as const;
+const CREATE_POLICY_HINT = /\bcreate\s+policy\b/iu;
 
-function sqlTexts(cwd: string, files: DoctorFiles): readonly string[] {
+type TableCommand = { readonly table: string; readonly command: string };
+
+function isTableCommand(value: unknown): value is TableCommand {
+  return (
+    isRecord(value) &&
+    typeof value["table"] === "string" &&
+    typeof value["command"] === "string"
+  );
+}
+
+async function readTableCommands(
+  text: string,
+): Promise<readonly TableCommand[]> {
+  if (!CREATE_POLICY_HINT.test(text)) {
+    return [];
+  }
+  const out: TableCommand[] = [];
+  for (const statement of await parseSqlLenient(text)) {
+    const policy = readPolicy(statement);
+    if (policy === undefined) {
+      continue;
+    }
+    out.push({
+      table: `${policy.schema}.${policy.table}`.toLowerCase(),
+      command: policy.command,
+    });
+  }
+  return out;
+}
+
+const TABLE_COMMANDS_FACTS: SqlFactsReader<readonly TableCommand[]> = {
+  name: "doctor-policy-commands",
+  version: 1,
+  read: readTableCommands,
+  revive: (value) =>
+    Array.isArray(value) && value.every(isTableCommand) ? value : undefined,
+};
+
+function sqlPaths(cwd: string, files: DoctorFiles): readonly string[] {
   const found: string[] = [];
   const walk = (dir: string): void => {
     for (const name of files.list(dir)) {
@@ -14,7 +56,7 @@ function sqlTexts(cwd: string, files: DoctorFiles): readonly string[] {
       if (files.isDirectory(path)) {
         walk(path);
       } else if (name.endsWith(".sql")) {
-        found.push(files.read(path));
+        found.push(path);
       }
     }
   };
@@ -37,16 +79,15 @@ export async function pd099(
   files: DoctorFiles,
 ): Promise<readonly DoctorFinding[]> {
   const commands = new Map<string, Set<string>>();
-  for (const text of sqlTexts(cwd, files)) {
-    for (const statement of await parseSqlLenient(text)) {
-      const policy = readPolicy(statement);
-      if (policy === undefined) {
-        continue;
-      }
-      const table = `${policy.schema}.${policy.table}`.toLowerCase();
-      const set = commands.get(table) ?? new Set<string>();
-      set.add(policy.command);
-      commands.set(table, set);
+  const useCache = files.disk === true;
+  for (const path of sqlPaths(cwd, files)) {
+    const entries = useCache
+      ? await sqlFileFacts(TABLE_COMMANDS_FACTS, path)
+      : await readTableCommands(files.read(path));
+    for (const entry of entries) {
+      const set = commands.get(entry.table) ?? new Set<string>();
+      set.add(entry.command);
+      commands.set(entry.table, set);
     }
   }
   return [...commands]
