@@ -97,4 +97,33 @@ describe(didYouMean, () => {
     expect(didYouMean("--chek", ["--check", "--json"])).toBe("--check");
     expect(didYouMean("--zzzzzz", ["--check", "--json"])).toBeUndefined();
   });
+
+  it("handles empty inputs and candidate lists", () => {
+    expect(didYouMean("--check", [])).toBeUndefined();
+    expect(didYouMean("", ["a", "ab"])).toBe("a");
+    expect(didYouMean("", ["ab"])).toBeUndefined();
+  });
+
+  it("keeps the first candidate on ties", () => {
+    expect(didYouMean("cat", ["bat", "hat", "rat"])).toBe("bat");
+    expect(didYouMean("--out", ["--opt", "--old"])).toBe("--opt");
+  });
+
+  it("enforces the max(1, floor(length / 3)) threshold boundary", () => {
+    // length 3 -> cutoff 1
+    expect(didYouMean("abc", ["abx"])).toBe("abx");
+    expect(didYouMean("abc", ["axy"])).toBeUndefined();
+    // length 6 -> cutoff 2
+    expect(didYouMean("abcdef", ["abcdxy"])).toBe("abcdxy");
+    expect(didYouMean("abcdef", ["abcxyz"])).toBeUndefined();
+  });
+
+  it("handles long inputs cleanly", () => {
+    const target = "a".repeat(300);
+    const close = `${"a".repeat(298)}bc`;
+    const distant = "z".repeat(300);
+
+    expect(didYouMean(target, ["short", distant, close])).toBe(close);
+    expect(didYouMean("x".repeat(500), ["--check", "--json"])).toBeUndefined();
+  });
 });

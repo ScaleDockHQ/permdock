@@ -1,9 +1,65 @@
-import { closest, distance } from "fastest-levenshtein";
-
 import type { Flag, Flags, ParsedInput, Positional } from "./command.ts";
 
 import { GLOBAL_FLAGS } from "./context.ts";
 import { CliError } from "./errors.ts";
+
+function editDistance(a: string, b: string, maxDistance: number): number {
+  if (a === b) {
+    return 0;
+  }
+
+  if (Math.abs(a.length - b.length) > maxDistance) {
+    return maxDistance + 1;
+  }
+
+  let left = a;
+  let right = b;
+
+  if (left.length < right.length) {
+    left = b;
+    right = a;
+  }
+
+  if (right.length === 0) {
+    return left.length;
+  }
+
+  let previous = Array.from({ length: right.length + 1 }, (_, index) => index);
+  let current = Array.from({ length: right.length + 1 }, () => 0);
+
+  for (let i = 1; i <= left.length; i += 1) {
+    current[0] = i;
+
+    let rowMin = i;
+    const leftChar = left[i - 1];
+
+    for (let j = 1; j <= right.length; j += 1) {
+      const cost = leftChar === right[j - 1] ? 0 : 1;
+
+      const value = Math.min(
+        (previous[j] ?? 0) + 1,
+        (current[j - 1] ?? 0) + 1,
+        (previous[j - 1] ?? 0) + cost,
+      );
+
+      current[j] = value;
+
+      if (value < rowMin) {
+        rowMin = value;
+      }
+    }
+
+    if (rowMin > maxDistance) {
+      return maxDistance + 1;
+    }
+
+    const swap = previous;
+    previous = current;
+    current = swap;
+  }
+
+  return previous[right.length] ?? maxDistance + 1;
+}
 
 /** The closest name within a small edit distance, or `undefined`. */
 export function didYouMean(
@@ -13,10 +69,27 @@ export function didYouMean(
   if (names.length === 0) {
     return undefined;
   }
-  const best = closest(given, [...names]);
-  return distance(given, best) <= Math.max(1, Math.floor(given.length / 3))
-    ? best
-    : undefined;
+
+  const maxDistance = Math.max(1, Math.floor(given.length / 3));
+  let best: string | undefined;
+  let bestDistance = maxDistance + 1;
+
+  for (const candidate of names) {
+    const limit = bestDistance - 1;
+
+    if (limit < 0) {
+      break;
+    }
+
+    const distance = editDistance(given, candidate, limit);
+
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      best = candidate;
+    }
+  }
+
+  return best;
 }
 
 /** A sentence suggesting `suggestion`, or nothing. */

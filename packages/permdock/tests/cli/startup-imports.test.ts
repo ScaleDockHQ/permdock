@@ -7,10 +7,10 @@ const SRC = join(dirname(fileURLToPath(import.meta.url)), "../../src");
 const STATIC_IMPORT =
   /^(?:import|export)\s+(?!type\s)(?:[\s\S]*?\sfrom\s+)?"([^"]+)";/gmu;
 /**
- * The did-you-mean distance runs on every unknown command, so it loads up
- * front.
+ * The CLI startup path (argument parsing, command dispatch and help) loads no
+ * third-party packages up front.
  */
-const STARTUP_PACKAGES: ReadonlySet<string> = new Set(["fastest-levenshtein"]);
+const STARTUP_PACKAGES: ReadonlySet<string> = new Set();
 
 function staticImports(file: string): readonly string[] {
   const source = readFileSync(file, "utf8");

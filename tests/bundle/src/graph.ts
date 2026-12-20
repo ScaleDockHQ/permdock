@@ -151,7 +151,6 @@ export const RUNTIME_ENTRIES =
 export const TOOLING_PACKAGES = [
   "@clack/prompts",
   "diff",
-  "fastest-levenshtein",
   "jiti",
   "oxc-parser",
   "package-manager-detector",
