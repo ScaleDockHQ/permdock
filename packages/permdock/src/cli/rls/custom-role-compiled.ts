@@ -200,6 +200,7 @@ create table if not exists ${compiled} (
   version bigint not null default 0
 );
 create unique index if not exists ${CUSTOM_ROLES.compiled}_role_key on ${compiled} (tenant_id, scope, role, scope_id) nulls not distinct;
+create index if not exists ${CUSTOM_ROLES.compiled}_scope_role_idx on ${compiled} (tenant_id, role, scope) include (scope_id, grant_keys);
 alter table ${compiled} enable row level security;
 revoke all on table ${compiled} from anon, authenticated, public;
 

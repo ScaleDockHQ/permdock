@@ -172,18 +172,21 @@ describe("permission-key helpers", () => {
       `from "permdock".permission_keys k\n    where not k.conditioned and k.scope in ('global', 'tenant')`,
     );
     expect(filtered).toContain(
-      `where pdk_m.key in (select coalesce('{"bill.read":"invoice.read"}'::jsonb ->> k.key, k.key) from pg_catalog.unnest(p_keys) k(key))`,
+      `where p_keys is null or pdk_m.key in (select coalesce('{"bill.read":"invoice.read"}'::jsonb ->> k.key, k.key) from pg_catalog.unnest(p_keys) k(key))`,
     );
     expect(filtered).toContain(") ck(grant_key)");
     expect(filtered).toContain("permdock_api_key_allows(g.grant_key)");
     expect(filtered).toContain("permdock_api_key_allows(ids.grant_key)");
     expect(filtered).not.toMatch(/\bp_grant\b/u);
+    expect(keysFn(database, "(p_id text)")).toContain(
+      'select "permdock".permitted_tenant_permission_keys(p_id, null::text[])',
+    );
     expect(
       keysFn(database, "_for(p_user uuid, p_id text, p_keys text[])"),
     ).toContain(") ck(grant_key)");
     const jwt = keysFn(
       sql({ ...base, authorize: "jwt", customRoles: custom }),
-      "(p_id text)",
+      "(p_id text, p_keys text[])",
     );
     expect(jwt).toContain(
       "cross join lateral (select m -> 'grants' -> r.role as g) cg",
@@ -197,11 +200,14 @@ describe("permission-key helpers", () => {
         sources: [tableMembershipSource({ table: "memberships" })],
         customRoles: custom,
       }),
-      "(p_id text)",
+      "(p_id text, p_keys text[])",
     );
     expect(sources).toContain("select (ms.id)::text, ck.grant_key");
     expect(
-      keysFn(permissionHelpersSql(base, new Map(), {}, false), "(p_id text)"),
+      keysFn(
+        permissionHelpersSql(base, new Map(), {}, false),
+        "(p_id text, p_keys text[])",
+      ),
     ).toContain("  select null::text where false");
     expect(sources).not.toMatch(/\bp_grant\b/u);
   });
@@ -211,5 +217,64 @@ describe("permission-key helpers", () => {
     expect(() =>
       sql({ ...base, scopes: [{ name: long, key: "orgId" }] }),
     ).toThrow(/longer than 63 bytes/u);
+  });
+
+  it("compacts unnumbered single-branch permission_keys with unnest and indexes custom roles with union all", () => {
+    const compactPerms = definePermissions({
+      invoice: resource({
+        id: "id",
+        actions: ["list", "export", "read"],
+        relations: { org: { field: "orgId", memberOf: "tenant" } },
+      }),
+    });
+    const compactPolicy = definePolicy(compactPerms, {
+      roles: [
+        role(
+          "reader",
+          [
+            allow([
+              compactPerms.invoice.list,
+              compactPerms.invoice.export,
+              compactPerms.invoice.read,
+            ]),
+          ],
+          { on: "tenant" },
+        ),
+      ],
+      scopes: { tenant: { key: "orgId" } },
+      // SAFETY: SQL generation never calls the subject mapper; only the grants are read.
+      subject: () => null as never,
+    });
+    const compactCtx: RlsSqlContext = {
+      ...base,
+      authorize: "database",
+      memberships: {
+        scopes: {
+          tenant: {
+            table: "org_members",
+            user: "user_id",
+            role: "role",
+            columns: { tenant: "org_id" },
+          },
+        },
+      },
+      customRoles: { declared: ["reader"], assignable: ["reader"] },
+    };
+    const compiled = compileGrants(
+      compactPolicy,
+      compactCtx,
+      undefined,
+      [],
+      false,
+    );
+    const out = permissionHelpersSql(
+      compactCtx,
+      shimGrants(compiled.rolePermissions, compiled.conditionedKeys, {}),
+      {},
+      true,
+    );
+    expect(out).toContain("pg_catalog.unnest(array[");
+    expect(out).toContain("union all");
+    expect(out).toContain("order by pdk_c.pri, pdk_c.scope_id nulls last");
   });
 });

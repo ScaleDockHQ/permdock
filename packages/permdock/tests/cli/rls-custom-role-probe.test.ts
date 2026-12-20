@@ -31,15 +31,19 @@ const probe = {
 };
 
 describe("custom-role probe", () => {
-  it("compares the tenant column without a cast so the unique index applies", () => {
+  it("compares the tenant column without a cast using indexable equality branches", () => {
     for (const sql of [
       customKeysArrayQuery(ctx, probe),
       customKeysQuery(ctx, probe),
     ]) {
       expect(sql).not.toContain("tenant_id::text");
       expect(sql).not.toContain("case when pdk_s.shared");
+      expect(sql).not.toContain("permdock_is_shared_role(");
       expect(sql).toContain(
-        "(not pdk_s.shared and c.tenant_id = (ms.organization_id)::uuid or pdk_s.shared and c.tenant_id is null)",
+        "where c.tenant_id is null and c.scope = 'organization' and c.scope_id is null and c.role = r.role",
+      );
+      expect(sql).toContain(
+        "where c.tenant_id = (ms.organization_id)::uuid and c.scope = 'organization' and (c.scope_id is null or c.scope_id = (ms.id)::text) and c.role = r.role",
       );
     }
   });

@@ -193,8 +193,9 @@ describe("rls realtime storage", () => {
       };
       const { sql } = await generate({ storage: files, actions });
       expect(sql).toContain(
-        `(${row})."organization_id" = any(array(select "permdock".permitted_organization_ids('asset.update')))`,
+        `(case when length(name) - length(replace(name, '/', '')) >= 1 then split_part(name, '/', 1) end)::uuid = any(array(select "permdock".permitted_organization_ids('asset.update')))`,
       );
+      expect(sql).not.toContain(`(${row})."organization_id"`);
       expect(sql).toContain(
         `with check (bucket_id = 'files'\n    and "permdock".can_asset(${row}, 'asset.update'::text))`,
       );
@@ -209,6 +210,15 @@ describe("rls realtime storage", () => {
       expect(guarded.sql).toContain(
         `using (bucket_id = 'files'\n    and "permdock".can_asset(${row}, 'asset.update'::text))`,
       );
+      const withCustomRoles = await generate({
+        storage: files,
+        actions,
+        customRoles: { table: "custom_roles", roleKeys: "column" },
+      });
+      expect(withCustomRoles.sql).toContain(
+        `(case when length(name) - length(replace(name, '/', '')) >= 1 then split_part(name, '/', 1) end)::uuid = any(array(select "permdock".permitted_organization_ids('asset.update')))`,
+      );
+      expect(withCustomRoles.sql).not.toContain(`(${row})."organization_id"`);
     });
 
     it("casts a text id and a text scope column when idTypes says so", async () => {

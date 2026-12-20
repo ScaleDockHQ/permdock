@@ -535,104 +535,6 @@ revoke execute on function "permdock".permitted_tenant_ids_by_permission(text) f
 grant execute on function "permdock".permitted_tenant_ids_by_permission(text) to authenticated;
 
 -- the permission keys the caller holds on one tenant: what permdock_has_permission or permitted_tenant_ids_by_permission answers for each key, in one call
-create or replace function "permdock".permitted_tenant_permission_keys(p_id uuid)
-returns setof text
-language plpgsql
-stable
-security definer
-cost 1000
-parallel safe
-set search_path = ''
-set jit = off
-as $$
-#variable_conflict use_column
-begin
-  return query
-  with pdk_m(key, scope, effect, grant_key) as (
-    select k.permission, k.scope, k.effect, k.grant_key
-    from "permdock".permission_keys k
-    where not k.conditioned and k.scope in ('global', 'tenant')
-  ),
-  pdk_w as (
-    select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
-    from pdk_m
-  ),
-  pdk_g as (
-  select g.grant_key
-  from (
-  select rp.grant_key
-  from jsonb_array_elements_text(
-      case jsonb_typeof(((select auth.session()) -> 'user_role'))
-        when 'array' then ((select auth.session()) -> 'user_role')
-        when 'string' then jsonb_build_array(((select auth.session()) -> 'user_role'))
-        else '[]'::jsonb
-      end
-    ) r(role)
-  cross join lateral "permdock".permdock_role_grant_keys('global', r.role) rp(grant_key)
-  where coalesce((select auth.user_id())::text, '') <> ''
-  ) g(grant_key)
-  where ((((select auth.session()) -> 'api_key') is null or ((select auth.session()) -> 'api_key') = 'null'::jsonb) and coalesce(((select auth.session()) ->> 'client_id'), '') = '' and (((select auth.session()) -> 'act') is null or ((select auth.session()) -> 'act') = 'null'::jsonb))
-  ),
-  pdk_s as (
-    select pdk_i.grant_key
-    from (
-  select (m ->> 'id')::uuid, rp.grant_key
-  from (select ((select auth.session()) -> 'memberships') as v) pdk_c
-    cross join lateral jsonb_array_elements(
-      case jsonb_typeof(pdk_c.v) when 'array' then pdk_c.v when 'object' then (
-          select coalesce(jsonb_agg(d.m), '[]'::jsonb)
-          from (
-            select jsonb_build_object(
-              'scope', c.cl -> 's' ->> (x.e ->> 0)::int,
-              'id', case when left(x.e ->> 1, 1) = '=' then substr(x.e ->> 1, 2)
-                else (encode(decode(translate(x.e ->> 1, '-_', '+/') || '==', 'base64'), 'hex'))::uuid::text end,
-              'roles', (
-                select coalesce(jsonb_agg(c.cl -> 'r' -> ((r.v #>> '{}')::int)), '[]'::jsonb)
-                from jsonb_array_elements(x.e) with ordinality r(v, n)
-                where r.n > 3
-              )
-            ) || case when (x.e ->> 2)::int >= 0
-              then jsonb_build_object('via', c.cl -> 'v' ->> (x.e ->> 2)::int)
-              else '{}'::jsonb end as m
-            from (select pdk_c.v as cl) c
-            cross join lateral jsonb_array_elements(coalesce(c.cl -> 'e', '[]'::jsonb)) x(e)
-            union all
-            select o.m
-            from (select pdk_c.v as cl) c
-            cross join lateral jsonb_array_elements(coalesce(c.cl -> 'o', '[]'::jsonb)) o(m)
-          ) d
-        ) else '[]'::jsonb end
-    ) m
-    cross join lateral jsonb_array_elements_text(
-      case jsonb_typeof(m -> 'roles') when 'array' then m -> 'roles' else '[]'::jsonb end
-    ) r(role)
-  cross join lateral "permdock".permdock_role_grant_keys('tenant', r.role) rp(grant_key)
-  where coalesce((select auth.user_id())::text, '') <> ''
-    and m ->> 'scope' = 'tenant'
-    and m ->> 'id' is not null
-    and (nullif(((select auth.session()) ->> 'tenant_id'), '') is null or m ->> 'id' = nullif(((select auth.session()) ->> 'tenant_id'), ''))
-    and case jsonb_typeof(m -> 'expires_at')
-      when 'number' then (m ->> 'expires_at')::numeric > extract(epoch from now())
-      else true
-    end
-    ) pdk_i(id, grant_key)
-    where pdk_i.id = p_id
-  ),
-  pdk_h as (
-    select pdk_w.key, pdk_w.scope, pdk_w.effect
-    from pdk_w
-    where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
-      or (pdk_w.scope = 'tenant' and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
-  )
-  select distinct pdk_h.key
-  from pdk_h
-  group by pdk_h.key, pdk_h.scope
-  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
-  order by 1;
-end;
-$$;
-revoke execute on function "permdock".permitted_tenant_permission_keys(uuid) from public, anonymous;
-grant execute on function "permdock".permitted_tenant_permission_keys(uuid) to authenticated;
 create or replace function "permdock".permitted_tenant_permission_keys(p_id uuid, p_keys text[])
 returns setof text
 language plpgsql
@@ -654,7 +556,7 @@ begin
   pdk_w as (
     select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
     from pdk_m
-    where pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
+    where p_keys is null or pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
   ),
   pdk_g as (
   select g.grant_key
@@ -732,6 +634,19 @@ end;
 $$;
 revoke execute on function "permdock".permitted_tenant_permission_keys(uuid, text[]) from public, anonymous;
 grant execute on function "permdock".permitted_tenant_permission_keys(uuid, text[]) to authenticated;
+create or replace function "permdock".permitted_tenant_permission_keys(p_id uuid)
+returns setof text
+language sql
+stable
+security invoker
+cost 1000
+parallel safe
+set search_path = ''
+as $$
+  select "permdock".permitted_tenant_permission_keys(p_id, null::text[])
+$$;
+revoke execute on function "permdock".permitted_tenant_permission_keys(uuid) from public, anonymous;
+grant execute on function "permdock".permitted_tenant_permission_keys(uuid) to authenticated;
 
 -- which of p_keys the caller holds on the tenant the token names
 create or replace function "permdock".permitted_tenant_permission_keys_active(p_keys text[])
@@ -888,104 +803,6 @@ revoke execute on function "permdock".permitted_team_ids_by_permission(text) fro
 grant execute on function "permdock".permitted_team_ids_by_permission(text) to authenticated;
 
 -- the permission keys the caller holds on one team: what permdock_has_permission or permitted_team_ids_by_permission answers for each key, in one call
-create or replace function "permdock".permitted_team_permission_keys(p_id uuid)
-returns setof text
-language plpgsql
-stable
-security definer
-cost 1000
-parallel safe
-set search_path = ''
-set jit = off
-as $$
-#variable_conflict use_column
-begin
-  return query
-  with pdk_m(key, scope, effect, grant_key) as (
-    select k.permission, k.scope, k.effect, k.grant_key
-    from "permdock".permission_keys k
-    where not k.conditioned and k.scope in ('global', 'team')
-  ),
-  pdk_w as (
-    select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
-    from pdk_m
-  ),
-  pdk_g as (
-  select g.grant_key
-  from (
-  select rp.grant_key
-  from jsonb_array_elements_text(
-      case jsonb_typeof(((select auth.session()) -> 'user_role'))
-        when 'array' then ((select auth.session()) -> 'user_role')
-        when 'string' then jsonb_build_array(((select auth.session()) -> 'user_role'))
-        else '[]'::jsonb
-      end
-    ) r(role)
-  cross join lateral "permdock".permdock_role_grant_keys('global', r.role) rp(grant_key)
-  where coalesce((select auth.user_id())::text, '') <> ''
-  ) g(grant_key)
-  where ((((select auth.session()) -> 'api_key') is null or ((select auth.session()) -> 'api_key') = 'null'::jsonb) and coalesce(((select auth.session()) ->> 'client_id'), '') = '' and (((select auth.session()) -> 'act') is null or ((select auth.session()) -> 'act') = 'null'::jsonb))
-  ),
-  pdk_s as (
-    select pdk_i.grant_key
-    from (
-  select (m ->> 'id')::uuid, rp.grant_key
-  from (select ((select auth.session()) -> 'memberships') as v) pdk_c
-    cross join lateral jsonb_array_elements(
-      case jsonb_typeof(pdk_c.v) when 'array' then pdk_c.v when 'object' then (
-          select coalesce(jsonb_agg(d.m), '[]'::jsonb)
-          from (
-            select jsonb_build_object(
-              'scope', c.cl -> 's' ->> (x.e ->> 0)::int,
-              'id', case when left(x.e ->> 1, 1) = '=' then substr(x.e ->> 1, 2)
-                else (encode(decode(translate(x.e ->> 1, '-_', '+/') || '==', 'base64'), 'hex'))::uuid::text end,
-              'roles', (
-                select coalesce(jsonb_agg(c.cl -> 'r' -> ((r.v #>> '{}')::int)), '[]'::jsonb)
-                from jsonb_array_elements(x.e) with ordinality r(v, n)
-                where r.n > 3
-              )
-            ) || case when (x.e ->> 2)::int >= 0
-              then jsonb_build_object('via', c.cl -> 'v' ->> (x.e ->> 2)::int)
-              else '{}'::jsonb end as m
-            from (select pdk_c.v as cl) c
-            cross join lateral jsonb_array_elements(coalesce(c.cl -> 'e', '[]'::jsonb)) x(e)
-            union all
-            select o.m
-            from (select pdk_c.v as cl) c
-            cross join lateral jsonb_array_elements(coalesce(c.cl -> 'o', '[]'::jsonb)) o(m)
-          ) d
-        ) else '[]'::jsonb end
-    ) m
-    cross join lateral jsonb_array_elements_text(
-      case jsonb_typeof(m -> 'roles') when 'array' then m -> 'roles' else '[]'::jsonb end
-    ) r(role)
-  cross join lateral "permdock".permdock_role_grant_keys('team', r.role) rp(grant_key)
-  where coalesce((select auth.user_id())::text, '') <> ''
-    and m ->> 'scope' = 'team'
-    and m ->> 'id' is not null
-    and (nullif(((select auth.session()) ->> 'tenant_id'), '') is null or m -> 'within' ->> 'tenant' = nullif(((select auth.session()) ->> 'tenant_id'), ''))
-    and case jsonb_typeof(m -> 'expires_at')
-      when 'number' then (m ->> 'expires_at')::numeric > extract(epoch from now())
-      else true
-    end
-    ) pdk_i(id, grant_key)
-    where pdk_i.id = p_id
-  ),
-  pdk_h as (
-    select pdk_w.key, pdk_w.scope, pdk_w.effect
-    from pdk_w
-    where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
-      or (pdk_w.scope = 'team' and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
-  )
-  select distinct pdk_h.key
-  from pdk_h
-  group by pdk_h.key, pdk_h.scope
-  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
-  order by 1;
-end;
-$$;
-revoke execute on function "permdock".permitted_team_permission_keys(uuid) from public, anonymous;
-grant execute on function "permdock".permitted_team_permission_keys(uuid) to authenticated;
 create or replace function "permdock".permitted_team_permission_keys(p_id uuid, p_keys text[])
 returns setof text
 language plpgsql
@@ -1007,7 +824,7 @@ begin
   pdk_w as (
     select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
     from pdk_m
-    where pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
+    where p_keys is null or pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
   ),
   pdk_g as (
   select g.grant_key
@@ -1085,6 +902,19 @@ end;
 $$;
 revoke execute on function "permdock".permitted_team_permission_keys(uuid, text[]) from public, anonymous;
 grant execute on function "permdock".permitted_team_permission_keys(uuid, text[]) to authenticated;
+create or replace function "permdock".permitted_team_permission_keys(p_id uuid)
+returns setof text
+language sql
+stable
+security invoker
+cost 1000
+parallel safe
+set search_path = ''
+as $$
+  select "permdock".permitted_team_permission_keys(p_id, null::text[])
+$$;
+revoke execute on function "permdock".permitted_team_permission_keys(uuid) from public, anonymous;
+grant execute on function "permdock".permitted_team_permission_keys(uuid) to authenticated;
 
 -- with p_conditioned true, also the instances a conditioned allow reaches, minus only unconditional denies: the caller applies the row condition
 create or replace function "permdock".permitted_team_ids_by_permission(p_permission text, p_conditioned boolean)
