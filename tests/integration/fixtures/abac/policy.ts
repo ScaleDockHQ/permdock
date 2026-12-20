@@ -7,7 +7,7 @@ type AttrRefs = Ref &
   Readonly<Record<"regions" | "blocked" | "region" | "clearance", Ref>>;
 
 // SAFETY: the `principal` proxy returns a `SubjectRef` for every string key.
-const attrs = principal["claims"]?.["attrs"] as AttrRefs;
+const attrs = principal.claims?.["attrs"] as AttrRefs;
 const inRegions = { region: { in: attrs.regions } };
 const notBlocked = { region: { notIn: attrs.blocked } };
 

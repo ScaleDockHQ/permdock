@@ -1,7 +1,7 @@
 import { describe, expectTypeOf, it } from "vitest";
 
 import type { PermDockResolver } from "../../src/better-supabase/permdock-for.ts";
-import type { PermDock } from "../../src/index.ts";
+import type { PermDock, VocabularyOf } from "../../src/index.ts";
 import type { PermDockOf, VocabularyPermDock } from "../fixtures/vocabulary.ts";
 
 import {
@@ -29,7 +29,7 @@ describe("permdock/better-supabase vocabulary", () => {
   it("keeps the resolver an adapter builds over V", () => {
     expectTypeOf<PermDockResolver>().returns.resolves.toEqualTypeOf<PermDock>();
     expectTypeOf<
-      PermDockResolver<VocabularyPermDock extends PermDock<infer V> ? V : never>
+      PermDockResolver<VocabularyOf<typeof policy>>
     >().returns.resolves.toEqualTypeOf<VocabularyPermDock>();
   });
 

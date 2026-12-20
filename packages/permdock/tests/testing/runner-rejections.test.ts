@@ -50,7 +50,7 @@ vi.mock(import("vitest"), async (importOriginal) => {
       timeout?: number,
     ): void => {
       const pattern = rejecting.pattern;
-      if (pattern === undefined || !pattern.test(name)) {
+      if (pattern?.test(name) !== true) {
         actual.it(name, fn, timeout);
         return;
       }

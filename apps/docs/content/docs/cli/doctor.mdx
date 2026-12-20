@@ -295,7 +295,7 @@ Checks that the PermDock skills are installed (it looks for the `permdock` skill
 
 ### PD006: TypeScript version
 
-Reads the resolved `typescript` version and compares it with the supported matrix (5.9, 6, 7). Warns on 7.0 when a tool that needs the compiler API is detected, because TS 7.0 does not ship a stable one. Also verifies that `isolatedDeclarations` is not required of the consumer: PermDock enables it for itself, apps do not have to.
+Reads the resolved `typescript` version and compares it with the supported matrix (5.9, 6, 7). A version below 5.9 or above 7, or no `typescript` at all, is an error. Apps do not have to enable `isolatedDeclarations`: PermDock enables it for itself.
 
 ### PD007: validation mode
 

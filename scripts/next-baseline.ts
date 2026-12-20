@@ -60,7 +60,7 @@ function ab(...args: string[]): string {
       },
     });
   } catch (error) {
-    const text = error instanceof Error ? error.message : String(error);
+    const text = Error.isError(error) ? error.message : String(error);
     return `ERROR ${text.slice(0, 300)}`;
   }
 }
