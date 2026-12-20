@@ -1,5 +1,19 @@
 {
   "extends": "@permdock/typescript-config/base.json",
-  "compilerOptions": { "types": ["node"], "noEmit": true },
+  "compilerOptions": {
+    "types": ["node"],
+    "noEmit": true,
+    // Scripts run only on Node.js 26, which ships every ES2026 library except
+    // Math.sumPrecise, so they get those parts and published code keeps ES2025.
+    "lib": [
+      "ES2025",
+      "ES2026.Array",
+      "ES2026.Collection",
+      "ES2026.Error",
+      "ES2026.Iterator",
+      "ES2026.JSON",
+      "ES2026.TypedArrays"
+    ]
+  },
   "include": ["."]
 }

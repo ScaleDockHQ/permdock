@@ -50,7 +50,7 @@ const groups = new Map<string, string[]>();
 for (const file of argv.slice(2).filter((f) => LINTABLE.test(f))) {
   const dir = owner(file);
   if (dir === undefined) continue;
-  groups.set(dir, [...(groups.get(dir) ?? []), join(ROOT, file)]);
+  groups.getOrInsertComputed(dir, () => []).push(join(ROOT, file));
 }
 
 let failed = false;

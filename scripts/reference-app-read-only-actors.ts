@@ -93,7 +93,7 @@ async function statementMs(query: Query, sql: string): Promise<number | null> {
   } catch (error) {
     await query("rollback to savepoint measure");
     failures.push(
-      `${sql}: ${error instanceof Error ? error.message : String(error)}`,
+      `${sql}: ${Error.isError(error) ? error.message : String(error)}`,
     );
     return null;
   }
@@ -114,7 +114,7 @@ async function explain(
   } catch (error) {
     await query("rollback to savepoint measure");
     failures.push(
-      `${sql}: ${error instanceof Error ? error.message : String(error)}`,
+      `${sql}: ${Error.isError(error) ? error.message : String(error)}`,
     );
     return null;
   }
@@ -220,7 +220,7 @@ function append(
   from: ReadonlyMap<string, number>,
 ): void {
   for (const [key, time] of from) {
-    into.set(key, [...(into.get(key) ?? []), time]);
+    into.getOrInsertComputed(key, () => []).push(time);
   }
 }
 
