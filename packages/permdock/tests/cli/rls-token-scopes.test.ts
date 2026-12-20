@@ -253,20 +253,26 @@ describe("rls token scopes", () => {
       expect(sql).toContain(`'{"*":true}'::jsonb`);
     });
 
-    it("filters the scopes of a delegated client before the delegation ceiling", async () => {
+    it("decides identity-only on the raw scopes and filters by client only where it grants", async () => {
       const { code, sql } = await generate(
         { dialect: "supabase", tokenScopes: { delegations: true } },
         DELEGATED,
       );
       expect(code).toBe(0);
-      const ceiling = sql.slice(
-        sql.indexOf("s.scope <> all (array['openid'"),
-        sql.indexOf(
-          "or exists (",
-          sql.indexOf("s.scope <> all (array['openid'"),
-        ),
+      const start = sql.indexOf("and (not exists (");
+      const identityOnly = sql.slice(start, sql.indexOf("or exists (", start));
+      expect(identityOnly).toContain(
+        "s.scope <> all (array['openid', 'profile', 'email', 'address', 'phone', 'offline_access'])",
       );
-      expect(ceiling).toContain("permdock_token_client_scopes()");
+      expect(identityOnly).not.toContain("permdock_token_client_scopes()");
+      const covered = sql.slice(
+        sql.indexOf("or exists (", start),
+        sql.indexOf("else exists (", start),
+      );
+      expect(covered).toContain("permdock_token_client_scopes()");
+      expect(covered.indexOf("permdock_token_client_scopes()")).toBeLessThan(
+        covered.indexOf("permdock_token_scope_map()"),
+      );
     });
 
     it("refuses a client scope that reaches no permission", async () => {

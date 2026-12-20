@@ -250,7 +250,6 @@ grant execute on function ${fn}(text) to authenticated;`;
           select 1
           from ${tokenScopeRows(ctx)}
           where s.scope <> '' and s.scope <> all (array[${identity}])
-            and ${allowed}
         )
         or ${covered})`;
   const delegationFunction =
