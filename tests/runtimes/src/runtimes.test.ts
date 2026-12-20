@@ -1,7 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 
 import { build } from "esbuild";
-import { Miniflare } from "miniflare";
+import * as miniflareApi from "miniflare";
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { existsSync } from "node:fs";
@@ -111,6 +111,41 @@ const deno = join(
   process.platform === "win32" ? "deno.exe" : "deno",
 );
 
+type MiniflareV4Input = {
+  workers: { modules: true; script: string; compatibilityDate: string }[];
+};
+
+function isV4Converter(
+  value: unknown,
+): value is (options: MiniflareV4Input) => miniflareApi.MiniflareOptions {
+  return typeof value === "function";
+}
+
+function isV4Ctor(
+  value: unknown,
+): value is new (options: MiniflareV4Input) => miniflareApi.Miniflare {
+  return typeof value === "function";
+}
+
+function createMiniflare(script: string): miniflareApi.Miniflare {
+  const input: MiniflareV4Input = {
+    workers: [{ modules: true, script, compatibilityDate: "2026-07-01" }],
+  };
+  if (
+    "convertV4MiniflareOptions" in miniflareApi &&
+    isV4Converter(miniflareApi.convertV4MiniflareOptions)
+  ) {
+    return new miniflareApi.Miniflare(
+      miniflareApi.convertV4MiniflareOptions(input),
+    );
+  }
+  const ctor: unknown = miniflareApi.Miniflare;
+  if (isV4Ctor(ctor)) {
+    return new ctor(input);
+  }
+  throw new TypeError("Miniflare constructor unavailable");
+}
+
 const workerd: Runtime = {
   name: "workerd",
   prefixes: ["kernel", "hono"],
@@ -128,11 +163,7 @@ const workerd: Runtime = {
       logLevel: "silent",
     });
     const script = bundle.outputFiles[0]?.text ?? "";
-    const miniflare = new Miniflare({
-      modules: true,
-      script,
-      compatibilityDate: "2026-07-01",
-    });
+    const miniflare = createMiniflare(script);
     const url = await miniflare.ready;
     return { base: url.origin, stop: () => miniflare.dispose() };
   },
