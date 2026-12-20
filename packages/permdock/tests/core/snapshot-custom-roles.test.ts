@@ -110,4 +110,37 @@ describe("snapshotFor with custom roles", () => {
     }
     process.stdout.write(`SNAPSHOT-CUSTOM-ROLES ${rows.join("; ")}\n`);
   });
+
+  it("matches expandedSnapshotFor across many tenants with mostly unheld custom roles", () => {
+    const customRoles = Array.from({ length: 12 }, (_row, m) =>
+      Array.from({ length: 20 }, (_item, c) => ({
+        tenant: `org-${String(m)}`,
+        name: `custom-${String(m)}-${String(c)}`,
+        scope: "organization" as const,
+        includes: ["viewer" as const],
+        grants:
+          c % 2 === 0
+            ? [{ permission: "member.invite", effect: "allow" as const }]
+            : [],
+      })),
+    ).flat();
+    const roles: string[] = [];
+    const subject = {
+      id: "u-multi",
+      roles,
+      memberships: Array.from({ length: 12 }, (_row, m) => ({
+        scope: "organization",
+        id: `org-${String(m)}`,
+        roles: [`custom-${String(m)}-0`, `custom-${String(m)}-1`],
+      })),
+    };
+    const named = snapshotFor(policy, subject, { customRoles });
+    const records = Array.from({ length: 12 }, (_, m) =>
+      customRoleRecord(policy, customRoles, `org-${String(m)}`),
+    );
+    const inline = expandedSnapshotFor(policy, subject, { customRoles });
+    expect(
+      expandSnapshot(named, { customRoles: records }).grants,
+    ).toStrictEqual(inline.grants);
+  });
 });

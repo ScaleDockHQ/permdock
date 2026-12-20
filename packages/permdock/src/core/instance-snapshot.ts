@@ -11,7 +11,12 @@ import type { CustomRole, Subject } from "./subject.ts";
 
 import { assignableIn } from "./assignable.ts";
 import { compact } from "./compact.ts";
-import { customGrantsFor } from "./custom-roles.ts";
+import {
+  customGrantsFor,
+  isGlobalCustomRole,
+  isSharedCustomRole,
+  tenantCustomRoles,
+} from "./custom-roles.ts";
 import {
   delegatedPermissions,
   interactiveOnlyRefuses,
@@ -22,6 +27,7 @@ import { heldRoleNames } from "./held-roles.ts";
 import { getResource } from "./permission-registry.ts";
 import { keyHolding } from "./requires-conditions.ts";
 import { audiencesOf } from "./role-rank.ts";
+import { scopeList, tenantOf } from "./scopes.ts";
 import {
   collectSnapshotGrants,
   includePrefixes,
@@ -35,6 +41,89 @@ export type SnapshotInclude = readonly (
   | Permission
   | { readonly [key: string]: unknown }
 )[];
+
+/**
+ * Narrows `customRoles` to the definitions `subject` names on its principal or
+ * memberships, keeping both shared and tenant definitions for held names so
+ * shared-shadows-tenant precedence stays intact.
+ */
+function heldCustomRoles(
+  policy: Policy,
+  subject: Subject,
+  customRoles: readonly CustomRole[],
+): readonly CustomRole[] {
+  if (customRoles.length === 0) {
+    return customRoles;
+  }
+  const principal = subject.principal;
+  if (principal === null) {
+    return [];
+  }
+  const globalNames = new Set(principal.roles);
+  const scopes = scopeList(policy.scopes);
+  const byTenant = new Map<string, Set<string>>();
+  const anyTenantNames = new Set<string>();
+  for (const membership of principal.memberships ?? []) {
+    const tenant = tenantOf(membership, scopes);
+    if (tenant === undefined) {
+      continue;
+    }
+    let names = byTenant.get(tenant);
+    if (names === undefined) {
+      names = new Set();
+      byTenant.set(tenant, names);
+    }
+    for (const role of membership.roles) {
+      names.add(role);
+      anyTenantNames.add(role);
+    }
+  }
+  return customRoles.filter((role) => {
+    if (isGlobalCustomRole(role)) {
+      return globalNames.has(role.name);
+    }
+    if (isSharedCustomRole(role)) {
+      return anyTenantNames.has(role.name);
+    }
+    return (
+      role.tenant !== undefined &&
+      byTenant.get(role.tenant)?.has(role.name) === true
+    );
+  });
+}
+
+function indexAssignableCustomRoles(
+  policy: Policy,
+  customRoles: readonly CustomRole[],
+): (tenant: string) => readonly CustomRole[] {
+  if (customRoles.length === 0) {
+    return () => customRoles;
+  }
+  const shared: CustomRole[] = [];
+  const byTenant = new Map<string, CustomRole[]>();
+  for (const role of tenantCustomRoles(policy, customRoles)) {
+    if (isSharedCustomRole(role)) {
+      shared.push(role);
+      continue;
+    }
+    if (role.tenant === undefined) {
+      continue;
+    }
+    let list = byTenant.get(role.tenant);
+    if (list === undefined) {
+      list = [];
+      byTenant.set(role.tenant, list);
+    }
+    list.push(role);
+  }
+  return (tenant: string): readonly CustomRole[] => {
+    const own = byTenant.get(tenant);
+    if (own === undefined) {
+      return shared;
+    }
+    return shared.length === 0 ? own : [...shared, ...own];
+  };
+}
 
 /**
  * The one path from a resolved subject to a `Snapshot`; pure apart from the
@@ -64,8 +153,16 @@ export function snapshotOf(
   },
 ): ExpandedSnapshot {
   const now = options.now ?? nowSeconds();
+  const relevantCustomRoles =
+    options.customGrants === undefined
+      ? heldCustomRoles(policy, subject, options.customRoles)
+      : options.customRoles;
   const customGrants =
-    options.customGrants ?? customGrantsFor(policy, options.customRoles);
+    options.customGrants ?? customGrantsFor(policy, relevantCustomRoles);
+  const assignableRolesFor =
+    options.omitAssignable === true
+      ? undefined
+      : indexAssignableCustomRoles(policy, options.customRoles);
   const roles = heldRoleNames(
     policy,
     subject,
@@ -90,7 +187,7 @@ export function snapshotOf(
         subject,
         key,
         now,
-        options.customRoles,
+        relevantCustomRoles,
         customGrants,
       );
       holdings.set(key, held);
@@ -115,7 +212,7 @@ export function snapshotOf(
       notEntitled: collectSnapshotGrants(
         policy,
         subject,
-        options.customRoles,
+        relevantCustomRoles,
         now,
         customGrants,
         "not-entitled",
@@ -125,7 +222,7 @@ export function snapshotOf(
       grants: collectSnapshotGrants(
         policy,
         subject,
-        options.customRoles,
+        relevantCustomRoles,
         now,
         customGrants,
         "held",
@@ -166,7 +263,7 @@ export function snapshotOf(
               const found = assignableIn(
                 policy,
                 subject,
-                options.customRoles,
+                assignableRolesFor?.(tenant) ?? options.customRoles,
                 customGrants,
                 tenant,
                 options.assignable?.get(tenant),

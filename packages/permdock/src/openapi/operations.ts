@@ -165,25 +165,98 @@ function isParam(segment: string): boolean {
   return segment.startsWith("{") && segment.endsWith("}");
 }
 
-/**
- * The number of literal segments that match, or -1 when the template does not
- * match.
- */
-function score(route: Route, segments: readonly string[]): number {
-  if (route.segments.length !== segments.length) {
-    return -1;
-  }
-  let literal = 0;
-  for (const [index, segment] of route.segments.entries()) {
+type TrieMatch = {
+  readonly route: Route;
+  readonly literals: number;
+  readonly order: number;
+};
+
+type TrieNode = {
+  readonly literals: Map<string, TrieNode>;
+  param?: TrieNode;
+  match?: TrieMatch;
+};
+
+function createTrieNode(): TrieNode {
+  return { literals: new Map() };
+}
+
+function insertRoute(root: TrieNode, route: Route, order: number): void {
+  let node = root;
+  let literals = 0;
+  for (const segment of route.segments) {
     if (isParam(segment)) {
-      continue;
+      node.param ??= createTrieNode();
+      node = node.param;
+    } else {
+      let child = node.literals.get(segment);
+      if (child === undefined) {
+        child = createTrieNode();
+        node.literals.set(segment, child);
+      }
+      node = child;
+      literals += 1;
     }
-    if (segment !== segments[index]) {
-      return -1;
-    }
-    literal += 1;
   }
-  return literal;
+  node.match ??= { route, literals, order };
+}
+
+function betterMatch(
+  left: TrieMatch | undefined,
+  right: TrieMatch | undefined,
+): TrieMatch | undefined {
+  if (left === undefined) {
+    return right;
+  }
+  if (right === undefined) {
+    return left;
+  }
+  if (right.literals !== left.literals) {
+    return right.literals > left.literals ? right : left;
+  }
+  return right.order < left.order ? right : left;
+}
+
+function searchTrie(
+  node: TrieNode,
+  segments: readonly string[],
+  index: number,
+): TrieMatch | undefined {
+  if (index === segments.length) {
+    return node.match;
+  }
+  const segment = segments[index];
+  if (segment === undefined) {
+    return undefined;
+  }
+  const literalChild = node.literals.get(segment);
+  const literalHit =
+    literalChild === undefined
+      ? undefined
+      : searchTrie(literalChild, segments, index + 1);
+  if (literalHit !== undefined && literalHit.literals === segments.length) {
+    return literalHit;
+  }
+  const paramHit =
+    node.param === undefined
+      ? undefined
+      : searchTrie(node.param, segments, index + 1);
+  return betterMatch(literalHit, paramHit);
+}
+
+function buildMethodTries(
+  subset: readonly Route[],
+): ReadonlyMap<string, TrieNode> {
+  const byMethod = new Map<string, TrieNode>();
+  for (const [order, route] of subset.entries()) {
+    let root = byMethod.get(route.method);
+    if (root === undefined) {
+      root = createTrieNode();
+      byMethod.set(route.method, root);
+    }
+    insertRoute(root, route, order);
+  }
+  return byMethod;
 }
 
 type EntryObject = Exclude<OperationEntry, Permission>;
@@ -329,31 +402,26 @@ export function operationPermissions(
     subset: readonly Route[],
     ids: ReadonlyMap<string, Route>,
   ): OperationLookup => {
-    const matchMethod = (upper: string, path: string): Route | undefined => {
+    const tries = buildMethodTries(subset);
+    const matchSegments = (
+      upper: string,
+      segments: readonly string[],
+    ): Route | undefined => {
+      const root = tries.get(upper);
+      return root === undefined
+        ? undefined
+        : searchTrie(root, segments, 0)?.route;
+    };
+    const match = (method: string, path: string): Route | undefined => {
       const full = segmentsOf(path.split("?")[0] ?? "");
       if (base.some((segment, index) => full[index] !== segment)) {
         return undefined;
       }
-      const segments = full.slice(base.length);
-      let best: Route | undefined;
-      let bestScore = -1;
-      for (const route of subset) {
-        if (route.method !== upper) {
-          continue;
-        }
-        const value = score(route, segments);
-        if (value > bestScore) {
-          best = route;
-          bestScore = value;
-        }
-      }
-      return best;
-    };
-    const match = (method: string, path: string): Route | undefined => {
+      const segments = base.length === 0 ? full : full.slice(base.length);
       const upper = method.toUpperCase();
-      const route = matchMethod(upper, path);
+      const route = matchSegments(upper, segments);
       return route === undefined && upper === "HEAD"
-        ? matchMethod("GET", path)
+        ? matchSegments("GET", segments)
         : route;
     };
     return {
