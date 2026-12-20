@@ -78,7 +78,11 @@ import { resolvePlans } from "./plans.ts";
 import { resolveAuthorize } from "./rbac.ts";
 import { inheritTargets } from "./rows.ts";
 import { resolveTenantAuthentication } from "./tenant-authentication.ts";
-import { isTokenScopesSetting, tokenScopesPlan } from "./token-scopes.ts";
+import {
+  isTokenScopesSetting,
+  tokenScopesPlan,
+  unknownClientScope,
+} from "./token-scopes.ts";
 
 /**
  * The scopes an `rls.migrate` `role` helper names, so the RLS generator writes
@@ -699,10 +703,16 @@ export function buildContext(
   if (!isTokenScopesSetting(tokenScopesSetting)) {
     return {
       refusal:
-        "rls.tokenScopes must be true, false or { delegations: boolean }",
+        "rls.tokenScopes must be true, false or { delegations?: boolean, clients?: { [clientId]: true | string[] } }",
     };
   }
   const tokenScopes = tokenScopesPlan(tokenScopesSetting, policy);
+  const unknownScope = unknownClientScope(tokenScopesSetting, tokenScopes);
+  if (unknownScope !== undefined) {
+    return {
+      refusal: `rls.tokenScopes.clients['${unknownScope.client}'] lists '${unknownScope.scope}', which is no identity scope and reaches no permission`,
+    };
+  }
   const interactiveOnly = interactiveOnlyKeys(policy);
   let manages: readonly ResolvedRlsManages[] | undefined;
   let supportSessions: ResolvedSupportSessions | undefined;

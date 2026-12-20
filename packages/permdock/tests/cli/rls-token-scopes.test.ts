@@ -205,6 +205,90 @@ describe("rls token scopes", () => {
       expect(sql).not.toContain("permdock_token_delegation_map");
     });
 
+    it("lets an OAuth client use only the policy's coarse scopes by default", async () => {
+      const { code, sql } = await generate({
+        dialect: "supabase",
+        tokenScopes: true,
+      });
+      expect(code).toBe(0);
+      expect(sql).toContain(
+        'create or replace function "permdock".permdock_token_client_scopes()\nreturns jsonb\nlanguage sql\nimmutable',
+      );
+      expect(sql).toContain(
+        'revoke execute on function "permdock".permdock_token_client_scopes() from public, anon, authenticated;',
+      );
+      expect(sql).toContain(`'{"*":["posts:write"]}'::jsonb`);
+      expect(sql).toContain(
+        `coalesce(coalesce("permdock".permdock_token_client_scopes() -> ((select auth.jwt()) ->> 'client_id'), "permdock".permdock_token_client_scopes() -> '*'), '[]'::jsonb) ? s.scope`,
+      );
+      const covered = sql.slice(
+        sql.indexOf("else exists ("),
+        sql.indexOf("end\n  );", sql.indexOf("else exists (")),
+      );
+      expect(covered).toContain("permdock_token_client_scopes()");
+      expect(covered.indexOf("permdock_token_client_scopes()")).toBeLessThan(
+        covered.indexOf("permdock_token_scope_map()"),
+      );
+    });
+
+    it("writes rls.tokenScopes.clients with '*' defaulting to the coarse scopes", async () => {
+      const { code, sql } = await generate({
+        dialect: "supabase",
+        tokenScopes: {
+          clients: { cli: true, docs: ["post:read", "openid", "post:read"] },
+        },
+      });
+      expect(code).toBe(0);
+      expect(sql).toContain(
+        `'{"*":["posts:write"],"cli":true,"docs":["openid","post:read"]}'::jsonb`,
+      );
+    });
+
+    it("lets '*' be configured", async () => {
+      const { code, sql } = await generate({
+        dialect: "supabase",
+        tokenScopes: { clients: { "*": true } },
+      });
+      expect(code).toBe(0);
+      expect(sql).toContain(`'{"*":true}'::jsonb`);
+    });
+
+    it("filters the scopes of a delegated client before the delegation ceiling", async () => {
+      const { code, sql } = await generate(
+        { dialect: "supabase", tokenScopes: { delegations: true } },
+        DELEGATED,
+      );
+      expect(code).toBe(0);
+      const ceiling = sql.slice(
+        sql.indexOf("s.scope <> all (array['openid'"),
+        sql.indexOf(
+          "or exists (",
+          sql.indexOf("s.scope <> all (array['openid'"),
+        ),
+      );
+      expect(ceiling).toContain("permdock_token_client_scopes()");
+    });
+
+    it("refuses a client scope that reaches no permission", async () => {
+      const { code, out } = await generate({
+        dialect: "supabase",
+        tokenScopes: { clients: { docs: ["post:raed"] } },
+      });
+      expect(code).not.toBe(0);
+      expect(out).toContain(
+        "rls.tokenScopes.clients['docs'] lists 'post:raed', which is no identity scope and reaches no permission",
+      );
+    });
+
+    it("refuses a client entry that is neither true nor a list of scopes", async () => {
+      const { code, out } = await generate({
+        dialect: "supabase",
+        tokenScopes: { clients: { docs: "post:read" } },
+      });
+      expect(code).not.toBe(0);
+      expect(out).toContain("rls.tokenScopes must be true, false or");
+    });
+
     it("refuses a value that is not a boolean", async () => {
       const { code, out } = await generate({
         dialect: "supabase",

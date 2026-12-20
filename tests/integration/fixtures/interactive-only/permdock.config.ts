@@ -11,7 +11,7 @@ export default {
     actions: { purge: "delete", transferOwnership: "update" },
     idTypes: { doc: "text" },
     apiKeys: true,
-    tokenScopes: true,
+    tokenScopes: { clients: { "mcp-client": true } },
     memberships: {
       scopes: {
         tenant: {

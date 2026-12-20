@@ -415,6 +415,12 @@ export type TokenScopesPlan = {
    */
   readonly scopes: Readonly<Record<string, readonly string[]>>;
   /**
+   * The scopes each OAuth `client_id` may use, `'*'` for every client not
+   * named; `true` allows every scope. From `rls.tokenScopes.clients`, with
+   * `'*'` defaulting to the policy's `oauthScopes` scopes.
+   */
+  readonly clients: Readonly<Record<string, true | readonly string[]>>;
+  /**
    * With `rls.tokenScopes: { delegations: true }`: the keys an OAuth client
    * token reaches through policy delegations.
    */

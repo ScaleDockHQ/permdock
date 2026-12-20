@@ -18,7 +18,33 @@ const TOKEN_SCOPE_MAP = "permdock_token_scope_map";
 
 const TOKEN_DELEGATION_MAP = "permdock_token_delegation_map";
 
-type TokenScopesSetting = boolean | { readonly delegations?: boolean };
+const TOKEN_CLIENT_SCOPES = "permdock_token_client_scopes";
+
+const EVERY_CLIENT = "*";
+
+type ClientScopes = Readonly<Record<string, true | readonly string[]>>;
+
+type TokenScopesSetting =
+  | boolean
+  | { readonly delegations?: boolean; readonly clients?: ClientScopes };
+
+function isClientScopes(value: unknown): value is ClientScopes | undefined {
+  if (value === undefined) {
+    return true;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  return Object.entries(value).every(
+    ([client, scopes]) =>
+      client !== "" &&
+      (scopes === true ||
+        (Array.isArray(scopes) &&
+          scopes.every(
+            (scope: unknown) => typeof scope === "string" && scope !== "",
+          ))),
+  );
+}
 
 export function isTokenScopesSetting(
   value: unknown,
@@ -29,10 +55,11 @@ export function isTokenScopesSetting(
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
-  return Object.entries(value).every(
-    ([key, flag]) =>
-      key === "delegations" &&
-      (flag === undefined || typeof flag === "boolean"),
+  return Object.entries(value).every(([key, flag]) =>
+    key === "clients"
+      ? isClientScopes(flag)
+      : key === "delegations" &&
+        (flag === undefined || typeof flag === "boolean"),
   );
 }
 
@@ -108,10 +135,57 @@ export function tokenScopesPlan(
     meta: leaf.meta,
   }));
   const scopes = delegatedScopeMap(permissions, policy.oauthScopes);
+  const clients = clientScopes(
+    typeof setting === "object" ? setting.clients : undefined,
+    policy,
+  );
   if (typeof setting !== "object" || setting.delegations !== true) {
-    return { scopes };
+    return { scopes, clients };
   }
-  return { scopes, delegated: delegatedKeys(policy.delegations) };
+  return { scopes, clients, delegated: delegatedKeys(policy.delegations) };
+}
+
+/**
+ * `rls.tokenScopes.clients` with its `'*'` entry filled in: without one, every
+ * client not named may use only the policy's `oauthScopes` scopes, so a raw
+ * per-permission scope such as `user:manage` reaches nothing for it.
+ */
+function clientScopes(
+  configured: ClientScopes | undefined,
+  policy: Policy,
+): Readonly<Record<string, true | readonly string[]>> {
+  const coarse = [
+    ...new Set((policy.oauthScopes ?? []).map((entry) => entry.scope)),
+  ].toSorted();
+  const out: Record<string, true | readonly string[]> = {
+    [EVERY_CLIENT]: coarse,
+  };
+  for (const [client, scopes] of Object.entries(configured ?? {})) {
+    out[client] = scopes === true ? true : [...new Set(scopes)].toSorted();
+  }
+  return out;
+}
+
+/**
+ * The first scope `rls.tokenScopes.clients` lists that is neither an identity
+ * scope nor a scope of the map, as `client` and `scope`, or `undefined`.
+ */
+export function unknownClientScope(
+  setting: TokenScopesSetting | undefined,
+  plan: TokenScopesPlan | undefined,
+): { readonly client: string; readonly scope: string } | undefined {
+  if (typeof setting !== "object" || plan === undefined) {
+    return undefined;
+  }
+  for (const [client, scopes] of Object.entries(setting.clients ?? {})) {
+    if (scopes === true) continue;
+    const scope = scopes.find(
+      (entry) =>
+        !IDENTITY_SCOPES.has(entry) && !Object.hasOwn(plan.scopes, entry),
+    );
+    if (scope !== undefined) return { client, scope };
+  }
+  return undefined;
 }
 
 export function tokenScopeUnlimitedSql(ctx: RlsSqlContext): string {
@@ -165,13 +239,19 @@ grant execute on function ${fn}(text) to anon, authenticated;`
     : `revoke execute on function ${fn}(text) from public, anon;
 grant execute on function ${fn}(text) to authenticated;`;
   const delegationMap = qualified(ctx, TOKEN_DELEGATION_MAP);
+  const clientMap = qualified(ctx, TOKEN_CLIENT_SCOPES);
   const client = subjectClaimSql(ctx, "client_id");
   const act = subjectClaimJsonSql(ctx, "act");
   const key = "split_part(split_part(p_grant, '#', 1), '@', 1)";
+  const clientEntry = `coalesce(${clientMap}() -> ${client}, ${clientMap}() -> '${EVERY_CLIENT}')`;
+  const allowed = `(coalesce(${client}, '') = ''
+          or ${clientEntry} = 'true'::jsonb
+          or coalesce(${clientEntry}, '[]'::jsonb) ? s.scope)`;
   const covered = `exists (
       select 1
       from ${tokenScopeRows(ctx)}
       where s.scope <> ''
+        and ${allowed}
         and coalesce(${map}() -> s.scope, '[]'::jsonb)
           ? ${key}
     )`;
@@ -191,6 +271,7 @@ grant execute on function ${fn}(text) to authenticated;`;
           select 1
           from ${tokenScopeRows(ctx)}
           where s.scope <> '' and s.scope <> all (array[${identity}])
+            and ${allowed}
         )
         or ${covered})`;
   const delegationFunction =
@@ -217,7 +298,18 @@ as $$
 $$;
 revoke execute on function ${map}() from public, anon, authenticated;
 ${delegationFunction}
--- Token scopes: a delegated token holds only the permissions its scope claim maps to; denies always apply, and a token without client_id or an agent act is not limited
+-- Token scopes per OAuth client: a client_id uses only the scopes listed under it, or under '*'; true allows every scope
+create or replace function ${clientMap}()
+returns jsonb
+language sql
+immutable
+set search_path = ''
+as $$
+  select ${quoteLiteral(JSON.stringify(plan.clients))}::jsonb
+$$;
+revoke execute on function ${clientMap}() from public, anon, authenticated;
+
+-- Token scopes: a delegated token holds only the permissions its scope claim maps to and its client may use; denies always apply, and a token without client_id or an agent act is not limited
 create or replace function ${fn}(p_grant text)
 returns boolean
 language plpgsql
