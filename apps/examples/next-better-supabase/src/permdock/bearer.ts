@@ -13,7 +13,7 @@ const verifier = joseTokenVerifier({
 
 export function bearerToken(request: Request): string | null {
   const header = request.headers.get("authorization");
-  if (header === null || !header.startsWith("Bearer ")) {
+  if (header?.startsWith("Bearer ") !== true) {
     return null;
   }
   const token = header.slice("Bearer ".length);

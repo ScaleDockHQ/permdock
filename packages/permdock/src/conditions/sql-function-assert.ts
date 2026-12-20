@@ -92,10 +92,7 @@ export function assertPortableTwin(condition: Condition, depth = 0): void {
     case "memberOf":
     case "liveSession":
       break;
-    default: {
-      const exhaustive: never = condition;
-      /* v8 ignore next */
-      return exhaustive;
-    }
+    default:
+      condition satisfies never;
   }
 }

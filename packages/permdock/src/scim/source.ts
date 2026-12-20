@@ -133,7 +133,7 @@ export function directoryMembershipSource(
       } catch {
         return [];
       }
-      if (user === null || !user.active) {
+      if (user?.active !== true) {
         return [];
       }
       let groups: readonly DirectoryGroup[];

@@ -342,6 +342,7 @@ export function cloud(options: CloudOptions = {}): CloudClient {
       if (waitUntil !== undefined && pending.length > 0) {
         waitUntil(flush());
       }
+      return undefined;
     },
     flush,
   };

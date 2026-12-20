@@ -320,7 +320,7 @@ export async function referenceCloud(
             replay: subjectReplay,
             maxLifetime: SUBJECT_TTL,
           });
-    if (verified === null || !verified.ok) {
+    if (verified?.ok !== true) {
       return fail(401, "No valid subject token");
     }
     const value = await snapshotFixture(policy, {

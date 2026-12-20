@@ -448,7 +448,7 @@ export function pd074(
 ): readonly DoctorFinding[] {
   const hook = config.supabase?.hook;
   const read = readSupabaseConfig(cwd);
-  if (hook === undefined || read === undefined || !read.ok) {
+  if (hook === undefined || read?.ok !== true) {
     return [];
   }
   const schema = hook.schema ?? config.rls?.schema ?? PERMDOCK_SCHEMA;

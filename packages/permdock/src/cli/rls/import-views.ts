@@ -275,10 +275,7 @@ export async function fieldViewsFromSql(
         : byName.get(source.companion.name);
     const masks = new Map<string, unknown>();
     if (source.companion !== undefined) {
-      if (
-        companion === undefined ||
-        !companion.options.has("security_barrier")
-      ) {
+      if (companion?.options.has("security_barrier") !== true) {
         continue;
       }
       for (const target of list(companion.select["targetList"]).map(targetOf)) {

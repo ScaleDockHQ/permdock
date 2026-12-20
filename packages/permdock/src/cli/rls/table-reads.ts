@@ -234,7 +234,7 @@ function readOf(
   fieldTables: ReadonlySet<string>,
   reasons: KeyReasons | undefined,
 ): TableRead {
-  if (facts === undefined || !facts.rls) {
+  if (facts?.rls !== true) {
     return {
       table,
       share: "row",

@@ -369,7 +369,7 @@ export async function pd101(
     const label = rel(cwd, file.path);
     for (const statement of await parseSqlLenient(file.text)) {
       const policy = readPolicy(statement);
-      if (policy === undefined || !policy.permissive) {
+      if (policy?.permissive !== true) {
         continue;
       }
       const table = `${policy.schema}.${policy.table}`.toLowerCase();
