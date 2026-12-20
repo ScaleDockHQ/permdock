@@ -5,7 +5,7 @@ import type { TopoDiagnostic, TopoFacts, TopoRef } from "./pg-topo-facts.ts";
 import { rel, sqlFiles } from "../files.ts";
 import { resolveFromApp } from "../shared/app-peer.ts";
 import { filesOf } from "../shared/doctor-files.ts";
-import { cachedFacts, sha256 } from "../sql/memo.ts";
+import { cachedFacts, fileStamp, sha256 } from "../sql/memo.ts";
 import { resolveSchemas } from "../supabase-schemas.ts";
 import { tableOf } from "./perf-sql.ts";
 import {
@@ -169,19 +169,24 @@ async function topoFactsOf(
     return undefined;
   }
   const read = filesOf(input);
-  const texts = files.map((file) => read.read(file));
+  const keyParts = [
+    topoVersion(entry),
+    ...files.map((file) => {
+      const stamp = fileStamp(file);
+      return stamp === undefined
+        ? sha256(read.read(file))
+        : `${file}\u0000${stamp}`;
+    }),
+  ];
   try {
-    return await cachedFacts(
-      TOPO_FACTS,
-      [topoVersion(entry), ...texts.map((text) => sha256(text))].join("\n"),
-      async () => {
-        const facts = await analyzeInWorker(input.cwd, texts);
-        if (facts === undefined) {
-          throw new TopoUnavailable();
-        }
-        return facts;
-      },
-    );
+    return await cachedFacts(TOPO_FACTS, keyParts.join("\n"), async () => {
+      const texts = files.map((file) => read.read(file));
+      const facts = await analyzeInWorker(input.cwd, texts);
+      if (facts === undefined) {
+        throw new TopoUnavailable();
+      }
+      return facts;
+    });
   } catch (error) {
     if (error instanceof TopoUnavailable) {
       return undefined;

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { deparse } from "pgsql-parser";
 
@@ -7,6 +6,7 @@ import type { CommandResult } from "../core/result.ts";
 import type { StagedFiles } from "../generate/plugin.ts";
 import type { SqlConnect } from "../pg.ts";
 import type { SqlPolicy } from "../sql/ast.ts";
+import type { SqlFactsReader } from "../sql/memo.ts";
 import type { PermDockConfig } from "../types.ts";
 import type {
   MinimizeHelpersOptions,
@@ -28,6 +28,7 @@ import {
 import { taggedAccessPolicies } from "../sql/bsb-access.ts";
 import { parseSqlDeclarations } from "../sql/declarative.ts";
 import { callsHelper, helperCallKeys } from "../sql/helper-calls.ts";
+import { sqlFileFacts } from "../sql/memo.ts";
 import { isStripeDataPipelineSchema } from "../sql/platform.ts";
 import { supabaseDir } from "../supabase-dir.ts";
 import { minimizeHelpers } from "./minimal-helpers.ts";
@@ -411,46 +412,130 @@ function applyRenames(
  * the `@bsb access` tags render. A file libpg_query rejects throws
  * `SqlSyntaxError` with its line.
  */
-async function policiesFromFiles(
-  cwd: string,
-  config: PermDockConfig,
-): Promise<readonly RawPolicy[]> {
-  const byKey = new Map<string, RawPolicy>();
-  for (const file of reportFiles(cwd, config)) {
+type ReportPolicyEvent =
+  | {
+      readonly kind: "drop";
+      readonly schema: string;
+      readonly table: string;
+      readonly name: string;
+    }
+  | { readonly kind: "rename"; readonly renames: readonly PolicyRename[] }
+  | {
+      readonly kind: "create";
+      readonly schema: string;
+      readonly table: string;
+      readonly name: string;
+      readonly command: SqlPolicy["command"];
+      readonly roles: readonly string[];
+      readonly permissive: boolean;
+      readonly calls: readonly (readonly string[])[];
+      readonly body: string;
+      readonly line: number;
+    };
+
+type ReportFileFacts =
+  | { readonly ok: true; readonly events: readonly ReportPolicyEvent[] }
+  | {
+      readonly ok: false;
+      readonly message: string;
+      readonly line: number;
+      readonly column: number;
+    };
+
+function isReportEvent(value: unknown): value is ReportPolicyEvent {
+  if (!isRecord(value) || typeof value["kind"] !== "string") {
+    return false;
+  }
+  if (value["kind"] === "drop") {
+    return (
+      typeof value["schema"] === "string" &&
+      typeof value["table"] === "string" &&
+      typeof value["name"] === "string"
+    );
+  }
+  if (value["kind"] === "rename") {
+    return Array.isArray(value["renames"]);
+  }
+  if (value["kind"] === "create") {
+    return (
+      typeof value["schema"] === "string" &&
+      typeof value["table"] === "string" &&
+      typeof value["name"] === "string" &&
+      isPolicyCommand(value["command"]) &&
+      Array.isArray(value["roles"]) &&
+      typeof value["permissive"] === "boolean" &&
+      Array.isArray(value["calls"]) &&
+      typeof value["body"] === "string" &&
+      typeof value["line"] === "number"
+    );
+  }
+  return false;
+}
+
+function reviveReportFileFacts(value: unknown): ReportFileFacts | undefined {
+  if (!isRecord(value) || typeof value["ok"] !== "boolean") {
+    return undefined;
+  }
+  if (value["ok"]) {
+    const events = value["events"];
+    return Array.isArray(events) && events.every(isReportEvent)
+      ? { ok: true, events }
+      : undefined;
+  }
+  return typeof value["message"] === "string" &&
+    typeof value["line"] === "number" &&
+    typeof value["column"] === "number"
+    ? {
+        ok: false,
+        message: value["message"],
+        line: value["line"],
+        column: value["column"],
+      }
+    : undefined;
+}
+
+const REPORT_FILE_FACTS: SqlFactsReader<ReportFileFacts> = {
+  name: "rls-report-events",
+  version: 1,
+  read: async (source) => {
     let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
     try {
-      nodes = await parseSqlFile(readFileSync(file, "utf8"));
+      nodes = await parseSqlFile(source);
     } catch (error) {
       if (error instanceof SqlSyntaxError) {
-        throw new SqlSyntaxError(
-          `${rel(cwd, file)}: ${error.message.replace(/ \(line \d+, column \d+\)$/u, "")}`,
-          error.line,
-          error.column,
-        );
+        return {
+          ok: false,
+          message: error.message.replace(/ \(line \d+, column \d+\)$/u, ""),
+          line: error.line,
+          column: error.column,
+        };
       }
       throw error;
     }
+    const events: ReportPolicyEvent[] = [];
     for (const node of nodes) {
       if (node.kind === "DropStmt") {
         const dropped = droppedPolicy(node.node);
         if (dropped !== undefined) {
-          byKey.delete(policyKey(dropped.schema, dropped.table, dropped.name));
+          events.push({ kind: "drop", ...dropped });
         }
         continue;
       }
       if (node.kind === "RenameStmt" || node.kind === "DoStmt") {
         const renamed = renamedPolicy(node.node);
-        applyRenames(
-          byKey,
-          renamed === undefined ? doBlockRenames(doBody(node.node)) : [renamed],
-        );
+        const renames =
+          renamed === undefined ? doBlockRenames(doBody(node.node)) : [renamed];
+        if (renames.length > 0) {
+          events.push({ kind: "rename", renames });
+        }
         continue;
       }
       const policy = readPolicy(node);
       if (policy === undefined) {
         continue;
       }
-      byKey.set(policyKey(policy.schema, policy.table, policy.name), {
+      events.push({
+        kind: "create",
         schema: policy.schema,
         table: policy.table,
         name: policy.name,
@@ -461,9 +546,50 @@ async function policiesFromFiles(
           (call) => call.name,
         ),
         body: `${await deparsed(policy.using)} ${await deparsed(policy.check)}`,
-        tagged: false,
-        file: rel(cwd, file),
         line: node.line,
+      });
+    }
+    return { ok: true, events };
+  },
+  revive: reviveReportFileFacts,
+};
+
+async function policiesFromFiles(
+  cwd: string,
+  config: PermDockConfig,
+): Promise<readonly RawPolicy[]> {
+  const byKey = new Map<string, RawPolicy>();
+  for (const file of reportFiles(cwd, config)) {
+    const facts = await sqlFileFacts(REPORT_FILE_FACTS, file);
+    if (!facts.ok) {
+      throw new SqlSyntaxError(
+        `${rel(cwd, file)}: ${facts.message}`,
+        facts.line,
+        facts.column,
+      );
+    }
+    const relative = rel(cwd, file);
+    for (const event of facts.events) {
+      if (event.kind === "drop") {
+        byKey.delete(policyKey(event.schema, event.table, event.name));
+        continue;
+      }
+      if (event.kind === "rename") {
+        applyRenames(byKey, event.renames);
+        continue;
+      }
+      byKey.set(policyKey(event.schema, event.table, event.name), {
+        schema: event.schema,
+        table: event.table,
+        name: event.name,
+        command: event.command,
+        roles: event.roles,
+        permissive: event.permissive,
+        calls: event.calls,
+        body: event.body,
+        tagged: false,
+        file: relative,
+        line: event.line,
       });
     }
   }

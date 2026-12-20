@@ -10,8 +10,6 @@ import {
   generateFlags,
   policyFlag,
 } from "../core/flags.ts";
-import { executeGenerate } from "../generate/execute.ts";
-import { receiptRows } from "../generate/pipeline.ts";
 
 function concurrencyFlag(value: string | undefined): number | undefined {
   if (value === undefined || value === "") {
@@ -63,6 +61,11 @@ export const generate: Leaf = defineLeaf({
     }
     const phase = ctx.progress("Generating");
     try {
+      // Lazy: avoids loading the generator pipeline (~169 modules) on `permdock generate --help`.
+      const [{ executeGenerate }, { receiptRows }] = await Promise.all([
+        import("../generate/execute.ts"),
+        import("../generate/pipeline.ts"),
+      ]);
       const executed = await executeGenerate({
         cwd: ctx.cwd,
         config: ctx.config,

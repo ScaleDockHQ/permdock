@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 import type { Policy } from "../../index.ts";
@@ -10,7 +10,7 @@ import { isRecord } from "../../core/compact.ts";
 import { scopeList } from "../../core/scopes.ts";
 import { supabaseDir } from "../supabase-dir.ts";
 import { SqlSyntaxError, parseSqlFile } from "./ast.ts";
-import { sqlFacts } from "./memo.ts";
+import { sqlFileFacts } from "./memo.ts";
 
 /** Each table the schema files create, as `schema.table`, with its column types. */
 export type SchemaTables = ReadonlyMap<string, ReadonlyMap<string, string>>;
@@ -217,7 +217,7 @@ export async function schemaTables(cwd: string): Promise<SchemaTables> {
   const supabase = supabaseDir(cwd);
   for (const dir of ["schemas", "migrations"]) {
     for (const file of sqlFiles(join(cwd, supabase, dir))) {
-      const ops = await sqlFacts(FILE_TABLES, readFileSync(file, "utf8"));
+      const ops = await sqlFileFacts(FILE_TABLES, file);
       for (const op of ops) {
         applyOp(tables, op);
       }
