@@ -601,8 +601,31 @@ export type RlsConfig = {
    * policy delegation to `actor('oauth-client')` from `authenticated()` hands
    * over, so a token whose scopes are identity-only is capped at the delegation
    * in Postgres too.
+   *
+   * `clients` lists the scopes each OAuth `client_id` may use; a scope the
+   * client may not use reaches nothing, as if the token did not carry it. `'*'`
+   * covers every client not named and defaults to the policy's `oauthScopes`
+   * scopes, so a per-permission scope such as `user:manage` reaches nothing for
+   * an unlisted client. `true` allows every scope. Tokens without a `client_id`
+   * are not filtered.
    */
-  readonly tokenScopes?: boolean | { readonly delegations?: boolean };
+  /**
+   * A restrictive policy on every table PermDock creates and grants to
+   * `authenticated` (`approval_delegations`, `approval_policies`,
+   * `permdock_read_audit`), so a token whose session was signed out or expired
+   * reads and writes nothing there. `'better-supabase'` calls
+   * `better_supabase.session_active()` from its sessions block; `'permdock'`
+   * calls `permdock_session_live()`, which also refuses a token without a
+   * `session_id`. Supabase dialect only. Default: `'better-supabase'` when the
+   * better-supabase config declares the sessions block, otherwise off.
+   */
+  readonly liveSessions?: "better-supabase" | "permdock" | false;
+  readonly tokenScopes?:
+    | boolean
+    | {
+        readonly delegations?: boolean;
+        readonly clients?: Readonly<Record<string, true | readonly string[]>>;
+      };
   /**
    * Supabase Realtime: policies on `realtime.messages` for private channels.
    * Supabase dialect only.

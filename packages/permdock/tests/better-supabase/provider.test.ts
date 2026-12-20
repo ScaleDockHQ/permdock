@@ -2105,6 +2105,87 @@ describe(authorizationProvider, () => {
     });
   });
 
+  describe("delegation.clients", () => {
+    const leaf = (key: string) => {
+      const [resource = "", action = ""] = key.split(".");
+      return {
+        key,
+        scope: `${resource}:${action}`,
+        resource,
+        action,
+        arity: "collection",
+        meta: {},
+        usages: [],
+        rowConditions: false,
+      };
+    };
+    const catalog = {
+      ...emptyCatalog,
+      permissions: ["task.read", "task.update"].map(leaf),
+      oauthScopes: [
+        { scope: "mcp:write", permissions: ["task.read", "task.update"] },
+        { scope: "mcp:read", permissions: ["task.read"] },
+      ],
+    };
+    const scopes = {
+      "mcp:read": ["task.read"],
+      "mcp:write": ["task.read", "task.update"],
+      "task:read": ["task.read"],
+      "task:update": ["task.update"],
+    };
+    const manifest = (
+      rls: Partial<SupabaseHookManifest["rls"]>,
+    ): SupabaseHookManifest => ({
+      ...supabaseHookManifestFixture,
+      rls: { ...supabaseHookManifestFixture.rls, ...rls },
+    });
+
+    it("sends rls.tokenScopes.clients with '*' expanded to the oauthScopes", async () => {
+      const provider = authorizationProvider({
+        manifest: manifest({
+          tokenScopes: true,
+          tokenScopeClients: { docs: ["task:read", "openid"], cli: true },
+        }),
+        catalog,
+      });
+      await expect(testAuthorizationProvider(provider)).resolves.toBeDefined();
+      expect(provider.delegation).toStrictEqual({
+        scopes,
+        clients: {
+          "*": ["mcp:read", "mcp:write"],
+          cli: true,
+          docs: ["openid", "task:read"],
+        },
+      });
+    });
+
+    it("keeps a configured '*' and sends the default map without clients", () => {
+      expect(
+        authorizationProvider({
+          manifest: manifest({
+            tokenScopes: true,
+            tokenScopeClients: { "*": true },
+          }),
+          catalog,
+        }).delegation,
+      ).toStrictEqual({ scopes, clients: { "*": true } });
+      expect(
+        authorizationProvider({
+          manifest: manifest({ tokenScopes: true }),
+          catalog,
+        }).delegation,
+      ).toStrictEqual({ scopes, clients: { "*": ["mcp:read", "mcp:write"] } });
+    });
+
+    it("sends no client map while rls.tokenScopes is off", () => {
+      const provider = authorizationProvider({
+        manifest: manifest({ tokenScopeClients: { cli: true } }),
+        catalog,
+      });
+      expect(provider.delegation).toStrictEqual({ scopes });
+    });
+  });
+
   it("lists interactive-only keys in delegation.interactiveOnly and maps no scope to them", () => {
     const leaf = (key: string, meta: Record<string, unknown> = {}) => {
       const [resource = "", action = ""] = key.split(".");
