@@ -27,6 +27,7 @@ import {
   unknownTableNotes,
 } from "./bindings.ts";
 import { explainRls } from "./explain.ts";
+import { collectExternalSchemaSql } from "./external-sql.ts";
 import { buildContext } from "./generate-context.ts";
 import { isPolicyLoadFailure, loadGeneratePolicy } from "./generate-load.ts";
 import { generateOptions, isRefusal, splitsPart } from "./generate-options.ts";
@@ -122,11 +123,26 @@ export async function runRlsGenerate(
   const guardsSchema =
     (given.helpersOnly === true || given.config.rls?.helpersOnly === true) &&
     readOnlyActorKinds(given.config.rls?.readOnlyActors) !== undefined;
+  const configWithDefaults = await withSchemaDefaults(
+    given.cwd,
+    given.config,
+    policy,
+  );
+  const needsExternalSql =
+    configWithDefaults.rls?.helpersProfile === "minimal" &&
+    given.externalSql === undefined;
   const input = {
     ...given,
-    config: await withSchemaDefaults(given.cwd, given.config, policy),
+    config: configWithDefaults,
     ...(guardsSchema && given.schemaWrites === undefined
       ? { schemaWrites: await schemaWrites(given.cwd) }
+      : {}),
+    ...(needsExternalSql
+      ? {
+          externalSql: collectExternalSchemaSql(given.cwd).map(
+            (file) => file.text,
+          ),
+        }
       : {}),
   };
   const built = buildContext(input, policy, options);

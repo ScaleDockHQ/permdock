@@ -393,6 +393,8 @@ export function convertSingleFileLayout(input: {
   readonly apply?: boolean;
 }): LayoutConversionResult {
   const root = input.schemaDir.replace(/\/$/u, "");
+  const policySchema = input.schema === "permdock" ? "public" : input.schema;
+  const legacyPolicyFile = `${root}/${policySchema}/policies/permdock.sql`;
   const plannedRels = new Set(input.plannedFiles.map((file) => file.rel));
   const hasLocalizedHelpers = input.plannedFiles.some((file) =>
     file.rel.startsWith(`${root}/${input.schema}/helpers/`),
@@ -401,7 +403,7 @@ export function convertSingleFileLayout(input: {
     (file) =>
       file.part.startsWith("policies") &&
       file.rel.includes("/policies/") &&
-      file.rel !== `${root}/public/policies/permdock.sql`,
+      file.rel !== legacyPolicyFile,
   );
 
   const legacyCandidates: string[] = [];
@@ -409,7 +411,7 @@ export function convertSingleFileLayout(input: {
     legacyCandidates.push(`${root}/${input.schema}/helpers.sql`);
   }
   if (hasLocalizedPolicies) {
-    legacyCandidates.push(`${root}/public/policies/permdock.sql`);
+    legacyCandidates.push(legacyPolicyFile);
   }
 
   const conflicts = legacyCandidates.filter(

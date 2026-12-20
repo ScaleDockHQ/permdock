@@ -195,7 +195,7 @@ async function generateOnce(
       "generate needs policy in permdock.config.ts or --policy",
     ),
   );
-  const project = await projectContext(input.cwd);
+  const project = await projectContext(input.cwd, input.config);
   for (const url of loaded.files) {
     const path = localInput(input.cwd, url);
     if (path !== undefined) {

@@ -383,7 +383,11 @@ async function generateRun(input: GenerateInput): Promise<GenerateRun> {
         skipped: false,
       });
     }
-    for (const finding of (await plugin.doctor?.(model, input.ctx)) ?? []) {
+    const doctorCtx =
+      input.ctx.config === undefined
+        ? { ...input.ctx, config: input.config }
+        : input.ctx;
+    for (const finding of (await plugin.doctor?.(model, doctorCtx)) ?? []) {
       notes.push(`${finding.code} ${finding.severity}: ${finding.message}`);
     }
   }
@@ -445,7 +449,10 @@ async function generateRun(input: GenerateInput): Promise<GenerateRun> {
     if (shouldPrune) {
       pruneStaleOutputs(input.cwd, ownership.stale);
     }
-    if (manifestPath !== undefined) {
+    if (
+      manifestPath !== undefined &&
+      (previousManifest !== undefined || ownership.next.files.length > 0)
+    ) {
       writeOwnershipManifest(input.cwd, ownership.next, manifestPath);
     }
     if (useCache) {
@@ -630,7 +637,11 @@ export async function emitPluginFiles(input: {
           skipped: false,
         });
       }
-      for (const finding of (await plugin.doctor?.(model, input.ctx)) ?? []) {
+      const doctorCtx =
+        input.ctx.config === undefined
+          ? { ...input.ctx, config: input.config }
+          : input.ctx;
+      for (const finding of (await plugin.doctor?.(model, doctorCtx)) ?? []) {
         notes.push(`${finding.code} ${finding.severity}: ${finding.message}`);
       }
     }

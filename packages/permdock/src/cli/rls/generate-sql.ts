@@ -708,7 +708,6 @@ export function generateSql(
   if (generated.force) {
     forceWarnings(built, warnings);
   }
-  const emitted = emitTarget(input, built, generated, preamble);
   const {
     parentPolicies,
     followPolicies: childPolicies,
@@ -741,34 +740,56 @@ export function generateSql(
     emitSql([], preamble, false, helpersOnly ? views : []),
     ctx.dialect,
   );
-  const emittedPolicyText = dialectRoles(
-    withHelperTables(emitSql(parentPolicies, "", force, views), helperTables),
+  const policiesPartText = dialectRoles(
+    withHelperTables(
+      withHelperTables(emitSql(parentPolicies, "", force, views), helperTables),
+      actorGuards,
+    ),
     ctx.dialect,
   );
+  const minimizePolicyText = dialectRoles(
+    [
+      policiesPartText,
+      childPolicies.length === 0
+        ? undefined
+        : emitSql(childPolicies, "", force, []),
+      realtimePolicies,
+      storagePolicies,
+    ]
+      .filter((part): part is string => part !== undefined && part !== "")
+      .join("\n"),
+    ctx.dialect,
+  );
+  const minimizeOptions = {
+    policySql: minimizePolicyText,
+    providerRequires: [
+      "permdock_has",
+      "permdock_user_id",
+      "permdock_subject",
+      "permdock_bootstrap_permissions",
+      "permdock_actor_may_write",
+    ],
+    hooks:
+      input.config.supabase?.hook === undefined
+        ? []
+        : [
+            "custom_access_token_hook",
+            ...built.ctx.scopes.map((scope) => `member_${scope.name}_ids_for`),
+          ],
+    ...(input.externalSql === undefined || input.externalSql.length === 0
+      ? {}
+      : { externalSql: input.externalSql }),
+    ...(rls?.retainHelpers === undefined ? {} : { retain: rls.retainHelpers }),
+  };
+  const effectivePreamble =
+    rls?.helpersProfile === "minimal"
+      ? minimizeHelpers(dialectRoles(preamble, ctx.dialect), minimizeOptions)
+          .sql
+      : preamble;
+  const emitted = emitTarget(input, built, generated, effectivePreamble);
   const helpersSqlText =
     rls?.helpersProfile === "minimal"
-      ? minimizeHelpers(fullHelpersSql, {
-          policySql: emittedPolicyText,
-          providerRequires: [
-            "permdock_has",
-            "permdock_user_id",
-            "permdock_subject",
-            "permdock_bootstrap_permissions",
-            "permdock_actor_may_write",
-          ],
-          hooks:
-            input.config.supabase?.hook === undefined
-              ? []
-              : [
-                  "custom_access_token_hook",
-                  ...built.ctx.scopes.map(
-                    (scope) => `member_${scope.name}_ids_for`,
-                  ),
-                ],
-          ...(rls.retainHelpers === undefined
-            ? {}
-            : { retain: rls.retainHelpers }),
-        }).sql
+      ? minimizeHelpers(fullHelpersSql, minimizeOptions).sql
       : fullHelpersSql;
   return {
     ...generated,
@@ -793,7 +814,7 @@ export function generateSql(
       }),
     ),
     parts: (indexes) => ({
-      policies: emittedPolicyText,
+      policies: policiesPartText,
       declarativePolicies: dialectRoles(
         emitSql(parentPolicies, "", force, views),
         ctx.dialect,
