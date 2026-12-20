@@ -4,26 +4,26 @@
 
 ## Blocks by category
 
-Each file lists the blocks of one category with their client, entities, permission keys, events and ports.
+Each file lists the blocks of one category with their client, entities, permission keys, events and ports. For one line per block across all categories, see [blocks.md](blocks.md).
 
 | Category | Blocks |
 | --- | --- |
-| [Identity & access](catalog-identity-and-access.md) | 9 |
-| [Tenancy & accounts](catalog-tenancy-and-accounts.md) | 11 |
+| [Identity & access](catalog-identity-and-access.md) | 12 |
+| [Tenancy & accounts](catalog-tenancy-and-accounts.md) | 12 |
 | [Collaboration](catalog-collaboration.md) | 12 |
 | [Notifications & messaging](catalog-notifications-and-messaging.md) | 4 |
 | [Growth & engagement](catalog-growth-and-engagement.md) | 5 |
-| [CRM & sales](catalog-crm-and-sales.md) | 12 |
-| [Work management](catalog-work-management.md) | 26 |
-| [People](catalog-people.md) | 13 |
-| [Billing & commerce](catalog-billing-and-commerce.md) | 27 |
+| [CRM & sales](catalog-crm-and-sales.md) | 14 |
+| [Work management](catalog-work-management.md) | 27 |
+| [People](catalog-people.md) | 17 |
+| [Billing & commerce](catalog-billing-and-commerce.md), [part 2](catalog-billing-and-commerce-2.md) | 38 |
 | [Scheduling](catalog-scheduling.md) | 5 |
 | [Content & files](catalog-content-and-files.md) | 9 |
 | [AI](catalog-ai.md) | 12 |
-| [Automation](catalog-automation.md) | 12 |
+| [Automation](catalog-automation.md) | 13 |
 | [Developer platform](catalog-developer-platform.md) | 9 |
-| [Admin & compliance](catalog-admin-and-compliance.md) | 6 |
-| [Database primitives](catalog-database-primitives.md) | 13 |
+| [Admin & compliance](catalog-admin-and-compliance.md) | 8 |
+| [Database primitives](catalog-database-primitives.md) | 15 |
 
 ## Named presets
 
@@ -63,6 +63,7 @@ Each file lists the blocks of one category with their client, entities, permissi
 | `contracts` | Verticals | SaaS plus a contract lifecycle with renewals and obligations, counterparties as parties, signatures on a frozen version and reminders. |
 | `customer-success` | Verticals | SaaS plus accounts as parties, health scores from rules and metrics, NPS forms, playbooks as enrollments and activities. |
 | `logistics` | Verticals | SaaS plus shippers as parties, orders, shipments with carrier labels and tracking, and depots and vehicles in assets. |
+| `vehicle-dealer` | Verticals | SaaS plus vehicles in assets with a trading lifecycle from purchase to delivery, showroom, lot and storage locations, storage rentals billed every month, quotes to invoices, buyers and sellers as parties, and photos and papers as attachments. |
 | `pos` | Verticals | SaaS plus a menu in the catalog, orders with a kitchen board, inventory, table bookings, promotions, loyalty points on the ledger, and till sessions with cash counts. |
 | `fitness` | Verticals | SaaS plus class schedules, bookings, and passes with check-in and class credits, signed with signing keys, plus reminders. |
 | `nonprofit` | Verticals | SaaS plus donors as parties, gifts and pledges on the ledger, numbered tax receipts, campaign targets and saved views for segments. |

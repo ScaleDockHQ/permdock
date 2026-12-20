@@ -60,6 +60,9 @@ pnpm better-supabase add agents connectors ai-schedules
   then `agents.publish(id, "organization")`.
 - Run a stored agent with `createAgentRuntime({ agent, model, tools, policies, knowledge, instructions })`
   from `better-supabase/ai-sdk/agents`, then `runtime.stream({ messages })`.
+  `compact: { summarize: { maxInputTokens, summarize } }` replaces older
+  messages with one summary message once a step's input gets large;
+  `compactMessages` does the same to a stored history.
   Wrap the model with `moderationMiddleware({ chats, organizationId, chatId, check })`
   to check input and output; a blocked turn throws `ModerationBlockedError`.
 - `createConnectors({ transport, service, credentials })` stores MCP servers
@@ -99,8 +102,9 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   with `includeRuntimeContext`; a `generateText` call you make needs the same.
 - Agents: `createAgentRuntime` takes `settings` (other `ToolLoopAgent`
   settings), `prepareCall`, `prepareStep`, `compact` (`pruneMessages` options),
-  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries` and
-  `askUnlessReadOnly`.
+  `telemetry` and `toolApprovalSecret`. `connectTools` takes `maxRetries`,
+  `askUnlessReadOnly` and `onNotification`; its `watch()` subscribes to
+  `tools/list_changed` and stops the tools until you connect again.
 - Knowledge: an `Embedder` with `apiVersion: 2` returns `{ embeddings, usage }`
   (`embedWith` does); version 1 still works. `createKnowledge` takes `dimensions`
   and `priorityOrder`, and hits carry `chunkId` and `organizationId`.
@@ -109,6 +113,15 @@ All from `better-supabase/ai-sdk` or its subpaths; the blocks never import the S
   `LanguageModelMiddleware` for `wrapLanguageModel`: it refuses or redacts the
   last user message, then checks the answer and holds a streamed text block
   until `text-end`. The block's text helper is `guardText`.
+  `guardTools(tools, guardrails)` checks each tool's input before `execute`
+  (a block returns the refusal) and its output after.
+- AI SDK surfaces: `createMediaRoute` (image, speech) and `createVideoRoutes`
+  (job row, the webhook only wakes a status check) in `ai-sdk/chat`;
+  `mcpResourceTools`, `mcpPrompts` and `mcpEventRoute` in `ai-sdk/mcp`;
+  `harnessRoute` (a durable `HarnessAgent` v2: `respond`, `reconnect`, `steer`,
+  `cancel`) and `chatSteering` in `ai-sdk/agents`, with
+  `vercel.getSandboxSession` as the agent's `getSandboxSession`;
+  `tenantToolsContext` in `ai-sdk`.
 
 ## Files, cache and batches
 
@@ -130,14 +143,15 @@ pnpm better-supabase add workflow-sdk ai-chat memory knowledge credentials inbox
 Set `experimental.workflow.world` to `"better-supabase/workflow-sdk/world"`
 in `defineAgent`, then use the helpers from `better-supabase/eve`:
 
-| Helper                    | Where it goes                          | What it does                                            |
-| ------------------------- | -------------------------------------- | ------------------------------------------------------- |
-| `supabaseAuth({ env })`   | `eveChannel({ auth: [...] })`          | signs eve routes in with the Supabase session           |
-| `credentialAuth(...)`     | a connection's `auth`                  | resolves the connection's token from a `credential_ref` |
-| `supabaseMemory(...)`     | `defineMemoryProvider(...)`            | backs eve memory with the memory and knowledge blocks   |
-| `supabaseDocumentBackend` | `fileMemory({ backend })`              | stores file memory in `memory_documents`                |
-| `persistSessions(...)`    | `defineHook({ events })`               | copies sessions into the AI chat tables                 |
-| `routeInbox(...)`         | `chatSdkChannel()` over `inboxAdapter` | hands inbox conversations in bot mode to eve            |
+| Helper                    | Where it goes                              | What it does                                             |
+| ------------------------- | ------------------------------------------ | -------------------------------------------------------- |
+| `supabaseAuth({ env })`   | `eveChannel({ auth: [...] })`              | signs eve routes in with the Supabase session            |
+| `credentialAuth(...)`     | a connection's `auth`                      | resolves the connection's token from a `credential_ref`  |
+| `supabaseMemory(...)`     | `defineMemoryProvider(...)`                | backs eve memory with the memory and knowledge blocks    |
+| `supabaseDocumentBackend` | `fileMemory({ backend })`                  | stores file memory in `memory_documents`                 |
+| `persistSessions(...)`    | `defineHook({ events })`                   | wakes the sync that copies sessions into the chat tables |
+| `createSessionSync(...)`  | a schedule or the `eve_session_sync` queue | reads sessions through eve's reader into the chat tables |
+| `routeInbox(...)`         | `chatSdkChannel()` over `inboxAdapter`     | hands inbox conversations in bot mode to eve             |
 
 ## Chat SDK bots
 

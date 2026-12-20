@@ -19,7 +19,7 @@ In-app notifications sent through a security definer notify(): one event per cha
 
 ## chat-sdk-state
 
-The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
+The Chat SDK StateAdapter in Postgres for better-supabase/chat-sdk: thread subscriptions, token locks, a TTL cache with a numeric max, capped lists and per-thread queues under a key prefix, plus the bot installations per workspace with a credential_ref instead of the token. Service role only.
 
 - Title: Chat SDK state
 - Docs: https://bettersupabase.com/docs/blocks/inbox

@@ -47,14 +47,14 @@ The part of the drive module that needs attachments, versions, trash and share-l
 
 ## forms
 
-Forms with numbered versions (steps and show or skip logic), a JSON Schema 2020-12 per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
+Forms with numbered versions (steps and show or skip logic), a draft-07 JSON Schema per version that validates every submission, drafts, public links through share-links with a rate limit and a bot-check hook, handlers that turn a submission into a record, scoring against an answer key respondents can't read, and NPS rollups.
 
 - Title: Forms
 - Docs: https://bettersupabase.com/docs/blocks/forms
 - Client: `formsBlock` from `better-supabase/blocks/forms`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `jsonb-schemas`
-- Works with: `custom-fields`, `share-links`, `rate-limit`, `outbox`, `audit`
+- Works with: `custom-fields`, `share-links`, `rate-limit`, `outbox`, `audit`, `contacts`, `deals`, `pipelines`, `activities`, `assignment`
 - Entities: `form`
 - Tables: `forms`
 - Permission keys: `forms.read`, `forms.manage`, `forms.submit`, `forms.review`
@@ -69,11 +69,11 @@ Simple electronic signatures on a frozen version of a record: drawn, typed or cl
 - Client: `signaturesBlock` from `better-supabase/blocks/signatures`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `versions`
-- Works with: `approvals`, `attachments`, `outbox`, `audit`
+- Works with: `approvals`, `attachments`, `outbox`, `audit`, `deals`, `quotes`, `qualifications`
 - Entities: `signature_request`
 - Tables: `signature_requests`
 - Permission keys: `signatures.read`, `signatures.request`, `signatures.manage`
-- Events (`SignaturesEvents`): `signature_request.cancelled`, `signature_request.completed`, `signature_request.declined`, `signature_request.requested`, `signature_request.signed`
+- Events (`SignaturesEvents`): `signature_request.cancelled`, `signature_request.completed`, `signature_request.declined`, `signature_request.expired`, `signature_request.requested`, `signature_request.signed`, `signature_request.verification_started`, `signature_request.verified`
 
 ## templates
 

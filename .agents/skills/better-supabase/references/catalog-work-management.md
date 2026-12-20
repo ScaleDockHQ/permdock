@@ -21,7 +21,7 @@ Tenant tags with a kind, and a link from a tag to a subject. Over the app's tabl
 
 ## state-machine
 
-Allowed status transitions as the caller, a history row and a status.changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
+Allowed status transitions as the caller, a history row and a <record>.status_changed event. A machine can also write a stages timeline and keep a lifecycle row (pause, flags, pinned version). Each machine is a subject table named in options.machines, or a config.recordTypes type.
 
 - Title: State machine
 - Docs: https://bettersupabase.com/docs/blocks/state-machine
@@ -58,8 +58,8 @@ Named, ranked list states (filters, sort, columns, grouping, density) for one us
 - Works with: `outbox`, `teams`, `collections`
 - Entities: `saved_view`
 - Tables: `saved_views`
-- Permission keys: `saved_views.read`, `saved_views.share`
-- Events (`SavedViewsEvents`): `saved_view.created`, `saved_view.deleted`, `saved_view.updated`
+- Permission keys: `saved_views.read`, `saved_views.share`, `saved_views.publish`
+- Events (`SavedViewsEvents`): `saved_view.created`, `saved_view.deleted`, `saved_view.published`, `saved_view.unpublished`, `saved_view.updated`
 
 ## relations
 
@@ -109,7 +109,7 @@ Approval requests with steps per subject type and action: approvers by permissio
 - Client: `approvalsBlock` from `better-supabase/blocks/approvals`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `housekeeping`
-- Works with: `outbox`, `audit`, `notifications`, `queue`, `drive`, `teams`, `state-machine`, `employees`, `automations`, `housekeeping`, `subjects`
+- Works with: `outbox`, `audit`, `notifications`, `queue`, `drive`, `teams`, `state-machine`, `employees`, `automations`, `mfa`, `housekeeping`, `subjects`
 - Entities: `approval`
 - Tables: `approval_requests`
 - Permission keys: `approvals.read`, `approvals.request`, `approvals.manage`
@@ -124,7 +124,7 @@ Tenant-editable pipelines for any registered subject: ordered stages whose categ
 - Client: `pipelinesBlock` from `better-supabase/blocks/pipelines`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `audit`, `state-machine`, `notifications`
+- Works with: `outbox`, `audit`, `state-machine`, `notifications`, `imports`
 - Entities: `pipeline`
 - Tables: `pipelines`
 - Permission keys: `pipelines.read`, `pipelines.manage`
@@ -139,27 +139,27 @@ Issues and tasks on pipelines: identifiers, parents without cycles, several assi
 - Client: `tasksBlock` from `better-supabase/blocks/tasks`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `pipelines`, `subjects`
-- Entities: `task`, `project`, `iteration`, `checklist_item`
-- Tables: `tasks`, `projects`, `iterations`, `task_checklist_items`
-- Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`
-- Events (`TasksEvents`): `task.archived`, `task.assigned`, `task.closed`, `task.created`, `task.deleted`, `task.reopened`, `task.restored`, `task.updated`
+- Works with: `sla`, `approvals`, `outbox`, `notifications`, `numbering`, `attachments`, `reminders`, `accounting`, `option-sets`, `templates`, `tags`, `catalog`, `relations`, `rank`, `messaging`, `housekeeping`, `document-links`, `pipelines`, `subjects`
+- Entities: `task`, `project`, `iteration`, `project_milestone`, `checklist_item`
+- Tables: `tasks`, `projects`, `iterations`, `milestones`, `task_checklist_items`
+- Permission keys: `tasks.read`, `tasks.write`, `tasks.manage`, `tasks.share`
+- Events (`TasksEvents`): `iteration.completed`, `iteration.created`, `iteration.deleted`, `iteration.started`, `iteration.updated`, `project.archived`, `project.created`, `project.deleted`, `project.restored`, `project.updated`, `project_milestone.created`, `project_milestone.deleted`, `project_milestone.updated`, `task.archived`, `task.assigned`, `task.blocker_added`, `task.blocker_released`, `task.claim_expired`, `task.claimed`, `task.closed`, `task.created`, `task.delegated`, `task.failed`, `task.held`, `task.hold_released`, `task.purged`, `task.released`, `task.reopened`, `task.restored`, `task.unblocked`, `task.updated`
 - Consumes: `customFields (optional)`
 - Provides: `sink`
 - Actions: `tasks.from_conversation`
 
 ## sla
 
-Service levels on any registered record: first response, next response and resolution clocks from a policy per type and priority, business hours, pauses while the record waits, and warnings and breaches a job records.
+Service levels on any registered record: first response, next response and resolution clocks from a policy per type, priority and criteria, business hours with holiday calendars, pauses while the record waits, a failed flag that stays after a breach, and warnings and breaches a job records.
 
 - Title: Service levels
 - Docs: https://bettersupabase.com/docs/blocks/sla
 - Client: `slaBlock` from `better-supabase/blocks/sla`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `outbox`, `notifications`, `tasks`, `subjects`
-- Entities: `sla_policy`
-- Tables: `sla_policies`
+- Works with: `outbox`, `notifications`, `tasks`, `automations`, `subjects`
+- Entities: `sla_policy`, `sla_calendar`
+- Tables: `sla_policies`, `sla_calendars`
 - Permission keys: `sla.read`, `sla.manage`
 - Events (`SlaEvents`): `sla.breached`, `sla.completed`, `sla.escalated`, `sla.warned`
 
@@ -188,11 +188,11 @@ A location hierarchy (site, building, unit) and an asset registry with tags, sta
 - Client: `assetsBlock` from `better-supabase/blocks/assets`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `accounting`, `bookings`, `tasks`, `outbox`, `audit`, `imports`
+- Works with: `accounting`, `bookings`, `tasks`, `orders`, `invoices`, `quotes`, `outbox`, `audit`, `state-machine`, `imports`
 - Entities: `asset`, `asset_location`
 - Tables: `assets`, `asset_locations`
 - Permission keys: `assets.read`, `assets.manage`, `assets.assign`
-- Events (`AssetsEvents`): `asset.assigned`, `asset.created`, `asset.depreciated`, `asset.disposed`, `asset.released`, `asset.updated`, `asset_location.archived`, `asset_location.created`, `asset_location.restored`, `asset_location.updated`
+- Events (`AssetsEvents`): `asset.acknowledged`, `asset.assigned`, `asset.created`, `asset.depreciated`, `asset.disposed`, `asset.merged`, `asset.released`, `asset.transferred`, `asset.updated`, `asset_location.archived`, `asset_location.created`, `asset_location.restored`, `asset_location.updated`
 
 ## dispatch
 
@@ -203,11 +203,11 @@ Field service work orders at asset locations: a schedule board of technicians' s
 - Client: `dispatchBlock` from `better-supabase/blocks/dispatch`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`
+- Works with: `outbox`, `audit`, `assets`, `bookings`, `catalog`, `inventory`, `contracts`, `row-scopes`, `state-machine`, `document-links`
 - Entities: `work_order`, `dispatch_route`, `work_order_part`
 - Tables: `work_orders`, `dispatch_routes`, `work_order_parts`
 - Permission keys: `dispatch.read`, `dispatch.manage`, `dispatch.work`
-- Events (`DispatchEvents`): `dispatch_route.planned`, `work_order.created`, `work_order.part_used`, `work_order.scheduled`, `work_order.status_changed`, `work_order.unscheduled`, `work_order.updated`
+- Events (`DispatchEvents`): `dispatch_booking.created`, `dispatch_booking.status_changed`, `dispatch_route.planned`, `work_order.created`, `work_order.part_used`, `work_order.posted`, `work_order.scheduled`, `work_order.status_changed`, `work_order.unscheduled`, `work_order.updated`
 
 ## incidents
 
@@ -226,14 +226,14 @@ Incidents with a severity, a status timeline of updates, the components they aff
 
 ## assignment
 
-Queues of members that pick an owner for new leads, deals or tickets: round robin or weighted, within a territory written as rule conditions, with a log of every pick.
+Queues of members that pick an owner for new leads, deals or tickets: round robin, weighted, fewest open items or a record field, within a territory written as rule conditions, skipping members on leave, outside hours or at a daily or weekly cap, with a log of every pick.
 
 - Title: Assignment
 - Docs: https://bettersupabase.com/docs/blocks/assignment
 - Client: `assignmentBlock` from `better-supabase/blocks/assignment`
 - Modes: `managed`
 - Requires: `memberships`, `permissions`, `automations`
-- Works with: `outbox`, `data-lifecycle`
+- Works with: `outbox`, `data-lifecycle`, `leave`, `tasks`
 - Entities: `assignment_queue`
 - Tables: `assignment_queues`
 - Permission keys: `assignment.read`, `assignment.manage`, `assignment.assign`
@@ -263,7 +263,7 @@ Cases per organization: nonconformities, complaints, incidents, near misses, obs
 - Client: `casesBlock` from `better-supabase/blocks/cases`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `tasks`, `numbering`, `forms`, `relations`, `drive`, `approvals`, `versions`, `notifications`, `outbox`, `audit`, `pipelines`, `subjects`
+- Works with: `document-links`, `tasks`, `numbering`, `forms`, `relations`, `drive`, `approvals`, `versions`, `notifications`, `outbox`, `audit`, `pipelines`, `subjects`
 - Entities: `case`, `case_kind`, `case_action`
 - Tables: `cases`, `case_kinds`, `case_actions`
 - Permission keys: `cases.read`, `cases.create`, `cases.write`, `cases.close`, `cases.manage`
@@ -293,11 +293,11 @@ Preventive maintenance plans that fall due by time, by a meter or by an RRULE, m
 - Client: `maintenanceBlock` from `better-supabase/blocks/maintenance`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `recurrence`
-- Works with: `assets`, `dispatch`, `inventory`, `outbox`, `audit`, `qualifications`
+- Works with: `assets`, `dispatch`, `inventory`, `outbox`, `audit`, `qualifications`, `tasks`
 - Entities: `maintenance_plan`, `maintenance_plan_part`, `maintenance_meter`, `maintenance_meter_reading`, `maintenance_calibration`
 - Tables: `maintenance_plans`, `maintenance_plan_parts`, `maintenance_meters`, `maintenance_meter_readings`, `maintenance_calibrations`
 - Permission keys: `maintenance.read`, `maintenance.record`, `maintenance.manage`
-- Events (`MaintenanceEvents`): `maintenance_calibration.recorded`, `maintenance_meter_reading.recorded`, `maintenance_plan.archived`, `maintenance_plan.created`, `maintenance_plan.purged`, `maintenance_plan.restored`, `maintenance_plan.updated`
+- Events (`MaintenanceEvents`): `maintenance_calibration.recorded`, `maintenance_meter.replaced`, `maintenance_meter_reading.corrected`, `maintenance_meter_reading.recorded`, `maintenance_plan.archived`, `maintenance_plan.created`, `maintenance_plan.purged`, `maintenance_plan.restored`, `maintenance_plan.updated`
 
 ## warranty
 
@@ -312,7 +312,7 @@ Warranty claims for an asset: the supplier or manufacturer, the covered amount, 
 - Entities: `warranty_claim`
 - Tables: `warranty_claims`
 - Permission keys: `warranty.read`, `warranty.write`, `warranty.decide`
-- Events (`WarrantyEvents`): `warranty_claim.closed`, `warranty_claim.created`, `warranty_claim.decided`, `warranty_claim.submitted`
+- Events (`WarrantyEvents`): `warranty_claim.closed`, `warranty_claim.created`, `warranty_claim.credited`, `warranty_claim.decided`, `warranty_claim.feedback_added`, `warranty_claim.received`, `warranty_claim.submitted`
 
 ## lims
 
@@ -369,8 +369,8 @@ Security advisories for a software vendor: products and versions with CycloneDX 
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
 - Works with: `relations`, `incidents`, `risks`, `outbox`, `audit`
-- Entities: `advisory`, `advisory_product`, `advisory_product_version`, `sbom_component`, `vulnerability`, `vex_statement`, `advisory_vulnerability`
-- Tables: `advisories`, `advisory_products`, `advisory_product_versions`, `sbom_components`, `vulnerabilities`, `vex_statements`, `advisory_vulnerabilities`
+- Entities: `advisory`, `advisory_product`, `advisory_product_version`, `sbom_component`, `vulnerability`, `vex_statement`, `advisory_vulnerability`, `advisory_revision`
+- Tables: `advisories`, `advisory_products`, `advisory_product_versions`, `sbom_components`, `vulnerabilities`, `vex_statements`, `advisory_vulnerabilities`, `advisory_revisions`
 - Permission keys: `advisories.read`, `advisories.write`, `advisories.publish`
 - Events (`AdvisoriesEvents`): `advisory.created`, `advisory.published`, `advisory.updated`, `advisory_product.created`, `advisory_product.updated`, `advisory_product_version.created`, `sbom_component.imported`, `vex_statement.updated`, `vulnerability.created`, `vulnerability.enriched`, `vulnerability.exploited`
 - Providers: `feed: VulnerabilityFeed`
@@ -389,3 +389,19 @@ Tenant-editable items for a field such as priority or severity: ordered items wi
 - Tables: `option_sets`
 - Permission keys: `option_sets.read`, `option_sets.manage`
 - Events (`OptionSetsEvents`): `option_set.created`, `option_set.updated`, `option_set_item.archived`, `option_set_item.created`, `option_set_item.restored`, `option_set_item.updated`
+
+## projects
+
+Tasks, time, billing, comments, files, tags, timeline, relations and saved views installed together for a project page.
+
+- Title: Projects
+- Docs: https://bettersupabase.com/docs/blocks/projects
+- Client: `projectsBlock` from `better-supabase/blocks/projects`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`, `tasks`
+- Works with: `notifications`, `housekeeping`, `outbox`
+- Composes: `tasks`, `time-entries`, `billable-time`, `approvals`, `invoices`, `meetings`, `comments`, `attachments`, `tags`, `timeline`, `relations`, `saved-views`, `subjects`
+- Entities: `project_update`, `initiative`
+- Tables: `project_updates`, `initiatives`
+- Permission keys: `initiatives.read`, `initiatives.manage`
+- Events: `initiative.archived`, `initiative.created`, `initiative.purged`, `initiative.restored`, `initiative.updated`, `project_update.created`

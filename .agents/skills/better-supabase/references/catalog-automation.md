@@ -80,7 +80,7 @@ Engine-neutral workflow runs that members read through RLS, with a Realtime ping
 
 ## workflow-sdk
 
-The tables of the Workflow SDK World (@workflow/world-postgres 5.2.0) in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on and a purge of ended runs.
+The tables of the Workflow SDK World in the workflow schema, closed to the API roles; a trigger that copies each run into workflow_runs, a pg_net dispatcher for the delivery queue on a pg_cron schedule, start idempotency keys, a list of the hooks open runs wait on, a purge of ended runs and the purge backstops of zero-retention runs.
 
 - Title: Workflow SDK World
 - Docs: https://bettersupabase.com/docs/blocks/workflow-sdk
@@ -130,12 +130,27 @@ Tenant-editable automations: a filter tree over a subject type's field catalog, 
 - Tables: `automations`
 - Permission keys: `automations.read`, `automations.write`, `automations.publish`, `automations.manage`
 - Events (`AutomationsEvents`): `automation.created`, `automation.deleted`, `automation.disabled`, `automation.enabled`, `automation.matched`, `automation.updated`
-- Actions: `approvals.request`, `notify`, `set_field`, `webhook`, `workflow`
+- Actions: `approvals.request`, `email`, `notify`, `set_field`, `webhook`, `workflow`
 
 ## housekeeping
 
-One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries): maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
+One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 
 - Title: Housekeeping
 - Docs: https://bettersupabase.com/docs/blocks/sql
 - Modes: `managed`
+
+## connections
+
+Accounts at external providers per tenant or member with the token behind a credential_ref and a refresh lease, sync state per resource with a cursor, full resync, health and backoff, and a map from external ids to local records; ships an inbound Google Calendar sync for the calendar block.
+
+- Title: Connections
+- Docs: https://bettersupabase.com/docs/blocks/connections
+- Client: `connectionsBlock` from `better-supabase/blocks/connections`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`
+- Entities: `connection`
+- Tables: `connections`
+- Permission keys: `connections.read`, `connections.manage`
+- Events (`ConnectionsEvents`): `connection.created`, `connection.deleted`, `connection.updated`

@@ -23,12 +23,13 @@ Writes the complete Data API privileges of the tables and functions in the `expo
 
 ## mfa
 
-mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2).
+mfa_satisfied() for restrictive policies: true when the caller has no verified factor, or verified one in this session (aal2). options.policies writes the policy on every table, and options.signInPolicies lets each organization require MFA, a passkey or single sign-on.
 
 - Title: MFA enforcement
 - Docs: https://bettersupabase.com/docs/blocks/mfa
-- Client: `better-supabase/blocks/mfa`
+- Client: `mfaBlock` from `better-supabase/blocks/mfa`
 - Modes: `managed`
+- Works with: `memberships`, `permissions`, `sso`
 
 ## permissions
 
@@ -39,7 +40,7 @@ can(), tenant_ids_with() and is_platform(): one permission contract for policies
 - Client: `permissionsBlock` from `better-supabase/blocks/permissions`
 - Modes: `managed`, `custom`
 - Requires: `memberships`
-- Works with: `invitations`, `organizations`, `memberships`
+- Works with: `invitations`, `organizations`, `memberships`, `mfa`
 
 ## sessions
 
@@ -60,19 +61,19 @@ Verified email domains with auto-join and SSO enforcement, SAML providers per or
 - Client: `ssoBlock` from `better-supabase/blocks/sso`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `organizations`, `data-lifecycle`
+- Works with: `organizations`, `data-lifecycle`, `sessions`
 - Events (`SsoEvents`): `organization.member_added`, `organization.member_removed`, `organization.role_changed`, `scim_group.created`, `scim_group.deleted`, `scim_group.updated`, `scim_user.created`, `scim_user.deleted`, `scim_user.updated`, `sso_domain.created`, `sso_domain.deleted`, `sso_domain.updated`, `sso_domain.verified`, `sso_provider.registered`, `sso_provider.unregistered`
 
 ## subjects
 
-The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, add_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
+The app-wide subject registry from config.recordTypes: subject_title, subject_url, subject_titles, can_subject, can_subject_for and record_summary for every registered type, my_work across the installed blocks, record teams (subject_members, create_subject_member, end_subject_member, list_subject_members, my_subjects) that grant subjects.<type>.team actions, read logging for types with subjects.<type>.auditReads (record_subject_read, subject_access_log), and Realtime presence on presence:<type>:<id> for readers of the subject.
 
 - Title: Subjects
 - Docs: https://bettersupabase.com/docs/blocks/subjects
 - Client: `subjectsBlock` from `better-supabase/blocks/subjects`
 - Modes: `managed`, `custom`
 - Requires: `permissions`
-- Works with: `teams`, `memberships`, `audit`, `relations`
+- Works with: `teams`, `memberships`, `audit`, `relations`, `state-machine`, `timeline`, `document-links`
 - Events (`SubjectsEvents`): `subject_member.added`, `subject_member.ended`
 
 ## access-requests
@@ -100,3 +101,41 @@ Links an email address or a chat user to an app user or a contact. Rows come onl
 - Client: `identitiesBlock` from `better-supabase/blocks/identities`
 - Modes: `managed`
 - Works with: `contacts`
+
+## record-shares
+
+Internal per-record shares: a member of the organization reads or changes one record without holding the role that would let them, never deletes it, and never across organizations. Works with the built-in permissions and with any authorization provider.
+
+- Title: Record shares
+- Docs: https://bettersupabase.com/docs/blocks/sql
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `subjects`, `tasks`
+- Entities: `record_share`
+- Tables: `record_shares`
+- Events: `record_share.created`, `record_share.revoked`
+
+## field-access
+
+Columns of a record type that only callers with a permission read or write: a masked read view with the caller's decisions per field, and a trigger that refuses a write to a guarded column.
+
+- Title: Field access
+- Docs: https://bettersupabase.com/docs/blocks/field-access
+- Client: `fieldAccessBlock` from `better-supabase/blocks/field-access`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`
+
+## row-scopes
+
+Limits what a user sees inside a tenant by a link value (a branch, a legal entity), by ownership or through a linked record, with a restrictive policy on each scoped record type.
+
+- Title: Row scopes
+- Docs: https://bettersupabase.com/docs/blocks/row-scopes
+- Client: `rowScopesBlock` from `better-supabase/blocks/row-scopes`
+- Modes: `managed`
+- Requires: `memberships`, `permissions`, `subjects`
+- Works with: `outbox`, `audit`, `data-lifecycle`
+- Entities: `row_scope`
+- Tables: `row_scopes`
+- Permission keys: `row_scopes.manage`
+- Events: `row_scope.created`, `row_scope.deleted`, `row_scope.updated`

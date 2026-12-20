@@ -27,9 +27,10 @@ is no separate CLI package to add.
 2. For a new table in an exposed schema, in the same file: `enable row level
    security`, a policy per role and command the app uses, and an index on
    every column a policy filters by. Write tenant checks as
-   `organization_id in (select better_supabase.member_organization_ids())`, which
-   Postgres runs once per statement, not `has_organization_role(organization_id)`,
-   which runs once per row. List the table in `expose` in
+   `organization_id = any(array(select better_supabase.member_organization_ids()))`,
+   which runs the helper once and needs an index that leads with
+   `organization_id`, not `has_organization_role(organization_id)`, which runs
+   once per row. List the table in `expose` in
    `better-supabase.config.ts` and run `pnpm better-supabase add grants`:
    new tables get no Data API grants on their own.
 3. Apply it with `supabase db reset` (or `supabase migration up`).
@@ -62,12 +63,10 @@ stay hidden.
 
 ## Workflow: after upgrading better-supabase
 
-1. This release upgrades from 0.53 only. An app on an older version
-   upgrades to 0.53 first with that release. Run
-   `pnpm better-supabase codemod <name> --dry-run` for each codemod the
-   release lists (`codemod` without a name lists them), then without
-   `--dry-run`, and fix the lines it lists for review. `codemod naming`
-   applies the renames in `api/naming.json`.
+1. Upgrades start at 0.95. An app on an older version upgrades to 0.95
+   first with that release. Read the changelog entries since your version
+   and make the changes they list; the type checker finds the renamed
+   imports and members.
 2. Run `pnpm better-supabase upgrade`, so the SQL modules get the
    release's SQL and any forward steps land in a migration, then write a
    migration from the changed files (under the `migrations` workflow it
@@ -95,6 +94,7 @@ Name the definition `betterSupabase` (in `lib/supabase/index.ts`) and every runt
 - Next.js: `const { db } = await bsb.context()`, `bsb.route(...)`, `bsb.action(...)`
 - Next.js Cache Components: keep layouts synchronous; read `bsb.claims()` in a `'use cache: private'` function inside `<Suspense>`, pass the promise to `<SessionProvider>` and read it with `useSession()`
 - Next.js with the tenant in the route (`/[organizationId]/...`): `bsb.context({ tenant: organizationId })`, `bsb.cached({ tenant })` inside a `'use cache: private'` function that takes the tenant as an argument, and `bsb.action({ input, tenant: (input) => input.organizationId }, fn)`. The tenant gets the resolver's membership checks. Client Components get the id as a prop and pass it to actions and to `useLiveQuery(spec, { tenant })`; the browser client only knows the claim's tenant
+- Next.js reads that should outlive a request and a deploy (dashboard counts, settings): `bsb.durableCached(fn, { name, tables, life })`. It runs as the caller under RLS, one entry per user, tenant and authorization version, and a write to one of `tables` expires it. Add `share: "tenant"` only for tables the authorization provider lists as shared. Never fill a cache with a service-role client
 - Hono: `c.var.db` after `bsb.middleware()`
 - oRPC: `context.db` after `bsb.middleware()`
 - Edge Functions: `bsb.handler((request, { db }) => ...)`
@@ -103,13 +103,13 @@ Name the definition `betterSupabase` (in `lib/supabase/index.ts`) and every runt
 - Astro: `bsb.locals(Astro).db`; SolidStart: `(await bsb.require()).db`
 - A supabase-js client on the server (Storage, Realtime, a call no repository covers): `bsb.contextClient(ctx.auth)` sends the caller's token to PostgREST, Storage and Realtime, so RLS applies. `bsb.admin().$client` is the shared secret-key client, for work no user owns
 - Browser: `bsb.db`, or the hooks from `createHooks<typeof bsb>()`
-- Expo Router loaders: `bsb.loader(fn)` from `createExpo`, with `bsb.bootstrap(request, { rpc })` for the session, the live authorization version and the page data in one call. iOS and Android with PowerSync: `syncWithAuth` plus the native `SessionProvider`; the `better-supabase-auth` skill's `references/native.md` has both
+- Expo Router loaders: `bsb.loader(fn)` from `createExpo`, with `bsb.currentUser(request, { rpc })` for the session, the live authorization version and the page data in one call. iOS and Android with PowerSync: `syncWithAuth` plus the native `SessionProvider`; the `better-supabase-auth` skill's `references/native.md` has both
 - Vue, Solid and Svelte, TanStack DB collections and a local SQLite database: [references/frontend.md](references/frontend.md)
 - Which block or preset fits a feature, and the block catalog (`BLOCK_CATALOG`): [references/blocks-and-presets.md](references/blocks-and-presets.md)
 - Writing a port adapter (route optimizer, bank feed, tax report format, prescription gateway) and its conformance kit: [references/ports-and-adapters.md](references/ports-and-adapters.md)
 - Apps on Vercel: guard the sign-up, OTP and magic-link routes with `botIdGuard` and `firewallRateLimit` from `better-supabase/vercel-security`, verify a Passport caller with `verifyPassport` from `better-supabase/vercel-passport`, and pass the SDK module in for the domains block (`vercelDomainProvider`), signing keys (`vercelKmsKeyProvider` as `keys`) and attachments or drive files (`vercelBlobStore` as `files`). Postgres keeps deciding who may upload. See https://bettersupabase.com/docs/vercel
 - E-invoicing (Peppol), tax reports and SAF-T audit files: [references/e-invoicing-and-audit-files.md](references/e-invoicing-and-audit-files.md)
-- UI for a block (notification bell, notification list, command search, onboarding checklist): build it from the app's shadcn or React Native components and the block's hook, following [references/ui-recipes.md](references/ui-recipes.md). There is no better-supabase UI package; install glue with `npx shadcn add @better-supabase/<item>`.
+- UI for a block (notification bell, notification list, command search, onboarding checklist): build it from the app's shadcn or React Native components and the block's hook, following the recipe that [references/ui-recipes.md](references/ui-recipes.md) links to; open only that one recipe file. There is no better-supabase UI package; install glue with `npx shadcn add @better-supabase/<item>`.
 
 For who the caller is (sessions, claims, OAuth clients, agents, scopes), use
 the `better-supabase-auth` skill.
@@ -144,8 +144,8 @@ the `better-supabase-auth` skill.
 - Keep your own tables in your own files in `supabase/schemas`. A block
   whose table your schema already creates runs over it: it adds only the
   missing columns, names its policies and triggers there `bsb_...`, and
-  never recreates the table or revokes grants. There is no `ownership:
-  "adopt"` any more (`codemod 0.15` removes it). Don't edit block files: an
+  never recreates the table or revokes grants. `ownership` takes `managed`
+  or `custom` only. Don't edit block files: an
   edited file fails `upgrade` until you move the change into your own file
   or pass `--force`.
 - A `tables.<name>` entry over a table you already have adds the scope
@@ -206,7 +206,8 @@ const customers = result.data;
 - Jobs and webhooks run as a user so RLS applies: `bsb.forContext(job.context)` for a job enqueued with `{ context: db.$context }`, `bsb.actingAs(userId, { tenant_id })` for a webhook or script. `bsb.admin()` bypasses RLS: use it only for work no user owns, never for a user's request.
 - The queue and the scheduler are separate: `createQueue({ sql })` is Supabase Queues with Supabase Cron. Pass `scheduler: vercelScheduler(Schedules, { bridge })` and serve `vercelScheduleBridgeRoute` on the bridge topic for Vercel Schedules, or `sqlScheduler(sql, { mode: "drain" })` with `blocks.queue.options.httpTick` for Supabase Cron on Vercel Queues. Call the drain from `schedules` in `vercel.json`, not `crons`.
 - PostgREST has no multi-request transactions. Put multi-step writes in a database function (`db.$rpc()`) or use `postgres.transaction()` on the server.
-- `$rpc` types each `returns table` column and scalar result `| null`, because Postgres can't declare them not null. Don't cast them: add `@notNull(a, b)` to the function's comment (or `gen.functions.<name>.notNull` in the config), type the column with a `not null` domain, or return `setof` a table. `gen` prints a notice for each function still nullable. Arguments accept `null` too; that only widens the input.
+- `$rpc` types each `returns table` column and scalar result `| null`, because Postgres can't declare them not null. Don't cast them: add `@notNull(a, b)` to the function's comment (or `gen.functions.<name>.notNull` in the config), type the column with a `not null` domain, or return `setof` a table. `gen` prints a notice for each function still nullable. Arguments accept `null` too.
+- A result failing `$rpc`'s `returns` schema is a `validation` error with `source: "returns"`: a server fault (500).
 
 ## Time values
 

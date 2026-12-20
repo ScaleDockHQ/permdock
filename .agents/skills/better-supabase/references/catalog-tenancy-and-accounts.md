@@ -24,7 +24,7 @@ invite_member(tenant, email, role) returns a single-use token whose hash is stor
 - Docs: https://bettersupabase.com/docs/blocks/organizations
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `updated-at`
-- Works with: `organizations`, `profiles`, `teams`
+- Works with: `entitlements`, `organizations`, `profiles`, `teams`
 - Events: `invitation.accepted`, `invitation.created`, `invitation.declined`, `invitation.resent`, `invitation.revoked`, `invitation.updated`, `organization.member_added`
 
 ## reserved-slugs
@@ -128,8 +128,20 @@ Templates for invoices, credit notes, quotes, orders, dunning letters, delivery 
 
 ## seeds
 
-seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order. The organizations block calls it when an organization is created.
+seed_tenant_defaults(tenant, variants, locale) applies the defaults every installed block declares, in install order, then backfills the metrics for the organization when the metrics block is installed. The organizations block calls it when an organization is created.
 
 - Title: Seeds
 - Docs: https://bettersupabase.com/docs/blocks/sql
 - Modes: `managed`
+
+## partners
+
+Partner companies that manage tenants. A tenant's partner changes through assign_tenant_partner, partner_can checks a partner permission, and disabling a partner ends its support sessions.
+
+- Title: Partners
+- Docs: https://bettersupabase.com/docs/blocks/partners
+- Client: `partnersBlock` from `better-supabase/blocks/partners`
+- Modes: `managed`
+- Requires: `permissions`, `organizations`
+- Works with: `impersonation`, `audit`, `outbox`, `sessions`, `billing`
+- Events (`PartnersEvents`): `partner.assigned`, `partner.detached`, `partner.disabled`, `partner.member_added`, `partner.member_removed`, `partner.member_role_changed`, `partner.tenant_created`

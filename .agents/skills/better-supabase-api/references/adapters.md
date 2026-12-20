@@ -303,6 +303,9 @@ Deno.serve(bsb.fetch);
 ```
 
 Tools run as the calling user, so RLS applies to every tool call.
+`customers` gets `customers_list` and `customers_get` only: write tools need
+the table's `operations` or `tableOperations: "all"`. Every result is cut at
+`resultBudget` (32,768 bytes) and marked as untrusted data.
 `advertisedScopes` only advertises scopes; `requiredScopes` refuses delegated
 tokens that lack one, and `authorize` refuses a single call. The session comes
 from the `Authorization` header only, never from a cookie. A
@@ -336,10 +339,14 @@ const handler = createMcpHandler(() => {
     new McpServer({ name: "crm", version: "0.1.0" }),
     auth,
   );
-  server.registerTool("count_customers", {}, async ({ db }) => {
-    const count = await db.customers.count().orThrow();
-    return { content: [{ type: "text", text: String(count) }] };
-  });
+  server.registerTool(
+    "count_customers",
+    { permission: null },
+    async ({ db }) => {
+      const count = await db.customers.count().orThrow();
+      return { content: [{ type: "text", text: String(count) }] };
+    },
+  );
   return server;
 });
 

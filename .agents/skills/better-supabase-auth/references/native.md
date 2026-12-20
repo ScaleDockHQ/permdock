@@ -73,7 +73,7 @@ export async function afterSwitch(result: SwitchResult): Promise<void> {
 ```ts
 export const loader = bsb.loader(
   async (_ctx, params, request) => {
-    const boot = await bsb.bootstrap<Counts>(request, {
+    const boot = await bsb.currentUser<Counts>(request, {
       rpc: "islands",
       tenant: String(params.org),
     });

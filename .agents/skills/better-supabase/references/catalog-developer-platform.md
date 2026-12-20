@@ -61,7 +61,7 @@ Non-human tenant members backed by auth.users rows that can't sign in, with role
 - Client: `serviceAccountsBlock` from `better-supabase/blocks/service-accounts`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `audit`
+- Works with: `audit`, `organizations`
 - Events (`ServiceAccountsEvents`): `service_principal.created`, `service_principal.disabled`, `service_principal.role_changed`
 
 ## signing-keys
@@ -73,7 +73,7 @@ Ed25519 or ES256 signing keys per owner: the private JWK in Supabase Vault, one 
 - Client: `signingKeysBlock` from `better-supabase/blocks/signing-keys`
 - Modes: `managed`
 - Works with: `outbox`, `audit`
-- Events (`SigningKeysEvents`): `signing_key.created`, `signing_key.retired`
+- Events (`SigningKeysEvents`): `signing_key.created`, `signing_key.retired`, `signing_key.revoked`
 
 ## security-events
 

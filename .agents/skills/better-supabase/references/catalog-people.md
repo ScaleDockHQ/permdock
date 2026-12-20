@@ -13,11 +13,11 @@ Time entries with one running timer per member and no overlaps, on any record, b
 - Client: `timeEntriesBlock` from `better-supabase/blocks/time-entries`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `approvals`
-- Works with: `outbox`, `audit`, `employees`, `approvals`
+- Works with: `outbox`, `audit`, `employees`, `approvals`, `document-links`
 - Entities: `time_entry`, `timesheet`
 - Tables: `time_entries`, `timesheets`
 - Permission keys: `time_entries.read`, `time_entries.track`, `time_entries.approve`, `time_entries.manage`
-- Events (`TimeEntriesEvents`): `time_entry.archived`, `time_entry.purged`, `time_entry.recorded`, `time_entry.restored`, `time_entry.started`, `time_entry.updated`, `timesheet.approved`, `timesheet.reopened`, `timesheet.submitted`
+- Events (`TimeEntriesEvents`): `time_entry.archived`, `time_entry.purged`, `time_entry.recorded`, `time_entry.restored`, `time_entry.started`, `time_entry.updated`, `timesheet.approved`, `timesheet.reopened`, `timesheet.submitted`, `timesheet.withdrawn`
 
 ## hiring
 
@@ -28,11 +28,11 @@ Jobs and applications on a pipeline per job, candidates from config.recordTypes,
 - Client: `hiringBlock` from `better-supabase/blocks/hiring`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`, `pipelines`
-- Works with: `outbox`, `automations`, `employees`, `pipelines`
+- Works with: `outbox`, `automations`, `employees`, `sessions`, `state-machine`, `document-links`, `pipelines`
 - Entities: `job_opening`, `application`, `interview`
 - Tables: `job_openings`, `applications`, `interviews`
 - Permission keys: `hiring.read`, `hiring.write`, `hiring.manage`
-- Events (`HiringEvents`): `application.created`, `application.hired`, `application.rejected`, `application.retracted`, `interview.scheduled`, `job_opening.closed`, `job_opening.opened`, `scorecard.submitted`
+- Events (`HiringEvents`): `application.created`, `application.hired`, `application.rejected`, `application.retracted`, `application.status_changed`, `interview.scheduled`, `job_opening.closed`, `job_opening.opened`, `job_opening.status_changed`, `scorecard.submitted`
 
 ## employees
 
@@ -43,11 +43,11 @@ Employees with or without an account, a manager, team, job title, employment typ
 - Client: `employeesBlock` from `better-supabase/blocks/employees`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`
+- Works with: `document-links`, `outbox`, `relations`, `hiring`, `time-entries`, `approvals`, `teams`, `enrollments`, `shifts`, `state-machine`
 - Entities: `employee`
 - Tables: `employees`
 - Permission keys: `employees.read`, `employees.write`, `employees.read_sensitive`
-- Events (`EmployeesEvents`): `employee.created`, `employee.manager_changed`, `employee.offboarded`, `employee.purged`, `employee.updated`
+- Events (`EmployeesEvents`): `employee.created`, `employee.manager_changed`, `employee.offboarded`, `employee.purged`, `employee.status_changed`, `employee.updated`
 - Actions: `employees.from_application`
 
 ## leave
@@ -63,7 +63,7 @@ Leave types, requests that go through approvals, and a balance ledger per member
 - Entities: `leave_request`, `leave_type`
 - Tables: `leave_requests`, `leave_types`
 - Permission keys: `leave.request`, `leave.read`, `leave.approve`, `leave.manage`
-- Events (`LeaveEvents`): `leave_balance.adjusted`, `leave_request.approved`, `leave_request.cancelled`, `leave_request.requested`, `leave_request.split`, `leave_request.updated`, `leave_type.archived`, `leave_type.restored`
+- Events (`LeaveEvents`): `leave_balance.adjusted`, `leave_request.approved`, `leave_request.cancelled`, `leave_request.rejected`, `leave_request.requested`, `leave_request.split`, `leave_request.updated`, `leave_type.archived`, `leave_type.restored`
 
 ## enrollments
 
@@ -104,11 +104,11 @@ Shift templates that generate shifts on weekdays, shifts planned in draft and pu
 - Client: `shiftsBlock` from `better-supabase/blocks/shifts`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `teams`
-- Works with: `employees`, `leave`, `qualifications`, `time-entries`, `assets`, `approvals`, `notifications`, `outbox`, `audit`
+- Works with: `employees`, `leave`, `qualifications`, `time-entries`, `assets`, `approvals`, `notifications`, `outbox`, `audit`, `state-machine`
 - Entities: `shift`, `shift_template`, `shift_assignment`, `shift_swap`, `shift_availability`
 - Tables: `shifts`, `shift_templates`, `shift_assignments`, `shift_swaps`, `shift_availability`
 - Permission keys: `shifts.read`, `shifts.write`, `shifts.request`, `shifts.manage`
-- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift_assignment.created`, `shift_assignment.released`, `shift_swap.decided`, `shift_swap.requested`
+- Events (`ShiftsEvents`): `shift.cancelled`, `shift.created`, `shift.published`, `shift.status_changed`, `shift.updated`, `shift_assignment.created`, `shift_assignment.released`, `shift_assignment.status_changed`, `shift_swap.decided`, `shift_swap.requested`, `shift_swap.status_changed`, `shift_template.archived`, `shift_template.restored`
 
 ## observations
 
@@ -119,7 +119,7 @@ Typed measurements of a record against definitions with a UCUM unit, a code (LOI
 - Client: `observationsBlock` from `better-supabase/blocks/observations`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`, `subjects`
-- Works with: `forms`, `notifications`, `outbox`, `audit`
+- Works with: `forms`, `notifications`, `outbox`, `audit`, `housekeeping`, `data-lifecycle`
 - Entities: `observation`, `observation_definition`
 - Tables: `observations`, `observation_definitions`
 - Permission keys: `observations.read`, `observations.record`, `observations.manage`
@@ -138,7 +138,7 @@ A medication catalog per organization, orders for a record with a dose, route, s
 - Entities: `medication`, `medication_order`, `medication_administration`
 - Tables: `medications`, `medication_orders`, `medication_administrations`
 - Permission keys: `medications.read`, `medications.prescribe`, `medications.administer`, `medications.manage`
-- Events (`MedicationsEvents`): `medication_administration.missed`, `medication_administration.recorded`, `medication_order.created`, `medication_order.paused`, `medication_order.stopped`, `medication_order.updated`
+- Events (`MedicationsEvents`): `medication.archived`, `medication.restored`, `medication_administration.missed`, `medication_administration.recorded`, `medication_order.created`, `medication_order.paused`, `medication_order.stopped`, `medication_order.updated`
 
 ## care-plans
 
@@ -164,11 +164,11 @@ Payroll runs that collect the hours worked, the approved leave and optionally th
 - Client: `payrollExportBlock` from `better-supabase/blocks/payroll-export`
 - Modes: `managed`, `custom`
 - Requires: `memberships`, `permissions`
-- Works with: `time-entries`, `leave`, `shifts`, `employees`, `outbox`, `audit`
+- Works with: `time-entries`, `leave`, `shifts`, `time-rules`, `employees`, `outbox`, `audit`, `state-machine`
 - Entities: `payroll_run`, `payroll_line`
 - Tables: `payroll_runs`, `payroll_lines`
 - Permission keys: `payroll_export.read`, `payroll_export.export`
-- Events (`PayrollExportEvents`): `payroll_run.created`, `payroll_run.exported`
+- Events (`PayrollExportEvents`): `payroll_run.created`, `payroll_run.exported`, `payroll_run.status_changed`
 
 ## clinical-decision-support
 
@@ -199,3 +199,63 @@ Prescriptions over medication orders with the states draft, signed, sent, dispen
 - Tables: `prescriptions`
 - Permission keys: `e_prescribing.read`, `e_prescribing.write`, `e_prescribing.sign`, `e_prescribing.manage`
 - Events (`EPrescribingEvents`): `prescription.cancelled`, `prescription.created`, `prescription.delivery_failed`, `prescription.dispensed`, `prescription.sent`, `prescription.signed`
+
+## public-holidays
+
+Public holiday calendars per country and region, seeded from built-in days for 2026 to 2030 and edited by hand, with a lookup that attendance, sick leave and time rules use to tell a holiday from a working day.
+
+- Title: Public holidays
+- Docs: https://bettersupabase.com/docs/blocks/public-holidays
+- Client: `publicHolidaysBlock` from `better-supabase/blocks/public-holidays`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`
+- Entities: `holiday_calendar`
+- Tables: `holiday_calendars`
+- Permission keys: `public_holidays.read`, `public_holidays.manage`
+- Events (`PublicHolidaysEvents`): `holiday_calendar.created`, `holiday_calendar.seeded`
+
+## attendance
+
+Clock in and clock out records per person with breaks, one open record at a time, corrections with a reason, and daily hours per person that mark public holidays.
+
+- Title: Attendance
+- Docs: https://bettersupabase.com/docs/blocks/attendance
+- Client: `attendanceBlock` from `better-supabase/blocks/attendance`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `public-holidays`
+- Entities: `attendance_record`
+- Tables: `attendance_records`
+- Permission keys: `attendance.read`, `attendance.record`, `attendance.manage`
+- Events (`AttendanceEvents`): `attendance.corrected`, `attendance.ended`, `attendance.started`
+
+## sick-leave
+
+Sick leave cases per person with a partial-sickness share, an expected return, a history of changes and the working days a case covers net of public holidays. No diagnosis is stored.
+
+- Title: Sick leave
+- Docs: https://bettersupabase.com/docs/blocks/sick-leave
+- Client: `sickLeaveBlock` from `better-supabase/blocks/sick-leave`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`
+- Works with: `outbox`, `audit`, `public-holidays`
+- Entities: `sick_leave_case`
+- Tables: `sick_leave_cases`
+- Permission keys: `sick_leave.read`, `sick_leave.report`, `sick_leave.manage`
+- Events (`SickLeaveEvents`): `sick_leave.recovered`, `sick_leave.reported`, `sick_leave.updated`
+
+## time-rules
+
+Profiles of ordered rules that turn logged hours into hour types and wage components by weekday, time band, public holiday and weekly total, with a break rule, a dry run that shows which rule claimed each stretch and how it differs from the last run, reversal by run, and totals that feed payroll export.
+
+- Title: Time rules
+- Docs: https://bettersupabase.com/docs/blocks/time-rules
+- Client: `timeRulesBlock` from `better-supabase/blocks/time-rules`
+- Modes: `managed`, `custom`
+- Requires: `memberships`, `permissions`, `time-entries`
+- Works with: `outbox`, `audit`, `public-holidays`, `state-machine`
+- Entities: `time_rule_profile`, `time_rule_run`
+- Tables: `time_rule_profiles`, `time_rule_runs`
+- Permission keys: `time_rules.read`, `time_rules.manage`, `time_rules.run`
+- Events (`TimeRulesEvents`): `time_rule_profile.deleted`, `time_rule_profile.updated`, `time_rule_run.applied`, `time_rule_run.reversed`, `time_rule_run.status_changed`
