@@ -41,6 +41,39 @@ describe(policyModel, () => {
     expect(structuredClone(model)).toStrictEqual(model);
   });
 
+  it("keeps repeated conditions portable and closure keys specific to each grant", () => {
+    const tree = definePermissions({
+      doc: resource({ actions: ["read", "write"] }),
+    });
+    const where = { op: "eq", field: "status", value: "open" } as const;
+    const closure = (): boolean => false;
+    const repeated = definePolicy(tree, {
+      subject: () => null,
+      roles: [
+        role("author", [
+          allow(tree.doc.read, { where }),
+          allow(tree.doc.write, { where }),
+          allow(tree.doc.read, closure),
+          allow(tree.doc.write, closure),
+        ]),
+      ],
+    });
+    const built = policyModel(repeated);
+    const grants = built.roles[0]?.grants;
+    expect(grants).toMatchObject([
+      { permission: "doc.read", where: { portable: true, condition: where } },
+      { permission: "doc.write", where: { portable: true, condition: where } },
+      { where: { portable: false, key: "doc.read" } },
+      { where: { portable: false, key: "doc.write" } },
+    ]);
+    expect(grants?.[0]?.where).toBe(grants?.[1]?.where);
+    expect(Object.isFrozen(grants?.[0]?.where)).toBe(true);
+    expect(policyModel(repeated).roles[0]?.grants[0]?.where).not.toBe(
+      grants?.[0]?.where,
+    );
+    expect(structuredClone(built)).toStrictEqual(built);
+  });
+
   it("keeps the leaf and drops the closure", () => {
     expect(model.permissions).toStrictEqual([
       {

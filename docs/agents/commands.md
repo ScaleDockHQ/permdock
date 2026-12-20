@@ -58,10 +58,10 @@ all memberships share one owner. The fixed filter workload checks a different
 path and still kept 19,048 of 100,000 rows in order at all three tiers.
 
 For package size, run `pnpm --filter permdock build`, then
-`pnpm --dir packages/permdock pack --pack-destination /tmp/scale-fixed-pd`
+`pnpm --dir packages/permdock pack --pack-destination /tmp/scale-final-pd`
 and `pnpm --filter @permdock/bundle size`. With pnpm 12.30.1 the archive
-fell from 2,152,678 to 1,889,922 bytes. Omitting duplicate JavaScript
-documentation reduced the full CLI graph from 1,266,820 to 1,065,087 gzip
+fell from 2,152,678 to 1,890,724 bytes. Omitting duplicate JavaScript
+documentation reduced the full CLI graph from 1,266,820 to 1,066,652 gzip
 bytes. The tree-shaken core consumer grew from 66,059 to 66,206 gzip bytes.
 These are local comparisons, not new gate thresholds.
 
