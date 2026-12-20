@@ -176,6 +176,9 @@ export default defineConfig({
   // plugins. Without its own chunk it lands with `parse-sink-events`, and every
   // importer then also loads the sink and the JSON Schema checker.
   outputOptions: {
+    // The declarations carry the API docs. Keep legal notices and tree-shaking
+    // annotations in JavaScript without renaming functions or rewriting code.
+    comments: { jsdoc: false, legal: true, annotation: true },
     codeSplitting: {
       groups: [
         {

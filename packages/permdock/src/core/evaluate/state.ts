@@ -33,6 +33,11 @@ export type HeldRoles = {
   readonly matching: ReadonlySet<string>;
   /** Candidates for scopes rooted in the active tenant, in membership order. */
   readonly tenantCandidates: readonly Membership[] | undefined;
+  /**
+   * All owners in this selection, including memberships that can expire between
+   * calls.
+   */
+  readonly byOwner: ReadonlyMap<string, readonly Membership[]> | undefined;
   readonly denials: Denial[];
 };
 
@@ -44,6 +49,11 @@ export type HeldRoles = {
 export type HeldSlot = {
   readonly subject: Subject;
   roles: HeldRoles | undefined;
+  /** Only the last resource's candidates, never which ones were granted. */
+  siblings?: {
+    readonly resource: string;
+    readonly leaves: readonly Permission[];
+  };
   /**
    * Whether no membership is suspended down to a list of permissions, so the
    * subject stands for every permission as it is.

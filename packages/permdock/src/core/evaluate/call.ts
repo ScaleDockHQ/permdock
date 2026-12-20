@@ -7,6 +7,7 @@ import type { EvaluationCall, HeldRoles, Rows } from "./state.ts";
 import { isSupportMembership } from "../elevated.ts";
 import { emitSafe } from "../events.ts";
 import { resourceRoleCondition } from "../grantee-conditions.ts";
+import { idText } from "../ids.ts";
 import { resolveRelated } from "../relation-walk.ts";
 import { expandRoleNames } from "../role-loading.ts";
 import { isRowPair } from "../row-pair.ts";
@@ -89,6 +90,7 @@ export function heldRoles(
       global: known.global,
       matching: known.matching,
       tenantCandidates: known.tenantCandidates,
+      byOwner: known.byOwner,
       denials: known.denials.map((denial) => ({ ...denial })),
     };
   }
@@ -98,6 +100,10 @@ export function heldRoles(
   const tenant = subject.principal?.tenant;
   const tenantCandidates: Membership[] | undefined =
     tenant === undefined || memberships.length < 2 ? undefined : [];
+  const byOwner =
+    env.customGrants.length > 0 && memberships.length > 1
+      ? new Map<string, Membership[]>()
+      : undefined;
   for (const membership of memberships) {
     // Expiry contributes a denial even outside the selected tenant or team.
     // Its clock is the decision's, not the instance's.
@@ -111,11 +117,23 @@ export function heldRoles(
     if (!inWithin(membership, scopes, env.within)) {
       continue;
     }
+    const owner = customRoleOwnerOf(membership, scopes);
+    if (byOwner !== undefined) {
+      const key = idText(owner);
+      if (key !== undefined) {
+        const group = byOwner.get(key);
+        if (group === undefined) {
+          byOwner.set(key, [membership]);
+        } else {
+          group.push(membership);
+        }
+      }
+    }
     const expanded = expandRoleNames(
       membership.roles,
       declared,
       env.customRoles,
-      customRoleOwnerOf(membership, scopes),
+      owner,
       env.customLookup,
     );
     for (const name of expanded.roles) {
@@ -130,10 +148,11 @@ export function heldRoles(
       global,
       matching,
       tenantCandidates,
+      byOwner,
       denials: denials.map((denial) => ({ ...denial })),
     };
   }
-  return { global, matching, tenantCandidates, denials };
+  return { global, matching, tenantCandidates, byOwner, denials };
 }
 
 /** A support membership the policy says needs an actor, held without one. */
