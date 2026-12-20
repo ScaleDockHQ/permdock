@@ -74,6 +74,8 @@ const config: KnipConfig = {
         "tests/fixtures/rls-standard.ts",
         // The 0.26 codemod test reads this config by path.
         "tests/cli/codemod/fixtures/lienlink.permdock.config.ts",
+        // Run directly with Node for the owner lookup comparison.
+        "tests/bench/custom-role-owners.ts",
         // scripts/runtime-perf.ts runs it as a child process.
         "tests/bench/scale-runner.ts",
         // `vitest run --config tests/bench/surfaces.vitest.config.ts` runs the surfaces runner.
@@ -95,8 +97,9 @@ const config: KnipConfig = {
       entry: [
         "fixtures/**/*.ts",
         "src/support/openai-resume.ts",
-        // The scale baseline generates from this project in a temporary directory.
+        // The scale benchmarks generate from temporary copies of these projects.
         "bench/fixtures/scale/project/*.ts",
+        "bench/fixtures/scale/items/permdock.config.ts",
       ],
     },
     "tests/nest-11": {
