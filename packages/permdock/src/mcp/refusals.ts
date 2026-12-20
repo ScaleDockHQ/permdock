@@ -6,18 +6,21 @@ import type { BearerChallenge } from "../server/problem.ts";
 import type { Context } from "./mcp-auth.ts";
 import type { McpPermDockOptions } from "./types.ts";
 
-import { approverLeaves } from "../core/approvers.ts";
-import { compact, isRecord } from "../core/compact.ts";
-import { describe } from "../core/describe.ts";
-import { principalDisplay } from "../core/principal-display.ts";
-import { problemType, statusProblem } from "../core/problem-types.ts";
-import { resourceRef } from "../core/resource-ref.ts";
 import {
   approvalToolRefusal,
+  approverLeaves,
+  bearerChallenge,
+  compact,
   deniedToolRefusal,
+  describe,
+  isRecord,
+  principalDisplay,
+  problemType,
+  resourceRef,
+  statusProblem,
+  stepUpOf,
   toolErrorResult,
-} from "../core/tool-refusal.ts";
-import { bearerChallenge, stepUpOf } from "../server/problem.ts";
+} from "../agent/kit.ts";
 import { CLIENT_CAPABILITIES } from "./mcp-auth.ts";
 
 export type Refusal = {

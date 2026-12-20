@@ -1,5 +1,9 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 
+import {
+  SQL_HELPER_DEFS,
+  scopeHelperName,
+} from "../../supabase/sql-helpers.ts";
 import { scopeTypeOf } from "../sql/columns.ts";
 import { hasPermittedUsers, scopeTable } from "../sql/names.ts";
 import {
@@ -23,7 +27,7 @@ import {
  * contract.
  */
 export function permittedUsersHelper(scope: string): string {
-  return checkName(`permitted_${scope}_users`);
+  return checkName(scopeHelperName(SQL_HELPER_DEFS.permittedUsers, scope));
 }
 
 type Candidates = {

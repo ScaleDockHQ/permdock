@@ -2,6 +2,7 @@ import type { CompiledBranch, CompiledPolicy } from "../sql/compile.ts";
 import type { RlsSqlContext } from "../sql/context.ts";
 
 import { sole } from "../../core/compact.ts";
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { configError } from "../core/errors.ts";
 import { branchClauses, wrapSql } from "../sql/clauses.ts";
 import { qualified } from "../sql/quote.ts";
@@ -332,7 +333,7 @@ export function readOnlyActorKinds(
  * `permdock_actor_may_write()`, for hand-written write policies. Names are part
  * of the SQL contract.
  */
-export const ACTOR_MAY_WRITE = "permdock_actor_may_write";
+export const ACTOR_MAY_WRITE: string = SQL_HELPER_DEFS.actorMayWrite.name;
 
 /**
  * Whether the token may write by its `act` claim (`act`, as SQL `jsonb`), as

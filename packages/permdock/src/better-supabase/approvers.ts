@@ -6,6 +6,7 @@ import type { ApproverInput } from "../core/approvers.ts";
 import { asApprover } from "../core/approval-normalize.ts";
 import { approverLeaves } from "../core/approvers.ts";
 import { quoteSqlLiteral, sqlIdent } from "../core/sql.ts";
+import { SQL_HELPER_DEFS } from "../supabase/sql-helpers.ts";
 
 /**
  * Who may approve each better-supabase request kind: `'ai-tool'` (a tool call),
@@ -15,16 +16,17 @@ import { quoteSqlLiteral, sqlIdent } from "../core/sql.ts";
 export type ProviderApprovers = Readonly<Record<string, ApproverInput>>;
 
 /** `rls.approvals`' approver check, executable by `authenticated`. */
-export const IS_APPROVER = "permdock_is_approver";
+export const IS_APPROVER: string = SQL_HELPER_DEFS.isApprover.name;
 
 /**
  * `rls.approvals`' approver check as a set, for better-supabase's
  * `isApproverMany`.
  */
-export const APPROVER_REQUEST_IDS = "permdock_approver_request_ids";
+export const APPROVER_REQUEST_IDS: string =
+  SQL_HELPER_DEFS.approverRequestIds.name;
 
 /** The manager walk `rls.approvals.managers` writes. */
-export const MANAGES = "permdock_manages";
+export const MANAGES: string = SQL_HELPER_DEFS.manages.name;
 
 type IsApproverInput = {
   readonly approvers: ProviderApprovers;

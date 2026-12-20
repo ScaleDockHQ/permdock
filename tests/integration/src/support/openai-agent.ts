@@ -66,7 +66,7 @@ const scriptedModel = {
           ];
     return { usage: new Usage(), output, responseId: "r1" };
   },
-  // oxlint-disable-next-line require-yield
+  // oxlint-disable-next-line require-yield -- stub throws immediately because tests do not stream
   async *getStreamedResponse(): AsyncIterable<never> {
     throw new Error("not streamed");
   },

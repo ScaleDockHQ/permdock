@@ -6,6 +6,10 @@ import type { ShimGrants } from "./shims.ts";
 
 import { rootScope } from "../../core/scopes.ts";
 import { partitionsOf, scopeField } from "../../core/tenancy.ts";
+import {
+  SQL_HELPER_DEFS,
+  scopeHelperName,
+} from "../../supabase/sql-helpers.ts";
 import { configError } from "../core/errors.ts";
 import { byKey } from "../shared/compare.ts";
 import { scopeTypeOf } from "../sql/columns.ts";
@@ -21,12 +25,17 @@ import { activeTenantSql } from "./set-helpers.ts";
  * The helpers that take a permission key instead of a grant key. Names are part
  * of the SQL contract.
  */
-export const PERMISSION_HELPERS = {
+export const PERMISSION_HELPERS: {
+  readonly keys: "permission_keys";
+  readonly grantKeys: "grant_keys";
+  readonly has: string;
+  readonly hasFor: string;
+} = {
   keys: "permission_keys",
   grantKeys: "grant_keys",
-  has: "permdock_has_permission",
-  hasFor: "permdock_has_permission_for",
-} as const;
+  has: SQL_HELPER_DEFS.hasPermission.name,
+  hasFor: SQL_HELPER_DEFS.hasPermissionFor.name,
+};
 
 /**
  * `permitted_<scope>_permission_keys(p_id)`: every permission key the subject
@@ -34,7 +43,7 @@ export const PERMISSION_HELPERS = {
  */
 export function permissionKeysHelper(scope: string): string {
   permittedIdsHelper(scope);
-  return `permitted_${scope}_permission_keys`;
+  return scopeHelperName(SQL_HELPER_DEFS.permittedPermissionKeys, scope);
 }
 
 /**
@@ -42,12 +51,14 @@ export function permissionKeysHelper(scope: string): string {
  * mode.
  */
 export function permissionKeysForHelper(scope: string): string {
-  return `${permissionKeysHelper(scope)}_for`;
+  permittedIdsHelper(scope);
+  return scopeHelperName(SQL_HELPER_DEFS.permittedPermissionKeysFor, scope);
 }
 
 /** `permitted_<scope>_ids_by_permission(p_permission)`. */
 export function permittedByPermissionHelper(scope: string): string {
-  return `${permittedIdsHelper(scope)}_by_permission`;
+  permittedIdsHelper(scope);
+  return scopeHelperName(SQL_HELPER_DEFS.permittedIdsByPermission, scope);
 }
 
 /**

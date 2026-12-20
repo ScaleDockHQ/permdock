@@ -13,6 +13,7 @@ import type { AuthorizationProviderOptions } from "./provider.ts";
 
 import { holder } from "../core/approvers.ts";
 import { quoteSqlLiteral, sqlIdent } from "../core/sql.ts";
+import { SQL_HELPER_DEFS, scopeHelperName } from "../supabase/sql-helpers.ts";
 import {
   APPROVER_REQUEST_IDS,
   IS_APPROVER,
@@ -22,9 +23,9 @@ import {
 import { portalFunctionsOf } from "./provider-portal.ts";
 
 /** `subject_for` for the signed-in user, from the hook (`permdock generate`). */
-const OWN_SUBJECT = "permdock_subject";
+const OWN_SUBJECT = SQL_HELPER_DEFS.subject.name;
 /** better-supabase's `bootstrapPermissions`, from the RLS generator. */
-const BOOTSTRAP_PERMISSIONS = "permdock_bootstrap_permissions";
+const BOOTSTRAP_PERMISSIONS = SQL_HELPER_DEFS.bootstrapPermissions.name;
 
 /**
  * The templates that call one the RLS generator helper; the others are built
@@ -69,87 +70,72 @@ type TemplateEntry = {
   readonly sql: string;
 };
 
+const templateEntry = (
+  def: (typeof SQL_HELPER_DEFS)[keyof typeof SQL_HELPER_DEFS],
+  sql: string,
+): TemplateEntry => ({
+  helper: def.name,
+  ...(def.listedAs === undefined ? {} : { listedAs: def.listedAs }),
+  args: def.args,
+  role: def.role,
+  sql,
+});
+
 /**
  * The helper each template calls (with `{scope}` unfilled), its default
  * argument types and the role that calls it: `postgres` for the templates
  * better-supabase runs inside its own `security definer` functions.
  */
 const TEMPLATES: Readonly<Record<Template, TemplateEntry>> = {
-  idsWith: {
-    helper: "permitted_{scope}_ids_by_permission",
-    listedAs: "permitted_{scope}_ids",
-    args: "text",
-    role: "authenticated",
-    sql: "permitted_{scope}_ids_by_permission({permission})",
-  },
-  isPlatform: {
-    helper: "permdock_has_permission",
-    listedAs: "permdock_has",
-    args: "text",
-    role: "authenticated",
-    sql: "permdock_has_permission({permission})",
-  },
-  idsWithFor: {
-    helper: "permitted_{scope}_ids_by_permission_for",
-    listedAs: "permitted_{scope}_ids_for",
-    args: "uuid, text",
-    role: "postgres",
-    sql: "permitted_{scope}_ids_by_permission_for({user}, {permission})",
-  },
-  isPlatformFor: {
-    helper: "permdock_has_permission_for",
-    listedAs: "permdock_has_for",
-    args: "uuid, text",
-    role: "postgres",
-    sql: "permdock_has_permission_for({user}, {permission})",
-  },
-  memberIds: {
-    helper: "member_{scope}_ids",
-    args: "",
-    role: "authenticated",
-    sql: "member_{scope}_ids()",
-  },
-  memberIdsFor: {
-    helper: "member_{scope}_ids_for",
-    args: "uuid",
-    role: "supabase_auth_admin",
-    sql: "member_{scope}_ids_for({user})",
-  },
-  canAssign: {
-    helper: "permdock_can_assign",
-    args: "text, text",
-    role: "authenticated",
-    sql: "permdock_can_assign({role}, {tenant}::text)",
-  },
-  canAssignFor: {
-    helper: "permdock_can_assign_for",
-    args: "uuid, text, text",
-    role: "postgres",
-    sql: "permdock_can_assign_for({user}, {role}, {tenant}::text)",
-  },
-  permissionsFor: {
-    helper: "permitted_{scope}_permission_keys_for",
-    args: "uuid, uuid",
-    role: "postgres",
-    sql: "array(select {schema}.permitted_{scope}_permission_keys_for({user}, {tenant}))",
-  },
+  idsWith: templateEntry(
+    SQL_HELPER_DEFS.permittedIdsByPermission,
+    `${SQL_HELPER_DEFS.permittedIdsByPermission.name}({permission})`,
+  ),
+  isPlatform: templateEntry(
+    SQL_HELPER_DEFS.hasPermission,
+    `${SQL_HELPER_DEFS.hasPermission.name}({permission})`,
+  ),
+  idsWithFor: templateEntry(
+    SQL_HELPER_DEFS.permittedIdsByPermissionFor,
+    `${SQL_HELPER_DEFS.permittedIdsByPermissionFor.name}({user}, {permission})`,
+  ),
+  isPlatformFor: templateEntry(
+    SQL_HELPER_DEFS.hasPermissionFor,
+    `${SQL_HELPER_DEFS.hasPermissionFor.name}({user}, {permission})`,
+  ),
+  memberIds: templateEntry(
+    SQL_HELPER_DEFS.memberIds,
+    `${SQL_HELPER_DEFS.memberIds.name}()`,
+  ),
+  memberIdsFor: templateEntry(
+    SQL_HELPER_DEFS.memberIdsFor,
+    `${SQL_HELPER_DEFS.memberIdsFor.name}({user})`,
+  ),
+  canAssign: templateEntry(
+    SQL_HELPER_DEFS.canAssign,
+    `${SQL_HELPER_DEFS.canAssign.name}({role}, {tenant}::text)`,
+  ),
+  canAssignFor: templateEntry(
+    SQL_HELPER_DEFS.canAssignFor,
+    `${SQL_HELPER_DEFS.canAssignFor.name}({user}, {role}, {tenant}::text)`,
+  ),
+  permissionsFor: templateEntry(
+    SQL_HELPER_DEFS.permittedPermissionKeysFor,
+    `array(select {schema}.${SQL_HELPER_DEFS.permittedPermissionKeysFor.name}({user}, {tenant}))`,
+  ),
 };
 
 export const ASSIGN_ANY: Readonly<
   Record<"canAssign" | "canAssignFor", TemplateEntry>
 > = {
-  canAssign: {
-    helper: "permdock_can_assign_any",
-    args: "text, uuid, text, text",
-    role: "authenticated",
-    sql: "permdock_can_assign_any({role}, {tenant}, '{scope}', {tenant}::text)",
-  },
-  canAssignFor: {
-    helper: "permdock_can_assign_any_for",
-    args: "uuid, text, uuid, text, text",
-    role: "postgres",
-    sql: "permdock_can_assign_any_for({user}, {role}, {tenant}, '{scope}', {tenant}::text)",
-  },
+  canAssign: templateEntry(
+    SQL_HELPER_DEFS.canAssignAny,
+    `${SQL_HELPER_DEFS.canAssignAny.name}({role}, {tenant}, '{scope}', {tenant}::text)`,
+  ),
+  canAssignFor: templateEntry(
+    SQL_HELPER_DEFS.canAssignAnyFor,
+    `${SQL_HELPER_DEFS.canAssignAnyFor.name}({user}, {role}, {tenant}, '{scope}', {tenant}::text)`,
+  ),
 };
 
 const listedName = (entry: TemplateEntry): string =>
@@ -160,31 +146,31 @@ const listedName = (entry: TemplateEntry): string =>
  * required for `postgres`, inside better-supabase's `security definer`
  * functions; better-supabase fills it for the tenant scope only.
  */
-const HOLDERS_OF = "permitted_{scope}_users";
+const HOLDERS_OF = SQL_HELPER_DEFS.permittedUsers.name;
 /**
  * better-supabase calls `teamIdsOf` from RLS policies as `authenticated`, so it
  * fills from the caller-bound `member_<scope>_ids_of`, never from the `_for`
  * form only `supabase_auth_admin` may execute. Without a team scope, the hook
  * writes `member_team_ids_of` from `supabase.hook.teams`.
  */
-const TEAM_IDS_OF = "member_{scope}_ids_of";
+const TEAM_IDS_OF = SQL_HELPER_DEFS.memberIdsOf.name;
 /** The scope names better-supabase reads as its teams (doctor BS417). */
 const TEAM_SCOPE = /^teams?$/u;
-const ACTOR_MAY_WRITE = "permdock_actor_may_write";
+const ACTOR_MAY_WRITE = SQL_HELPER_DEFS.actorMayWrite.name;
 /** better-supabase writes it for every layout, true for any other token. */
 const SUPPORT_SESSION_LIVE = "better_supabase.support_session_live";
-const MANAGED_USERS = "permdock_managed_user_ids";
-const REQUEST_APPROVERS = "permdock_request_approver_ids";
+const MANAGED_USERS = SQL_HELPER_DEFS.managedUserIds.name;
+const REQUEST_APPROVERS = SQL_HELPER_DEFS.requestApproverIds.name;
 /**
  * Whether a role is the tenant's, for better-supabase's `membership_roles`
  * trigger.
  */
-const ROLE_IN = "permdock_role_in";
+const ROLE_IN = SQL_HELPER_DEFS.roleIn.name;
 /**
  * The root scope ids where the caller could hold a permission on some row,
  * which better-supabase's `can_reach` reads to mint API keys against.
  */
-const REACHABLE = "reachable_{scope}_ids_by_permission";
+const REACHABLE = SQL_HELPER_DEFS.reachableIdsByPermission.name;
 
 const OPTIONAL: readonly Template[] = [
   "idsWithFor",
@@ -229,7 +215,7 @@ function permittedTemplate(
   catalog: CatalogDocument | undefined,
 ): string {
   const idsOf = (scope: string): string =>
-    `select ids::text from ${schema}.${sqlIdent(`permitted_${scope}_ids_by_permission`)}({permission}) as ids`;
+    `select ids::text from ${schema}.${sqlIdent(scopeHelperName(SQL_HELPER_DEFS.permittedIdsByPermission, scope))}({permission}) as ids`;
   const branches = scopes.map(
     (scope) =>
       `when {resource} = ${quoteSqlLiteral(scope)} then {id} in (${idsOf(scope)})`,
@@ -462,7 +448,7 @@ export function providerFunctions(
       )
     : undefined;
   const canIn = listed("idsWith", tenantScope)
-    ? `{tenant} = any(array(select ${schema}.${sqlIdent(`permitted_${tenantScope}_ids_by_permission`)}({permission})))`
+    ? `{tenant} = any(array(select ${schema}.${sqlIdent(scopeHelperName(SQL_HELPER_DEFS.permittedIdsByPermission, tenantScope))}({permission})))`
     : undefined;
   // `tenants_with_plan(p_plan)` answers root-scope ids, the tenants plans are held in.
   const plans = rls.plans;

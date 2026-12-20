@@ -2,7 +2,7 @@ import type { PermDock } from "./permdock.ts";
 import type { PolicyVocabulary } from "./policy-types.ts";
 
 import { canAllWith, decideAllWith } from "./checks.ts";
-import { attachInternals, internalsOf } from "./internals.ts";
+import { forwardInternals } from "./internals.ts";
 
 /** A wrapper an adapter applies to each instance it builds, as `withOtel` does. */
 export type PermDockWrap = <V extends PolicyVocabulary>(
@@ -43,13 +43,9 @@ export function wrapPermDock<V extends PolicyVocabulary = PolicyVocabulary>(
       options: Parameters<PermDock<V>["derive"]>[0],
     ): Promise<PermDock<V>> => wrap(await permdock.derive(options)),
   };
-  // The spread skips the non-enumerable internals: carry them over so
-  // feature functions (whoCan, decideCredential) work on a wrapped instance.
-  const internals = internalsOf(permdock);
-  if (internals !== undefined) {
-    attachInternals(wrapped, internals);
-  }
-  return Object.freeze(wrapped);
+  // The spread skips the non-enumerable internals: carry them over through the
+  // single forwarding helper so feature functions work on any wrapped instance.
+  return Object.freeze(forwardInternals(permdock, wrapped));
 }
 
 /** `otel`, then `wrap`. */

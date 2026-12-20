@@ -1,0 +1,8 @@
+{
+  "srcLintDisables": 104,
+  "testLintDisables": 36,
+  "scriptLintDisables": 13,
+  "appLintDisables": 11,
+  "srcTsExpectErrors": 0,
+  "testTsExpectErrors": 111
+}

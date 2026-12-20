@@ -1,146 +1,63 @@
-# AGENTS.md — maintainer guide for PermDock
+# AGENTS.md: maintainer guide for PermDock
 
-For agents and humans changing this repository. Consumers get the `permdock` and `permdock-*` skills from the `permdock` package (`npx skills add ScaleDockHQ/PermDock`); consumer instructions never go here and maintainer instructions never go in those skills. `CLAUDE.md` is the one line `@AGENTS.md`; put nothing else there.
+Maintainer guide. Consumer skills live in `packages/permdock/skills/` (`npx skills add ScaleDockHQ/PermDock`); never mix consumer and maintainer text. `CLAUDE.md` is `@AGENTS.md` only.
 
-`PRODUCT.md` is the product brief. Design decisions and their rationale live in `apps/docs/content/docs/`, in the `Why` section of the page that owns it. Read `index.mdx`, `getting-started/naming.mdx` and `security/threat-model.mdx` there before touching code.
+Brief: `PRODUCT.md`. Rationale: `apps/docs/content/docs/` (`index.mdx`, `getting-started/naming.mdx`, `security/threat-model.mdx`). Node 26, pnpm 12.18.0 (`devEngines`), TS 7. Non-`v1` wire formats: `snapshot-v3.json`, `catalog-v2.json`, `cli-result-v2.json`, `cli-commands-v2.json`, `supabase-manifest-v2.json`.
 
-## Rules and conventions
+## Layout and guides
 
-Conventions are rules: code in `architecture.mdc`, names in `naming.mdc`, prose in `writing.mdc`. Topic rules live in `.agents/rules/*.mdc`. Cursor loads them through the `.cursor/rules` symlink and Claude Code through the `.claude/rules/<name>.md` symlinks. Always-on rules load in every session, the others for files matching their globs; if your tool loads neither, read the rule.
+- `packages/permdock/` (`src/`, `schemas/`, `skills/`); private `packages/{typescript-config,next-config,ui}`.
+- `apps/{marketing,docs}/`, `apps/examples/<name>/`, `tests/{types,integration,runtimes,bundle}`, `scripts/`, `docs/{agents,decisions}/`.
 
-| Rule                                   | Read it when                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------- |
-| `architecture.mdc`                     | Always on: layout, boundary tags, code rules                                |
-| `git-workflow.mdc`                     | Always on: bundle related work into few PRs, never merge unasked            |
-| `writing.mdc`                          | Always on: prose in docs, skills, changesets, comments, commits, PRs        |
-| `source-map.mdc`                       | Changing `packages/permdock`: folder map and a traced call                  |
-| `invariants.mdc`                       | Changing `packages/permdock/src`, `tests` or `apps/examples`                |
-| `naming.mdc`                           | Adding or renaming a public name, option, flag, denial reason or wire field |
-| `naming-supabase.mdc`                  | Naming in `supabase`, `better-supabase`, `cli/rls`, `cli/sql`               |
-| `naming-approvals.mdc`                 | Naming in approvals, `jwt`, `cloud`, `ssf`, `scim`, `server`, events        |
-| `naming-cli.mdc`                       | Naming in `cli`, `openapi`, generated output                                |
-| `naming-adapters.mdc`                  | Naming in UI and agent adapters                                             |
-| `cli.mdc`                              | Changing `packages/permdock/src/cli`: manifest, effects, envelope, agents   |
-| `change-checklist.mdc`                 | Before opening a PR: what else to update when you change X                  |
-| `docs.mdc`                             | Editing `apps/docs/content/docs`                                            |
-| `testing.mdc`                          | Writing tests, runners, fixtures or examples                                |
-| `deployment.mdc`                       | Touching app code, `packages/{ui,next-config}` or `vercel.json`             |
-| `local-dev-portless-agent-browser.mdc` | Running or checking the apps locally                                        |
-| `skills.mdc`                           | Touching shipped or vendored skills, `.claude-plugin`, `skills-lock.json`   |
-| `reui.mdc`                             | `apps/docs`, `apps/marketing`, `packages/ui`: ReUI design rules             |
+Rules (`.agents/rules/*.mdc`): always-on `git-workflow.mdc` and `writing.mdc`; scoped rules (including `architecture.mdc`) and change checklist in [`docs/agents/rules-index.md`](./docs/agents/rules-index.md). Also see [`docs/agents/README.md`](./docs/agents/README.md), [`docs/decisions/README.md`](./docs/decisions/README.md) and [`docs/agents/pnpm-catalog.md`](./docs/agents/pnpm-catalog.md).
 
-A new rule gets `description`, `globs` and `alwaysApply` (Cursor) frontmatter, plus `paths` (Claude Code) unless it is always on, a row here, and a `.claude/rules/<name>.md` symlink.
+## Commands
 
-## Status
-
-`permdock` is on npm; `packages/permdock/package.json` holds the version. Releases follow semver per `roadmap.mdx` Versioning: a breaking change to a name, default or wire format carries a changeset that says so; a breaking wire-format change bumps that format's major. Every wire format is `v1` except the snapshot, the catalog, the CLI result, the CLI command list and the Supabase manifest (`snapshot-v3.json`, `catalog-v2.json`, `cli-result-v2.json`, `cli-commands-v2.json`, `supabase-manifest-v2.json`). Node.js 26, pnpm 12.18.0 (`devEngines` downloads it), TypeScript 7.
-
-## Repo layout
-
-```
-packages/permdock/    npm `permdock`, the only published package
-  src/core, src/conditions, one folder per subpath adapter (react, next, hono, mcp, ai-sdk, drizzle, …)
-  src/testing         `permdock/testing`: policy matrix, conformance and scenario runners
-  src/cli             the `permdock` bin and `permdock/cli`; commands load on demand
-  schemas/ rulesets/ skills/   catalog and OpenAPI schemas, lint ruleset, consumer skills
-packages/{typescript-config,next-config,ui}   private presets, createNextConfig(), vendored UI
-apps/marketing/ apps/docs/   Next.js 16.5, Vercel Services at `/` and `/docs`
-apps/examples/<name>/        one app per adapter
-tests/{types,integration,runtimes,bundle}       TS 5.9/6/7, Postgres, Bun/Deno/workerd, size
-docs/agents/ docs/decisions/   corrections agents needed twice; exceptions to the repo standard
-```
-
-## Commands (keep these names)
+Full list: [`docs/agents/commands.md`](./docs/agents/commands.md).
 
 ```bash
-pnpm install
-pnpm build                 # turbo run build (tsdown)
-pnpm check                 # format:check, lint, typecheck: the fast gate
-pnpm check:affected        # the pre-push gate against origin/main, cached
-pnpm verify                # every CI gate: root steps, then cached turbo runs
-pnpm test                  # vitest unit + type tests; coverage only with COVERAGE=1
-pnpm test:changed          # the unit test files your diff reaches (pull request CI)
-pnpm test:changed:integration # the integration files your diff reaches
-pnpm --filter permdock exec vitest run <path>   # one file; add --reporter=dot
-pnpm test:integration      # Postgres: Docker or native 16 and 17
-pnpm test:runtimes         # Bun, Deno, workerd; CI requires all three
-pnpm lint && pnpm format   # oxlint, oxfmt; `pnpm fix` applies both
-pnpm knip                  # unused files, exports, dependencies
-pnpm size                  # per-entry gzip, failing 1% above the record
-pnpm typecheck:entries     # every entry's .d.ts with skipLibCheck: false (after pnpm build)
-pnpm generate:perf         # generator time and peak RSS against scripts/generate-perf.json
-pnpm runtime:perf && pnpm rls-bench   # runtime matrix, plan-shape gate
-pnpm gen:check && pnpm run doctor   # catalogs and SQL current; doctors
-pnpm docs:drift            # docs match doctor codes, entries, names
-pnpm dev:portless          # https://permdock.localhost, docs at /docs
-pnpm dev:docs              # apps/docs on :3001, no Portless
-pnpm dev:marketing         # apps/marketing on :3000, proxies /docs
-pnpm env:pull              # .env.local from Vercel development
-pnpm changeset             # every user-visible change
+pnpm agent:check --plan [paths...] # impact plan
+pnpm agent:check [paths...]        # fast local checks
+pnpm check && pnpm check:affected  # static gates (local / vs origin/main)
+pnpm test:changed                  # affected unit tests
+pnpm build && pnpm size && pnpm knip && pnpm docs:drift
+pnpm run doctor                    # PermDock doctors (keep `run`)
 ```
 
-## Local dev
-
-Run `pnpm exec portless list` and reuse a route. The Portless proxy is shared: never stop it, never run `portless clean` or `prune`, never kill a process you did not start. Check UI with `agent-browser`. [`docs/agents/`](./docs/agents/README.md) lists earlier fixes.
-
-## When you change X, also update Y
-
-| Change                         | Also update                                                                     |
-| ------------------------------ | ------------------------------------------------------------------------------- |
-| Env key                        | The app's `env.ts`, `.env.example`, the task `env` in `turbo.json`, Vercel      |
-| Route                          | The app's `sitemap.ts`, `deployment.mdc`, a `redirects()` entry for a moved URL |
-| UI primitive                   | `packages/ui` through the shadcn CLI; `DESIGN.md` for a new token or pattern    |
-| Dependency                     | Catalog pin and "Pre-release pins" (`docs/agents/pnpm-catalog.md`)              |
-| `typescript` bump              | `oxlint-tsgolint` in the same commit                                            |
-| Next.js bump                   | Run `next dev` per Next.js app; commit the refreshed `AGENTS.md` block          |
-| Package version                | `server.json`                                                                   |
-| File move                      | Knip entries, the `docs:drift` paths                                            |
-| Rename                         | The docs Naming page, the `docs:drift` check, the changeset's old-to-new table  |
-| Perf-sensitive change          | The bundle, type and CLI-startup baselines, before and after in the commit      |
-| User-visible change            | A changeset; the owning docs page                                               |
-| Exception to the repo standard | A record in `docs/decisions`, indexed in its README                             |
-| `permdock`, docs or examples   | The rows in `change-checklist.mdc`                                              |
+UI: `pnpm exec portless list`, reuse a route (never stop/prune Portless), check with `agent-browser` (`docs/agents/portless.md`, `docs/agents/agent-browser.md`).
 
 ## Hard rules
 
-- After editing a `supabase/config.jsonc`, run `supabase config validate`. Pass `--yes`, or `--remote` on a write, only with the user's approval.
-- Never discard uncommitted work you did not make.
-- Read the installed docs (`node_modules/next/dist/docs`, `turbo/docs`, the package README) before configuring them.
-- Never lower `minimumReleaseAge`. Pin versions from `pnpm view` at run time.
-- Secrets never go in git or `NEXT_PUBLIC_*`. Never set `AI_GATEWAY_API_KEY` or a provider key: the AI Gateway uses Vercel OIDC.
-- Fix the code, not the test.
+- Run `supabase config validate` after editing `supabase/config.jsonc`; use `--yes` or `--remote` writes only with approval.
+- Never discard others' uncommitted work. Fix the code, not the test.
+- Read installed docs (`node_modules/next/dist/docs`, `turbo/docs`) before configuring them.
+- Never lower `minimumReleaseAge`; exact pins from `pnpm view`.
+- Never commit secrets, expose in `NEXT_PUBLIC_*`, or set `AI_GATEWAY_API_KEY` / provider keys (Vercel OIDC).
+- Few normal PRs (no drafts), Conventional Commits, never merge unasked (`.agents/rules/git-workflow.mdc`). Public API changes need an RFC-lite issue; tests precede evaluation changes.
 
 ## Invariants
 
-A PR that breaks one is wrong, whatever else it does. Full text in `.agents/rules/invariants.mdc`.
+Full text: `.agents/rules/invariants.mdc`. Breaking one blocks merge.
 
-1. **Fail-closed.** Anything unknown, invalid or thrown denies; `can()` never throws; outcomes are only `granted`, `denied`, `approval-required`.
-2. **Deny overrides allow.**
-3. **No string keys in the public API.** Permissions are references; strings only as `.key` / `.scope` on the wire.
-4. **Permission leaves are plain frozen JSON** `{ key, resource, action, scope, meta }`.
-5. **Identity is by `key`**, never by object identity.
-6. **Portable-first.** A condition operator has an evaluator, a JSON form and ORM / RLS compilation, or `portable: false`.
-7. **Immutable, request-scoped instances.** No module-level mutable state, no `AsyncLocalStorage` in core.
-8. **No server imports in client entries**; `tests/bundle` asserts it.
-9. **Boundary validation** of HTTP bodies, tool args, client `refresh` and model output against the resource schema.
-10. **Prototype-safe, no eval.**
-11. **Never emit `service_role`**, never trust a model-supplied subject or actor; approval tokens are bound and approvers are distinct.
-12. **Runtime entries depend on `@standard-schema/spec` only**; CLI and test code never reach them. The CLI may take regular dependencies; `oxc-parser`, `pgsql-parser` and `libpg-query` are exact-pinned (decision 0077) and other heavy or rare ones are optional peers.
-13. **Authentication is upstream.** Core never verifies a token; no subject, membership or tenant from flags, bodies, model args or unsigned headers.
-14. **Naming convention** (`naming.mdc`) is public API.
-15. **The Cloud is optional** and never on the decision path; every hosted capability is an interface with an in-process default.
-
-## Agent workflow
-
-Bundle related work into few PRs to keep CI runs down (several open PRs are fine for independent work), small conventional commits, and merge only when asked and the required checks pass: `git-workflow.mdc`. Public API changes start as an RFC-lite issue and end on the owning page. Tests come before features for evaluation semantics (`testing.mdc`). Decide an open question; never carry it forward.
-
-## Deviations and pins
-
-One record per deviation from the repo standard: [`docs/decisions/README.md`](./docs/decisions/README.md). Pre-release pins and blocked majors: [`docs/agents/pnpm-catalog.md`](./docs/agents/pnpm-catalog.md).
+1. Fail-closed; `can()` never throws; outcomes: `granted`, `denied`, `approval-required`.
+2. Deny overrides allow.
+3. No string keys in public API (references only; `.key`/`.scope` on wire).
+4. Frozen JSON leaves `{ key, resource, action, scope, meta }`.
+5. Identity by `key`, not object identity.
+6. Portable-first conditions (evaluator, JSON, ORM/RLS) or `portable: false`.
+7. Immutable, request-scoped core; no mutable module state or `AsyncLocalStorage`.
+8. No server imports in client entries (`tests/bundle`).
+9. Boundary-validate HTTP bodies, tool args, client `refresh` and model output.
+10. Prototype-safe, no eval.
+11. Never emit `service_role` or trust model subject/actor; bound approval tokens, distinct approvers.
+12. Runtime deps: `@standard-schema/spec` only; CLI/test out of runtime (`oxc-parser`, `pgsql-parser`, `libpg-query` CLI-only, decision 0077).
+13. Upstream auth only; no token verification or untrusted identity reads in core.
+14. Public names follow `.agents/rules/naming.mdc`.
+15. Cloud is optional and off the decision path; in-process defaults everywhere.
 
 ## Turbo agent guidance
 
-`turbo` appends its agent-guidance block below this section when it detects an agent. Commit it as written and leave it last; keep everything above it within 12 KB. Set `"agentGuidance": false` in `turbo.json` only to opt out on purpose.
+Keep the `turbo` block below last and verbatim; authored text under 6 KiB (`pnpm docs:drift`).
 
 <!-- BEGIN:turborepo-agent-rules -->
 

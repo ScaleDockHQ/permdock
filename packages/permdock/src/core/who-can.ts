@@ -23,7 +23,7 @@ import { emptyListeners } from "./events.ts";
 import { freezeDeep } from "./freeze.ts";
 import { relationCondition } from "./grantee-conditions.ts";
 import { flattenGrantee } from "./grantee.ts";
-import { internalsOf } from "./internals.ts";
+import { listInternalsOf } from "./internals.ts";
 import { ownGet } from "./paths.ts";
 import { getResource } from "./permission-registry.ts";
 import { relationWalk } from "./relation-walk.ts";
@@ -498,7 +498,7 @@ export function whoCan(
   permission: Permission<string, unknown, "instance">,
   resource: unknown,
 ): Promise<WhoCan> {
-  const internals = internalsOf(permdock);
+  const internals = listInternalsOf(permdock);
   if (internals === undefined) {
     return Promise.resolve(
       freezeDeep({ permission: permission.key, holders: [], complete: false }),

@@ -1,6 +1,7 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 import type { RlsApprovalManagers } from "../types.ts";
 
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
 import { qualified } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
@@ -14,7 +15,7 @@ import {
 export const APPROVER_FOR_IDS = "permdock_approver_for_ids";
 
 /** Users the caller manages, walking down `rls.approvals.managers`. */
-export const MANAGED_USER_IDS = "permdock_managed_user_ids";
+export const MANAGED_USER_IDS: string = SQL_HELPER_DEFS.managedUserIds.name;
 
 /**
  * Sets a policy uses to decide an approval in SQL. `permdock_approver_for_ids`

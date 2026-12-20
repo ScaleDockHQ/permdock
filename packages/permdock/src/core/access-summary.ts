@@ -5,7 +5,7 @@ import type { Membership } from "./subject.ts";
 import type { Role } from "./vocabulary.ts";
 
 import { compact } from "./compact.ts";
-import { internalsOf } from "./internals.ts";
+import { listInternalsOf } from "./internals.ts";
 import { lastUsedAt } from "./last-used.ts";
 import { principalDisplay } from "./principal-display.ts";
 import { loadPrincipal } from "./principal-source.ts";
@@ -48,7 +48,7 @@ export async function accessSummary(
   permdock: InstanceHandle,
   principalId: string,
 ): Promise<AccessSummary | null> {
-  const internals = internalsOf(permdock);
+  const internals = listInternalsOf(permdock);
   const tenant = internals?.subject.principal?.tenant;
   if (internals === undefined || tenant === undefined) {
     return null;

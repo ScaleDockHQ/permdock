@@ -9,17 +9,17 @@ import type { Handler } from "./protect-server.ts";
 import type { Checked, Refusal } from "./refusals.ts";
 import type { McpAuthInfo, McpOnError, McpPermDockOptions } from "./types.ts";
 
-import { refusalText } from "../agent/denied-text.ts";
-import { compact } from "../core/compact.ts";
-import { authorizationDetailsOf } from "../core/delegation-input.ts";
-import { actorMayCallTool } from "../core/delegation.ts";
 import {
+  actorMayCallTool,
+  authorizationDetailsOf,
+  bearerChallenge,
   challengeScope,
+  compact,
+  decideAll,
   hasScope,
+  refusalText,
   scopesReaching,
-} from "../core/oauth-scopes.ts";
-import { decideAll } from "../server/decide-set.ts";
-import { bearerChallenge } from "../server/problem.ts";
+} from "../agent/kit.ts";
 import {
   configurationDenial,
   configurationRefuses,

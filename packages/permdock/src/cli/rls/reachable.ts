@@ -4,6 +4,10 @@ import type { RlsSqlContext } from "../sql/context.ts";
 import { listPermissions } from "../../core/permission-registry.ts";
 import { reachRequirements } from "../../core/reach.ts";
 import { rootScope } from "../../core/scopes.ts";
+import {
+  SQL_HELPER_DEFS,
+  scopeHelperName,
+} from "../../supabase/sql-helpers.ts";
 import { scopeTypeOf } from "../sql/columns.ts";
 import { memberIdsHelper } from "../sql/names.ts";
 import { qualified, quoteLiteral } from "../sql/quote.ts";
@@ -17,7 +21,7 @@ import {
 
 /** `reachable_<scope>_ids_by_permission(p_permission)`. */
 export function reachableByPermissionHelper(scope: string): string {
-  return `reachable_${scope}_ids_by_permission`;
+  return scopeHelperName(SQL_HELPER_DEFS.reachableIdsByPermission, scope);
 }
 
 /**

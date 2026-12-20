@@ -26,7 +26,7 @@ import {
   deniedMessage,
 } from "../core/errors.ts";
 import { freezeDeep } from "../core/freeze.ts";
-import { attachInternals, internalsOf } from "../core/internals.ts";
+import { forwardInternals } from "../core/internals.ts";
 import {
   getPermDock as getCore,
   getPermDockSync as getCoreSync,
@@ -461,11 +461,7 @@ function wrap<V extends PolicyVocabulary>(
     subject,
   };
   // Feature functions (`whoCan(permdock, …)`) read the local instance's internals.
-  const internals = internalsOf(permdock);
-  if (internals !== undefined) {
-    attachInternals(wrapped, internals);
-  }
-  return wrapped;
+  return forwardInternals(permdock, wrapped);
 }
 
 /**

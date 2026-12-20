@@ -1,14 +1,14 @@
 import type { JwtClaims, TokenVerifier } from "../core/interfaces.ts";
 import type { McpAuthInfo } from "./types.ts";
 
-import { compact } from "../core/compact.ts";
-import { statusProblem } from "../core/problem-types.ts";
 import {
   bearerChallenge,
+  compact,
   methodNotAllowed,
   problemResponse,
   protectedResourceMetadataUrl,
-} from "../server/problem.ts";
+  statusProblem,
+} from "../agent/kit.ts";
 
 /**
  * The `error_description` of every `invalid_token` challenge (RFC 6750 section
