@@ -1,4 +1,11 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+} from "node:fs";
 import { join, relative } from "node:path";
 
 const GENERATED_SQL_PREFIXES = [
@@ -7,6 +14,8 @@ const GENERATED_SQL_PREFIXES = [
   "-- permdock helpers (",
   "-- rls.readOnlyActors with --helpers-only:",
 ] as const;
+
+const HEADER_PROBE_BYTES = 256;
 
 export type ExternalSqlFile = { readonly path: string; readonly text: string };
 
@@ -17,6 +26,41 @@ export type ExternalSqlFile = { readonly path: string; readonly text: string };
 function isGeneratedPermDockSql(text: string): boolean {
   const trimmed = text.trimStart();
   return GENERATED_SQL_PREFIXES.some((prefix) => trimmed.startsWith(prefix));
+}
+
+function isGeneratedPermDockSqlFile(absPath: string): boolean {
+  const fd = openSync(absPath, "r");
+  try {
+    const buffer = Buffer.alloc(HEADER_PROBE_BYTES);
+    const bytesRead = readSync(fd, buffer, 0, HEADER_PROBE_BYTES, 0);
+    return isGeneratedPermDockSql(
+      buffer.subarray(0, bytesRead).toString("utf8"),
+    );
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/**
+ * Filters pre-listed schema paths to hand-written `.sql` files by inspecting
+ * only each file's leading header bytes.
+ */
+export function filterExternalSqlPaths(
+  cwd: string,
+  schemaFiles: readonly string[],
+): readonly string[] {
+  const found: string[] = [];
+  for (const rel of schemaFiles) {
+    if (!rel.endsWith(".sql")) {
+      continue;
+    }
+    const full = join(cwd, rel);
+    if (!existsSync(full) || isGeneratedPermDockSqlFile(full)) {
+      continue;
+    }
+    found.push(rel.replaceAll("\\", "/"));
+  }
+  return found.toSorted((left, right) => left.localeCompare(right));
 }
 
 /**
@@ -42,11 +86,13 @@ export function collectExternalSqlInDir(
       continue;
     }
     const full = join(entry.parentPath, entry.name);
-    const text = readFileSync(full, "utf8");
-    if (isGeneratedPermDockSql(text)) {
+    if (isGeneratedPermDockSqlFile(full)) {
       continue;
     }
-    found.push({ path: relative(cwd, full).replaceAll("\\", "/"), text });
+    found.push({
+      path: relative(cwd, full).replaceAll("\\", "/"),
+      text: readFileSync(full, "utf8"),
+    });
   }
   return found.toSorted((left, right) => left.path.localeCompare(right.path));
 }
