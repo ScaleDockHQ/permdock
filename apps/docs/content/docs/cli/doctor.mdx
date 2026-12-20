@@ -32,6 +32,8 @@ Without `--fix`, doctor only reads: it never writes the catalog or any other fil
 
 Every check reads SQL through one memo, so a schema or migration file is parsed once per run. Facts derived from a file, such as the tables it creates, and pg-topo's analysis for [PD125](#pd125-schema-directory-dependency-order) are kept in `node_modules/.cache/permdock`, or `PERMDOCK_CACHE_DIR`, named by the SHA-256 of the file's content and the reader's version. An unchanged file is not parsed on the next run, and an edited file is read again. `--cache-dir <dir>` moves the cache, and `--no-cache` reads every file again without it. A cache that cannot be written is ignored. `permdock generate` reads and writes the same facts.
 
+The policy count check keeps both exact names and prefixes from migration loops that rename policies. After upgrading, the first run rebuilds these facts automatically. You do not need to clear the cache.
+
 On a project with 537 tables, 53 MB of SQL and 9,000 source files, a run with the cache in place takes about half the CPU time of a cold run.
 
 ### Accept a finding

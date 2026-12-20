@@ -7,6 +7,7 @@ import {
   rlsReport,
   runRlsReport,
 } from "../../src/cli/rls/report.ts";
+import { withSqlMemo } from "../../src/cli/sql/memo.ts";
 import { fakeSql } from "../fakes/sql.ts";
 import { project, removeProjects } from "./doctor-kit.ts";
 
@@ -210,7 +211,7 @@ describe("rls report", () => {
       ).toStrictEqual([]);
     });
 
-    it("follows policies a do block renames, as better-supabase's 0.15 upgrade does", async () => {
+    it("follows exact and prefix policy renames before and after caching SQL facts", async () => {
       const policies = ["a", "b", "c", "d"].map(
         (name) =>
           `create policy ${name} on public.tasks for update to authenticated using (true);`,
@@ -244,7 +245,10 @@ $bsb_rename$;`,
           `create policy bsb_session_active on public.tasks as restrictive for all to authenticated using (true);`,
         ].join("\n"),
       });
-      const report = await rlsReport({ cwd, config: {} });
+      const scan = () =>
+        withSqlMemo({ cacheDir: cwd }, () => rlsReport({ cwd, config: {} }));
+      const report = await scan();
+      expect(await scan()).toStrictEqual(report);
       expect(
         report.tables[0]?.policies.map((policy) => policy.name).toSorted(),
       ).toStrictEqual([

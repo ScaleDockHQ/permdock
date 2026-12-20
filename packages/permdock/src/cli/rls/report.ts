@@ -442,6 +442,29 @@ type ReportFileFacts =
       readonly column: number;
     };
 
+function isPolicyRename(value: unknown): value is PolicyRename {
+  if (!isRecord(value)) {
+    return false;
+  }
+  if (value["kind"] === "one") {
+    return (
+      typeof value["schema"] === "string" &&
+      typeof value["table"] === "string" &&
+      typeof value["from"] === "string" &&
+      typeof value["to"] === "string"
+    );
+  }
+  return (
+    value["kind"] === "rule" &&
+    isRecord(value["names"]) &&
+    Object.values(value["names"]).every((item) => item === true) &&
+    Array.isArray(value["prefixes"]) &&
+    value["prefixes"].every((item) => typeof item === "string") &&
+    typeof value["prefix"] === "string" &&
+    Number.isInteger(value["from"])
+  );
+}
+
 function isReportEvent(value: unknown): value is ReportPolicyEvent {
   if (!isRecord(value) || typeof value["kind"] !== "string") {
     return false;
@@ -454,7 +477,9 @@ function isReportEvent(value: unknown): value is ReportPolicyEvent {
     );
   }
   if (value["kind"] === "rename") {
-    return Array.isArray(value["renames"]);
+    return (
+      Array.isArray(value["renames"]) && value["renames"].every(isPolicyRename)
+    );
   }
   if (value["kind"] === "create") {
     return (
@@ -496,7 +521,7 @@ function reviveReportFileFacts(value: unknown): ReportFileFacts | undefined {
 
 const REPORT_FILE_FACTS: SqlFactsReader<ReportFileFacts> = {
   name: "rls-report-events",
-  version: 1,
+  version: 2,
   read: async (source) => {
     let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
     try {
