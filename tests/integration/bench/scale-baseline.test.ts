@@ -2,6 +2,7 @@ import type { PoolClient } from "pg";
 
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -448,9 +449,11 @@ describe.runIf(enabled)(`scale baseline, ${tier} rows`, () => {
 
       const dir = mkdtempSync(join(tmpdir(), "permdock-scale-"));
       try {
+        const projectDir = join(dir, "project");
+        cpSync(SCALE_PROJECT, projectDir, { recursive: true });
         const out = join(dir, "rls.sql");
         const result = await rlsGenerate(["--target", "sql", "--out", out], {
-          cwd: SCALE_PROJECT,
+          cwd: projectDir,
         });
         if (result.code !== 0) {
           throw new Error(`rls generate: ${result.stdout}${result.stderr}`);

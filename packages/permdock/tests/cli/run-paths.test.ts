@@ -1,3 +1,5 @@
+import { cpSync, existsSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -22,12 +24,20 @@ function errorOf(stderr: string): unknown {
 
 describe("run plugins option", () => {
   it("uses the plugins passed to run instead of the config file", async () => {
-    const result = await run(["generate", "--no-cache"], {
-      cwd: FIXTURE,
-      plugins: [],
-    });
-    expect(result.code).toBe(0);
-    expect(result.stderr).toContain("Generated 0 files");
+    const dir = mkdtempSync(join(tmpdir(), "permdock-run-paths-"));
+    try {
+      const cwd = join(dir, "mini-app");
+      cpSync(FIXTURE, cwd, { recursive: true });
+      const result = await run(["generate", "--no-cache"], {
+        cwd,
+        plugins: [],
+      });
+      expect(result.code).toBe(0);
+      expect(result.stderr).toContain("Generated 0 files");
+      expect(existsSync(join(FIXTURE, ".permdock"))).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });
 

@@ -32,7 +32,7 @@
     "fix": "oxfmt . && pnpm run lint:root --fix && env -u TURBO_CACHE_DIR turbo run lint -- --fix",
     "format": "oxfmt .",
     "format:check": "oxfmt --check .",
-    "gen:check": "env -u TURBO_CACHE_DIR turbo run gen:check",
+    "gen:check": "node scripts/check-manifests.ts && env -u TURBO_CACHE_DIR turbo run gen:check",
     "generate:perf": "node scripts/generate-perf.ts",
     "knip": "knip --config knip.mts",
     "lint": "pnpm run lint:root && env -u TURBO_CACHE_DIR turbo run lint",
