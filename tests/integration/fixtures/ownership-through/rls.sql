@@ -290,11 +290,8 @@ revoke execute on function "permdock".permdock_trusted_role_permissions(text, te
 
 -- every grant key a permission key reaches per scope and effect; conditioned marks a grant with a row condition, assured one whose only condition is the caller's sign-in assurance (acr, amr, max_age)
 create or replace view "permdock".permission_keys with (security_invoker = true) as
-  select v.permission, v.scope, v.effect, v.grant_key, v.conditioned, false as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age
-  from (values
-    ('payment.approve', 'org', 'allow', 'payment.approve', false),
-    ('payment.read', 'org', 'allow', 'payment.read', false)
-  ) v(permission, scope, effect, grant_key, conditioned);
+  select u.permission, 'org'::text as scope, 'allow'::text as effect, u.permission as grant_key, false as conditioned, false as assured, null::text[] as acr, null::text[] as amr, null::integer as max_age
+  from pg_catalog.unnest(array['payment.approve', 'payment.read']::text[]) u(permission);
 revoke all on table "permdock".permission_keys from anon, authenticated, public;
 grant select on table "permdock".permission_keys to authenticated;
 
@@ -369,67 +366,6 @@ revoke execute on function "permdock".permitted_org_ids_by_permission(text) from
 grant execute on function "permdock".permitted_org_ids_by_permission(text) to authenticated;
 
 -- the permission keys the caller holds on one org: what permdock_has_permission or permitted_org_ids_by_permission answers for each key, in one call
-create or replace function "permdock".permitted_org_permission_keys(p_id text)
-returns setof text
-language plpgsql
-stable
-security definer
-cost 1000
-parallel safe
-set search_path = ''
-set jit = off
-as $$
-#variable_conflict use_column
-begin
-  return query
-  with pdk_m(key, scope, effect, grant_key) as (
-    select k.permission, k.scope, k.effect, k.grant_key
-    from "permdock".permission_keys k
-    where not k.conditioned and k.scope in ('global', 'org')
-  ),
-  pdk_w as (
-    select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
-    from pdk_m
-  ),
-  pdk_g as (
-  select g.grant_key
-  from (
-  select rp.grant_key
-  from "permdock".user_roles ur
-  cross join lateral "permdock".permdock_role_grant_keys('global', ur.role::text) rp(grant_key)
-  where ur.user_id = (select current_setting('app.user_id', true))
-    and not (ur.role::text = any(array['reviewer']::text[]))
-  ) g(grant_key)
-  where ((nullif((select current_setting('app.api_key', true)), '')::jsonb is null or nullif((select current_setting('app.api_key', true)), '')::jsonb = 'null'::jsonb) and coalesce((select current_setting('app.client_id', true)), '') = '' and (nullif((select current_setting('app.act', true)), '')::jsonb is null or nullif((select current_setting('app.act', true)), '')::jsonb = 'null'::jsonb))
-  ),
-  pdk_s as (
-    select pdk_i.grant_key
-    from (
-  select m."org_id"::text, rp.grant_key
-  from "public"."org_members" m
-  join "public"."org_roles" mk on mk."id" = m."role_id"
-  cross join lateral "permdock".permdock_role_grant_keys('org', mk."key"::text) rp(grant_key)
-  where m."user_id" = (select current_setting('app.user_id', true))
-    and not (mk."key"::text = any(array['reviewer']::text[]))
-    and (nullif((select current_setting('app.tenant_id', true)), '') is null or m."org_id"::text = nullif((select current_setting('app.tenant_id', true)), ''))
-    ) pdk_i(id, grant_key)
-    where pdk_i.id = p_id
-  ),
-  pdk_h as (
-    select pdk_w.key, pdk_w.scope, pdk_w.effect
-    from pdk_w
-    where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
-      or (pdk_w.scope = 'org' and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
-  )
-  select distinct pdk_h.key
-  from pdk_h
-  group by pdk_h.key, pdk_h.scope
-  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
-  order by 1;
-end;
-$$;
-revoke execute on function "permdock".permitted_org_permission_keys(text) from public, anon;
-grant execute on function "permdock".permitted_org_permission_keys(text) to authenticated;
 create or replace function "permdock".permitted_org_permission_keys(p_id text, p_keys text[])
 returns setof text
 language plpgsql
@@ -451,7 +387,7 @@ begin
   pdk_w as (
     select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
     from pdk_m
-    where pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
+    where p_keys is null or pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
   ),
   pdk_g as (
   select g.grant_key
@@ -492,6 +428,19 @@ end;
 $$;
 revoke execute on function "permdock".permitted_org_permission_keys(text, text[]) from public, anon;
 grant execute on function "permdock".permitted_org_permission_keys(text, text[]) to authenticated;
+create or replace function "permdock".permitted_org_permission_keys(p_id text)
+returns setof text
+language sql
+stable
+security invoker
+cost 1000
+parallel safe
+set search_path = ''
+as $$
+  select "permdock".permitted_org_permission_keys(p_id, null::text[])
+$$;
+revoke execute on function "permdock".permitted_org_permission_keys(text) from public, anon;
+grant execute on function "permdock".permitted_org_permission_keys(text) to authenticated;
 
 -- which of p_keys the caller holds on the tenant the token names
 create or replace function "permdock".permitted_org_permission_keys_active(p_keys text[])
@@ -634,61 +583,6 @@ end;
 $$;
 revoke execute on function "permdock".permitted_org_ids_by_permission_for(text, text, boolean) from public, anon, authenticated;
 
-create or replace function "permdock".permitted_org_permission_keys_for(p_user text, p_id text)
-returns setof text
-language plpgsql
-stable
-security definer
-cost 1000
-parallel safe
-set search_path = ''
-set jit = off
-as $$
-#variable_conflict use_column
-begin
-  return query
-  with pdk_m(key, scope, effect, grant_key) as (
-    select k.permission, k.scope, k.effect, k.grant_key
-    from "permdock".permission_keys k
-    where not k.conditioned and k.scope in ('global', 'org')
-  ),
-  pdk_w as (
-    select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
-    from pdk_m
-  ),
-  pdk_g as (
-  select rp.grant_key
-  from "permdock".user_roles ur
-  cross join lateral "permdock".permdock_role_grant_keys('global', ur.role::text) rp(grant_key)
-  where ur.user_id = p_user
-    and not (ur.role::text = any(array['reviewer']::text[]))
-  ),
-  pdk_s as (
-    select pdk_i.grant_key
-    from (
-  select m."org_id"::text, rp.grant_key
-  from "public"."org_members" m
-  join "public"."org_roles" mk on mk."id" = m."role_id"
-  cross join lateral "permdock".permdock_role_grant_keys('org', mk."key"::text) rp(grant_key)
-  where m."user_id" = p_user
-    and not (mk."key"::text = any(array['reviewer']::text[]))
-    ) pdk_i(id, grant_key)
-    where pdk_i.id = p_id
-  ),
-  pdk_h as (
-    select pdk_w.key, pdk_w.scope, pdk_w.effect
-    from pdk_w
-    where (pdk_w.scope = 'global' and pdk_w.grant_key in (select pdk_g.grant_key from pdk_g))
-      or (pdk_w.scope = 'org' and pdk_w.grant_key in (select pdk_s.grant_key from pdk_s))
-  )
-  select distinct pdk_h.key
-  from pdk_h
-  group by pdk_h.key, pdk_h.scope
-  having bool_or(pdk_h.effect = 'allow') and not bool_or(pdk_h.effect = 'deny')
-  order by 1;
-end;
-$$;
-revoke execute on function "permdock".permitted_org_permission_keys_for(text, text) from public, anon, authenticated;
 create or replace function "permdock".permitted_org_permission_keys_for(p_user text, p_id text, p_keys text[])
 returns setof text
 language plpgsql
@@ -710,7 +604,7 @@ begin
   pdk_w as (
     select pdk_m.key, pdk_m.scope, pdk_m.effect, pdk_m.grant_key
     from pdk_m
-    where pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
+    where p_keys is null or pdk_m.key in (select k.key from pg_catalog.unnest(p_keys) k(key))
   ),
   pdk_g as (
   select rp.grant_key
@@ -745,6 +639,18 @@ begin
 end;
 $$;
 revoke execute on function "permdock".permitted_org_permission_keys_for(text, text, text[]) from public, anon, authenticated;
+create or replace function "permdock".permitted_org_permission_keys_for(p_user text, p_id text)
+returns setof text
+language sql
+stable
+security definer
+cost 1000
+parallel safe
+set search_path = ''
+as $$
+  select "permdock".permitted_org_permission_keys_for(p_user, p_id, null::text[])
+$$;
+revoke execute on function "permdock".permitted_org_permission_keys_for(text, text) from public, anon, authenticated;
 
 -- the users who hold a permission on one org: its members and the global-role holders for whom the _for helpers answer; no client role may execute it
 create or replace function "permdock".permitted_org_users(p_permission text, p_id text)

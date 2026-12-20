@@ -431,7 +431,7 @@ create table if not exists ${table} (
   depth integer not null check (depth >= 0),
   primary key (resource, descendant, ancestor)
 );
-create index if not exists ${quoteIdent(`${CLOSURE.table}_ancestor`)} on ${table} (resource, ancestor);
+create index if not exists ${quoteIdent(`${CLOSURE.table}_ancestor`)} on ${table} (resource, ancestor, depth) include (descendant);
 alter table ${table} enable row level security;
 revoke all on table ${table} from anon, authenticated, public;
 grant select on table ${table} to authenticated;`;
@@ -467,7 +467,11 @@ function closureObjectsSql(
   const changed = qualified(ctx, `${CLOSURE.table}_${sqlName}_changed`);
   const literal = quoteLiteral(name);
   const idType = idTypeOf(ctx, name);
-  const ancestor = idType === "text" ? "ancestor" : `ancestor::${idType}`;
+  const graphCall = `${qualified(ctx, graphHelper(name))}(null)`;
+  const ancestorMatch =
+    idType === "text"
+      ? `ancestor in (select ${graphCall})`
+      : `ancestor in (select (g.id)::text from ${graphCall} g(id))`;
   // The array is cast, not the column, so the primary key and the parent index apply.
   const typed = (array: string): string =>
     idType === "text" ? array : `${array}::${idType}[]`;
@@ -485,7 +489,7 @@ function closureObjectsSql(
 drop policy if exists ${quoteIdent(`${CLOSURE.table}_${sqlName}`)} on ${closure};
 create policy ${quoteIdent(`${CLOSURE.table}_${sqlName}`)} on ${closure}
   for select to authenticated
-  using (resource = ${literal} and ${ancestor} in (select ${qualified(ctx, graphHelper(name))}(null)));
+  using (resource = ${literal} and ${ancestorMatch});
 create or replace function ${refresh}(p_ids text[])
 returns void
 language plpgsql

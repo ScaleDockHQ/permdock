@@ -38,15 +38,14 @@ type Operand<V> = unknown extends V
   ? unknown
   : NonNullable<V> extends string | Date
     ? unknown
-    :
-        | string
-        | number
-        | boolean
-        | bigint
-        | Date
-        | null
-        | readonly unknown[]
-        | { readonly ref: string };
+    : | string
+      | number
+      | boolean
+      | bigint
+      | Date
+      | null
+      | readonly unknown[]
+      | { readonly ref: string };
 
 export type FieldOperator<V = unknown> = {
   readonly eq?: Operand<V>;

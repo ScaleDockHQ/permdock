@@ -792,7 +792,6 @@ function compileRelatedSql(
       call: graphCall,
     });
   }
-  const ancestor = rowsType === "text" ? "ancestor" : `ancestor::${rowsType}`;
   const descendant =
     rowsType === "text" ? "descendant" : `descendant::${rowsType}`;
   const cap = ctx.graph?.closures[condition.resource];
@@ -803,10 +802,17 @@ function compileRelatedSql(
     const narrowed = candidateIds(
       ctx,
       condition.field,
-      (ids) => ` and ${descendant} = any (${ids})`,
+      (ids) =>
+        rowsType === "text"
+          ? ` and descendant = any (${ids})`
+          : ` and descendant = any ((${ids})::text[])`,
       rowsType,
     );
-    inner = `select ${descendant} from ${qualified(ctx, CLOSURE.table)} where resource = ${quoteLiteral(condition.resource)}${depth}${narrowed} and ${ancestor} = any (array(select ${helper}))`;
+    const roots =
+      rowsType === "text"
+        ? `array(select ${helper})`
+        : `array(select (pdk_g.id)::text from ${helper} pdk_g(id))`;
+    inner = `select ${descendant} from ${qualified(ctx, CLOSURE.table)} where resource = ${quoteLiteral(condition.resource)}${depth}${narrowed} and ancestor = any (${roots})`;
   } else {
     inner = held ?? `select ${helper}`;
   }

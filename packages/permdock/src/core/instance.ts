@@ -48,6 +48,7 @@ import { emitSafe, emptyListeners, finish } from "./events.ts";
 import { withExpandedView } from "./expanded-view.ts";
 import { fieldClassesOf, revealingLeaves } from "./field-classes.ts";
 import { pickVisible } from "./fields.ts";
+import { filterScopeKeyReader } from "./filter-fast.ts";
 import { freezeDeep } from "./freeze.ts";
 import { permissionListing, permissionSetsOf } from "./granted-permissions.ts";
 import { heldRoleNames, roleLeaf } from "./held-roles.ts";
@@ -500,19 +501,55 @@ export function buildInstance(
         call: "filter",
         trusted,
       };
+      const keyReader =
+        rows.length > 1
+          ? filterScopeKeyReader(
+              policy,
+              permission,
+              customGrants,
+              decideOptions,
+              logged,
+              trusted,
+              subject.delegation !== undefined,
+              quiet.approvalPolicies !== undefined,
+            )
+          : undefined;
+      const cache =
+        keyReader === undefined
+          ? undefined
+          : new Map<string, Decision["outcome"]>();
       for (const row of rows) {
-        const decision = evaluate(
-          policy,
-          subject,
-          permission,
-          row,
-          decideOptions,
-          quiet,
-        );
-        if (decision.outcome === "granted") {
+        let outcome: Decision["outcome"];
+        const cacheKey = keyReader?.keyOf(row);
+        if (cache === undefined || cacheKey === undefined) {
+          outcome = evaluate(
+            policy,
+            subject,
+            permission,
+            row,
+            decideOptions,
+            quiet,
+          ).outcome;
+        } else {
+          const hit = cache.get(cacheKey);
+          if (hit === undefined) {
+            outcome = evaluate(
+              policy,
+              subject,
+              permission,
+              row,
+              decideOptions,
+              quiet,
+            ).outcome;
+            cache.set(cacheKey, outcome);
+          } else {
+            outcome = hit;
+          }
+        }
+        if (outcome === "granted") {
           allowed.push(row);
           granted += 1;
-        } else if (decision.outcome === "approval-required") {
+        } else if (outcome === "approval-required") {
           approvalRequired += 1;
         } else {
           denied += 1;

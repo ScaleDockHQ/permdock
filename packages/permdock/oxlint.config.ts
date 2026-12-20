@@ -54,7 +54,7 @@ export default defineConfig({
       },
     },
     {
-      files: ["src/{ai-sdk,claude-agent,openai,eve}/**/*.{ts,tsx}"],
+      files: ["src/{ai-sdk,claude-agent,openai,eve,mcp,a2a}/**/*.{ts,tsx}"],
       rules: {
         "eslint/no-restricted-imports": kitBoundary("Agent", [
           "../agent/kit.ts",

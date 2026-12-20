@@ -6,7 +6,12 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { SqlFactsReader } from "../../src/cli/sql/memo.ts";
 
 import { parseSqlFile } from "../../src/cli/sql/ast.ts";
-import { cachedFacts, sqlFacts, withSqlMemo } from "../../src/cli/sql/memo.ts";
+import {
+  cachedFacts,
+  sqlFacts,
+  sqlFileFacts,
+  withSqlMemo,
+} from "../../src/cli/sql/memo.ts";
 import { statementRanges } from "../../src/cli/sql/statements.ts";
 
 const dirs: string[] = [];
@@ -155,6 +160,44 @@ describe("the SQL memo", () => {
       expect(await value("b", 1)).toBe("b@1");
       expect(await value("a", 2)).toBe("a@2");
       expect(await value("a", 1)).toBe("a@1");
+    });
+
+    it("packs entries for a kind into one manifest.json file", async () => {
+      const cacheDir = tempDir();
+      const reader = kindsReader();
+      await withSqlMemo({ cacheDir }, async () => {
+        await sqlFacts(reader, "create table a (id int);");
+        await sqlFacts(reader, "create table b (id int);");
+        await sqlFacts(reader, "create table c (id int);");
+      });
+      const [version] = readdirSync(join(cacheDir, "sql-facts"));
+      const dir = join(cacheDir, "sql-facts", version ?? "", "test-kinds-1");
+      expect(readdirSync(dir)).toStrictEqual(["manifest.json"]);
+    });
+
+    it("skips reading a disk file when its stat stamp matches the manifest", async () => {
+      const cacheDir = tempDir();
+      const file = join(tempDir(), "schema.sql");
+      writeFileSync(file, "create table a (id int);");
+      const reader = kindsReader();
+      expect(
+        await withSqlMemo({ cacheDir }, () => sqlFileFacts(reader, file)),
+      ).toStrictEqual(["CreateStmt"]);
+      expect(reader.reads()).toBe(1);
+
+      expect(
+        await withSqlMemo({ cacheDir }, () => sqlFileFacts(reader, file)),
+      ).toStrictEqual(["CreateStmt"]);
+      expect(reader.reads()).toBe(1);
+
+      writeFileSync(
+        file,
+        "create table a (id int);\ncreate policy p on a using (true);",
+      );
+      expect(
+        await withSqlMemo({ cacheDir }, () => sqlFileFacts(reader, file)),
+      ).toStrictEqual(["CreateStmt", "CreatePolicyStmt"]);
+      expect(reader.reads()).toBe(2);
     });
   });
 });

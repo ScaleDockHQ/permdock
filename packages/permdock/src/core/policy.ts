@@ -116,6 +116,7 @@ export function indexPolicy(
     resolve: buildResolveIndex(roles, listed, vocabulary),
     bundle: new WeakMap(),
     customRecords: new WeakMap(),
+    mcpScopes: new WeakMap(),
   });
 }
 

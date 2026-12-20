@@ -1,9 +1,11 @@
 import { join } from "node:path";
 
 import type { DoctorFiles, DoctorFinding } from "../shared/doctor-types.ts";
-import type { SqlPolicy } from "../sql/ast.ts";
+import type { PolicyCommand } from "../sql/ast.ts";
+import type { SqlFactsReader } from "../sql/memo.ts";
 import type { PermDockConfig } from "../types.ts";
 
+import { isRecord } from "../../core/compact.ts";
 import { PERMDOCK_SCHEMA } from "../../supabase/sources.ts";
 import { outFiles } from "../core/output-files.ts";
 import { rel, sqlFiles } from "../files.ts";
@@ -16,12 +18,14 @@ import { MIGRATION_DIRS } from "../shared/constants.ts";
 import { nodeFiles } from "../shared/doctor-files.ts";
 import {
   SqlSyntaxError,
+  isPolicyCommand,
   parseSqlFile,
   readPolicy,
   sqlCalls,
 } from "../sql/ast.ts";
 import { taggedPolicyId, taggedPolicyIds } from "../sql/bsb-access.ts";
 import { tableKey } from "../sql/deciding-columns.ts";
+import { memoDerived, sqlFileFacts } from "../sql/memo.ts";
 import { group, sqlStatements } from "../sql/statements.ts";
 import { supautilsRejections } from "../sql/supautils.ts";
 import { supabaseConfig, supabaseConfigName } from "../supabase-config.ts";
@@ -61,24 +65,121 @@ export function migrationStatements(
   cwd: string,
   config: PermDockConfig,
 ): readonly SqlStatement[] {
-  return sqlFiles(cwd, config.doctor?.migrations ?? MIGRATION_DIRS).flatMap(
-    (file) =>
+  const dirs = config.doctor?.migrations ?? MIGRATION_DIRS;
+  const key = `${cwd}\u0000${dirs.join("\u0000")}`;
+  const compute = (): readonly SqlStatement[] =>
+    sqlFiles(cwd, dirs).flatMap((file) =>
       sqlStatements(files.read(file)).map((statement) =>
         Object.assign({ file: rel(cwd, file) }, statement),
       ),
+    );
+  return files.disk === true
+    ? memoDerived("migration-statements", key, compute)
+    : compute();
+}
+
+/** Compact `create policy` facts extracted once per SQL file and cached on disk. */
+type PolicyFact = {
+  readonly name: string;
+  readonly schema: string;
+  readonly table: string;
+  readonly command: PolicyCommand;
+  readonly hasCheck: boolean;
+  readonly bareAuthCalls: readonly string[];
+  readonly guarded: boolean;
+  readonly line: number;
+};
+
+/** A `create policy` fact tagged with its relative file path. */
+type FilePolicy = PolicyFact & { readonly file: string };
+
+const CREATE_POLICY_HINT = /\bcreate\s+policy\b/iu;
+const INLINED_ACTOR_GUARD = /'act'[\s\S]*'read_only'/iu;
+
+function isStringArray(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) && value.every((item) => typeof item === "string")
   );
 }
 
-/** A `create policy` statement of a SQL file, with its file and line. */
-type FilePolicy = SqlPolicy & {
-  readonly file: string;
-  readonly line: number;
-  readonly text: string;
+function isPolicyFact(value: unknown): value is PolicyFact {
+  return (
+    isRecord(value) &&
+    typeof value["name"] === "string" &&
+    typeof value["schema"] === "string" &&
+    typeof value["table"] === "string" &&
+    isPolicyCommand(value["command"]) &&
+    typeof value["hasCheck"] === "boolean" &&
+    isStringArray(value["bareAuthCalls"]) &&
+    typeof value["guarded"] === "boolean" &&
+    typeof value["line"] === "number"
+  );
+}
+
+async function readFilePolicyFacts(
+  text: string,
+): Promise<readonly PolicyFact[]> {
+  if (!CREATE_POLICY_HINT.test(text)) {
+    return [];
+  }
+  let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
+  try {
+    nodes = await parseSqlFile(text);
+  } catch (error) {
+    if (error instanceof SqlSyntaxError) {
+      return [];
+    }
+    throw error;
+  }
+  const out: PolicyFact[] = [];
+  for (const node of nodes) {
+    const policy = readPolicy(node);
+    if (policy === undefined) {
+      continue;
+    }
+    const calls = [...sqlCalls(policy.using), ...sqlCalls(policy.check)];
+    const bareAuthCalls = [
+      ...new Set(
+        calls
+          .filter(
+            ({ name, inSubquery }) =>
+              !inSubquery &&
+              name.length === 2 &&
+              name[0] === "auth" &&
+              (name[1] === "uid" || name[1] === "jwt"),
+          )
+          .map(({ name }) => `auth.${String(name[1])}()`),
+      ),
+    ];
+    const isGuarded =
+      calls.some(({ name }) => name.at(-1) === "permdock_actor_may_write") ||
+      INLINED_ACTOR_GUARD.test(node.text.replaceAll('"', ""));
+    out.push({
+      name: policy.name,
+      schema: policy.schema,
+      table: policy.table,
+      command: policy.command,
+      hasCheck: policy.check !== undefined,
+      bareAuthCalls,
+      guarded: isGuarded,
+      line: node.line,
+    });
+  }
+  return out;
+}
+
+const FILE_POLICIES_FACTS: SqlFactsReader<readonly PolicyFact[]> = {
+  name: "doctor-file-policies",
+  version: 1,
+  read: readFilePolicyFacts,
+  revive: (value) =>
+    Array.isArray(value) && value.every(isPolicyFact) ? value : undefined,
 };
 
 /**
- * The `create policy` statements of `paths`, read through the SQL layer. A file
- * libpg_query rejects adds none; PD045 and the schema readers report it.
+ * The `create policy` statements of `paths`, read through the SQL facts cache.
+ * A file libpg_query rejects adds none; PD045 and the schema readers report
+ * it.
  */
 async function filePolicies(
   files: DoctorFiles,
@@ -86,26 +187,17 @@ async function filePolicies(
   paths: readonly string[],
 ): Promise<readonly FilePolicy[]> {
   const out: FilePolicy[] = [];
+  const useCache = files.disk === true;
   for (const file of paths) {
-    let nodes: Awaited<ReturnType<typeof parseSqlFile>>;
-    try {
-      nodes = await parseSqlFile(files.read(file));
-    } catch (error) {
-      if (error instanceof SqlSyntaxError) {
-        continue;
-      }
-      throw error;
+    const facts = useCache
+      ? await sqlFileFacts(FILE_POLICIES_FACTS, file)
+      : await readFilePolicyFacts(files.read(file));
+    if (facts.length === 0) {
+      continue;
     }
-    for (const node of nodes) {
-      const policy = readPolicy(node);
-      if (policy !== undefined) {
-        out.push({
-          ...policy,
-          file: rel(cwd, file),
-          line: node.line,
-          text: node.text,
-        });
-      }
+    const relative = rel(cwd, file);
+    for (const fact of facts) {
+      out.push({ ...fact, file: relative });
     }
   }
   return out;
@@ -123,7 +215,7 @@ function migrationPolicies(
   );
 }
 
-function policyTable(policy: SqlPolicy): string {
+function policyTable(policy: Pick<PolicyFact, "schema" | "table">): string {
   return `${policy.schema}.${policy.table}`.toLowerCase();
 }
 
@@ -446,27 +538,14 @@ export async function pd051(
     return [];
   }
   return (await migrationPolicies(files, cwd, config)).flatMap((policy) => {
-    const calls = [
-      ...new Set(
-        [...sqlCalls(policy.using), ...sqlCalls(policy.check)]
-          .filter(
-            ({ name, inSubquery }) =>
-              !inSubquery &&
-              name.length === 2 &&
-              name[0] === "auth" &&
-              (name[1] === "uid" || name[1] === "jwt"),
-          )
-          .map(({ name }) => `auth.${String(name[1])}()`),
-      ),
-    ];
-    const [first] = calls;
+    const [first] = policy.bareAuthCalls;
     return first === undefined
       ? []
       : [
           {
             code: "PD051",
             severity: "warning" as const,
-            message: `${policy.file}:${String(policy.line)} policy ${policy.name} on ${policyTable(policy)} calls ${calls.join(" and ")} once per row`,
+            message: `${policy.file}:${String(policy.line)} policy ${policy.name} on ${policyTable(policy)} calls ${policy.bareAuthCalls.join(" and ")} once per row`,
             fix: `wrap each call as (select ${first}) so Postgres evaluates it once per statement (Supabase advisor auth_rls_initplan)`,
           },
         ];
@@ -486,9 +565,7 @@ export async function pd052(
     return [];
   }
   return (await migrationPolicies(files, cwd, config))
-    .filter(
-      (policy) => policy.command === "update" && policy.check === undefined,
-    )
+    .filter((policy) => policy.command === "update" && !policy.hasCheck)
     .map((policy) => ({
       code: "PD052",
       severity: "warning" as const,
@@ -958,19 +1035,13 @@ export function pd089(
  * The expression the RLS generator inlined into the policies of 0.24 and
  * earlier.
  */
-const INLINED_ACTOR_GUARD = /'act'[\s\S]*'read_only'/iu;
-
 function guarded(policy: FilePolicy): boolean {
-  return (
-    [...sqlCalls(policy.using), ...sqlCalls(policy.check)].some(
-      ({ name }) => name.at(-1) === "permdock_actor_may_write",
-    ) || INLINED_ACTOR_GUARD.test(policy.text.replaceAll('"', ""))
-  );
+  return policy.guarded;
 }
 
 const WRITE_COMMANDS = ["insert", "update", "delete"] as const;
 
-function writeCommands(policy: SqlPolicy): readonly string[] {
+function writeCommands(policy: Pick<PolicyFact, "command">): readonly string[] {
   return policy.command === "all" ? WRITE_COMMANDS : [policy.command];
 }
 

@@ -9,13 +9,13 @@ import {
   DESCRIBE_OPERATION,
   describeOperation,
   describeOperationInput,
+  isRecord,
   parseOperationInput,
   SEARCH_OPERATIONS,
   searchOperations,
   searchOperationsInput,
   unknownOperation,
-} from "../agent/operation-tools.ts";
-import { isRecord } from "../core/compact.ts";
+} from "../agent/kit.ts";
 import { guard, single, visible } from "./call-check.ts";
 import { contextOf } from "./mcp-auth.ts";
 import { toolRefusal } from "./refusals.ts";

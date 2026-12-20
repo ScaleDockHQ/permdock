@@ -1,6 +1,6 @@
 import type { Arbitrary } from "fast-check";
 
-import { asyncProperty, constantFrom, oneof, record, string } from "fast-check";
+import { constantFrom, oneof, property, record, string } from "fast-check";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ApprovalStore } from "../../src/approvals/types.ts";
@@ -36,7 +36,7 @@ import {
   policySpecArbitrary,
   rowsArbitrary,
 } from "../support/arbitraries.ts";
-import { assertAsyncProperty } from "../support/property.ts";
+import { assertProperty } from "../support/property.ts";
 
 /**
  * Invariant 15 as a search: a sink, an approval store or a snapshot source that
@@ -144,8 +144,8 @@ describe("invariant 15: the cloud is never on the decision path, as a property",
   });
 
   it("decides the same with a faulty sink as with none", async () => {
-    await assertAsyncProperty(
-      asyncProperty(
+    await assertProperty(
+      property(
         caseArbitrary,
         faultArbitrary,
         async ({ spec, roles, rows, action }, fault) => {
@@ -167,8 +167,8 @@ describe("invariant 15: the cloud is never on the decision path, as a property",
   });
 
   it("resumes the same with a faulty approval store as with an empty memory store", async () => {
-    await assertAsyncProperty(
-      asyncProperty(
+    await assertProperty(
+      property(
         caseArbitrary,
         faultArbitrary,
         oneof(constantFrom("none", "own"), string({ maxLength: 40 })),
@@ -225,8 +225,8 @@ describe("invariant 15: the cloud is never on the decision path, as a property",
   });
 
   it("keeps the current snapshot when the source is faulty", async () => {
-    await assertAsyncProperty(
-      asyncProperty(
+    await assertProperty(
+      property(
         caseArbitrary,
         faultArbitrary,
         async ({ spec, roles, rows, action }, fault) => {

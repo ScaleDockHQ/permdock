@@ -16,8 +16,12 @@ import { configError } from "../core/errors.ts";
 import { idTypeOf, scopeTypeOf } from "../sql/columns.ts";
 import { tableFor } from "../sql/compile.ts";
 import { graphSqlName } from "../sql/names.ts";
-import { qualified, quoteLiteral, quoteQualified } from "../sql/quote.ts";
-import { memoizes } from "./helper-bodies.ts";
+import {
+  qualified,
+  quoteIdent,
+  quoteLiteral,
+  quoteQualified,
+} from "../sql/quote.ts";
 import { accessSql } from "./helpers.ts";
 import { permittedByPermissionHelper } from "./permission-keys.ts";
 import { hasSupportSessions } from "./support-tenant.ts";
@@ -272,9 +276,8 @@ function folderSql(folder: number): string {
 
 /**
  * Only an exact match with the compiler's plain scope predicate can run outside
- * the row helper. Its support, tenant authentication and memo guards live
- * outside the branches. Keep the composite cast: the table owns the column
- * type.
+ * the row helper. Its support and tenant authentication guards live outside the
+ * branches.
  */
 function storageReadAccess(
   ctx: RlsSqlContext,
@@ -288,29 +291,31 @@ function storageReadAccess(
     scope === "global" ||
     facts.rowConditions.has(key) ||
     hasSupportSessions(ctx) ||
-    ctx.tenantAuthentication !== undefined ||
-    memoizes(ctx)
+    ctx.tenantAuthentication !== undefined
   ) {
     return undefined;
   }
   const matches = facts.branches.filter(
     (branch) => branch.permissionKey === key,
   );
-  const [branch] = matches;
+  const expected = accessSql(ctx, scope, key, field);
   if (
-    matches.length !== 1 ||
-    branch?.command !== "select" ||
-    branch.resource !== resourceOf(key) ||
-    branch.effect !== "allow" ||
-    branch.coverage === true ||
-    !branch.roles.includes("authenticated") ||
-    branch.using !== undefined ||
-    branch.grantKey !== key ||
-    branch.access !== accessSql(ctx, scope, key, field)
+    matches.length === 0 ||
+    !matches.every(
+      (branch) =>
+        branch.command === "select" &&
+        branch.resource === resourceOf(key) &&
+        branch.effect === "allow" &&
+        branch.coverage !== true &&
+        branch.roles.includes("authenticated") &&
+        branch.using === undefined &&
+        branch.grantKey === key &&
+        branch.access === expected,
+    )
   ) {
     return undefined;
   }
-  return branch.access;
+  return expected;
 }
 
 function storagePolicies(
@@ -337,11 +342,10 @@ function storagePolicies(
       const node = policy?.resources.get(resource);
       const idName = node?.id ?? "id";
       const pairs = [`${quoteLiteral(idName)}, ${path}::${idType}`];
+      const scopeType = scopeTypeOf(ctx, bucket.scope);
       const scopeField = memberField(policy, resource, bucket.scope);
       if (scopeField !== undefined && scopeField !== idName) {
-        pairs.push(
-          `${quoteLiteral(scopeField)}, ${path}::${scopeTypeOf(ctx, bucket.scope)}`,
-        );
+        pairs.push(`${quoteLiteral(scopeField)}, ${path}::${scopeType}`);
       }
       const table = quoteQualified(tableFor(resource, ctx.graph?.tables));
       const row = `json_populate_record(null::${table}, json_build_object(${pairs.join(", ")}))`;
@@ -349,10 +353,15 @@ function storagePolicies(
         command === "select" && scopeField !== undefined
           ? storageReadAccess(ctx, facts, key, bucket.scope, scopeField)
           : undefined;
-      const check =
-        access === undefined
-          ? `${qualified(ctx, `can_${sql}`)}(${row}, ${quoteLiteral(key)}::text)`
+      let check: string;
+      if (access !== undefined && scopeField !== undefined) {
+        const prefix = `${quoteIdent(scopeField)} `;
+        check = access.startsWith(prefix)
+          ? `${path}::${scopeType} ${access.slice(prefix.length)}`
           : `(${row}).${access}`;
+      } else {
+        check = `${qualified(ctx, `can_${sql}`)}(${row}, ${quoteLiteral(key)}::text)`;
+      }
       return `bucket_id = ${quoteLiteral(id)}
     and ${check}`;
     };

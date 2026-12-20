@@ -10,7 +10,19 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join, resolve } from "node:path";
+
+/**
+ * Authored byte ceiling for root `AGENTS.md`, excluding the Turbo managed
+ * block.
+ */
+export const AGENT_MD_BUDGET_BYTES = 6144;
+
+/**
+ * Total byte ceiling for always-loaded agent guidance (authored `AGENTS.md`,
+ * always-on rules, and any vendored skill `AGENTS.md` files).
+ */
+export const ALWAYS_LOADED_GUIDANCE_BUDGET_BYTES = 10_240;
 
 /** The files agents read to learn the commands and paths of the repository. */
 const AGENT_DOCS = [
@@ -18,27 +30,38 @@ const AGENT_DOCS = [
   "README.md",
   "CONTRIBUTING.md",
   ".agents/rules/*.mdc",
-  "docs/agents/*.md",
+  "docs/agents/**/*.md",
   "apps/docs/content/docs/**/*.mdx",
 ] as const;
 
-/** Files whose backticked paths are checked: the guides an agent follows. */
+/** Files whose backticked paths, markdown links and scripts are checked. */
 const PATH_DOCS = [
   "AGENTS.md",
   ".agents/rules/*.mdc",
-  "docs/agents/*.md",
+  "docs/agents/**/*.md",
 ] as const;
 
 /** The marker a probe script prints, so a run that reaches the script shows it. */
 const MARKER = "permdock-script-reached";
 
-/** The turbo block that Turborepo writes at the end of a guide and re-adds. */
-const MANAGED = "# This is NOT the Turborepo you know";
+/** The start marker Turborepo writes around its managed guidance block. */
+const MANAGED_BEGIN = "<!-- BEGIN:turborepo-agent-rules -->";
+
+/** Fallback heading marker when a test fixture omits the HTML comment wrapper. */
+const MANAGED_HEADING = "# This is NOT the Turborepo you know";
+
+function authoredText(text: string): string {
+  const commentIndex = text.indexOf(MANAGED_BEGIN);
+  if (commentIndex !== -1) {
+    return text.slice(0, commentIndex);
+  }
+  const headingIndex = text.indexOf(MANAGED_HEADING);
+  return headingIndex === -1 ? text : text.slice(0, headingIndex);
+}
 
 function lines(path: string, root: string): readonly string[] {
   const text = readFileSync(join(root, path), "utf8");
-  const managed = text.indexOf(MANAGED);
-  return (managed === -1 ? text : text.slice(0, managed)).split("\n");
+  return authoredText(text).split("\n");
 }
 
 function expand(patterns: readonly string[], root: string): readonly string[] {
@@ -48,6 +71,14 @@ function expand(patterns: readonly string[], root: string): readonly string[] {
     )
     .filter((file) => existsSync(join(root, file)))
     .toSorted();
+}
+
+function rootScriptNames(root: string): ReadonlySet<string> {
+  // SAFETY: the root package.json is the repository's own manifest
+  const { scripts = {} } = JSON.parse(
+    readFileSync(join(root, "package.json"), "utf8"),
+  ) as { readonly scripts?: Readonly<Record<string, string>> };
+  return new Set(Object.keys(scripts));
 }
 
 /** The name and aliases on one line of the `Commands:` list of `pnpm help`. */
@@ -104,12 +135,9 @@ export function shadowedScripts(
   root: string,
   help = execFileSync("pnpm", ["--help"], { encoding: "utf8" }),
 ): readonly string[] {
-  // SAFETY: the root package.json is the repository's own manifest
-  const { scripts = {} } = JSON.parse(
-    readFileSync(join(root, "package.json"), "utf8"),
-  ) as { readonly scripts?: Readonly<Record<string, string>> };
+  const scripts = rootScriptNames(root);
   const builtins = pnpmBuiltins(help);
-  return Object.keys(scripts).filter(
+  return [...scripts].filter(
     (name) => builtins.has(name) && !reachesScript(name),
   );
 }
@@ -209,6 +237,181 @@ export function missingPathDrift(
     }
   }
   return missing;
+}
+
+/**
+ * Relative markdown links in `AGENTS.md`, `.agents/rules` and `docs/agents`
+ * whose target does not exist on disk.
+ */
+export function brokenLinkDrift(root: string): readonly string[] {
+  const broken: string[] = [];
+  for (const file of expand(PATH_DOCS, root)) {
+    let inFence = false;
+    for (const [index, line] of lines(file, root).entries()) {
+      if (line.trimStart().startsWith("```")) {
+        inFence = !inFence;
+        continue;
+      }
+      if (inFence) {
+        continue;
+      }
+      for (const [, raw = ""] of line.matchAll(/\[[^\]]+\]\(([^)\s]+)\)/gu)) {
+        if (
+          raw.startsWith("http://") ||
+          raw.startsWith("https://") ||
+          raw.startsWith("mailto:") ||
+          raw.startsWith("#") ||
+          raw.startsWith("/")
+        ) {
+          continue;
+        }
+        const target = raw.split(/[?#]/u)[0] ?? "";
+        if (target === "") {
+          continue;
+        }
+        const resolved = resolve(dirname(join(root, file)), target);
+        if (!existsSync(resolved)) {
+          broken.push(
+            `${file}:${index + 1} links to ${raw}, which does not exist`,
+          );
+        }
+      }
+    }
+  }
+  return broken;
+}
+
+/**
+ * `pnpm run <script>` invocations in `AGENTS.md`, `.agents/rules` and
+ * `docs/agents` that name a script absent from root `package.json`.
+ */
+export function unknownScriptDrift(root: string): readonly string[] {
+  const scripts = rootScriptNames(root);
+  const unknown: string[] = [];
+  for (const file of expand(PATH_DOCS, root)) {
+    for (const [index, line] of lines(file, root).entries()) {
+      for (const [, name = ""] of line.matchAll(
+        /\bpnpm\s+run\s+([a-z][\w:-]*)(?![\w:-])/gu,
+      )) {
+        if (!scripts.has(name)) {
+          unknown.push(
+            `${file}:${index + 1} documents pnpm run ${name}, which is not in root package.json scripts`,
+          );
+        }
+      }
+    }
+  }
+  return unknown;
+}
+
+/** Authored bytes of root `AGENTS.md`, excluding the Turbo managed block. */
+export function agentsMdAuthoredBytes(root: string): number {
+  const text = readFileSync(join(root, "AGENTS.md"), "utf8");
+  return Buffer.byteLength(authoredText(text), "utf8");
+}
+
+/**
+ * Fails when authored `AGENTS.md` text exceeds the 6 KiB default-context
+ * budget.
+ */
+export function agentsBudgetDrift(
+  root: string,
+  budgetBytes = AGENT_MD_BUDGET_BYTES,
+): readonly string[] {
+  const bytes = agentsMdAuthoredBytes(root);
+  return bytes <= budgetBytes
+    ? []
+    : [
+        `AGENTS.md authored text is ${String(bytes)} bytes, over the ${String(budgetBytes)}-byte budget (excluding the Turbo managed block)`,
+      ];
+}
+
+export interface GuidanceEntry {
+  readonly file: string;
+  readonly bytes: number;
+}
+
+export interface AlwaysLoadedGuidanceReport {
+  readonly agentsMdAuthoredBytes: number;
+  readonly alwaysApplyRules: readonly GuidanceEntry[];
+  readonly alwaysApplyRuleBytes: number;
+  readonly vendoredSkillAgentsFiles: readonly GuidanceEntry[];
+  readonly vendoredSkillAgentsBytes: number;
+  readonly totalBytes: number;
+}
+
+function isAlwaysApplyRule(text: string): boolean {
+  const match = /^---\r?\n([\s\S]*?)\r?\n---/u.exec(text);
+  if (match?.[1] === undefined) {
+    return false;
+  }
+  return /^alwaysApply:\s*true\s*$/mu.test(match[1]);
+}
+
+/**
+ * Measures every default-loaded guidance file: authored `AGENTS.md`, always-on
+ * rule files under `.agents/rules`, and any vendored skill `AGENTS.md` files
+ * under `.agents/skills`.
+ */
+export function alwaysLoadedGuidanceReport(
+  root: string,
+): AlwaysLoadedGuidanceReport {
+  const agentsBytes = agentsMdAuthoredBytes(root);
+  const alwaysApplyRules: GuidanceEntry[] = [];
+  for (const file of expand([".agents/rules/*.mdc"], root)) {
+    const text = readFileSync(join(root, file), "utf8");
+    if (isAlwaysApplyRule(text)) {
+      alwaysApplyRules.push({ file, bytes: Buffer.byteLength(text, "utf8") });
+    }
+  }
+  const alwaysApplyRuleBytes = alwaysApplyRules.reduce(
+    (sum, item) => sum + item.bytes,
+    0,
+  );
+  const vendoredSkillAgentsFiles: GuidanceEntry[] = [];
+  for (const file of expand([".agents/skills/**/AGENTS.md"], root)) {
+    const text = readFileSync(join(root, file), "utf8");
+    vendoredSkillAgentsFiles.push({
+      file,
+      bytes: Buffer.byteLength(text, "utf8"),
+    });
+  }
+  const vendoredSkillAgentsBytes = vendoredSkillAgentsFiles.reduce(
+    (sum, item) => sum + item.bytes,
+    0,
+  );
+  return {
+    agentsMdAuthoredBytes: agentsBytes,
+    alwaysApplyRules,
+    alwaysApplyRuleBytes,
+    vendoredSkillAgentsFiles,
+    vendoredSkillAgentsBytes,
+    totalBytes: agentsBytes + alwaysApplyRuleBytes + vendoredSkillAgentsBytes,
+  };
+}
+
+/**
+ * Fails when any vendored skill ships an `AGENTS.md` file, which Cursor
+ * auto-loads by default.
+ */
+export function vendoredSkillAgentsDrift(root: string): readonly string[] {
+  return expand([".agents/skills/**/AGENTS.md"], root).map(
+    (file) =>
+      `${file} auto-loads in Cursor; rename it to FULL_GUIDE.md and update its SKILL.md link`,
+  );
+}
+
+/** Fails when total always-loaded guidance exceeds the 10 KiB ceiling. */
+export function alwaysLoadedBudgetDrift(
+  root: string,
+  budgetBytes = ALWAYS_LOADED_GUIDANCE_BUDGET_BYTES,
+): readonly string[] {
+  const report = alwaysLoadedGuidanceReport(root);
+  return report.totalBytes <= budgetBytes
+    ? []
+    : [
+        `always-loaded guidance is ${String(report.totalBytes)} bytes, over the ${String(budgetBytes)}-byte budget (AGENTS.md ${String(report.agentsMdAuthoredBytes)}, always-on rules ${String(report.alwaysApplyRuleBytes)}, vendored skill AGENTS.md ${String(report.vendoredSkillAgentsBytes)})`,
+      ];
 }
 
 /**

@@ -82,6 +82,7 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
       : undefined;
   let cooldownUntil = 0;
   let discoveryCause: TokenFailureCause | undefined;
+  let generation = 0;
 
   const readDiscovery = async (
     href: string,
@@ -92,6 +93,7 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
     | { readonly ok: false; readonly cause: TokenFailureCause }
     | undefined
   > => {
+    const startedDiscovery = generation;
     try {
       const response = await fetchImpl(href, {
         headers: { accept: "application/json" },
@@ -117,12 +119,12 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
         minTtl,
         maxTtl,
       );
-      discoveryCache = {
-        value: { issuer: body.issuer, jwks_uri: body.jwks_uri },
-        expiresAt: now + ttl,
-      };
-      discoveryCause = undefined;
-      return { ok: true, ...discoveryCache.value };
+      const value = { issuer: body.issuer, jwks_uri: body.jwks_uri };
+      if (generation === startedDiscovery) {
+        discoveryCache = { value, expiresAt: now + ttl };
+        discoveryCause = undefined;
+      }
+      return { ok: true, ...value };
     } catch {
       return undefined;
     }
@@ -156,9 +158,14 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
     if (discoveryCache !== undefined && discoveryCache.expiresAt > now) {
       return Promise.resolve({ ok: true, ...discoveryCache.value });
     }
-    discoveryInFlight ??= fetchDiscovery(discovery, now).finally(() => {
-      discoveryInFlight = undefined;
-    });
+    if (discoveryInFlight === undefined) {
+      const pending = fetchDiscovery(discovery, now).finally(() => {
+        if (discoveryInFlight === pending) {
+          discoveryInFlight = undefined;
+        }
+      });
+      discoveryInFlight = pending;
+    }
     return discoveryInFlight;
   };
 
@@ -200,7 +207,9 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
       return pending;
     }
     const fetched = fetchJwks(href, now).finally(() => {
-      jwksInFlight.delete(href);
+      if (jwksInFlight.get(href) === fetched) {
+        jwksInFlight.delete(href);
+      }
     });
     jwksInFlight.set(href, fetched);
     return fetched;
@@ -210,6 +219,7 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
     href: string,
     now: number,
   ): Promise<ResolvedKeys> => {
+    const started = generation;
     try {
       const response = await fetchImpl(href, {
         headers: { accept: "application/jwk-set+json, application/json" },
@@ -228,7 +238,9 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
         minTtl,
         maxTtl,
       );
-      jwksCache = { href, value: body, expiresAt: now + ttl };
+      if (generation === started) {
+        jwksCache = { href, value: body, expiresAt: now + ttl };
+      }
       return { ok: true, jwks: body };
     } catch {
       const stale = cachedJwks(href, now);
@@ -269,9 +281,12 @@ export function createKeyCache(options: JoseTokenVerifierOptions): KeyCache {
 
   return {
     purge(): void {
+      generation += 1;
       discoveryCache = undefined;
       jwksCache = undefined;
       cooldownUntil = 0;
+      discoveryInFlight = undefined;
+      jwksInFlight.clear();
     },
     resolveJwks(now?: number): Promise<ResolvedKeys> {
       return resolve(false, now);

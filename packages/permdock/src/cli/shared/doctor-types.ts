@@ -36,6 +36,11 @@ export type DoctorFiles = {
   /** The entry names of a directory. */
   readonly list: (path: string) => readonly string[];
   readonly isDirectory: (path: string) => boolean;
+  /**
+   * True when backed by the local filesystem, so `sqlFileFacts` stat stamps
+   * match.
+   */
+  readonly disk?: true;
 };
 
 /**

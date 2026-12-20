@@ -790,26 +790,32 @@ export function customKeysArrayQuery(
   input: CustomRoleProbe,
 ): string {
   const scope = quoteLiteral(input.scope);
-  const tenantMatch =
-    input.tenant === undefined
-      ? "c.tenant_id is null"
-      : `(not pdk_s.shared and c.tenant_id = ${input.tenant} or pdk_s.shared and c.tenant_id is null)`;
+  const compiled = qualified(ctx, CUSTOM_ROLES.compiled);
   const instance =
     input.instance === undefined
       ? "c.scope_id is null"
       : `(c.scope_id is null or c.scope_id = ${input.instance})`;
-  const shared =
-    input.tenant === undefined
-      ? "(select false as shared)"
-      : `(select ${qualified(ctx, CUSTOM_ROLES.shared)}(${scope}, ${input.role}) as shared offset 0)`;
-  return `select c.grant_keys as keys
-        from ${shared} pdk_s
-        cross join lateral (
-          select c.grant_keys from ${qualified(ctx, CUSTOM_ROLES.compiled)} c
-          where ${tenantMatch} and c.scope = ${scope} and ${instance} and c.role = ${input.role}
-          order by c.scope_id nulls last
-          limit 1
-        ) c`;
+  if (input.tenant === undefined) {
+    return `select c.grant_keys as keys
+        from ${compiled} c
+        where c.tenant_id is null and c.scope = ${scope} and ${instance} and c.role = ${input.role}
+        order by c.scope_id nulls last
+        limit 1`;
+  }
+  // Two equality branches keep `(tenant_id, scope, role, scope_id)` indexable;
+  // priority 0 (shared) beats priority 1 (tenant) so shared roles shadow tenant ones.
+  return `select pdk_c.grant_keys as keys
+        from (
+          select 0 as pri, c.scope_id, c.grant_keys
+          from ${compiled} c
+          where c.tenant_id is null and c.scope = ${scope} and c.scope_id is null and c.role = ${input.role}
+          union all
+          select 1 as pri, c.scope_id, c.grant_keys
+          from ${compiled} c
+          where c.tenant_id = ${input.tenant} and c.scope = ${scope} and ${instance} and c.role = ${input.role}
+        ) pdk_c
+        order by pdk_c.pri, pdk_c.scope_id nulls last
+        limit 1`;
 }
 
 /**

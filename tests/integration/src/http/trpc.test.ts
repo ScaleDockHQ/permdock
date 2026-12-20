@@ -2,7 +2,12 @@ import type { Server } from "node:http";
 import type { HttpCall, HttpResult } from "permdock/testing";
 
 import { createAdaptorServer } from "@hono/node-server";
-import { createTRPCClient, httpBatchLink, TRPCClientError } from "@trpc/client";
+import {
+  createTRPCClient,
+  httpBatchLink,
+  routerType,
+  TRPCClientError,
+} from "@trpc/client";
 import { initTRPC } from "@trpc/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { testHttpAdapter } from "permdock/testing";
@@ -118,10 +123,16 @@ testHttpAdapter({
     }) as Server;
     const mounted = await listen(server);
 
-    const clients = new Map<
-      string,
-      ReturnType<typeof createTRPCClient<typeof router>>
-    >();
+    const makeClient = (
+      headers: Record<string, string>,
+      org: string,
+      origin: string,
+    ) =>
+      createTRPCClient({
+        router: routerType<typeof router>(),
+        links: [httpBatchLink({ url: `${origin}/${org}/trpc`, headers })],
+      });
+    const clients = new Map<string, ReturnType<typeof makeClient>>();
     const clientFor = (call: HttpCall, origin: string) => {
       const key = JSON.stringify([call.org, call.authorization, call.approval]);
       let client = clients.get(key);
@@ -133,11 +144,7 @@ testHttpAdapter({
         if (call.approval !== undefined) {
           headers["permdock-approval"] = call.approval;
         }
-        client = createTRPCClient<typeof router>({
-          links: [
-            httpBatchLink({ url: `${origin}/${call.org}/trpc`, headers }),
-          ],
-        });
+        client = makeClient(headers, call.org, origin);
         clients.set(key, client);
       }
       return client;

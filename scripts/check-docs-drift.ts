@@ -3,9 +3,17 @@ import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
+  AGENT_MD_BUDGET_BYTES,
+  ALWAYS_LOADED_GUIDANCE_BUDGET_BYTES,
+  agentsBudgetDrift,
+  alwaysLoadedBudgetDrift,
+  alwaysLoadedGuidanceReport,
+  brokenLinkDrift,
   missingPathDrift,
   shadowedScriptDrift,
   sourceMapCountDrift,
+  unknownScriptDrift,
+  vendoredSkillAgentsDrift,
 } from "./docs-drift-agent-docs.ts";
 import { cloudRouteDrift } from "./docs-drift-cloud-routes.ts";
 import { configKeyDrift } from "./docs-drift-config-keys.ts";
@@ -254,15 +262,27 @@ const problems = [
   ...cloudRouteDrift(ROOT),
   ...configKeyDrift(ROOT),
   ...shadowedScriptDrift(ROOT),
+  ...unknownScriptDrift(ROOT),
   ...missingPathDrift(ROOT),
+  ...brokenLinkDrift(ROOT),
+  ...agentsBudgetDrift(ROOT),
+  ...vendoredSkillAgentsDrift(ROOT),
+  ...alwaysLoadedBudgetDrift(ROOT),
   ...sourceMapCountDrift(ROOT),
 ];
 
+const guidance = alwaysLoadedGuidanceReport(ROOT);
+const rulesBreakdown = guidance.alwaysApplyRules
+  .map((entry) => `${basename(entry.file)} ${String(entry.bytes)}`)
+  .join(", ");
+const guidanceSummary = `always-loaded guidance: ${String(guidance.totalBytes)}/${String(ALWAYS_LOADED_GUIDANCE_BUDGET_BYTES)} bytes (AGENTS.md ${String(guidance.agentsMdAuthoredBytes)}/${String(AGENT_MD_BUDGET_BYTES)}, always-on rules ${String(guidance.alwaysApplyRuleBytes)} [${rulesBreakdown}], vendored skill AGENTS.md ${String(guidance.vendoredSkillAgentsBytes)})`;
+
 if (problems.length > 0) {
   process.stderr.write(`${problems.map((line) => `- ${line}`).join("\n")}\n`);
+  process.stderr.write(`${guidanceSummary}\n`);
   process.exitCode = 1;
 } else {
   process.stdout.write(
-    "docs match the doctor checks, package entries, standards tests, names, exports and no former name from the Naming page; dev rewrites match vercel.json; Cloud route tables match schemas/cloud-api-v1.json; the guides run no pnpm built-in in place of a script and name only paths that exist\n",
+    `docs match the doctor checks, package entries, standards tests, names, exports and no former name from the Naming page; dev rewrites match vercel.json; Cloud route tables match schemas/cloud-api-v1.json; the guides run no pnpm built-in in place of a script, stay within the AGENTS.md budget, and name only existing links, scripts and paths\n${guidanceSummary}\n`,
   );
 }

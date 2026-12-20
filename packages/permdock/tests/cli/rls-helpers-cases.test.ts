@@ -122,13 +122,16 @@ describe("helpersSql scopes off the root chain", () => {
     expect(org).toContain("  union\n  select pdk_m.id from pdk_m");
     expect(org).toContain("and not (r.role = any(array['admin']::text[]))");
     expect(org).toContain(
-      "(not pdk_s.shared and c.tenant_id = (ms.id)::uuid or pdk_s.shared and c.tenant_id is null) and c.scope = 'org' and (c.scope_id is null or c.scope_id = (ms.id)::text) and c.role = r.role",
+      "where c.tenant_id is null and c.scope = 'org' and c.scope_id is null and c.role = r.role",
     );
-    expect(org.match(/permdock_is_shared_role\(/gu)).toHaveLength(1);
+    expect(org).toContain(
+      "where c.tenant_id = (ms.id)::uuid and c.scope = 'org' and (c.scope_id is null or c.scope_id = (ms.id)::text) and c.role = r.role",
+    );
+    expect(org).not.toContain("permdock_is_shared_role(");
     expect(org).toContain("where p_grant = any(pdk_m.keys)");
     const team = idsBody(sql, "permitted_team_ids");
     expect(team).toContain(
-      "(not pdk_s.shared and c.tenant_id = (ms.within ->> 'org')::uuid or pdk_s.shared and c.tenant_id is null) and c.scope = 'team'",
+      "where c.tenant_id = (ms.within ->> 'org')::uuid and c.scope = 'team'",
     );
   });
 });

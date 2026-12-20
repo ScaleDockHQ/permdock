@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter } from "fumadocs-core/framework";
-import { fetchClient } from "fumadocs-core/search/client/fetch";
 import { useEffect } from "react";
 
 import { docsContentRoute, docsRoute } from "@/lib/shared";
@@ -78,7 +77,6 @@ export function WebMCP() {
     const context = document.modelContext;
     const controller = new AbortController();
     const options = { signal: controller.signal };
-    const client = fetchClient();
 
     void context?.registerTool(
       {
@@ -91,7 +89,16 @@ export function WebMCP() {
           required: ["query"],
         },
         annotations: { readOnlyHint: true },
-        execute: (input) => client.search(stringField(input, "query")),
+        execute: async (input) => {
+          const url = new URL("/api/search", window.location.origin);
+          url.searchParams.set("query", stringField(input, "query"));
+          const response = await fetch(url);
+          if (!response.ok) {
+            throw new Error(`HTTP ${response.status} searching docs`);
+          }
+          const data: unknown = await response.json();
+          return data;
+        },
       },
       options,
     );

@@ -10,7 +10,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
-import { asyncProperty } from "fast-check";
+import { property } from "fast-check";
 import {
   DummyDriver,
   Kysely,
@@ -43,7 +43,7 @@ import {
   TABLE_COLUMNS,
   TABLE_SCHEMA,
 } from "../support/arbitraries.ts";
-import { assertAsyncProperty, propertyTimeout } from "../support/property.ts";
+import { assertProperty, propertyTimeout } from "../support/property.ts";
 
 /**
  * Invariant 6 as a search: on every generated condition, subject and set of
@@ -348,8 +348,8 @@ describe("invariant 6: every form of a condition selects the same rows", () => {
     "agrees on generated conditions, subjects and rows",
     async () => {
       const seen = new Set<Condition["op"]>();
-      await assertAsyncProperty(
-        asyncProperty(
+      await assertProperty(
+        property(
           conditionArbitrary(),
           subjectArbitrary,
           rowsArbitrary,

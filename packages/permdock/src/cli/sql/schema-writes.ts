@@ -8,7 +8,7 @@ import { isRecord } from "../../core/compact.ts";
 import { supabaseDir } from "../supabase-dir.ts";
 import { SqlSyntaxError, parseSqlFile } from "./ast.ts";
 import { loadBsbSql, schemaSqlFiles } from "./bsb-access.ts";
-import { sqlFacts } from "./memo.ts";
+import { sqlFileFacts } from "./memo.ts";
 
 export type WriteCommand = "insert" | "update" | "delete";
 
@@ -147,10 +147,7 @@ export async function schemaWrites(
   const files = schemaSqlFiles(join(cwd, dir));
   const found = new Map<string, Set<WriteCommand>>();
   for (const file of files) {
-    for (const write of await sqlFacts(
-      FILE_WRITES,
-      readFileSync(file, "utf8"),
-    )) {
+    for (const write of await sqlFileFacts(FILE_WRITES, file)) {
       found.set(
         write.table,
         new Set([...(found.get(write.table) ?? []), ...write.commands]),

@@ -5,10 +5,12 @@ import type {
 
 import type { McpAuthInfo, McpPermDockOptions } from "./types.ts";
 
-import { isRecord } from "../core/compact.ts";
-import { authorizationDetailsOf } from "../core/delegation-input.ts";
-import { hasScope } from "../core/oauth-scopes.ts";
-import { protectedResourceMetadataUrl } from "../server/problem.ts";
+import {
+  authorizationDetailsOf,
+  hasScope,
+  isRecord,
+  protectedResourceMetadataUrl,
+} from "../agent/kit.ts";
 
 /**
  * `_meta` key on `tools/call`, `resources/read` and `prompts/get` carrying an

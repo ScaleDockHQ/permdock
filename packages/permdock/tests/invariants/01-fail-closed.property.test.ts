@@ -122,8 +122,8 @@ function expectClosed(
 }
 
 describe("invariant 1: fail-closed, as a property", () => {
-  it("never throws and answers one of three outcomes for any row", () => {
-    assertProperty(
+  it("never throws and answers one of three outcomes for any row", async () => {
+    await assertProperty(
       property(caseOf(anyRow), ({ spec, roles, row, action }) => {
         const permdock = permdockFor(spec, { id: "u1", roles });
         expectClosed(permdock, docPermissions.doc[action], row.make());
@@ -138,8 +138,8 @@ describe("invariant 1: fail-closed, as a property", () => {
     );
   });
 
-  it("never throws and never grants for a garbage user or permission", () => {
-    assertProperty(
+  it("never throws and never grants for a garbage user or permission", async () => {
+    await assertProperty(
       property(
         caseOf(anyRow),
         garbageUser,
@@ -157,8 +157,8 @@ describe("invariant 1: fail-closed, as a property", () => {
     );
   });
 
-  it("treats an allow whose closure throws as absent", () => {
-    assertProperty(
+  it("treats an allow whose closure throws as absent", async () => {
+    await assertProperty(
       property(
         caseOf(anyRow),
         integer({ min: 0, max: 4 }),
@@ -193,8 +193,8 @@ describe("invariant 1: fail-closed, as a property", () => {
     );
   });
 
-  it("denies when a held role's deny closure throws", () => {
-    assertProperty(
+  it("denies when a held role's deny closure throws", async () => {
+    await assertProperty(
       property(caseOf(anyRow), ({ spec, roles, row, action }) => {
         const withThrow: PolicySpec = [
           ...spec,

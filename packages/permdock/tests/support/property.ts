@@ -1,4 +1,4 @@
-import type { IAsyncProperty, IProperty, Parameters } from "fast-check";
+import type { Parameters, Property } from "fast-check";
 
 import { assert } from "fast-check";
 import path from "node:path";
@@ -94,22 +94,8 @@ function withHint(error: unknown, seed: number | undefined): Error {
 }
 
 /** `fc.assert` with `propertyParameters`; a failure adds the replay command. */
-export function assertProperty<Ts>(
-  property: IProperty<Ts>,
-  numRuns: number,
-  extra: Parameters<Ts> = {},
-): void {
-  const parameters = propertyParameters(numRuns, extra);
-  try {
-    assert(property, parameters);
-  } catch (error) {
-    throw withHint(error, parameters.seed);
-  }
-}
-
-/** The async form of `assertProperty`. */
-export async function assertAsyncProperty<Ts>(
-  property: IAsyncProperty<Ts>,
+export async function assertProperty<Ts>(
+  property: Property<Ts>,
   numRuns: number,
   extra: Parameters<Ts> = {},
 ): Promise<void> {

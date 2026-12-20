@@ -97,8 +97,8 @@ function withGrant(
 }
 
 describe("invariant 2: deny overrides allow, as a property", () => {
-  it("decides the same whatever the order of roles, grants and held roles", () => {
-    assertProperty(
+  it("decides the same whatever the order of roles, grants and held roles", async () => {
+    await assertProperty(
       property(
         caseArbitrary.chain((input) =>
           record({
@@ -161,8 +161,8 @@ describe("invariant 2: deny overrides allow, as a property", () => {
     );
   });
 
-  it("denies when a deny in a held role matches the row", () => {
-    assertProperty(
+  it("denies when a deny in a held role matches the row", async () => {
+    await assertProperty(
       property(
         caseArbitrary,
         conditionArbitrary(3, { minChildren: 1 }),
@@ -193,8 +193,8 @@ describe("invariant 2: deny overrides allow, as a property", () => {
     );
   });
 
-  it("never turns a granted into a denial by adding an allow", () => {
-    assertProperty(
+  it("never turns a granted into a denial by adding an allow", async () => {
+    await assertProperty(
       property(
         caseArbitrary,
         grantSpecArbitrary,
@@ -218,8 +218,8 @@ describe("invariant 2: deny overrides allow, as a property", () => {
     );
   });
 
-  it("never turns a denial into a grant by adding a deny", () => {
-    assertProperty(
+  it("never turns a denial into a grant by adding a deny", async () => {
+    await assertProperty(
       property(
         caseArbitrary,
         grantSpecArbitrary,

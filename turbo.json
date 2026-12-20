@@ -272,6 +272,14 @@
       ],
       "outputs": []
     },
+    "//#suppressions:check": {
+      "inputs": [
+        "scripts/check-suppression-budget.ts",
+        "scripts/suppression-budget.json",
+        "$TURBO_DEFAULT$"
+      ],
+      "outputs": []
+    },
     "//#audit:high": {
       "cache": false
     },

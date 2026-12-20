@@ -126,8 +126,8 @@ function canonHeader(value: {
 }
 
 describe("snapshot wire", () => {
-  it("decodes to the flat form the server evaluated", () => {
-    assertProperty(
+  it("decodes to the flat form the server evaluated", async () => {
+    await assertProperty(
       property(
         user,
         options,

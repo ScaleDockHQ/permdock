@@ -3,19 +3,19 @@
   "files": [
     {
       "path": "src/generated/constants.ts",
-      "hash": "720115f02c563ba3dd4e24f3910736856cead898ba53ee0d1214e1ed46d8120e",
+      "hash": "1f31bc2cfa68d1389de24b16c474f4de5ac46b370ceb733b5f5d78bb67403552",
       "plugin": "gen",
       "task": "constants"
     },
     {
       "path": "supabase/schemas/permdock/functions/custom_access_token_hook.sql",
-      "hash": "9d695aab51970de389fba68e076490f4404587186417f5c7628f80bd23d54646",
+      "hash": "9f771febdab5d2f02d548e52e261bfc3023fd851de51c52ad58a55f490408f47",
       "plugin": "rls",
       "task": "sql"
     },
     {
       "path": "supabase/schemas/permdock/helpers.sql",
-      "hash": "c3596e93ea7ce237eae117c6fe9ff7d2d33fbd8d0cedc121ea5c5e07a9d2ccbf",
+      "hash": "11b3d8335940bb4cb09e06bffc06948c4b25fc204fd656e6b5c9eae2d2a5beee",
       "plugin": "rls",
       "task": "sql"
     },

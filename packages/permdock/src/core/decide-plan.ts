@@ -7,7 +7,7 @@ import { worst } from "./arazzo.ts";
 import { compact, isRecord } from "./compact.ts";
 import { actorMayCallTool } from "./delegation.ts";
 import { freezeDeep } from "./freeze.ts";
-import { internalsOf } from "./internals.ts";
+import { decideInternalsOf } from "./internals.ts";
 
 /** One call of a plan: an operation by name and the input it would get. */
 export type OperationPlanCall = {
@@ -147,7 +147,7 @@ export async function decidePlan(
               }),
       }),
     );
-  const internals = internalsOf(permdock);
+  const internals = decideInternalsOf(permdock);
   // A client instance has no row schemas and no approval policies to apply.
   const steps =
     internals === undefined

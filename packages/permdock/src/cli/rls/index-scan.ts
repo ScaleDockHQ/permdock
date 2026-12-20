@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { relative, sep } from "node:path";
 
 import type { SqlNode, SqlRelation } from "../sql/ast.ts";
@@ -9,7 +8,7 @@ import { isRecord } from "../../core/compact.ts";
 import { sqlFiles } from "../files.ts";
 import { MIGRATION_DIRS } from "../shared/constants.ts";
 import { parseSqlLenient, readRelation, stringValues } from "../sql/ast.ts";
-import { sqlFacts } from "../sql/memo.ts";
+import { sqlFileFacts } from "../sql/memo.ts";
 
 /**
  * An index PermDock generated (`permdock_<table>_<columns>_idx`), in the
@@ -226,7 +225,7 @@ export async function indexKeysFromProject(
 ): Promise<Readonly<Record<string, readonly (readonly string[])[]>>> {
   const all: Record<string, (readonly string[])[]> = {};
   for (const file of appSqlFiles(cwd)) {
-    const { keys } = await sqlFacts(FILE_SCAN, readFileSync(file, "utf8"));
+    const { keys } = await sqlFileFacts(FILE_SCAN, file);
     for (const [table, list] of Object.entries(keys)) {
       (all[table] ??= []).push(...list);
     }
@@ -265,7 +264,7 @@ export async function tablesFromProject(
 ): Promise<ReadonlySet<string>> {
   const all = new Set<string>();
   for (const file of appSqlFiles(cwd)) {
-    const { tables } = await sqlFacts(FILE_SCAN, readFileSync(file, "utf8"));
+    const { tables } = await sqlFileFacts(FILE_SCAN, file);
     for (const table of tables) {
       all.add(table);
     }

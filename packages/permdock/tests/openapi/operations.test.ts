@@ -613,4 +613,35 @@ describe("operation coverage", () => {
       "DELETE /a del no-permission",
     ]);
   });
+
+  it("matches routes through the segment trie with literal priority, declaration order and HEAD fallback", () => {
+    const many: Record<
+      string,
+      typeof permissions.post.read | typeof permissions.post.list
+    > = {};
+    for (let i = 0; i < 120; i += 1) {
+      many[`GET /v1/orgs/{orgId}/items-${String(i)}/{itemId}`] =
+        permissions.post.read;
+    }
+    many["GET /v1/orgs/{orgId}/items-0/special"] = permissions.post.list;
+    many["GET /v1/orgs/{first}/shared/{second}"] = permissions.post.read;
+    many["GET /v1/orgs/{a}/shared/{b}"] = permissions.post.list;
+
+    const indexed = operationPermissions(many);
+    expect(indexed.forRequest("GET", "/v1/orgs/o1/items-0/special")?.key).toBe(
+      "post.list",
+    );
+    expect(indexed.forRequest("GET", "/v1/orgs/o1/items-99/row-1")?.key).toBe(
+      "post.read",
+    );
+    expect(indexed.forRequest("HEAD", "/v1/orgs/o1/items-99/row-1")?.key).toBe(
+      "post.read",
+    );
+    expect(indexed.forRequest("GET", "/v1/orgs/o1/shared/s1")?.key).toBe(
+      "post.read",
+    );
+    expect(
+      indexed.forRequest("POST", "/v1/orgs/o1/items-99/row-1"),
+    ).toBeUndefined();
+  });
 });
