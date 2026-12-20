@@ -4,6 +4,9 @@ Corrections agents needed more than once in this repository. `AGENTS.md` links h
 
 | File                                                         | Covers                                                                          |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------- |
+| [commands.md](./commands.md)                                 | Repository commands, local feedback, CI gates and performance baselines         |
+| [rules-index.md](./rules-index.md)                           | Topic rules under `.agents/rules/`, and the "When you change X" checklist       |
+| [tasks/README.md](./tasks/README.md)                         | Repeatable agent benchmark tasks with independent acceptance checks             |
 | [portless.md](./portless.md)                                 | Local URLs, the shared proxy, starting and stopping dev servers                 |
 | [agent-browser.md](./agent-browser.md)                       | Checking pages in a browser                                                     |
 | [pnpm-catalog.md](./pnpm-catalog.md)                         | Adding and bumping dependencies                                                 |

@@ -163,8 +163,10 @@ describe("AGENTS.md and CLAUDE.md", () => {
     });
   });
 
-  it("every rule has Cursor and Claude Code frontmatter, a row in AGENTS.md and a symlink", () => {
+  it("every rule has Cursor and Claude Code frontmatter, a row in the rules index and a symlink", () => {
     const agents = read("AGENTS.md");
+    const rulesIndex = read("docs/agents/rules-index.md");
+    expect(agents).toContain("docs/agents/rules-index.md");
     const rules = readdirSync(path.join(ROOT, ".agents/rules")).filter((file) =>
       file.endsWith(".mdc"),
     );
@@ -176,7 +178,7 @@ describe("AGENTS.md and CLAUDE.md", () => {
         rule: name,
         description: typeof meta["description"],
         alwaysApply: typeof meta["alwaysApply"],
-        row: agents.includes(`\`${file}\``),
+        row: rulesIndex.includes(`\`${file}\``),
         symlink: existsSync(link) && lstatSync(link).isSymbolicLink(),
         target: existsSync(link) ? readlinkSync(link) : undefined,
       }).toStrictEqual({
