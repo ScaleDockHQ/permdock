@@ -402,9 +402,19 @@ export function permissionHelpersSql(
       ...(user === "" ? ctx : forUserContext(ctx)),
       grantSet: true,
     }).ids(scope);
+    const effective =
+      user !== "" && !bodies.sql.includes("p_user")
+        ? {
+            ...bodies,
+            sql: bodies.sql.replace(
+              "where false",
+              "where p_user is not null and false",
+            ),
+          }
+        : bodies;
     return `create or replace function ${fn}(${params})
 returns ${returns}
-${functionBody((conditioned ? conditionedIds : ids)(bodies, scope, user), parallel, true)}`;
+${functionBody((conditioned ? conditionedIds : ids)(effective, scope, user), parallel, true)}`;
   };
   const keysBody = (
     scope: string,
