@@ -12,15 +12,15 @@ catalog:
   "@modelcontextprotocol/client": 2.6.0
   "@modelcontextprotocol/server": 2.6.0
   "@openai/agents": 0.24.0
-  "@nestjs/common": 12.7.3
-  "@nestjs/core": 12.7.3
-  "@nestjs/platform-express": 12.7.3
-  "@nestjs/platform-fastify": 12.7.3
+  "@nestjs/common": 12.6.3
+  "@nestjs/core": 12.6.3
+  "@nestjs/platform-express": 12.6.3
+  "@nestjs/platform-fastify": 12.6.3
   "@fastify/multipart": 10.1.10
   "@hono/node-server": 2.1.13
   "@expo/log-box": 58.0.16
   "@expo/metro-runtime": 58.0.19
-  "@react-native/metro-config": 0.88.2
+  "@react-native/metro-config": 0.89.0
   "@sveltejs/vite-plugin-svelte": 7.3.3
   "@vitejs/plugin-react": 6.3.1
   "@vitejs/plugin-vue": 6.1.2
@@ -107,7 +107,7 @@ catalog:
   knip: 6.57.0
   lefthook: 2.3.3
   lucide-react: 1.94.0
-  miniflare: 4.20260730.0
+  miniflare: 5.20261208.1
   next: 16.5.3
   next-themes: 0.4.6
   ajv: 8.20.0
