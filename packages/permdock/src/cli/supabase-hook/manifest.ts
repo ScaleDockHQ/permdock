@@ -508,6 +508,11 @@ function rlsSettings(
                 },
         }),
     ...(tokenScopesOn(rls?.tokenScopes) ? { tokenScopes: true } : {}),
+    ...(typeof rls?.tokenScopes === "object" &&
+    rls.tokenScopes.clients !== undefined &&
+    Object.keys(rls.tokenScopes.clients).length > 0
+      ? { tokenScopeClients: rls.tokenScopes.clients }
+      : {}),
     ...(rls?.plans === undefined
       ? {}
       : {

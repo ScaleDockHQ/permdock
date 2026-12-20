@@ -390,6 +390,14 @@ export type SupabaseManifestRls = {
    */
   readonly tokenScopes?: boolean;
   /**
+   * `rls.tokenScopes.clients` as configured: the scopes each OAuth `client_id`
+   * may use, `'*'` for clients not named, `true` for every scope. Absent when
+   * none is configured; `'*'` then means the policy's `oauthScopes`.
+   */
+  readonly tokenScopeClients?: Readonly<
+    Record<string, true | readonly string[]>
+  >;
+  /**
    * `rls.plans`: the app's table of the plans each tenant holds, and
    * `function`, the helper in the `rls` schema that answers the caller's
    * tenants holding one plan (`tenants_with_plan(p_plan text)`, `setof` the

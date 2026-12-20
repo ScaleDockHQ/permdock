@@ -5,7 +5,7 @@ import type {
   TokenScopesPlan,
 } from "../sql/context.ts";
 
-import { delegatedScopeMap } from "../../core/oauth-scopes.ts";
+import { clientScopeMap, delegatedScopeMap } from "../../core/oauth-scopes.ts";
 import { formerKeys } from "../../core/permission-leaf.ts";
 import { listPermissions } from "../../index.ts";
 import { IDENTITY_SCOPES } from "../../supabase/identity-scopes.ts";
@@ -135,35 +135,14 @@ export function tokenScopesPlan(
     meta: leaf.meta,
   }));
   const scopes = delegatedScopeMap(permissions, policy.oauthScopes);
-  const clients = clientScopes(
+  const clients = clientScopeMap(
     typeof setting === "object" ? setting.clients : undefined,
-    policy,
+    policy.oauthScopes,
   );
   if (typeof setting !== "object" || setting.delegations !== true) {
     return { scopes, clients };
   }
   return { scopes, clients, delegated: delegatedKeys(policy.delegations) };
-}
-
-/**
- * `rls.tokenScopes.clients` with its `'*'` entry filled in: without one, every
- * client not named may use only the policy's `oauthScopes` scopes, so a raw
- * per-permission scope such as `user:manage` reaches nothing for it.
- */
-function clientScopes(
-  configured: ClientScopes | undefined,
-  policy: Policy,
-): Readonly<Record<string, true | readonly string[]>> {
-  const coarse = [
-    ...new Set((policy.oauthScopes ?? []).map((entry) => entry.scope)),
-  ].toSorted();
-  const out: Record<string, true | readonly string[]> = {
-    [EVERY_CLIENT]: coarse,
-  };
-  for (const [client, scopes] of Object.entries(configured ?? {})) {
-    out[client] = scopes === true ? true : [...new Set(scopes)].toSorted();
-  }
-  return out;
 }
 
 /**

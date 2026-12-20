@@ -19,7 +19,7 @@ import type { ProviderApprovers } from "./approvers.ts";
 
 import { parseCatalog } from "../catalog/parse.ts";
 import { freezeDeep } from "../core/freeze.ts";
-import { delegatedScopeMap } from "../core/oauth-scopes.ts";
+import { clientScopeMap, delegatedScopeMap } from "../core/oauth-scopes.ts";
 import { sqlIdent } from "../core/sql.ts";
 import { hasTokenHook, parseSupabaseManifest } from "../supabase/manifest.ts";
 import { activeTenantMismatch } from "./active-tenant.ts";
@@ -581,6 +581,10 @@ export function authorizationProvider<P = undefined>(
   const versions = versionsOf(manifest);
   const wildcards = wildcardsOf(catalog);
   const delegated = delegatedScopes(catalog);
+  const clients =
+    rls.tokenScopes === true
+      ? clientScopeMap(rls.tokenScopeClients, catalog?.oauthScopes)
+      : undefined;
   const interactiveOnly = (catalog?.permissions ?? [])
     .filter((permission) => permission.meta["interactiveOnly"] === true)
     .map((permission) => permission.key)
@@ -653,11 +657,14 @@ export function authorizationProvider<P = undefined>(
     ...(fieldWrites === undefined ? {} : { fieldWrites }),
     ...(fieldViews === undefined ? {} : { fieldViews }),
     ...(readLogged === undefined ? {} : { readLogged }),
-    ...(Object.keys(delegated).length > 0 || interactiveOnly.length > 0
+    ...(Object.keys(delegated).length > 0 ||
+    interactiveOnly.length > 0 ||
+    clients !== undefined
       ? {
           delegation: {
             ...(Object.keys(delegated).length > 0 ? { scopes: delegated } : {}),
             ...(interactiveOnly.length > 0 ? { interactiveOnly } : {}),
+            ...(clients === undefined ? {} : { clients }),
           },
         }
       : {}),
