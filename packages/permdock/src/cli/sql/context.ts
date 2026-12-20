@@ -301,6 +301,11 @@ export type RlsSqlContext = {
    */
   readonly capabilities?: true;
   readonly apiKeys?: ApiKeysPlan;
+  /**
+   * `rls.liveSessions`: the session check of the restrictive policy on the
+   * tables PermDock creates for `authenticated`.
+   */
+  readonly liveSessions?: "better-supabase" | "permdock";
   /** `rls.tokenScopes`: the scope-to-keys map a delegated token is narrowed by. */
   readonly tokenScopes?: TokenScopesPlan;
   readonly interactiveOnly?: readonly string[];

@@ -16,6 +16,7 @@ import {
   quoteQualified,
 } from "../sql/quote.ts";
 import {
+  liveSessionPolicySql,
   subjectClaimJsonSql,
   subjectClaimSql,
   subjectIdSql,
@@ -232,7 +233,7 @@ ${
 drop policy if exists ${quoteIdent(`${READ_AUDIT}_review`)} on ${audit};
 create policy ${quoteIdent(`${READ_AUDIT}_review`)} on ${audit}
   for select to authenticated
-  using (${review});`
+  using (${review});${liveSessionPolicySql(ctx, audit, READ_AUDIT)}`
 }
 
 -- read audit: rows are never changed, and deleted only by the retention job

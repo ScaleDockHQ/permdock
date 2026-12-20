@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "src/generated/constants.ts",
-      "hash": "1f31bc2cfa68d1389de24b16c474f4de5ac46b370ceb733b5f5d78bb67403552",
+      "hash": "720115f02c563ba3dd4e24f3910736856cead898ba53ee0d1214e1ed46d8120e",
       "plugin": "gen",
       "task": "constants"
     },
@@ -15,7 +15,7 @@
     },
     {
       "path": "supabase/schemas/permdock/helpers.sql",
-      "hash": "6aeb35eb4b91f95ba43990bbca0235e10c0b167ee16bd10521ba5187bd782b42",
+      "hash": "c3596e93ea7ce237eae117c6fe9ff7d2d33fbd8d0cedc121ea5c5e07a9d2ccbf",
       "plugin": "rls",
       "task": "sql"
     },

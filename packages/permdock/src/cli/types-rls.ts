@@ -609,6 +609,17 @@ export type RlsConfig = {
    * an unlisted client. `true` allows every scope. Tokens without a `client_id`
    * are not filtered.
    */
+  /**
+   * A restrictive policy on every table PermDock creates and grants to
+   * `authenticated` (`approval_delegations`, `approval_policies`,
+   * `permdock_read_audit`), so a token whose session was signed out or expired
+   * reads and writes nothing there. `'better-supabase'` calls
+   * `better_supabase.session_active()` from its sessions block; `'permdock'`
+   * calls `permdock_session_live()`, which also refuses a token without a
+   * `session_id`. Supabase dialect only. Default: `'better-supabase'` when the
+   * better-supabase config declares the sessions block, otherwise off.
+   */
+  readonly liveSessions?: "better-supabase" | "permdock" | false;
   readonly tokenScopes?:
     | boolean
     | {

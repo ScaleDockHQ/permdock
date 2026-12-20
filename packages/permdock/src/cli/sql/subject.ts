@@ -484,3 +484,28 @@ export function memberVia(table: RlsMembershipTable): MemberVia {
     ? `m.${quoteIdent(via)}::text`
     : { value: via.value };
 }
+
+/**
+ * `rls.liveSessions`: one restrictive policy `<name>_live_session` on a table
+ * PermDock creates for `authenticated`, or an empty string when it is off.
+ */
+export function liveSessionPolicySql(
+  ctx: RlsSqlContext,
+  table: string,
+  name: string,
+): string {
+  if (ctx.liveSessions === undefined) {
+    return "";
+  }
+  const check =
+    ctx.liveSessions === "better-supabase"
+      ? "(select better_supabase.session_active())"
+      : liveSessionSql(ctx);
+  const policy = quoteIdent(`${name}_live_session`);
+  return `
+drop policy if exists ${policy} on ${table};
+create policy ${policy} on ${table}
+  as restrictive for all to authenticated
+  using (${check})
+  with check (${check});`;
+}

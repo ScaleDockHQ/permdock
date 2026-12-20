@@ -791,7 +791,7 @@ const handler = approvalsHandler(store, {
 
 `from` is inclusive and `until` is exclusive. Both are required: there is no open-ended delegation. `permissions` and `resources` narrow what the delegation covers; absent, it covers every request. `tenant` holds it to one tenant. A delegation whose delegator and delegate are the same person is dropped.
 
-On Supabase, `rls.approvals: { delegations: true }` writes an `approval_delegations` table that users fill with their own covers, and `tableApprovalDelegationSource({ query })` from `permdock/supabase` reads it. The same rows feed `permdock_is_approver` for an approval decided in SQL ([approval delegation with better-supabase](/docs/adapters/better-supabase#approval-delegation)). `query` runs one parameterised statement as a backend role, like `supabasePostgresQuery(ctx.postgresAdmin)`.
+On Supabase, `rls.approvals: { delegations: true }` writes an `approval_delegations` table that users fill with their own covers, and `tableApprovalDelegationSource({ query })` from `permdock/supabase` reads it. The same rows feed `permdock_is_approver` for an approval decided in SQL ([approval delegation with better-supabase](/docs/adapters/better-supabase#approval-delegation)). `query` runs one parameterised statement as a backend role, like `supabasePostgresQuery(ctx.postgresAdmin)`. [`rls.liveSessions`](/docs/cli/rls#live-sessions) keeps the table from a token whose session ended.
 
 SQL honours the same covers as the handler once it knows the permission the caller decides:
 

@@ -452,6 +452,24 @@ create policy "job_update_actor" on "public"."job" as restrictive for update to 
 
 `verify --introspect --helpers-only` then names each insert, update or delete on a table that a permissive policy grants to `authenticated` or `public` without a call: `public.job: update policies for authenticated do not call permdock_actor_may_write(), so a read-only agent, support or impersonation session can write (rls.readOnlyActors)`. Its finding id is `write-unguarded:<table>:<command>`, such as `write-unguarded:public.job:update`, for `rls.verify.ignore`. A `for all` policy counts for each write command. A command counts as guarded when a restrictive policy for it calls the function or inlines its check, as the generated ones do, or calls `better_supabase.actor_may_write()`, or when every permissive policy for it calls the function. A generated policy that was skipped because its table came later shows up here too. [Support access](/docs/guides/support-access) covers the in-process side.
 
+### Live sessions
+
+A Supabase access token stays valid until it expires, after its session is signed out or its user is banned. `rls.liveSessions` adds one restrictive policy, `<table>_live_session`, for every command on each table PermDock creates and grants to `authenticated`: `approval_delegations`, `approval_policies` and `permdock_read_audit`. A token whose session ended then reads and writes nothing in them, including through a view over them.
+
+```ts title="permdock.config.ts"
+rls: {
+  liveSessions: "better-supabase",
+},
+```
+
+| Value               | Check                                                                                                                                           |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `'better-supabase'` | `better_supabase.session_active()` from better-supabase's sessions block: a token without `session_id`, or with `act`, passes                   |
+| `'permdock'`        | `permdock_session_live()`, which `generate` writes: the token's `session_id` must name a live session of its user, so a token without one fails |
+| `false`             | No policy                                                                                                                                       |
+
+The default is `'better-supabase'` when the better-supabase config declares the sessions block, and off otherwise. better-supabase's own `blocks.sessions.options.policies` covers the tables in its schema files, not those PermDock creates. Supabase dialect only. The functions that read these tables as their owner, such as `permdock_is_approver`, are not affected. `tests/integration/src/approval-delegations-live-session.test.ts` runs signed-out and expired sessions against the policies.
+
 ### Realtime channels and Storage buckets
 
 On the `supabase` dialect, `rls.realtime` and `rls.storage` write policies on `realtime.messages` (private channels) and `storage.objects`. A topic checks the scope instance its segment names. A bucket builds a row whose id and scope column are the folder, each cast to that column's type. `supabaseRls()` passes both through.

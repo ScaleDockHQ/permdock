@@ -699,6 +699,26 @@ export function buildContext(
   ) {
     return { refusal: "rls.memoLifetime must be 'statement' or 'transaction'" };
   }
+  const liveSessions: unknown = rls?.liveSessions;
+  if (
+    liveSessions !== undefined &&
+    liveSessions !== false &&
+    liveSessions !== "better-supabase" &&
+    liveSessions !== "permdock"
+  ) {
+    return {
+      refusal:
+        "rls.liveSessions must be 'better-supabase', 'permdock' or false",
+    };
+  }
+  if (
+    (liveSessions === "better-supabase" || liveSessions === "permdock") &&
+    input.dialect !== "supabase"
+  ) {
+    return {
+      refusal: `rls.liveSessions reads Supabase Auth sessions, which only the supabase dialect has (got ${input.dialect})`,
+    };
+  }
   const tokenScopesSetting: unknown = rls?.tokenScopes;
   if (!isTokenScopesSetting(tokenScopesSetting)) {
     return {
@@ -838,6 +858,9 @@ export function buildContext(
       : {}),
     ...(apiKeys === undefined ? {} : { apiKeys }),
     ...(tokenScopes === undefined ? {} : { tokenScopes }),
+    ...(liveSessions === "better-supabase" || liveSessions === "permdock"
+      ? { liveSessions }
+      : {}),
     ...(interactiveOnly === undefined ? {} : { interactiveOnly }),
     ...(manages === undefined ? {} : { manages }),
     ...(supportSessions === undefined ? {} : { supportSessions }),

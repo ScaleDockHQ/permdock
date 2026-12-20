@@ -10,7 +10,7 @@ import {
   quoteLiteral,
   quoteQualified,
 } from "../sql/quote.ts";
-import { subjectIdSql } from "../sql/subject.ts";
+import { liveSessionPolicySql, subjectIdSql } from "../sql/subject.ts";
 import { approvalChainSql } from "./approval-chain.ts";
 import { approvalDecidersSql } from "./approval-deciders.ts";
 import { approverExcludedSql, APPROVER_EXCLUDED } from "./approval-excludes.ts";
@@ -588,7 +588,7 @@ create policy ${policy("update")} on ${table}
 drop policy if exists ${policy("delete")} on ${table};
 create policy ${policy("delete")} on ${table}
   for delete to authenticated
-  using (${mine});${
+  using (${mine});${liveSessionPolicySql(ctx, table, DELEGATIONS.table)}${
     actorMayWrite
       ? `
 drop policy if exists ${policy("insert_read_only_actors")} on ${table};

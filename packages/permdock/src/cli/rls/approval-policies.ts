@@ -12,7 +12,7 @@ import {
   quoteLiteral,
   quoteQualified,
 } from "../sql/quote.ts";
-import { subjectIdSql } from "../sql/subject.ts";
+import { liveSessionPolicySql, subjectIdSql } from "../sql/subject.ts";
 import { checkName, permittedByPermissionHelper } from "./permission-keys.ts";
 import { ACTOR_MAY_WRITE } from "./policies.ts";
 
@@ -175,7 +175,7 @@ create policy ${policy("update")} on ${table}
 drop policy if exists ${policy("delete")} on ${table};
 create policy ${policy("delete")} on ${table}
   for delete to authenticated
-  using (${own});
+  using (${own});${liveSessionPolicySql(ctx, table, tableName)}
 
 -- approval policies: the enabled bodies for p_tenants and every floor, with the row's tenant; only the owner executes it
 create or replace function ${fn}(p_tenants text[])
