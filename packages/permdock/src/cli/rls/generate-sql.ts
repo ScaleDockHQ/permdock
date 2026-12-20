@@ -404,11 +404,13 @@ function preambleSql(
   );
   const anonExecute = anonExecutes(input, generated);
   const actorKinds = readOnlyActorKinds(rls?.readOnlyActors);
-  const usesLiveSession = compiled.branches.some((branch) =>
-    [branch.access, branch.using, branch.check].some(
-      (sql) => sql?.includes(SESSION_LIVE_HELPER) === true,
-    ),
-  );
+  const usesLiveSession =
+    ctx.liveSessions === "permdock" ||
+    compiled.branches.some((branch) =>
+      [branch.access, branch.using, branch.check].some(
+        (sql) => sql?.includes(SESSION_LIVE_HELPER) === true,
+      ),
+    );
   const usesAssurance = compiled.branches.some((branch) =>
     [branch.access, branch.using, branch.check].some(
       (sql) => sql?.includes(ASSURANCE_HELPER) === true,

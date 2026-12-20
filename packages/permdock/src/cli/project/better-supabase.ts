@@ -242,6 +242,60 @@ export function betterSupabaseDefaults(
   betterSupabase: Record<string, unknown> | undefined,
   installed = false,
 ): PermDockConfig {
+  return hookDefaults(
+    liveSessionsDefault(config, betterSupabase),
+    betterSupabase,
+    installed,
+  );
+}
+
+/**
+ * Whether the better-supabase config declares its sessions block, as a
+ * `blocks.sessions` entry or a `{ block: 'sessions' }` item.
+ */
+function betterSupabaseSessionsBlock(
+  betterSupabase: Record<string, unknown>,
+): boolean {
+  const blocks = betterSupabase["blocks"];
+  if (Array.isArray(blocks)) {
+    return blocks.some(
+      (entry: unknown) =>
+        entry === "sessions" ||
+        (isRecord(entry) && entry["block"] === "sessions"),
+    );
+  }
+  return (
+    isRecord(blocks) &&
+    Object.hasOwn(blocks, "sessions") &&
+    blocks["sessions"] !== false
+  );
+}
+
+/**
+ * `rls.liveSessions` defaults to `'better-supabase'` when the config declares
+ * the sessions block, whose `session_active()` the policy calls.
+ */
+function liveSessionsDefault(
+  config: PermDockConfig,
+  betterSupabase: Record<string, unknown> | undefined,
+): PermDockConfig {
+  if (
+    config.rls === undefined ||
+    config.rls.liveSessions !== undefined ||
+    (config.rls.dialect ?? "supabase") !== "supabase" ||
+    betterSupabase === undefined ||
+    !betterSupabaseSessionsBlock(betterSupabase)
+  ) {
+    return config;
+  }
+  return { ...config, rls: { ...config.rls, liveSessions: "better-supabase" } };
+}
+
+function hookDefaults(
+  config: PermDockConfig,
+  betterSupabase: Record<string, unknown> | undefined,
+  installed: boolean,
+): PermDockConfig {
   const hook = config.supabase?.hook;
   if (hook === undefined || (betterSupabase === undefined && !installed)) {
     return config;

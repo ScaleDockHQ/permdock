@@ -301,6 +301,11 @@ export type RlsSqlContext = {
    */
   readonly capabilities?: true;
   readonly apiKeys?: ApiKeysPlan;
+  /**
+   * `rls.liveSessions`: the session check of the restrictive policy on the
+   * tables PermDock creates for `authenticated`.
+   */
+  readonly liveSessions?: "better-supabase" | "permdock";
   /** `rls.tokenScopes`: the scope-to-keys map a delegated token is narrowed by. */
   readonly tokenScopes?: TokenScopesPlan;
   readonly interactiveOnly?: readonly string[];
@@ -414,6 +419,12 @@ export type TokenScopesPlan = {
    * `delegatedScopeMap`.
    */
   readonly scopes: Readonly<Record<string, readonly string[]>>;
+  /**
+   * The scopes each OAuth `client_id` may use, `'*'` for every client not
+   * named; `true` allows every scope. From `rls.tokenScopes.clients`, with
+   * `'*'` defaulting to the policy's `oauthScopes` scopes.
+   */
+  readonly clients: Readonly<Record<string, true | readonly string[]>>;
   /**
    * With `rls.tokenScopes: { delegations: true }`: the keys an OAuth client
    * token reaches through policy delegations.

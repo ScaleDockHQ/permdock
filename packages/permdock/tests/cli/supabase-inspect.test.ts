@@ -582,6 +582,33 @@ describe("supabase inspect", () => {
       expect(validate.errors ?? []).toStrictEqual([]);
     });
 
+    it("advertises rls.tokenScopes.clients as configured", async () => {
+      const scoped = await generate(
+        `{ memberships: [${SOURCES}] }`,
+        [],
+        `{ tokenScopes: { clients: { cli: true, docs: ["openid"] } } }`,
+      );
+      const manifest: SupabaseHookManifest = jsonData(
+        (await run(["supabase", "inspect", "--json"], { cwd: scoped.cwd }))
+          .stdout,
+      );
+      expect(manifest.rls.tokenScopes).toBe(true);
+      expect(manifest.rls.tokenScopeClients).toStrictEqual({
+        cli: true,
+        docs: ["openid"],
+      });
+      const validate = new Ajv2020({ strict: false }).compile(
+        JSON.parse(
+          readFileSync(
+            new URL("../../schemas/supabase-manifest-v2.json", import.meta.url),
+            "utf8",
+          ),
+        ),
+      );
+      validate(manifest);
+      expect(validate.errors ?? []).toStrictEqual([]);
+    });
+
     it("lists the membership sources behind member_<scope>_ids_for in rls.memberships", async () => {
       const hookOnly = await generate(`{ memberships: [${SOURCES}] }`);
       const fromHook: SupabaseHookManifest = jsonData(

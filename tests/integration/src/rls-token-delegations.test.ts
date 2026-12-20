@@ -98,6 +98,7 @@ describe("rls.tokenScopes with delegations", () => {
       otherClient: { client_id: "other", scope: ["openid"] },
       scopeOutsideDelegation: { client_id: "mcp", scope: "mcp:write" },
       delegationOutsideScope: { client_id: "docs", scope: "mcp:read" },
+      scopeNotForClient: { client_id: "docs", scope: "openid task:update" },
       wildcardId: { client_id: "*", scope: "openid" },
       clientWithAct: {
         client_id: "docs",
@@ -117,6 +118,7 @@ describe("rls.tokenScopes with delegations", () => {
       otherClient: { read: 1, updated: 0 },
       scopeOutsideDelegation: { read: 1, updated: 0 },
       delegationOutsideScope: { read: 1, updated: 0 },
+      scopeNotForClient: { read: 0, updated: 0 },
       wildcardId: { read: 1, updated: 0 },
       clientWithAct: { read: 0, updated: 0 },
       apiKey: { read: 1, updated: 1 },

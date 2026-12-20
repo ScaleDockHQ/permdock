@@ -275,6 +275,17 @@ export const supabaseManifestSchema: JsonSchemaNode = freezeDeep({
           ],
         },
         tokenScopes: { type: "boolean" },
+        tokenScopeClients: {
+          description:
+            "rls.tokenScopes.clients: the scopes each OAuth client_id may use, '*' for clients not named, true for every scope.",
+          type: "object",
+          additionalProperties: {
+            oneOf: [
+              { const: true },
+              { type: "array", items: { type: "string", minLength: 1 } },
+            ],
+          },
+        },
         plans: {
           description:
             "rls.plans: the table of the plans each tenant holds, and the helper that answers the caller's tenants holding a plan.",

@@ -68,6 +68,29 @@ export function delegatedScopeMap(
 }
 
 /**
+ * The scopes each OAuth `client_id` may use, from `rls.tokenScopes.clients`:
+ * `'*'` covers every client not named and defaults to the coarse `oauthScopes`
+ * scopes, so a per-permission scope reaches nothing for an unlisted client;
+ * `true` allows every scope. Lists are deduplicated and sorted by code point.
+ * The SQL helpers and better-supabase's `delegation.clients` both read it.
+ */
+export function clientScopeMap(
+  configured: Readonly<Record<string, true | readonly string[]>> | undefined,
+  oauthScopes: readonly Pick<ScopeMapEntry, "scope">[] = [],
+): Record<string, true | string[]> {
+  const out: Record<string, true | string[]> = {
+    "*": [...new Set(oauthScopes.map((entry) => entry.scope))].toSorted(
+      byCodePoint,
+    ),
+  };
+  for (const [client, scopes] of Object.entries(configured ?? {})) {
+    out[client] =
+      scopes === true ? true : [...new Set(scopes)].toSorted(byCodePoint);
+  }
+  return out;
+}
+
+/**
  * `delegation` with every coarse OAuth scope the policy declares in
  * `oauthScopes` followed by the scopes of the permissions it covers, so the
  * delegation checks downstream match them. The token's scopes stay first and

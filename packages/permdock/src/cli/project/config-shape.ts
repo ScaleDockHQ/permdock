@@ -125,6 +125,7 @@ const RLS = {
   readOnlyActors: BOOLEAN_OR_ARRAY,
   apiKeys: BOOLEAN_OR_OBJECT,
   tokenScopes: BOOLEAN_OR_OBJECT,
+  liveSessions: BOOLEAN_OR_STRING,
   realtime: OBJECT,
   storage: OBJECT,
   readAudit: OBJECT,
