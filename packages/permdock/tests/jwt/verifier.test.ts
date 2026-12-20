@@ -553,6 +553,32 @@ describe("verifier", () => {
       purging.purgeKeys();
     });
 
+    it("does not restore keys from a fetch that a purge overtook", async () => {
+      let release: (() => void) | undefined;
+      const gate = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const fake = fakeFetch(async () => {
+        if (fake.calls.length === 1) {
+          await gate;
+        }
+        return jwksResponse(120);
+      });
+      const cache = createKeyCache({
+        jwks: "https://login.test/jwks",
+        fetch: fake.fetch,
+      });
+      const first = cache.resolveJwks(NOW);
+      await vi.waitFor(() => {
+        expect(fake.calls.length).toBe(1);
+      });
+      cache.purge();
+      release?.();
+      await first;
+      await cache.resolveJwks(NOW + 1);
+      expect(fake.calls.length).toBe(2);
+    });
+
     it("shares one request between concurrent resolves", async () => {
       const fake = fakeFetch(() => jwksResponse(120));
       const cache = createKeyCache({
