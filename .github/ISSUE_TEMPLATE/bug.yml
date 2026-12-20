@@ -45,7 +45,7 @@ body:
     id: typescript
     attributes:
       label: TypeScript
-      placeholder: "7.0.2"
+      placeholder: "7.1.2"
     validations:
       required: true
   - type: input

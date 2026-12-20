@@ -11,6 +11,6 @@ Corrections agents needed more than once in this repository. `AGENTS.md` links h
 | [formatting.md](./formatting.md)                             | Formatter reflows around directives, and regenerated output                     |
 | [instant-nav.rig.md](./instant-nav.rig.md)                   | The production rig for the `instant()` specs in the Next.js examples            |
 | [audit-rejected-findings.md](./audit-rejected-findings.md)   | Audit findings already checked and rejected                                     |
-| [typescript-7-1.md](./typescript-7-1.md)                     | The TypeScript 7.1 bump: pins, overrides, baselines and the `es2026` decision   |
+| [typescript-7-1.md](./typescript-7-1.md)                     | TypeScript bumps, what 7.1 changed, and the `es2026` decision                   |
 | [better-supabase-requests.md](./better-supabase-requests.md) | Requests for the better-supabase repository that PermDock waits on              |
 | [vercel-upstream-issues.md](./vercel-upstream-issues.md)     | Vercel project issues PermDock works around, and when to remove each workaround |
