@@ -20,6 +20,7 @@ type ScopeKeyReader = {
 
 function isSimpleRoleGrant(grant: Grant): boolean {
   if (
+    typeof grant.scope !== "string" ||
     grant.breakGlass !== undefined ||
     grant.where !== undefined ||
     grant.check !== undefined ||
@@ -34,7 +35,12 @@ function isSimpleRoleGrant(grant: Grant): boolean {
     return false;
   }
   const grantees = flattenGrantee(grant.to);
-  return grantees.length > 0 && grantees.every((item) => item.kind === "role");
+  return (
+    grantees.length > 0 &&
+    grantees.every(
+      (item) => item.kind === "role" && typeof item.scope === "string",
+    )
+  );
 }
 
 function primitiveTag(value: unknown): string | undefined {
@@ -71,11 +77,14 @@ export function filterScopeKeyReader(
   logged: boolean,
   trusted: boolean,
   hasDelegation: boolean,
+  hasApprovalPolicies: boolean,
 ): ScopeKeyReader | undefined {
   if (
     logged ||
     !trusted ||
     hasDelegation ||
+    hasApprovalPolicies ||
+    policy.validate === "always" ||
     options.field !== undefined ||
     options.explain === true ||
     policy.approvalPolicies !== undefined
@@ -123,7 +132,7 @@ export function filterScopeKeyReader(
     return {
       keyOf: (row) =>
         isRecord(row) && !isRowPair(row)
-          ? only in row
+          ? Object.hasOwn(row, only)
             ? primitiveTag(row[only])
             : "a:"
           : undefined,
@@ -136,7 +145,7 @@ export function filterScopeKeyReader(
       }
       const parts: string[] = [];
       for (const field of fields) {
-        const tag = field in row ? primitiveTag(row[field]) : "a:";
+        const tag = Object.hasOwn(row, field) ? primitiveTag(row[field]) : "a:";
         if (tag === undefined) {
           return undefined;
         }

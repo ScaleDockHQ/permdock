@@ -46,11 +46,11 @@ const runs = new AsyncLocalStorage<SqlRun>();
 
 /**
  * The most SQL text whose full ASTs a run retains at once. libpg_query trees
- * take roughly four times their SQL text in V8 heap, so capping the LRU at 4
- * MiB keeps peak RSS low while still letting back-to-back checks on a large
- * file share one parse.
+ * take roughly four times their SQL text in V8 heap, so 96 MiB covers a
+ * 537-table project (~53 MB of schema and migrations) without re-parsing files
+ * across doctor passes while bounding RSS on larger repositories via LRU.
  */
-const MEMO_LENGTH = 4 * 1024 * 1024;
+const MEMO_LENGTH = 96 * 1024 * 1024;
 
 /** Maximum total SQL text length kept across synchronous derived slots. */
 const DERIVED_LENGTH = 128 * 1024 * 1024;

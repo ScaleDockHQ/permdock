@@ -228,4 +228,56 @@ describe("filter() scope-key fast path", () => {
       pd.filter(permissions.task.read, tasks).map((t) => t.id),
     ).toStrictEqual(["t1", "t4"]);
   });
+
+  it("bails out for resource-scoped roles and validate: 'always'", () => {
+    const ItemSchema = z.object({ id: z.string(), folderId: z.string() });
+    const permissions = definePermissions({
+      folder: resource({ actions: ["read"] }),
+      item: resource(ItemSchema, {
+        parent: { field: "folderId", resource: "folder" },
+        actions: ["inFolder", "read"],
+      }),
+    });
+    const roles = defineRoles({ editor: { assignable: true }, reader: {} });
+    const policy = definePolicy(
+      { permissions, roles },
+      {
+        validate: "always",
+        subject: (value: Principal) => value,
+        roles: [
+          role(roles.editor, [allow(permissions.item.inFolder)], {
+            on: permissions.folder,
+          }),
+          role(roles.reader, [allow(permissions.item.read)]),
+        ],
+      },
+    );
+    const subject: Principal = {
+      id: "u1",
+      roles: ["reader"],
+      memberships: [
+        { on: { resource: "folder", id: "f1" }, roles: ["editor"] },
+      ],
+    };
+    const pd = getPermDockSync(policy, subject);
+    const items = [
+      { id: "i1", folderId: "f1" },
+      { id: "i2", folderId: "f2" },
+      { id: "i3", folderId: "f1" },
+    ];
+    expect(
+      pd.filter(permissions.item.inFolder, items).map((row) => row.id),
+    ).toStrictEqual(["i1", "i3"]);
+
+    const mixed: readonly unknown[] = [
+      { id: "i1", folderId: "f1" },
+      { id: 42, folderId: "f1" },
+    ];
+    // SAFETY: deliberately passes an invalid row under validate: 'always' to exercise schema validation.
+    expect(
+      pd
+        .filter(permissions.item.read, mixed as typeof items)
+        .map((row) => row.id),
+    ).toStrictEqual(["i1"]);
+  });
 });

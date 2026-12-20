@@ -511,6 +511,7 @@ export function buildInstance(
               logged,
               trusted,
               subject.delegation !== undefined,
+              quiet.approvalPolicies !== undefined,
             )
           : undefined;
       const cache =
