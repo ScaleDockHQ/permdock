@@ -899,7 +899,7 @@ as $$
 begin
   return query
   with pdk_i(id, grant_key) as materialized (
-  select null::uuid, null::text where false -- no team memberships table configured
+  select null::uuid, null::text where p_user is not null and false -- no team memberships table configured
   )
   select i.id from pdk_i i where i.grant_key in (
     select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
@@ -926,7 +926,7 @@ as $$
 begin
   return query
   with pdk_i(id, grant_key) as materialized (
-  select null::uuid, null::text where false -- no team memberships table configured
+  select null::uuid, null::text where p_user is not null and false -- no team memberships table configured
   )
   select i.id from pdk_i i where i.grant_key in (
     select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
