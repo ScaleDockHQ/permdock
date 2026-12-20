@@ -156,6 +156,7 @@ export function instanceCache(
   const entries = new Map<string, Entry>();
   const inFlight = new Map<string, Promise<unknown>>();
   const byPrincipal = new Map<string, Set<string>>();
+  const pendingByPrincipal = new Map<string, Set<string>>();
   const ownerIds = new WeakMap<object, number>();
   let nextOwner = 0;
   const counts = { builds: 0, shared: 0, hits: 0, evictions: 0 };
@@ -228,9 +229,22 @@ export function instanceCache(
       return value;
     });
     inFlight.set(id, started);
+    if (principal !== undefined) {
+      const pendingIds = pendingByPrincipal.get(principal) ?? new Set<string>();
+      pendingIds.add(id);
+      pendingByPrincipal.set(principal, pendingIds);
+    }
     const settle = (): void => {
-      if (inFlight.get(id) === started) {
-        inFlight.delete(id);
+      if (inFlight.get(id) !== started) {
+        return;
+      }
+      inFlight.delete(id);
+      if (principal !== undefined) {
+        const pendingIds = pendingByPrincipal.get(principal);
+        pendingIds?.delete(id);
+        if (pendingIds?.size === 0) {
+          pendingByPrincipal.delete(principal);
+        }
       }
     };
     started.then(settle, settle);
@@ -345,9 +359,14 @@ export function instanceCache(
     evict(principal: string): void {
       counts.evictions += 1;
       const keys = byPrincipal.get(principal);
+      const pending = pendingByPrincipal.get(principal);
       byPrincipal.delete(principal);
+      pendingByPrincipal.delete(principal);
       for (const id of keys ?? []) {
         entries.delete(id);
+        inFlight.delete(id);
+      }
+      for (const id of pending ?? []) {
         inFlight.delete(id);
       }
     },

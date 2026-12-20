@@ -273,6 +273,30 @@ describe("the instance cache", () => {
     expect(await instances.instance(failing, [], async () => 7)).toBe(7);
   });
 
+  it("drops a first build that an evict overtook", async () => {
+    const instances = instanceCache();
+    const key = {
+      principal: "u1",
+      version: 1,
+      intent: "read",
+      parts: {},
+    } as const;
+    const { promise, resolve } = Promise.withResolvers<string>();
+    const pending = instances.instance(key, [], () => promise);
+    instances.evict("u1");
+    resolve("stale");
+    await pending;
+    let builds = 0;
+    expect(
+      await instances.instance(key, [], async () => {
+        builds += 1;
+        return "fresh";
+      }),
+    ).toBe("fresh");
+    expect(builds).toBe(1);
+    expect(instances.stats().size).toBe(1);
+  });
+
   it("keeps custom roles per held roles and entitlements per principal", async () => {
     const instances = instanceCache();
     let roleReads = 0;

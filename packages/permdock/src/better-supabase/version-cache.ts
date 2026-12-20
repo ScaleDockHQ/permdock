@@ -66,7 +66,9 @@ export function betterSupabaseVersionCache(
     return known;
   }
   const inFlight = new Map<string, Promise<number | undefined>>();
+  const generations = new Map<string, number>();
   const counts = { reads: 0, shared: 0, storeHits: 0, hits: 0, evictions: 0 };
+  const generationOf = (id: string): number => generations.get(id) ?? 0;
   const seed = (id: string, version: number | undefined): void => {
     if (isFiniteVersion(version) && cache.seed !== undefined) {
       const { seed: put } = cache;
@@ -78,8 +80,11 @@ export function betterSupabaseVersionCache(
     load: () => number | undefined | Promise<number | undefined>,
   ): Promise<number | undefined> => {
     counts.reads += 1;
+    const started = generationOf(id);
     const version = await load();
-    seed(id, version);
+    if (generationOf(id) === started) {
+      seed(id, version);
+    }
     return version;
   };
   const adapter: VersionCache = Object.freeze({
@@ -120,6 +125,7 @@ export function betterSupabaseVersionCache(
     },
     evict(principal) {
       counts.evictions += 1;
+      generations.set(principal, generationOf(principal) + 1);
       inFlight.delete(principal);
       quiet(() => cache.evict(principal));
     },
