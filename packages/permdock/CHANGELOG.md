@@ -1,5 +1,36 @@
 # permdock
 
+## 0.52.0
+
+### Minor Changes
+
+- [#571](https://github.com/ScaleDockHQ/permdock/pull/571) [`578a930`](https://github.com/ScaleDockHQ/permdock/commit/578a9304cdd0522bc3144cb530a9c15e481d6d8c) Thanks [@mick340](https://github.com/mick340)! - `authorizationProvider` from `permdock/better-supabase` sends `delegation.clients`, the `rls.tokenScopes.clients` map with `'*'` expanded to the catalog's `oauthScopes`, so better-supabase's `cap_allows` honours the same client scopes as `permdock_token_scope_allows`. `permdock supabase inspect` writes the configured map to the manifest as `rls.tokenScopeClients`; enforcement in better-supabase needs its release with `delegation.clients`.
+
+- [#571](https://github.com/ScaleDockHQ/permdock/pull/571) [`4bcf0fb`](https://github.com/ScaleDockHQ/permdock/commit/4bcf0fb0a7621ab4437b2600f3bcf28c05e5eee1) Thanks [@mick340](https://github.com/mick340)! - The new `rls.liveSessions` option adds a restrictive `<table>_live_session` policy to `approval_delegations`, `approval_policies` and `permdock_read_audit`, so a signed-out or expired Supabase session reads and writes nothing there. It calls `better_supabase.session_active()` (`'better-supabase'`, the default when the better-supabase config declares the sessions block) or `permdock_session_live()` (`'permdock'`).
+
+- [#571](https://github.com/ScaleDockHQ/permdock/pull/571) [`6d27bb3`](https://github.com/ScaleDockHQ/permdock/commit/6d27bb3fe4e37709d8dcd1ad3007333734262b56) Thanks [@mick340](https://github.com/mick340)! - `rls.tokenScopes` now counts only the scopes an OAuth `client_id` may use, set with the new `rls.tokenScopes.clients` option; `'*'` covers unlisted clients and defaults to the policy's `oauthScopes`. This changes a default: a client token's per-permission scopes such as `user:manage` reach nothing in Postgres until you list the client, for example `clients: { "my-cli": true }`.
+
+### Patch Changes
+
+- [#576](https://github.com/ScaleDockHQ/permdock/pull/576) [`6a96821`](https://github.com/ScaleDockHQ/permdock/commit/6a9682186c10ed46fc6c5baa2d5dc3df0d0ecf29) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/cli` retains helpers referenced by hand-written schema SQL under `rls.helpersProfile: "minimal"` (and invalidates the generate cache when those files change), detects legacy single-file policies under custom `rls.schema` directories, and resolves `rls.tables` identically in `betterSupabase()` validation and emission.
+
+- [#563](https://github.com/ScaleDockHQ/permdock/pull/563) [`87ec065`](https://github.com/ScaleDockHQ/permdock/commit/87ec0650fdbd600c2266226b828d5b6e7c5ce7cf) Thanks [@martijn00](https://github.com/martijn00)! - `getPermDock`, `validateCustomRole` and `assignableRoles` spend less time resolving custom roles, especially when a role picker loads every role in a tenant.
+
+- [#563](https://github.com/ScaleDockHQ/permdock/pull/563) [`06dc5bd`](https://github.com/ScaleDockHQ/permdock/commit/06dc5bd128e1da9ca3132ee4d8e9393eed23d785) Thanks [@martijn00](https://github.com/martijn00)! - `grantedPermissions`, `grantedPermissionSets` and `grantedKeySets` list permissions faster for people who belong to many tenants. They reuse a grant index on the request instance and check expiry on each call.
+
+- [#572](https://github.com/ScaleDockHQ/permdock/pull/572) [`d8f376b`](https://github.com/ScaleDockHQ/permdock/commit/d8f376bf2222c3db92826ecaf96993484337b41f) Thanks [@martijn00](https://github.com/martijn00)! - `createKeyCache.purge` drops a JWKS or discovery fetch still in flight, so the purged keys are not written back when that fetch finishes.
+
+- [#569](https://github.com/ScaleDockHQ/permdock/pull/569) [`dc764c6`](https://github.com/ScaleDockHQ/permdock/commit/dc764c628f2f40e828cd37b52599ccd728bb3e6f) Thanks [@martijn00](https://github.com/martijn00)! - Improve Postgres RLS SQL, CLI cache, adapter lookup and core runtime performance:
+
+  - `permdock/cli` emits single-scan `setIds` helpers when custom roles are configured, adds a covering index on `custom_role_compiled (tenant_id, role, scope) include (scope_id, grant_keys)` with indexable `union all` equality lookups, adds a covering ancestor index on `permdock_closure` without casting the indexed column, lifts `storage.objects` read policies under custom roles and multi-role grants, compacts `permission_keys` with `pg_catalog.unnest` and delegates one-argument `permitted_*_permission_keys` overloads to the two-argument helper.
+  - `permdock/cli` bounds in-memory SQL AST caching with LRU eviction, packs warm `sql-facts` entries into one `manifest.json` per kind with a stat fast path, extracts compact policy and table facts in `doctor` and lazy-loads the `generate` execution pipeline so `permdock generate --help` stays fast.
+  - `permdock/openapi` replaces the linear route scan in `operationPermissions.forRequest()` with a per-method segment trie; `permdock/mcp` caches derived scopes per policy object on `policy.index.mcpScopes`.
+  - `permdock` caches scope-tuple evaluation outcomes in `filter()` for unconditional role grants and pre-indexes custom roles by tenant and name in `snapshotFor()`.
+
+- [#567](https://github.com/ScaleDockHQ/permdock/pull/567) [`45a8c27`](https://github.com/ScaleDockHQ/permdock/commit/45a8c271333d1dac7da835881867140b6c32fb79) Thanks [@martijn00](https://github.com/martijn00)! - `instanceCache.evict` drops a first build still in flight, and the better-supabase version cache adapter does not seed a read that an evict overtook.
+
+- [#568](https://github.com/ScaleDockHQ/permdock/pull/568) [`547f7d4`](https://github.com/ScaleDockHQ/permdock/commit/547f7d499590544c0198143fd362ca0fee9e6960) Thanks [@martijn00](https://github.com/martijn00)! - Update the pinned `pgsql-parser` CLI dependency to `18.4.11`.
+
 ## 0.51.2
 
 ### Patch Changes
