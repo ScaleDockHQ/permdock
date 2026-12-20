@@ -2,6 +2,7 @@ import type { RlsSqlContext } from "../sql/context.ts";
 import type { RlsApprovalsAdopt } from "../types.ts";
 
 import { APPROVAL_REQUEST_SCHEMA } from "../../approvals/request-schema.ts";
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { configError } from "../core/errors.ts";
 import { memberIdsHelper } from "../sql/names.ts";
 import {
@@ -35,7 +36,7 @@ import { ACTOR_MAY_WRITE } from "./policies.ts";
  * `rls.approvals`' approver check; better-supabase's `isApprover` template
  * calls it.
  */
-export const IS_APPROVER = "permdock_is_approver";
+export const IS_APPROVER: string = SQL_HELPER_DEFS.isApprover.name;
 
 /**
  * The objects `rls.approvals` adds. Names are part of the SQL contract

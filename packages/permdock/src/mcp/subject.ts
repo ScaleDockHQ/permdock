@@ -4,11 +4,14 @@ import type { Subject } from "../core/subject.ts";
 import type { JwtSubjectOptions } from "../jwt/types.ts";
 import type { McpAuthInfo, McpPrincipal } from "./types.ts";
 
-import { clientNameOf } from "../core/clients.ts";
-import { compact, isRecord } from "../core/compact.ts";
-import { freezeDeep } from "../core/freeze.ts";
-import { anonymousSubject } from "../core/subject.ts";
-import { mapClaimsToSubject } from "../jwt/map-claims.ts";
+import {
+  anonymousSubject,
+  clientNameOf,
+  compact,
+  freezeDeep,
+  isRecord,
+  mapClaimsToSubject,
+} from "../agent/kit.ts";
 
 export type McpSubjectOptions = Pick<
   JwtSubjectOptions,

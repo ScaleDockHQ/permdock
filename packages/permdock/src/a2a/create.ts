@@ -15,26 +15,25 @@ import type {
   A2aWireSecurityScheme,
 } from "./types.ts";
 
-import { createAgentKernel } from "../agent/kernel.ts";
-import { withApp } from "../core/app.ts";
-import { canonicalJson } from "../core/canonical-json.ts";
-import { compact } from "../core/compact.ts";
-import { delegationFrom } from "../core/delegation-input.ts";
 import {
+  bearerChallenge,
+  bytesToBase64Url,
+  canonicalJson,
+  challengeScope,
+  compact,
+  createAgentKernel,
+  delegationFrom,
+  freezeDeep,
+  hasScope,
+  instanceOptions,
   PermDockApprovalRequiredError,
   PermDockDeniedError,
-} from "../core/errors.ts";
-import { freezeDeep } from "../core/freeze.ts";
-import { instanceOptions } from "../core/instance-options.ts";
-import {
-  challengeScope,
-  hasScope,
+  resourceRef,
   scopesReaching,
-} from "../core/oauth-scopes.ts";
-import { statusProblem } from "../core/problem-types.ts";
-import { resourceRef } from "../core/resource-ref.ts";
-import { bytesToBase64Url } from "../core/sha256.ts";
-import { bearerChallenge, wwwAuthenticate } from "../server/problem.ts";
+  statusProblem,
+  withApp,
+  wwwAuthenticate,
+} from "../agent/kit.ts";
 
 function firstScheme(options: A2aPermDockOptions): string | undefined {
   return Object.keys(options.securitySchemes)[0];

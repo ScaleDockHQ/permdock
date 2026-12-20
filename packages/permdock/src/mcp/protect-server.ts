@@ -14,10 +14,14 @@ import type {
   ProcedureMcpServer,
 } from "./types.ts";
 
-import { boundedMap } from "../agent/lru.ts";
-import { compact, isRecord } from "../core/compact.ts";
-import { challengeScope, scopesReaching } from "../core/oauth-scopes.ts";
-import { annotationsFor } from "../core/permission-leaf.ts";
+import {
+  annotationsFor,
+  boundedMap,
+  challengeScope,
+  compact,
+  isRecord,
+  scopesReaching,
+} from "../agent/kit.ts";
 import { guard, guardSet, reachOf, single, visible } from "./call-check.ts";
 import {
   challengeFor,

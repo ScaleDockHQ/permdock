@@ -7,6 +7,7 @@ import type {
   RlsApprovalManagers,
 } from "../types.ts";
 
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
 import { qualified, quoteIdent, quoteQualified } from "../sql/quote.ts";
 import { subjectIdSql } from "../sql/subject.ts";
@@ -27,7 +28,8 @@ import { MANAGED_USER_IDS } from "./approval-sets.ts";
  * The users who may decide a request of `p_requester`; better-supabase reads it
  * as `approverFor`.
  */
-export const REQUEST_APPROVER_IDS = "permdock_request_approver_ids";
+export const REQUEST_APPROVER_IDS: string =
+  SQL_HELPER_DEFS.requestApproverIds.name;
 
 /**
  * `permdock_request_approver_ids` for one permission: a cover limited to

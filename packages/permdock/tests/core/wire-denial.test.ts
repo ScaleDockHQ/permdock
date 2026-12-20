@@ -54,7 +54,7 @@ describe("outbound denials", () => {
     roles: [
       role("member", [
         allow(permissions.post.read, () => {
-          // oxlint-disable-next-line typescript/only-throw-error
+          // oxlint-disable-next-line typescript/only-throw-error -- test probes fail-closed handling of a non-Error throw
           throw secret;
         }),
       ]),

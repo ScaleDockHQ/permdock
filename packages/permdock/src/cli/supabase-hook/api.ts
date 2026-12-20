@@ -6,6 +6,7 @@ import {
   HOOK_API_SCHEMA,
   hookApiNames,
 } from "../../supabase/sources.ts";
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { configError } from "../core/errors.ts";
 import { resolveAuthorize } from "../rls/rbac.ts";
 import { activeRowSql } from "../sql/active.ts";
@@ -28,7 +29,7 @@ import { typedUsers } from "./memberships.ts";
 import { hookTeamReader } from "./teams.ts";
 
 const SUBJECT_FOR = "subject_for";
-export const PERMDOCK_SUBJECT = "permdock_subject";
+export const PERMDOCK_SUBJECT: string = SQL_HELPER_DEFS.subject.name;
 
 /**
  * `subject_for(p_user uuid) returns jsonb`: what the hook would put in a token

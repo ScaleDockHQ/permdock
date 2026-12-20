@@ -3,7 +3,7 @@ import type { PermDock } from "./permdock.ts";
 import type { Permission } from "./permission-types.ts";
 
 import { compact, isRecord } from "./compact.ts";
-import { internalsOf } from "./internals.ts";
+import { decideInternalsOf } from "./internals.ts";
 import { isPermission, listPermissions } from "./permission-registry.ts";
 
 /** A single leaf's decision for one row. */
@@ -115,7 +115,7 @@ export async function decideActions<T>(
     // oxlint-disable-next-line no-await-in-loop -- prefetch populates one shared cache per instance
     await target.prefetchRelations(leaf, items);
   }
-  const internals = internalsOf(target);
+  const internals = decideInternalsOf(target);
   const decideOptions = untrusted ? { untrusted: true as const } : undefined;
   if (internals !== undefined) {
     const results: readonly RowActions<T>[] = internals.simulateWith((decide) =>

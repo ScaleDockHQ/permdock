@@ -2,7 +2,7 @@ import type { DeniedDecision } from "../core/decision.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { McpAuthInfo, McpConfiguration, McpOnError } from "./types.ts";
 
-import { annotationsFor } from "../core/permission-leaf.ts";
+import { annotationsFor } from "../agent/kit.ts";
 
 type Resolver = (
   authInfo: McpAuthInfo,

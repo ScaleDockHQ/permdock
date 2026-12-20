@@ -13,6 +13,10 @@ import { scopeColumn, scopeMembershipTable } from "../../conditions/compile.ts";
 import { rootScope, scopeChain } from "../../core/scopes.ts";
 import { qualifySqlTable } from "../../core/sql.ts";
 import { roleColumn } from "../../supabase/roles.ts";
+import {
+  SQL_HELPER_DEFS,
+  scopeHelperName,
+} from "../../supabase/sql-helpers.ts";
 import { configError } from "../core/errors.ts";
 import { CLI, quoteIdent, quoteLiteral } from "./quote.ts";
 import { subjectIdSql } from "./subject.ts";
@@ -137,7 +141,7 @@ export function permittedIdsHelper(name: string): string {
   if (!/^[a-z][a-z0-9_]*$/u.test(name)) {
     throw configError(`PermDock CLI: unsafe scope name '${name}'`);
   }
-  return `permitted_${name}_ids`;
+  return scopeHelperName(SQL_HELPER_DEFS.permittedIds, name);
 }
 
 /**
@@ -183,7 +187,8 @@ export function managedRowsHelper(name: string): string {
  * caller names.
  */
 export function permittedForHelper(name: string): string {
-  return `${permittedIdsHelper(name)}_for`;
+  permittedIdsHelper(name);
+  return scopeHelperName(SQL_HELPER_DEFS.permittedIdsFor, name);
 }
 
 /**
@@ -194,7 +199,7 @@ export function memberIdsHelper(name: string): string {
   if (!/^[a-z][a-z0-9_]*$/u.test(name)) {
     throw configError(`PermDock CLI: unsafe scope name '${name}'`);
   }
-  return `member_${name}_ids`;
+  return scopeHelperName(SQL_HELPER_DEFS.memberIds, name);
 }
 
 /**
@@ -202,7 +207,8 @@ export function memberIdsHelper(name: string): string {
  * names; the token hook's helper.
  */
 export function memberForHelper(name: string): string {
-  return `${memberIdsHelper(name)}_for`;
+  memberIdsHelper(name);
+  return scopeHelperName(SQL_HELPER_DEFS.memberIdsFor, name);
 }
 
 /**
@@ -211,11 +217,13 @@ export function memberForHelper(name: string): string {
  * it; better-supabase's `teamIdsOf` template calls it.
  */
 export function memberOfHelper(name: string): string {
-  return `${memberIdsHelper(name)}_of`;
+  memberIdsHelper(name);
+  return scopeHelperName(SQL_HELPER_DEFS.memberIdsOf, name);
 }
 
 /** better-supabase's `bootstrapPermissions` reader. Part of the SQL contract. */
-export const BOOTSTRAP_PERMISSIONS = "permdock_bootstrap_permissions";
+export const BOOTSTRAP_PERMISSIONS: string =
+  SQL_HELPER_DEFS.bootstrapPermissions.name;
 
 /** A scope better-supabase reads as its teams: `team` or `teams` (doctor BS417). */
 export function isTeamScope(name: string): boolean {

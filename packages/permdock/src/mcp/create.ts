@@ -11,15 +11,17 @@ import type {
   McpProcedureEnforcement,
 } from "./types.ts";
 
-import { createAgentKernel } from "../agent/kernel.ts";
-import { withApp } from "../core/app.ts";
-import { clientNameOf } from "../core/clients.ts";
-import { compact } from "../core/compact.ts";
-import { delegationFrom } from "../core/delegation-input.ts";
-import { instanceOptions } from "../core/instance-options.ts";
-import { scopesReaching } from "../core/oauth-scopes.ts";
-import { listPermissions } from "../core/permission-registry.ts";
-import { composeWraps } from "../core/wrap.ts";
+import {
+  clientNameOf,
+  compact,
+  composeWraps,
+  createAgentKernel,
+  delegationFrom,
+  instanceOptions,
+  listPermissions,
+  scopesReaching,
+  withApp,
+} from "../agent/kit.ts";
 import { decidesOnSubject } from "./call-check.ts";
 import { isSessionToken, tenantOf } from "./mcp-auth.ts";
 import { protectServer } from "./protect-server.ts";

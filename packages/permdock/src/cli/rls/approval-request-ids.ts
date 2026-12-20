@@ -1,5 +1,6 @@
 import type { RlsSqlContext } from "../sql/context.ts";
 
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { userTypeOf } from "../sql/columns.ts";
 import { memberIdsHelper } from "../sql/names.ts";
 import { qualified } from "../sql/quote.ts";
@@ -15,7 +16,8 @@ import {
  * The approver check as a set: the ids of the requests the caller may approve,
  * each decided as better-supabase's `isApprover` template decides it.
  */
-export const APPROVER_REQUEST_IDS = "permdock_approver_request_ids";
+export const APPROVER_REQUEST_IDS: string =
+  SQL_HELPER_DEFS.approverRequestIds.name;
 
 /**
  * The approver check over facts read once; only `permdock_approver_request_ids`

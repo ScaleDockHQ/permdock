@@ -134,7 +134,7 @@ describe("permdock/ai-sdk inside generateText", () => {
           publish_post: tool({
             inputSchema: input,
             execute,
-            // oxlint-disable-next-line typescript/no-deprecated
+            // oxlint-disable-next-line typescript/no-deprecated -- test exercises the deprecated needsApproval entry point
             needsApproval: needsApproval(permissions.post.publish),
           }),
         },
@@ -186,7 +186,7 @@ describe("permdock/ai-sdk inside generateText", () => {
       delete_post: tool({
         inputSchema: input,
         execute,
-        // oxlint-disable-next-line typescript/no-deprecated
+        // oxlint-disable-next-line typescript/no-deprecated -- test exercises the deprecated needsApproval entry point
         needsApproval: needsApproval(permissions.post.delete),
       }),
     };

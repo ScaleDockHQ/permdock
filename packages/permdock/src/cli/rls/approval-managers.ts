@@ -8,6 +8,7 @@ import type {
 } from "../types.ts";
 
 import { MAX_MANAGER_LEVELS } from "../../core/approvers.ts";
+import { SQL_HELPER_DEFS } from "../../supabase/sql-helpers.ts";
 import { configError } from "../core/errors.ts";
 import { tenantTypeOf, userTypeOf } from "../sql/columns.ts";
 import {
@@ -19,7 +20,7 @@ import {
 import { subjectIdSql } from "../sql/subject.ts";
 
 /** Whether the signed-in user manages a requester; better-supabase reads it. */
-export const MANAGES = "permdock_manages";
+export const MANAGES: string = SQL_HELPER_DEFS.manages.name;
 
 /**
  * The approver check with `manager` leaves; only `permdock_is_approver` calls
