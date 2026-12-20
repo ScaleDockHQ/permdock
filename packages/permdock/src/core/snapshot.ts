@@ -99,16 +99,36 @@ export function snapshotGrantsOf(
   items: readonly SnapshotGrantItem[],
   prepare: (grant: Grant) => Grant,
 ): SnapshotGrant[] {
-  const written = new Map<Grant, SnapshotGrant>();
+  return mapGrants(items, ({ grant, membership }) =>
+    snapshotGrant(prepare(grant), membership),
+  );
+}
+
+/**
+ * `collectSnapshotGrants` emits a grant's memberships together. Only the
+ * membership changes.
+ */
+function mapGrants(
+  items: readonly SnapshotGrantItem[],
+  write: (item: SnapshotGrantItem) => SnapshotGrant,
+): SnapshotGrant[] {
+  let last: SnapshotGrantItem | undefined;
+  let base: SnapshotGrant | undefined;
   return items.map((item) => {
-    let base = written.get(item.grant);
-    if (base === undefined) {
-      base = snapshotGrant(prepare(item.grant), undefined);
-      written.set(item.grant, base);
+    if (
+      base !== undefined &&
+      item.membership !== undefined &&
+      last?.grant === item.grant &&
+      last.requires === item.requires
+    ) {
+      return Object.freeze({
+        ...base,
+        membership: freezeDeep(item.membership),
+      });
     }
-    return item.membership === undefined
-      ? base
-      : Object.freeze({ ...base, membership: freezeDeep(item.membership) });
+    last = item;
+    base = write(item);
+    return base;
   });
 }
 
@@ -282,20 +302,20 @@ export function buildSnapshot(input: {
     .filter((item) => listed(item.membership))
     .filter((item) => included(item.grant.permission));
   const truncated = overLimit(kept, scopes, input.maxGrantsPerTenant);
-  const grants = kept
-    .filter((item) => {
+  const grants = mapGrants(
+    kept.filter((item) => {
       const tenant =
         item.membership === undefined
           ? undefined
           : tenantOfMembership(item.membership);
       return tenant === undefined || !truncated.has(tenant);
-    })
-    .map((item) =>
+    }),
+    (item) =>
       bindClaims(
         snapshotGrant(item.grant, item.membership, item.requires),
         input.subject,
       ),
-    );
+  );
   const requires = requiresTable(
     grants,
     principal?.memberships ?? [],

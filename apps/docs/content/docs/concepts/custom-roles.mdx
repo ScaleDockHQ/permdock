@@ -97,6 +97,8 @@ const billingContact: CustomRole = {
 3. Remove every permission named by an own `deny`, whether it came from an include or an own allow.
 4. Re-target the result to the custom role: each grant keeps its permission, `where`, `check`, `approval`, `limit` and `fields`, and its grantee becomes the custom role in its scope. Other grantee items, such as a plan gate, stay.
 
+The grants of one custom role share a frozen grantee. `getPermDock` still checks every effective role the source returns, so `on('auth')` reports unknown levels and qualifiers even on roles the subject does not hold.
+
 A custom-role grant never carries a condition or an approval of its own; a [level](#levels) picks one of the conditions the code declares, and a [qualifier](#qualifiers) narrows to one value of a field the code declares. Where the permission exists on an included role, it inherits that role's condition; otherwise it inherits the condition of each assignable declared grant of that permission, OR-ed like any allows. An own allow of `post.update`, where `editor` allows it on the author's own posts and `admin` allows it on any post, therefore reaches any post, exactly as far as the ceiling does. To keep "own posts only", include `editor` instead, or pick a level.
 
 Deny overrides allow inside the role: an own deny removes the permission even when an include or an own allow grants it, and the declared denies of the source roles keep applying (a `billing` deny on refunds above 1000 still denies them through a custom role that allows `invoice.refund`). An own deny subtracts from this custom role only. It is not a policy `deny`, so it does not take away a grant the member holds through another role. Deny the permission in code when it must win across roles.

@@ -49,10 +49,7 @@ import { withExpandedView } from "./expanded-view.ts";
 import { fieldClassesOf, revealingLeaves } from "./field-classes.ts";
 import { pickVisible } from "./fields.ts";
 import { freezeDeep } from "./freeze.ts";
-import {
-  grantedPermissionsOfExpanded,
-  permissionSetsOf,
-} from "./granted-permissions.ts";
+import { permissionListing, permissionSetsOf } from "./granted-permissions.ts";
 import { heldRoleNames, roleLeaf } from "./held-roles.ts";
 import { deriveEnv } from "./instance-env.ts";
 import {
@@ -142,7 +139,7 @@ export function buildInstance(
   // Every tenant's grants, built on the first `grantedPermissions()` call. The
   // subject, custom grants and simulation flag are fixed for an instance and a
   // snapshot carries no relations, so listing many tenants builds it once.
-  let grantedSnapshot: ExpandedSnapshot | undefined;
+  let listing: ReturnType<typeof permissionListing> | undefined;
   // Tenant instances `check()` built, kept for this instance only.
   const checkState = checkContext(policy);
   const relations = relationReader(
@@ -801,25 +798,25 @@ export function buildInstance(
     grantedPermissions(
       options?: GrantedPermissionsOptions,
     ): readonly Permission[] {
-      grantedSnapshot ??= snapshotOf(policy, snapshotSubject, {
-        customRoles: envBase.customRoles,
-        customGrants,
-        omitAssignable: true,
-        tenants: "all",
-        ...(envBase.simulated === undefined
-          ? {}
-          : { simulated: envBase.simulated }),
-      });
-      const granted = grantedPermissionsOfExpanded(
+      listing ??= permissionListing(
         policy,
-        grantedSnapshot,
-        options,
+        snapshotOf(policy, snapshotSubject, {
+          customRoles: envBase.customRoles,
+          customGrants,
+          omitAssignable: true,
+          omitTypeLevel: true,
+          tenants: "all",
+          ...(envBase.simulated === undefined
+            ? {}
+            : { simulated: envBase.simulated }),
+        }),
       );
+      const granted = listing.list(options);
       const tenant = options?.tenant ?? subject.principal?.tenant;
       if (options?.reachable !== true || tenant === undefined) {
         return granted;
       }
-      return reachablePermissionsOf(policy, grantedSnapshot, granted, {
+      return reachablePermissionsOf(policy, listing.snapshot, granted, {
         subject,
         tenant,
         now: nowSeconds(),

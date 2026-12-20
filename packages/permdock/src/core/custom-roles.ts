@@ -6,6 +6,7 @@ import type { Scope } from "./scopes.ts";
 import type { CustomRole, CustomRoleGrant, Membership } from "./subject.ts";
 
 import { canonicalJson } from "./canonical-json.ts";
+import { isReadonlyArray } from "./compact.ts";
 import { freezeDeep } from "./freeze.ts";
 import { flattenGrantee } from "./grantee.ts";
 import { sameId } from "./ids.ts";
@@ -304,16 +305,18 @@ export function ceilingGrants(
   return ceilings(policy, assignable).get(scope) ?? [];
 }
 
-function retarget(grant: Grant, role: CustomRole, scope: CeilingScope): Grant {
-  const grantee: RoleGrantee = { kind: "role", role: role.name, scope };
-  const others = flattenGrantee(grant.to).filter(
-    (item) => item.kind !== "role",
-  );
-  return freezeDeep({
+function retarget(grant: Grant, grantee: RoleGrantee): Grant {
+  // The policy and narrowed grants are deeply frozen. Only the new grant
+  // and, for a compound grantee, its list need freezing.
+  const others =
+    !isReadonlyArray(grant.to) && grant.to.kind === "role"
+      ? []
+      : flattenGrantee(grant.to).filter((item) => item.kind !== "role");
+  return Object.freeze({
     ...grant,
-    to: others.length === 0 ? grantee : [grantee, ...others],
-    role: role.name,
-    scope,
+    to: others.length === 0 ? grantee : Object.freeze([grantee, ...others]),
+    role: grantee.role,
+    scope: grantee.scope,
   });
 }
 
@@ -502,46 +505,47 @@ export function resolveCustomRole(
     }
   }
 
-  const out: Grant[] = [];
-  const listed = new Set<Grant>();
-  const push = (grant: Grant): void => {
-    if (!listed.has(grant)) {
-      listed.add(grant);
-      out.push(grant);
-    }
-  };
+  const out = new Set<Grant>();
   for (const grant of included) {
     if (grant.effect === "deny" || !denyKeys.has(grant.permission.key)) {
-      push(grant);
+      out.add(grant);
     }
   }
   for (const [key, levels] of allowKeys) {
     if (denyKeys.has(key) || includedKeys.has(key)) {
       continue;
     }
-    const sources = new Set<string>();
-    for (const grant of ceilingOf?.get(key) ?? []) {
-      sources.add(soleRole(grant) ?? "");
+    const ceiling = ceilingOf?.get(key) ?? [];
+    for (const grant of ceiling) {
       if (levels === "all") {
-        push(grant);
+        out.add(grant);
         continue;
       }
       for (const narrowing of levels.values()) {
-        push(narrowed(grant, narrowing));
+        out.add(narrowed(grant, narrowing));
       }
     }
+    let sources: Set<string> | undefined;
     for (const grant of policy.index.grantsByKey.get(key) ?? []) {
-      if (
-        grant.effect === "deny" &&
-        grant.hosted === undefined &&
-        sources.has(soleRole(grant) ?? "")
-      ) {
-        push(grant);
+      if (grant.effect !== "deny" || grant.hosted !== undefined) {
+        continue;
+      }
+      sources ??= new Set(ceiling.map((item) => soleRole(item) ?? ""));
+      if (sources.has(soleRole(grant) ?? "")) {
+        out.add(grant);
       }
     }
   }
+  if (out.size === 0) {
+    return freezeDeep({ grants: [], dropped, renamed });
+  }
+  const grantee = freezeDeep<RoleGrantee>({
+    kind: "role",
+    role: role.name,
+    scope,
+  });
   return freezeDeep({
-    grants: out.map((grant) => retarget(grant, role, scope)),
+    grants: Object.freeze(Array.from(out, (grant) => retarget(grant, grantee))),
     dropped,
     renamed,
   });
@@ -974,8 +978,11 @@ export function isCustomRoleName(
   roles: readonly CustomRole[],
   tenant: string | undefined,
 ): boolean {
-  return effectiveCustomRoles(roles).some(
+  // A shared role shadows a tenant role by the same name, so it cannot
+  // change whether that name is known in the tenant.
+  return roles.some(
     (item) =>
+      wellFormed(item) &&
       item.name === name &&
       (isGlobalCustomRole(item) ||
         (tenant !== undefined && customRoleOf(item, tenant))),

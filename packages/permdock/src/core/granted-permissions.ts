@@ -13,6 +13,7 @@ import { findPermission } from "./permission-registry.ts";
 import { findScope, resolveScope, rootScope, scopeList } from "./scopes.ts";
 import { expandSnapshot } from "./snapshot-compact.ts";
 import { evaluateSnapshot } from "./snapshot-evaluate.ts";
+import { grantsOf } from "./snapshot-index.ts";
 import { subjectFromSnapshot } from "./snapshot-subject.ts";
 
 /** What `permdock.grantedPermissions()` lists permissions for. */
@@ -102,25 +103,30 @@ export function isGlobalPermission(
   policy: Policy,
   permission: Permission,
 ): boolean {
-  const allows = (policy.index.grantsByKey.get(permission.key) ?? []).filter(
-    (grant) => grant.effect === "allow",
-  );
-  return (
-    allows.length > 0 &&
-    allows.every(
-      (grant) =>
-        grant.scope === "global" &&
-        flattenGrantee(grant.to).every(
-          (item) => item.kind === "role" && item.scope === "global",
-        ),
-    )
-  );
+  let allowed = false;
+  for (const grant of policy.index.grantsByKey.get(permission.key) ?? []) {
+    if (grant.effect !== "allow") {
+      continue;
+    }
+    if (
+      grant.scope !== "global" ||
+      !flattenGrantee(grant.to).every(
+        (item) => item.kind === "role" && item.scope === "global",
+      )
+    ) {
+      return false;
+    }
+    allowed = true;
+  }
+  return allowed;
 }
 
-function onInstance(
-  entry: SnapshotGrant,
-  options: GrantedPermissionsOptions,
-): boolean {
+type ListingFilter = {
+  readonly scope: string | undefined;
+  readonly id: string | undefined;
+};
+
+function onInstance(entry: SnapshotGrant, options: ListingFilter): boolean {
   const { membership } = entry;
   if (membership === undefined) {
     return true;
@@ -158,26 +164,120 @@ export function grantedPermissionsOfExpanded(
   snapshot: ExpandedSnapshot,
   options: GrantedPermissionsOptions = {},
 ): readonly Permission[] {
-  const grants = snapshot.grants.filter((entry) => onInstance(entry, options));
-  const keys = new Set(
-    grants
-      .filter((entry) => entry.effect === "allow")
-      .map((entry) => entry.permission),
-  );
-  const within = withinOf(policy, options);
-  const scoped = { ...snapshot, grants };
-  const subject = subjectFromSnapshot(scoped, options.tenant);
-  const listed: Permission[] = [];
-  for (const key of keys) {
-    const permission = findPermission(policy.permissions, key);
-    if (
-      permission !== undefined &&
-      grantsOutright(scoped, subject, permission, within)
-    ) {
-      listed.push(permission);
+  return permissionListing(policy, snapshot).list(options);
+}
+
+type Candidates = {
+  readonly permission: Permission;
+  readonly grants:
+    | readonly SnapshotGrant[]
+    | Map<string | undefined, SnapshotGrant[]>;
+};
+
+function groupTenantGrants(
+  grants: readonly SnapshotGrant[],
+): Map<string | undefined, SnapshotGrant[]> {
+  const groups = new Map<string | undefined, SnapshotGrant[]>();
+  for (const grant of grants) {
+    const id = grant.membership?.id;
+    const group = groups.get(id);
+    if (group === undefined) {
+      groups.set(id, [grant]);
+    } else {
+      group.push(grant);
     }
   }
-  return listed;
+  return groups;
+}
+
+/**
+ * Order comes from the first allow after the scope and id filter, even if a
+ * different tenant holds that allow. A root membership can only match its own
+ * tenant. Mixed keys keep the full sequence, including any global denies.
+ */
+function candidatesFor(
+  policy: Policy,
+  snapshot: ExpandedSnapshot,
+  options: ListingFilter,
+): readonly Candidates[] {
+  const root = rootScope(scopeList(snapshot.scopes));
+  const keys = new Set<string>();
+  for (const entry of snapshot.grants) {
+    if (entry.effect === "allow" && onInstance(entry, options)) {
+      keys.add(entry.permission);
+    }
+  }
+  const candidates: Candidates[] = [];
+  for (const key of keys) {
+    const permission = findPermission(policy.permissions, key);
+    if (permission === undefined) {
+      continue;
+    }
+    const all = grantsOf(snapshot, permission.key);
+    const grants =
+      options.scope === undefined && options.id === undefined
+        ? all
+        : all.filter((entry) => onInstance(entry, options));
+    const partition =
+      grants.length > 1 &&
+      root !== undefined &&
+      grants.every(
+        (entry) => entry.scope === root && entry.membership?.scope === root,
+      );
+    candidates.push({
+      permission,
+      grants: partition ? groupTenantGrants(grants) : grants,
+    });
+  }
+  return candidates;
+}
+
+/**
+ * Only the last filter's grant index is retained, never a decision or a tenant
+ * selection.
+ */
+export function permissionListing(
+  policy: Policy,
+  snapshot: ExpandedSnapshot,
+): {
+  readonly snapshot: ExpandedSnapshot;
+  readonly list: (options?: GrantedPermissionsOptions) => readonly Permission[];
+} {
+  let last:
+    | (ListingFilter & {
+        readonly candidates: readonly Candidates[];
+        readonly within: Within | undefined;
+      })
+    | undefined;
+  return {
+    snapshot,
+    list({ scope, id, tenant } = {}): readonly Permission[] {
+      if (last === undefined || scope !== last.scope || id !== last.id) {
+        const filter = { scope, id };
+        last = {
+          ...filter,
+          candidates: candidatesFor(policy, snapshot, filter),
+          within: withinOf(policy, filter),
+        };
+      }
+      const { candidates, within } = last;
+      const subject = subjectFromSnapshot(snapshot, tenant);
+      const listed: Permission[] = [];
+      for (const { permission, grants } of candidates) {
+        const entries =
+          grants instanceof Map
+            ? grants.get(subject.principal?.tenant)
+            : grants;
+        if (
+          entries !== undefined &&
+          grantsOutright(snapshot, subject, permission, within, entries)
+        ) {
+          listed.push(permission);
+        }
+      }
+      return listed;
+    },
+  };
 }
 
 /**
@@ -189,6 +289,7 @@ function grantsOutright(
   subject: Subject,
   permission: Permission,
   within: Within | undefined,
+  grants: readonly SnapshotGrant[],
 ): boolean {
   try {
     return (
@@ -200,6 +301,7 @@ function grantsOutright(
         within,
         {},
         true,
+        grants,
       ).outcome === "granted"
     );
   } catch {
@@ -211,10 +313,7 @@ function grantsOutright(
  * `id` names an instance of `scope` when `scope` is a nested, non-managing
  * scope.
  */
-function withinOf(
-  policy: Policy,
-  options: GrantedPermissionsOptions,
-): Within | undefined {
+function withinOf(policy: Policy, options: ListingFilter): Within | undefined {
   const scopes = scopeList(policy.scopes);
   const named = resolveScope(scopes, options.scope);
   return named !== undefined &&
