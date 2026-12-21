@@ -49,6 +49,13 @@ export type AppOptions<TClient extends object = object> = InstanceOptions &
     readonly claims?: ClaimsMap;
     /** The API key verifier options, for `fromApiKey`. */
     readonly credentials?: Omit<ApiKeySubjectOptions, "permissions">;
+    /**
+     * How `claimsFirst` handles stale tokens on `write` and `database-write`.
+     * Default `"check"` reads the stored version; `"refused-by-database"`
+     * trusts the token's own `authz_ver` and `custom_roles_ver` claims when the
+     * database refuses stale tokens (`supabase.hook.staleTokens: 'refuse'`).
+     */
+    readonly staleTokens?: "check" | "refused-by-database";
   };
 
 /** What `AppOptions.sources` answers for one client. */
@@ -94,6 +101,7 @@ export function withApp<T extends object>(policy: object, options: T): T {
     sources: _sources,
     claims: _claims,
     credentials: _credentials,
+    staleTokens: _staleTokens,
     ...values
   } = app;
   const merged: Record<string, unknown> = { ...values };

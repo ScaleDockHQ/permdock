@@ -202,4 +202,45 @@ describe(definePermDock, () => {
     expect((await subjectFromSupabaseClient(failing)).principal).toBeNull();
     expect((await subjectFromSupabaseClient(throwing)).principal).toBeNull();
   });
+
+  it("skips authz_version_for on write intent when staleTokens is refused-by-database and claims carry authz_ver", async () => {
+    const calls: string[] = [];
+    const rpcClient: SupabaseRpcClient = {
+      schema(name) {
+        return {
+          async rpc(fn) {
+            calls.push(`${name}.${fn}`);
+            return { data: fn === "authz_version_for" ? 5 : null, error: null };
+          },
+        };
+      },
+    };
+    const claimed = {
+      ...claims,
+      authz_ver: 5,
+      iat: Math.floor(Date.now() / 1000),
+    };
+
+    const refused = definePermDock(policy, {
+      client: () => rpcClient,
+      subject: options,
+      staleTokens: "refused-by-database",
+    });
+    const onWrite = await refused.fromClaims(claimed, { intent: "write" });
+    expect(onWrite.can(permissions.post.read, {})).toBe(true);
+    expect(calls).toStrictEqual([]);
+
+    // Without authz_ver in claims, even refused-by-database reads the version.
+    await refused.fromClaims(claims, { intent: "write" });
+    expect(calls).toContain("permdock.authz_version_for");
+
+    // Default ("check") still reads the version on write intent.
+    calls.length = 0;
+    const checked = definePermDock(policy, {
+      client: () => rpcClient,
+      subject: options,
+    });
+    await checked.fromClaims(claimed, { intent: "write" });
+    expect(calls).toContain("permdock.authz_version_for");
+  });
 });

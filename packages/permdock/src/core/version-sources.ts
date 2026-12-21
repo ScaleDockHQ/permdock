@@ -12,6 +12,13 @@ export type VersionSourcesInput = {
   readonly memberships?: MembershipSource | readonly MembershipSource[];
   readonly version?: MembershipSource["version"];
   readonly versions?: VersionCache;
+  /**
+   * How `claimsFirst` handles stale tokens on `write` and `database-write`.
+   * Default `"check"` reads the stored version; `"refused-by-database"` trusts
+   * the token's own `authz_ver` and `custom_roles_ver` claims because the
+   * database refuses a stale token (`supabase.hook.staleTokens: 'refuse'`).
+   */
+  readonly staleTokens?: "check" | "refused-by-database";
 };
 
 /**
@@ -34,6 +41,9 @@ export function versionSources(
             onStale: "reread",
             ...(input.version === undefined ? {} : { version: input.version }),
             ...(versions === undefined ? {} : { versions }),
+            ...(input.staleTokens === undefined
+              ? {}
+              : { staleTokens: input.staleTokens }),
           }),
         }),
   });

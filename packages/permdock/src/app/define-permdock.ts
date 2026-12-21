@@ -237,6 +237,9 @@ export function definePermDock<
         : { memberships: bound.memberships }),
       ...(bound.instances === undefined ? {} : { instances: bound.instances }),
       ...(bound.versions === undefined ? {} : { versions: bound.versions }),
+      ...(bound.staleTokens === undefined
+        ? {}
+        : { staleTokens: bound.staleTokens }),
       options: {
         ...sourcesOf,
         ...(bound.settings === undefined ? {} : { settings: bound.settings }),
