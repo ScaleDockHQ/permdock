@@ -175,7 +175,7 @@ describe("rls.tables follows and walk", () => {
     );
     expect(sql).toContain('from "public"."jobs" t');
     expect(sql).toContain(
-      'where t."orgId" in (select "permdock".member_tenant_ids())',
+      'where t."orgId" = any(array(select "permdock".member_tenant_ids()))',
     );
     expect(sql).toContain('join tree w on c."managerId" = w.id');
     expect(sql).not.toContain("name");

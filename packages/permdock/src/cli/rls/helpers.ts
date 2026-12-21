@@ -76,6 +76,7 @@ import {
   managedIdsBody,
 } from "./managed.ts";
 import { memoGenerationSql } from "./memo-generation.ts";
+import { tenantsWithPlanBody } from "./plans.ts";
 import { tenantsWithPlanSql } from "./plans.ts";
 import { QUALIFIER_PATTERN, qualifiersHelper } from "./qualifiers.ts";
 import { setHelpersSql } from "./set-helpers.ts";
@@ -740,6 +741,9 @@ export function memoReadsSql(ctx: RlsSqlContext): string {
         memberIdsBody(ctx, scope.name, scopeTypeOf(ctx, scope.name)).sql,
     ),
     ...(managed === undefined ? [] : [managed.sql]),
+    ...(ctx.plans === undefined
+      ? []
+      : [tenantsWithPlanBody(ctx, ctx.plans).sql]),
   ].join("\n");
 }
 

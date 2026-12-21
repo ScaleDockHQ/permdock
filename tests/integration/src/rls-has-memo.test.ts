@@ -221,7 +221,9 @@ describe("permdock_has memo against Postgres", () => {
     );
     expect(counted).toMatchObject({
       permdock_has: 5 * ROUNDS,
-      grant_keys: 5 * ROUNDS,
+      // permdock_has_permission calls grant_keys twice per call (4 * ROUNDS);
+      // permitted_tenant_ids_by_permission memoises after the first round (1).
+      grant_keys: 4 * ROUNDS + 1,
       permdock_has_permission: 2 * ROUNDS,
       user_roles: 2 * DISTINCT_GRANTS,
     });

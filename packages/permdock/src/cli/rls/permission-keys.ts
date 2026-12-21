@@ -16,9 +16,14 @@ import { scopeTypeOf } from "../sql/columns.ts";
 import { permittedIdsHelper } from "../sql/names.ts";
 import { qualified, quoteIdent, quoteLiteral } from "../sql/quote.ts";
 import { HELPERS } from "../sql/shared.ts";
-import { ASSURANCE_HELPER, textArraySql } from "../sql/subject.ts";
+import {
+  ASSURANCE_HELPER,
+  subjectIdSql,
+  textArraySql,
+} from "../sql/subject.ts";
 import { functionBody, memoizes } from "./helper-bodies.ts";
 import { forUserContext, grantBodies } from "./helpers.ts";
+import { memoUserSql } from "./interactive-only.ts";
 import { activeTenantSql } from "./set-helpers.ts";
 
 /**
@@ -408,7 +413,8 @@ export function permissionHelpersSql(
     user: string,
     conditioned: boolean,
   ): string => {
-    const returns = `setof ${scopeTypeOf(ctx, scope)}`;
+    const type = scopeTypeOf(ctx, scope);
+    const returns = `setof ${type}`;
     const bodies = grantBodies({
       ...(user === "" ? ctx : forUserContext(ctx)),
       grantSet: true,
@@ -423,9 +429,26 @@ export function permissionHelpersSql(
             ),
           }
         : bodies;
+    const base = (conditioned ? conditionedIds : ids)(effective, scope, user);
+    const body: Body =
+      user === "" && memoizes(ctx)
+        ? {
+            ...base,
+            memo: {
+              type,
+              scope: conditioned ? `by_perm_c_${scope}` : `by_perm_${scope}`,
+              user: memoUserSql(ctx, subjectIdSql(ctx)),
+              key: conditioned
+                ? "coalesce(p_permission, '') || '|' || coalesce(p_conditioned, false)::text"
+                : "coalesce(p_permission, '')",
+              ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+              ...(ctx.memoSpan === undefined ? {} : { span: ctx.memoSpan }),
+            },
+          }
+        : base;
     return `create or replace function ${fn}(${params})
 returns ${returns}
-${functionBody((conditioned ? conditionedIds : ids)(effective, scope, user), parallel, true)}`;
+${functionBody(body, body.memo === undefined && parallel, true)}`;
   };
   const keysBody = (
     scope: string,

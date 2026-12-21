@@ -132,7 +132,7 @@ function permitted(
   scope: string,
   key: string,
 ): string {
-  return `${value} in (select x::text from ${qualified(ctx, permittedByPermissionHelper(scope))}(${quoteLiteral(key)}) x)`;
+  return `${value} = any(array(select x::text from ${qualified(ctx, permittedByPermissionHelper(scope))}(${quoteLiteral(key)}) x))`;
 }
 
 function escapeRegex(text: string): string {

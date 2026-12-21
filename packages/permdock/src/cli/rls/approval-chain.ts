@@ -23,6 +23,7 @@ import {
   quoteChain,
 } from "./approval-managers.ts";
 import { MANAGED_USER_IDS } from "./approval-sets.ts";
+import { memoizes } from "./helper-bodies.ts";
 
 /**
  * The users who may decide a request of `p_requester`; better-supabase reads it
@@ -263,7 +264,7 @@ function edgeRowHelpersSql(
   union
   select r.${id}
   from ${table} r
-  where r.${tenant} in (select ${qualified(ctx, `permitted_${root}_ids_by_permission`)}(p_permission))`;
+  where r.${tenant} = any(array(select ${qualified(ctx, `permitted_${root}_ids_by_permission`)}(p_permission)))`;
   const upTenant =
     edgeTenant === undefined || tenant === undefined
       ? ""
@@ -337,8 +338,7 @@ language sql
 stable
 security definer
 cost 1000
-rows 100
-parallel safe
+rows 100${permitted !== "" && memoizes(ctx) ? "" : "\nparallel safe"}
 set search_path = ''
 as $$
   select r.${id} from ${table} r where r.${user} = ${me}
@@ -414,7 +414,7 @@ function rowHelpersSql(
   union
   select r.${id}
   from ${table} r
-  where r.${tenant} in (select ${qualified(ctx, `permitted_${root}_ids_by_permission`)}(p_permission))${activeRowSql(managers, "r")}`;
+  where r.${tenant} = any(array(select ${qualified(ctx, `permitted_${root}_ids_by_permission`)}(p_permission)))${activeRowSql(managers, "r")}`;
   return `
 -- approval managers: whether the caller manages row p_row of ${managers.table}, walking up reportsTo
 create or replace function ${manages}(p_row ${table}.${id}%type)
@@ -486,8 +486,7 @@ language sql
 stable
 security definer
 cost 1000
-rows 100
-parallel safe
+rows 100${permitted !== "" && memoizes(ctx) ? "" : "\nparallel safe"}
 set search_path = ''
 as $$
   select r.${id} from ${table} r where r.${user} = ${me}${activeRowSql(managers, "r")}

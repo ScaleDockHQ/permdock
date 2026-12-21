@@ -526,7 +526,7 @@ export function approvalDelegationsSql(
   const member = (tenant: string): string =>
     root === undefined
       ? "false"
-      : `${tenant} in (select m.id::text from ${qualified(ctx, memberIdsHelper(root))}() m(id))`;
+      : `${tenant} = any(array(select m.id::text from ${qualified(ctx, memberIdsHelper(root))}() m(id)))`;
   const database = ctx.authorize === "database";
   const holderGlobal = database
     ? `coalesce(${qualified(ctx, PERMISSION_HELPERS.hasFor)}(p_delegator, p_approvers ->> 'permission'), false)`
