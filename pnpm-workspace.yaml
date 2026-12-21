@@ -12,15 +12,15 @@ catalog:
   "@modelcontextprotocol/client": 2.6.0
   "@modelcontextprotocol/server": 2.6.0
   "@openai/agents": 0.24.0
-  "@nestjs/common": 12.6.3
-  "@nestjs/core": 12.6.3
-  "@nestjs/platform-express": 12.6.3
-  "@nestjs/platform-fastify": 12.6.3
+  "@nestjs/common": 12.7.3
+  "@nestjs/core": 12.7.3
+  "@nestjs/platform-express": 12.7.3
+  "@nestjs/platform-fastify": 12.7.3
   "@fastify/multipart": 10.1.10
   "@hono/node-server": 2.1.13
   "@expo/log-box": 58.0.16
   "@expo/metro-runtime": 58.0.19
-  "@react-native/metro-config": 0.89.0
+  "@react-native/metro-config": 0.88.2
   "@sveltejs/vite-plugin-svelte": 7.3.3
   "@vitejs/plugin-react": 6.3.1
   "@vitejs/plugin-vue": 6.1.2
@@ -60,6 +60,7 @@ catalog:
   "@trpc/server": 11.37.2
   "@trpc/client": 11.37.2
   "@tailwindcss/postcss": 4.3.5
+  "@types/babel__core": 7.20.5
   "@types/express": 5.0.6
   "@types/multer": 2.3.0
   "@types/mdx": 2.0.14
@@ -72,7 +73,6 @@ catalog:
   cn: 0.5.2
   babel-preset-expo: 58.0.31
   deno: 2.9.9
-  effect: 3.22.6
   elysia: 1.4.34
   esbuild: 0.28.2
   drizzle-orm: 1.0.0-rc.6
@@ -111,7 +111,7 @@ catalog:
   next: 16.5.3
   next-themes: 0.4.6
   ajv: 8.20.0
-  oxc-parser: 0.161.0
+  oxc-parser: 0.163.0
   eslint-plugin-turbo: 2.11.17
   oxlint-plugin-react-doctor: 0.9.23
   "@shadcn/lint": 0.2.5
@@ -164,7 +164,7 @@ catalog:
   "@ai-sdk/otel": 1.0.206
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.118.0
+  better-supabase: 0.121.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.11.0
   supabase: 3.7.0
@@ -188,7 +188,7 @@ catalog:
   "@next/playwright": 16.5.3
   "@playwright/test": 1.66.1
   babel-plugin-react-compiler: 1.0.0
-  "@babel/core": 8.1.9
+  "@babel/core": 7.29.13
   chat: 4.49.0
   resend: 6.50.0
   workflow: 5.13.1
@@ -214,26 +214,20 @@ catalogs:
     typescript: 5.9.3
   ts6:
     typescript: 6.0.3
-  # tests/nest-11: the Nest adapter against Nest 11, the lowest peer version.
-  nest11:
-    "@nestjs/common": 11.2.7
-    "@nestjs/core": 11.2.7
-    "@nestjs/platform-express": 11.2.7
-    "@nestjs/platform-fastify": 11.2.7
   peers:
     "@anthropic-ai/claude-agent-sdk": ">=0.2"
     # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor is the first
-    # release that accepts doctor.cwd and the v3 generator plugin (decisions 0094, 0110, 0123); `better-supabase-floor` aliases it.
-    better-supabase: ">=0.118.0"
+    # published release that accepts delegation.clients, doctor.cwd and the v3 generator plugin (decisions 0094, 0110, 0124); `better-supabase-floor` aliases it.
+    better-supabase: ">=0.121.0"
     chat: ">=4.45.0"
     "@modelcontextprotocol/server": ">=2"
     "@napi-rs/keyring": ">=1"
-    "@nestjs/common": ">=11"
-    "@nestjs/core": ">=11"
-    "@nestjs/platform-express": ">=11"
+    "@nestjs/common": ">=12.7.3"
+    "@nestjs/core": ">=12.7.3"
+    "@nestjs/platform-express": ">=12.7.3"
     "@openai/agents": ">=0.1"
     "@opentelemetry/api": ">=1"
-    "@orpc/server": ">=2.0.0-0"
+    "@orpc/server": ">=2.0.0-beta.55"
     "@supabase/middleware": ">=1"
     # An alpha changes the plan and the load order, so these two stop below 1.0.0 (decision 0077).
     "@supabase/pg-delta": ">=1.0.0-alpha.62 <1.0.0"
@@ -246,7 +240,7 @@ catalogs:
     astro: ">=5"
     drizzle-orm: ">=0.40 || >=1.0.0-rc.0"
     elysia: ">=1"
-    eve: ">=1.2.0"
+    eve: ">=1.21.0"
     express: ">=4"
     fastify: ">=5"
     h3: ">=2"
@@ -265,7 +259,7 @@ catalogs:
     unplugin: ">=2"
     vitest: ">=3"
     vue: ">=3"
-    workflow: ">=5"
+    workflow: ">=5.13.1"
 
 auditConfig:
   # No patched release yet; drop each entry once one ships.
@@ -280,20 +274,9 @@ minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
-  # Published 2026-12-19 18:25 UTC and taken before its release age (decision 0123): a ScaleDock
-  # release with provenance, moved to on the day it ships. Drop after 2026-12-20 18:26 UTC.
-  - better-supabase@0.118.0
-  # Published 2026-12-19 23:52 UTC; drop after 2026-12-20 23:53 UTC.
-  - ultracite@8.4.0
-  # Published 2026-12-19 13:21 UTC; drop after 2026-12-20 13:22 UTC.
-  - knip@6.57.0
-  - globster@1.0.2
-  # Published 2026-12-19 16:35 UTC; drop after 2026-12-20 16:36 UTC.
-  - fumadocs-mdx@16.1.6
-  # Published 2026-12-19 14:05 UTC; drop after 2026-12-20 14:06 UTC.
-  - svelte@5.62.0
-  # Published 2026-12-19 18:03 UTC; drop after 2026-12-20 18:04 UTC.
-  - elysia@1.4.34
+  # Published 2026-12-20 21:19 UTC and taken before its release age (decision 0124): a ScaleDock
+  # release with provenance, moved to on the day after it ships. Drop after 2026-12-21 21:20 UTC.
+  - better-supabase@0.121.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated
@@ -341,7 +324,7 @@ peerDependencyRules:
     "@sveltejs/kit>typescript": "7"
     # Optional peer of eve 1.3.0 for its Solid client; the repository's Solid adapters run Solid 1. Drop once vercel/eve#6462 ships.
     "eve>solid-js": "1"
-    # Optional Vercel driver peer of unstorage 1.17.6 (reached through astro); better-supabase 0.118.0 requires @vercel/functions 4.
+    # Optional Vercel driver peer of unstorage 1.17.6 (reached through astro); better-supabase 0.121.0 requires @vercel/functions 4.
     "unstorage>@vercel/functions": "4"
     # @supabase/postgrest-typegen 0.11.0 peers on oxfmt <0.82.0.
     "@supabase/postgrest-typegen>oxfmt": "0.83.0"
@@ -382,9 +365,9 @@ overrides:
   # GHSA-9239-v992-p74f and one more high advisory: tar <8.0.0, pinned exactly by @openai/agents-core
   # 0.23 for its Docker sandbox only (Header and Pax, which tar 8 keeps). No workspace runs that sandbox.
   tar: "catalog:"
-  # GHSA-7589-6fvf-x4pw: effect <=3.22.0, through @prisma/config under prisma. Stays on 3: @prisma/config
-  # 7 fails to load its config with effect 4.
-  effect: "catalog:"
+  # GHSA-7589-6fvf-x4pw: effect <=3.22.0, through @prisma/config under prisma. Scoped to @prisma/config
+  # because @prisma/config 7 fails to load its config with effect 4.
+  "@prisma/config>effect": 3.22.6
   # node-forge <=1.4.0 (PEM decoding ReDoS), through the Expo CLI.
   node-forge: "catalog:"
   # drizzle-orm also takes pg as an optional peer; @prisma/adapter-pg and @supabase/server pin an older patch.
@@ -405,7 +388,6 @@ overrides:
   "@nestjs/platform-fastify>fastify": "catalog:"
   # Patched releases for advisories in transitive dependencies of Nuxt, Solid, Vue, Expo, React Native, Express, shadcn and the Claude Agent SDK; drop each once its parent resolves a fixed version.
   simple-git: 4.0.1
-  "@simple-git/argv-parser": 2.0.1
   seroval: 1.8.2
   proxy-addr: 2.0.8
   source-map-js: 1.2.2
