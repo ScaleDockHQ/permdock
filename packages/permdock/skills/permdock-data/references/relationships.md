@@ -23,12 +23,15 @@ export const permissions = definePermissions({
 });
 ```
 
-| Relation   | Declared as                                                           | Held when                                                                                |
-| ---------- | --------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Field      | `owner: 'ownerId'`                                                    | the row's field is the principal's id                                                    |
-| Edge table | `{ edge, object?, subject?, startsAt?, expiresAt?, match?, groups? }` | a row of `edge` links the object and the principal, has started and has not expired      |
-| Principal  | `{ principal, period? }`                                              | the row's column is the principal's id, inside `period` (a manager, an account delegate) |
-| Implied    | `{ includes: ['editor'] }`                                            | the principal holds a listed relation                                                    |
+| Relation   | Declared as                                                           | Held when                                                                                                                   |
+| ---------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Field      | `owner: 'ownerId'`                                                    | the row's field is the principal's id                                                                                       |
+| Edge table | `{ edge, object?, subject?, startsAt?, expiresAt?, match?, groups? }` | a row of `edge` links the object and the principal, has started and has not expired                                         |
+| Principal  | `{ principal, period? }`                                              | the row's column is the principal's id, inside `period` (a manager, an account delegate)                                    |
+| Array      | `{ array, group?: { resource, relation } }`                           | the row's array column contains the principal's id, or an id of `group.resource` where the principal holds `group.relation` |
+| Implied    | `{ includes: ['editor'] }`                                            | the principal holds a listed relation                                                                                       |
+
+For parent rows that store audience lists as array columns (`user_ids`, `team_ids`), declare separate array relations (`{ array: 'user_ids' }` and `{ array: 'team_ids', group: { resource: 'team', relation: 'member' } }`) and combine them with `includes`; keep `parent` and `links` scalar. Custom `RelationSource.related` implementations return `{ principal: { id } }` or `{ group: { resource, id, relation } }` per element.
 
 `groups` lets an edge row name a team, another graph resource or a named scope: `{ column: 'kind', resources: { team: 'member' } }` when one column names the kind, `{ resources: { team: { relation: 'member', subject: 'team_id' } } }` when the share table keeps each subject kind in its own typed column, or `{ scope: 'agency', subject: 'agency_id' }` with `subject: false` when the edge holds a named scope instance and no direct user column (in process, `RelationSource` returns `{ scope, id }` in `RelationHolder`; in RLS, it compiles against `member_<scope>_ids()`).
 

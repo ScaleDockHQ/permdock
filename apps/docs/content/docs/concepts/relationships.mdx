@@ -43,6 +43,7 @@ A resource may parent itself (`folder` above): that is what makes a chain. Every
 | Field      | `owner: 'ownerId'` or `{ field }`                                     | the row's field is the principal's id                                                                                                                                                                                                                                       |
 | Edge table | `{ edge, object?, subject?, startsAt?, expiresAt?, match?, groups? }` | a row of `edge` has the object id in `object` (default `<resource>_id`) and the principal id in `subject` (default `user_id`), `startsAt`, when named, is null or in the past, `expiresAt`, when named, is null or in the future, and every `match` column equals its value |
 | Principal  | `{ principal, period? }` on a principal resource                      | the row's `principal` column is the principal's id and now is inside `period` (`startsAt`, `expiresAt` timestamp columns, `null` leaves a side open)                                                                                                                        |
+| Array      | `{ array, group?: { resource, relation } }`                           | the row's array column contains the principal's id, or contains an id of `group.resource` on which the principal holds `group.relation`                                                                                                                                     |
 | Implied    | `{ includes: ['editor'] }`                                            | the principal holds any relation in `includes`                                                                                                                                                                                                                              |
 | Scope      | `{ field, memberOf }`                                                 | tenancy, not the graph: a `through` grant never walks it                                                                                                                                                                                                                    |
 
@@ -81,7 +82,29 @@ folder: resource(Folder, {
 }),
 ```
 
-`includes` lists relations on the same resource that imply this one: every editor is a viewer. It can sit beside `field`, `edge` or `principal`, or stand alone as `{ includes: [...] }`, a relation held only through its list. `definePermissions` rejects an unknown name and a cycle.
+`includes` lists relations on the same resource that imply this one: every editor is a viewer. It can sit beside `field`, `edge`, `principal` or `array`, or stand alone as `{ includes: [...] }`, a relation held only through its list. `definePermissions` rejects an unknown name and a cycle.
+
+### Array holder columns
+
+Some parent tables keep a small audience list directly on the row as typed array columns (such as `user_ids uuid[]` and `team_ids bigint[]`) instead of a separate join table. Declare one `ArrayRelation` per column and combine them with `includes`:
+
+```ts
+connection: resource(Connection, {
+  actions: { read: { readOnly: true }, audience: { readOnly: true } },
+  relations: {
+    userMember: { array: "user_ids" },
+    teamMember: {
+      array: "team_ids",
+      group: { resource: "team", relation: "member" },
+    },
+    member: { includes: ["userMember", "teamMember"] },
+  },
+}),
+```
+
+`{ array }` lists holders of the object, not parent foreign keys; `parent` and `links` stay scalar. `group` names a graph resource and one of its relations (`ArrayRelationGroup`), evaluated with the same 16-level group depth bound and cycle checks as edge-table `groups`. `definePermissions` rejects a `group` that targets the same resource, targets a `memberOf` relation, targets an undeclared resource or forms a cross-resource cycle. `definePolicy` rejects `at` on an array relation because an array element carries no validity window.
+
+In process, `memoryRelationSource` reads the column from `rows` and expands each non-null element (ignoring null, missing, empty or non-array values and deduplicating entries) into `{ principal: { id } }` or `{ group: { resource, id, relation } }`. A custom `RelationSource` implements the same `related({ resource, id, relation })` contract: return one `{ principal: { id } }` per element for a direct array relation and one `{ group: { resource, id, relation } }` per element for a grouped array relation, leaving `includes` and recursive group expansion to PermDock. Array relations stay server-only in snapshots (`portable: false`), compile in Drizzle, Kysely, Prisma (`resolveRelated`) and PostgreSQL RLS, and compose with `inherit()` on child rows.
 
 ### Groups
 
@@ -441,4 +464,5 @@ OpenFGA and SpiceDB are recipes, not package entries ([ecosystem index](/docs/re
 - **Inheritance names a permission, not a relation.** "A node is readable where its drive is" is a statement about every way the drive becomes readable. Restating each of them as relation grants on the node, or ORing helper calls in hand-written policies, drifts as soon as the drive gains a grant. `inherit()` asks the target permission itself, through the same row helper in SQL and the same decision in process, so the two stay one definition. Requiring the inheritance graph to be acyclic keeps both the recursion in process and the helper calls in SQL finite.
 - **ORM filters use SQL, Prisma uses ids.** Drizzle and Kysely accept raw SQL fragments inside a typed query, so the graph subquery runs inside the list query. Prisma's `where` input has no raw fragment, so `resolveRelated` reads the ids first. The same SQL builder feeds all three and the RLS helpers, and `tests/integration` checks each against `can()`.
 - **`at` reads the window at the row's instant, and only the first edge.** History questions ("who owned this asset when the order was opened") are a comparison between a row's timestamp and a validity window on another table. A `where` cannot compare two columns, and a `context` value is one instant for the whole request, so the window check moves into the relation walk, where the edge rows already are. Only the holders on the reached instance are read at the row's instant: group membership answers "is this person a contact of that customer", which is a question about now, and reading it in the past would grant access to a contact who has since left. The SQL helper takes the instant as an argument, so it runs once per row instead of once per statement; a grant without `at` keeps the per-statement helper. A deny with `at` is refused because a row without the timestamp would escape it. `where()` keeps such grants out, since the ORM compilers have no per-row helper.
+- **Array holder columns stay opt-in and keep parent links scalar.** Existing tables that store audience lists as `uuid[]` or `bigint[]` columns on a parent row (such as a channel or connection) can declare `{ array }` and `{ array, group }` without migrating those columns into a join table. Keeping one column per holder kind preserves typed Postgres operators (`= any(...)` and `&& array(...)`) with no mixed-type casting and keeps `parent` and `links` scalar so closure and link helpers stay predictable.
 - **whoCan says when it is incomplete.** An access review that silently drops holders is worse than none. Global roles and plans are not enumerable from a row, so the list says `complete: false` instead of guessing.
