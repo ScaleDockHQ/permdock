@@ -2,6 +2,24 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.53.0 (2026-12-21)
+
+- Checks of custom roles now look up memberships by owner instead of scanning every membership for each role. The package keeps API documentation in the type declarations without shipping a second copy in JavaScript.
+- `definePermDock` (`permdock/app`, `permdock/supabase`, `permdock/better-supabase`), `permdockFor` (`permdock/better-supabase`) and `versionSources` accept `staleTokens?: "check" | "refused-by-database"` so `write` and `database-write` checks can skip live version reads when `supabase.hook.staleTokens: "refuse"` is registered.
+
+  Generated RLS memo helpers read `request.jwt.claims` once per call, encode memoised sets as native Postgres array literals instead of JSONB, cache `permdock_authz_version_current()` per statement under `rls.memoLifetime: "transaction"`, memoise `permitted_<scope>_ids_by_permission` (both overloads) and `tenants_with_plan` (without casting the indexed tenant column), and use `= any(array(select ...))` in internal helpers.
+
+  `rls.tableReads` unwraps `TypeCast` literals (`'key'::text`) and recognises `AND` and `OR` combinations of unconditional tenant checks on one column.
+
+- `permdock doctor` now follows policy renames in migration loops on repeat runs without failing with `rename.names.has is not a function`.
+- `permdock generate` compiles shared conditions once per policy model and loads typed emitters only for projects that use them. The first run after upgrading may rebuild cached outputs because the local cache now reads model properties in their original order.
+- `permdock/better-supabase`'s `authorizationHooks.shareKey` now answers for tokens with `memberships_truncated: true` when a live `MembershipSource` loaded the caller's memberships without error, while still failing closed for claims-only truncated tokens, stale `authz_ver` versions, throwing sources and other truncation flags.
+
+  `rls.tokenScopes` adds `clientNames` (the record form of `ClientNames`) so `permdock generate --only rls` compiles policy delegations targeting `{ kind: 'oauth-client', client }` into `permdock_token_delegation_map()` with the same fail-closed ambiguity handling as `clientNameOf`.
+
+- `permdock/cli` replaces its bundled `fastest-levenshtein` dependency with an inline edit-distance helper for did-you-mean suggestions, leaving the CLI startup path with no third-party package imports.
+- `permitted_<scope>_ids_by_permission` and its `_for` forms read the grant keys of the asked permission first and look up only those keys for each membership, instead of listing every key of every role the caller holds. With large roles over many tenants, for example with custom roles enabled, a call is several times faster again; the answers are unchanged.
+
 ## 0.52.0 (2026-12-20)
 
 - Improve Postgres RLS SQL, CLI cache, adapter lookup and core runtime performance:
