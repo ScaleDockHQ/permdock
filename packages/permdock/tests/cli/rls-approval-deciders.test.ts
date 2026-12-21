@@ -57,14 +57,14 @@ const deciders = {
  * functions themselves are as written before `chain` existed.
  */
 const GOLDEN_SHA256 =
-  "653ea4b259887b186489c2ab542d8fba6c5c465c17f03ff99b45a9d87fb85f40";
+  "188916e289c2b932e48f2b99cbc60090bcdc6146385d2debebbda436e12d0fb3";
 
 /**
  * The SHA-256 of self-referencing managers with a status filter, re-recorded
  * with the goldens above; its row helpers are as 0.44.0 wrote it.
  */
 const ROWS_SHA256 =
-  "6ec4a6a87997d94509115bce38ba673b3b4470529570ac3a4afcb166a4bcb0f8";
+  "79d6b15e043442ffc90ad17d0d5f7a86f310985d53704e58ae13125a338af44c";
 
 function generated(
   approvals: Record<string, unknown>,
@@ -173,7 +173,7 @@ describe("rls.approvals.deciders", () => {
     );
     expect(sql).toContain(`and t."kind" = 'claim'`);
     expect(sql).toContain(
-      `and t."organization_id"::uuid::text in (select m.id::text from "permdock".member_organization_ids() m(id))`,
+      `and t."organization_id"::uuid::text = any(array(select m.id::text from "permdock".member_organization_ids() m(id)))`,
     );
     expect(sql).toContain(
       `o."user_id" is distinct from (select "permdock".permdock_user_id())`,

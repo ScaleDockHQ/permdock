@@ -15,9 +15,11 @@ import {
   quoteQualified,
 } from "../sql/quote.ts";
 import { PLANS, rootName } from "../sql/shared.ts";
-import { functionBody } from "./helper-bodies.ts";
+import { subjectIdSql } from "../sql/subject.ts";
+import { functionBody, memoizes } from "./helper-bodies.ts";
 import { memberBodyFor } from "./helper-members.ts";
 import { activeTenant, narrowsTo } from "./helper-rows.ts";
+import { memoUserSql } from "./interactive-only.ts";
 
 /**
  * Validates `rls.plans` and pairs it with the plan names the policy declares
@@ -104,7 +106,7 @@ export function planGranteeSql(
  * needs no grant on it; `jwt` mode reads the `plans` entry of the root-scope
  * membership the hook wrote, so a change is live at the next token.
  */
-function tenantsWithPlanBody(
+export function tenantsWithPlanBody(
   ctx: RlsSqlContext,
   plans: ResolvedRlsPlans,
 ): Body {
@@ -144,7 +146,7 @@ function tenantsWithPlanBody(
       : `\n      and (p.${plans.expiresAt} is null or p.${plans.expiresAt} > now())`;
   const explicit = `exists (
       select 1 from ${plans.table} p
-      where p.${plans.tenant}::text = t.id::text
+      where p.${plans.tenant} = t.id
       and p.${plans.plan} = p_plan${expiry}
     )`;
   const defaultArms = defaults.map((entry) => {
@@ -154,7 +156,7 @@ function tenantsWithPlanBody(
     const blockers = entry.excludedBy.map(quoteLiteral).join(", ");
     return `(p_plan = ${quoteLiteral(entry.key)} and not exists (
       select 1 from ${plans.table} p
-      where p.${plans.tenant}::text = t.id::text
+      where p.${plans.tenant} = t.id
       and p.${plans.plan} = any(array[${blockers}]::text[])${expiry}
     ))`;
   });
@@ -162,7 +164,7 @@ function tenantsWithPlanBody(
     defaultArms.length === 0
       ? explicit
       : `(${explicit} or ${defaultArms.join(" or ")})`;
-  return {
+  const base: Body = {
     ...members,
     sql: `  select t.id
   from (
@@ -170,6 +172,20 @@ ${members.sql}
   ) t(id)
   where ${declared}${narrowsTo(ctx, root) ? `\n    and (${active} is null or t.id::text = ${active})` : ""}
     and ${check}`,
+  };
+  if (!memoizes(ctx)) {
+    return base;
+  }
+  return {
+    ...base,
+    memo: {
+      type,
+      scope: `plan_${root}`,
+      user: memoUserSql(ctx, subjectIdSql(ctx)),
+      key: "coalesce(p_plan, '')",
+      ...(ctx.memo === undefined ? {} : { api: ctx.memo }),
+      ...(ctx.memoSpan === undefined ? {} : { span: ctx.memoSpan }),
+    },
   };
 }
 
@@ -184,10 +200,11 @@ export function tenantsWithPlanSql(ctx: RlsSqlContext): string {
   }
   const fn = qualified(ctx, PLANS.tenantsWithPlan);
   const type = scopeTypeOf(ctx, rootName(ctx));
+  const body = tenantsWithPlanBody(ctx, plans);
   return `-- the caller's tenants that hold a plan: a plan() grantee ANDs <tenant column> = any(array(select this(name))) into the grant
 create or replace function ${fn}(p_plan text)
 returns setof ${type}
-${functionBody(tenantsWithPlanBody(ctx, plans), true, true)}
+${functionBody(body, body.memo === undefined, true)}
 revoke execute on function ${fn}(text) from public, anon;
 grant execute on function ${fn}(text) to authenticated;`;
 }

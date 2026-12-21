@@ -418,7 +418,7 @@ function deciderSql(
   const member =
     tenant === undefined || root === undefined
       ? ""
-      : `\n      and ${tenant}::text in (select m.id::text from ${qualified(ctx, memberIdsHelper(root))}() m(id))`;
+      : `\n      and ${tenant}::text = any(array(select m.id::text from ${qualified(ctx, memberIdsHelper(root))}() m(id)))`;
   const approverArgs = [
     rows.requester,
     ...(tenant === undefined ? [] : [tenant]),

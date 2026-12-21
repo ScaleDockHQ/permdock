@@ -1,10 +1,7 @@
 import type { SqlMembershipSource } from "../../supabase/sources.ts";
-import type {
-  CheckedPermission,
-  MemoSpan,
-  RlsSqlContext,
-} from "../sql/context.ts";
+import type { CheckedPermission, RlsSqlContext } from "../sql/context.ts";
 import type { RlsMembershipTable } from "../types.ts";
+import type { MemoConfig } from "./memo-sql.ts";
 
 import { scopeColumn } from "../../conditions/compile.ts";
 import { findScope } from "../../core/scopes.ts";
@@ -53,6 +50,13 @@ import {
   roleRows,
   userActive,
 } from "./helper-rows.ts";
+import {
+  memoFunctionBody,
+  memoHitList,
+  memoizedSetofSql,
+  memoWriteSql,
+  SETOF_ROWS,
+} from "./memo-sql.ts";
 import { supportNarrowSql } from "./support-tenant.ts";
 import { membershipTenantSql } from "./tenant-authentication.ts";
 
@@ -732,15 +736,11 @@ function sourceUser(index: number): string {
 export type Body = {
   readonly sql: string;
   readonly vars: readonly string[];
-  readonly memo?: {
-    readonly type: string;
-    readonly scope: string;
-    readonly user: string;
-    readonly api?: "better-supabase";
-    /** The SQL text that keys the memo with the user; the grant by default. */
-    readonly key?: string;
-    readonly span?: MemoSpan;
-  };
+  /**
+   * Memo configuration; when set, `functionBody` wraps the body in a PL/pgSQL
+   * memo.
+   */
+  readonly memo?: MemoConfig;
 };
 
 export function memoizes(ctx: RlsSqlContext): boolean {
@@ -771,141 +771,7 @@ export function sourcesBodyOf(
   };
 }
 
-/** SQL reading the memo at `key`: a text value, or null when unset. */
-function memoReadSql(api: "better-supabase" | undefined, key: string): string {
-  return api === "better-supabase"
-    ? `better_supabase.memo_get(${key})`
-    : `nullif(current_setting(${key}, true), '')`;
-}
-
-/** SQL writing `value` to the memo at `key`. */
-export function memoWriteSql(
-  api: "better-supabase" | undefined,
-  key: string,
-  value: string,
-): string {
-  return api === "better-supabase"
-    ? `better_supabase.memo_set(${key}, ${value})`
-    : `set_config(${key}, ${value}, true)`;
-}
-
-/**
- * The volatile memo for a relation-id helper. A generation bump misses, so a
- * fresh evaluation that denies is not answered from an earlier allow.
- */
-export function memoizedSetofSql(input: {
-  readonly fn: string;
-  readonly param: string;
-  readonly returns: string;
-  readonly idType: string;
-  readonly scope: string;
-  readonly keySql: string;
-  readonly userSql: string;
-  readonly query: string;
-  readonly api?: "better-supabase";
-  readonly grants: string;
-  /** Sets larger than this are not stored: each call evaluates them again. */
-  readonly cap?: number;
-  readonly span?: MemoSpan;
-}): string {
-  const disc = memoDiscriminatorSql("v_user", input.keySql, input.span);
-  const read = memoReadSql(input.api, "v_key");
-  const write = memoWriteSql(
-    input.api,
-    "v_key",
-    "jsonb_build_object('k', v_disc, 'ids', to_jsonb(v_ids))::text",
-  );
-  return `create or replace function ${input.fn}(${input.param})
-returns ${input.returns}
-language plpgsql
-volatile
-security definer
-cost 1000
-set search_path = ''
-as $$
-declare
-  v_user text := ${input.userSql}::text;
-  v_key text := 'permdock.m.' || ${quoteLiteral(input.scope)} || '.k' || (hashtext(${input.keySql}) & 1023)::text;
-  v_disc text := ${disc};
-  v_memo text := ${read};
-  v_ids ${input.idType}[];
-begin
-  if v_memo is not null and (v_memo::jsonb ->> 'k') = v_disc then
-    v_ids := array(select jsonb_array_elements_text(v_memo::jsonb -> 'ids')::${input.idType});
-  else
-    v_ids := array(
-${input.query}
-    );
-    ${
-      input.cap === undefined
-        ? `perform ${write};`
-        : `if cardinality(v_ids) <= ${String(input.cap)} then
-      perform ${write};
-    end if;`
-    }
-  end if;
-  return query select unnest(v_ids);
-end;
-$$;
-${input.grants}`;
-}
-
-/**
- * Ids from a memoized helper. A hit reads the stored ids and does not call the
- * helper; a miss calls it, which stores them. The key matches the helper's.
- */
-export function memoHitList(
-  scope: string,
-  keySql: string,
-  call: string,
-  userSql: string,
-  api?: "better-supabase",
-  idType = "text",
-  span?: MemoSpan,
-): string {
-  const setting = `'permdock.m.' || ${quoteLiteral(scope)} || '.k' || (hashtext(${keySql}) & 1023)::text`;
-  const disc = memoDiscriminatorSql(userSql, keySql, span);
-  const read =
-    api === "better-supabase"
-      ? `nullif(better_supabase.memo_get(${setting}), '')::jsonb`
-      : `nullif(current_setting(${setting}, true), '')::jsonb`;
-  return `select e::${idType} from jsonb_array_elements_text(case when (${read} ->> 'k') = ${disc} then ${read} -> 'ids' else to_jsonb(array(select * from ${call})) end) s(e)`;
-}
-
-/**
- * The memo key. Per statement it ends in `statement_timestamp()`. Per
- * transaction the setting already ends with the transaction, so the key drops
- * the statement start and adds what may change between statements: the whole
- * claims (an active tenant, a scope, an actor) and the stored version, which a
- * membership change another session commits moves.
- */
-function memoDiscriminatorSql(
-  user: string,
-  key: string,
-  span?: MemoSpan,
-): string {
-  const tail =
-    span === undefined
-      ? ["statement_timestamp()::text"]
-      : [
-          "md5(coalesce(current_setting('request.jwt.claims', true), ''))",
-          ...(span.version === undefined
-            ? []
-            : [`coalesce((${span.version})::text, '')`]),
-          "transaction_timestamp()::text",
-        ];
-  return `md5(concat_ws('|',
-      ${user},
-      ${key},
-      coalesce((select auth.jwt()) ->> 'authz_ver', ''),
-      coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
-      coalesce((select auth.jwt()) ->> 'session_id', ''),
-      ${tail.join(",\n      ")}
-    ))`;
-}
-
-/** The planner's row estimate for a memoised id-set helper. */
-const SETOF_ROWS = 10;
+export { memoHitList, memoizedSetofSql, memoWriteSql };
 
 /**
  * `language sql`, or `plpgsql` returning the query when the body declares
@@ -919,59 +785,11 @@ export function functionBody(
 ): string {
   const planner = `cost 1000${setof ? `\nrows ${String(SETOF_ROWS)}` : ""}${parallelSafe ? "\nparallel safe" : ""}`;
   if (body.memo !== undefined) {
-    const key = body.memo.key ?? "p_grant";
-    const declare = [
-      ...body.vars,
-      `v_user text := ${body.memo.user}::text;`,
-      `v_key text := 'permdock.m.' || ${quoteLiteral(body.memo.scope)} || '.k' || (hashtext(${key}) & 1023)::text;`,
-      `v_disc text := ${memoDiscriminatorSql("v_user", key, body.memo.span)};`,
-      `v_memo text := ${memoReadSql(body.memo.api, "v_key")};`,
-    ];
-    if (body.memo.type === "boolean") {
-      return `language plpgsql
-volatile
-security definer
-cost 1000
-set search_path = ''
-as $$
-declare
-${[...declare, "v_has boolean;"].map((line) => `  ${line}`).join("\n")}
-begin
-  if v_memo is not null and (v_memo::jsonb ->> 'k') = v_disc then
-    return (v_memo::jsonb ->> 'v')::boolean;
-  end if;
-  v_has := (
-${body.sql}
-  );
-  perform ${memoWriteSql(body.memo.api, "v_key", "jsonb_build_object('k', v_disc, 'v', v_has)::text")};
-  return v_has;
-end;
-$$;`;
-    }
-    declare.push(`v_ids ${body.memo.type}[];`);
-    // A `setof` helper is estimated at 1,000 rows. A user holds a handful of scope
-    // instances, so a small estimate keeps `id in (select helper())` off a hash join.
-    return `language plpgsql
-volatile
-security definer
-cost 1000
-rows ${SETOF_ROWS}
-set search_path = ''
-as $$
-declare
-${declare.map((line) => `  ${line}`).join("\n")}
-begin
-  if v_memo is not null and (v_memo::jsonb ->> 'k') = v_disc then
-    v_ids := array(select jsonb_array_elements_text(v_memo::jsonb -> 'ids')::${body.memo.type});
-  else
-    v_ids := array(
-${body.sql}
-    );
-    perform ${memoWriteSql(body.memo.api, "v_key", "jsonb_build_object('k', v_disc, 'ids', to_jsonb(v_ids))::text")};
-  end if;
-  return query select unnest(v_ids);
-end;
-$$;`;
+    return memoFunctionBody({
+      sql: body.sql,
+      vars: body.vars,
+      memo: body.memo,
+    });
   }
   // A placeholder such as `select null::uuid where false` reads no table and no
   // parameter, so it stays SQL: plpgsql_check would flag its unused parameters.

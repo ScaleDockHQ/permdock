@@ -87,6 +87,20 @@ describe("rls generate with plan grantees", () => {
     const database = await generate({ plans: PLANS, authorize: "database" });
     expect(database.sql).toContain('"public"."organization_plans"');
     expect(database.sql).toContain('p."expires_at" > now()');
+    // Compares the indexed tenant column without casting it to text.
+    expect(database.sql).toContain('where p."organization_id" = t.id');
+    expect(database.sql).not.toContain('p."organization_id"::text');
+
+    const memoized = await generate({
+      plans: PLANS,
+      authorize: "database",
+      memo: "permdock",
+    });
+    expect(memoized.sql).toContain("'permdock.m.' || 'plan_organization'");
+    expect(memoized.sql).toContain("coalesce(p_plan, '')");
+    expect(memoized.sql).toContain(
+      'create trigger "permdock_memo_generation"\n  after insert or update or delete on "public"."organization_plans"',
+    );
   });
 
   it("refuses rls.plans without a declared plan or a column", async () => {

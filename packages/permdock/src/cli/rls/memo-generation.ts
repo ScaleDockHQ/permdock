@@ -2,6 +2,7 @@ import type { RlsSqlContext } from "../sql/context.ts";
 import type { RlsActiveRow } from "../types.ts";
 
 import { qualifySqlTable } from "../../core/sql.ts";
+import { userTypeOf } from "../sql/columns.ts";
 import {
   helperSchema,
   qualified,
@@ -225,16 +226,38 @@ function memoVersionSql(ctx: RlsSqlContext): string {
     return "";
   }
   const fn = qualified(ctx, MEMO_VERSION);
+  const userExpr =
+    ctx.dialect === "supabase"
+      ? "case when v_claims = '' then null::uuid else nullif(v_claims::jsonb ->> 'sub', '')::uuid end"
+      : subjectIdSql(ctx);
   return `-- the caller's stored authorization version, part of the per-transaction memo key
 create or replace function ${fn}()
 returns bigint
 language plpgsql
-stable
+volatile
 security definer
 set search_path = ''
 as $$
+declare
+  v_claims text := coalesce(current_setting('request.jwt.claims', true), '');
+  v_disc text := md5(concat_ws('|',
+    v_claims,
+    coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
+    statement_timestamp()::text
+  ));
+  v_memo text := nullif(current_setting('permdock.m.ver', true), '');
+  v_user ${userTypeOf(ctx)};
+  v_ver bigint;
 begin
-  return (select v.version from ${table} v where v.user_id = ${subjectIdSql(ctx)});
+  if v_memo is not null and left(v_memo, 33) = v_disc || E'\\n' then
+    return nullif(substr(v_memo, 34), '')::bigint;
+  end if;
+  v_user := ${userExpr};
+  if v_user is not null then
+    select v.version into v_ver from ${table} v where v.user_id = v_user;
+  end if;
+  perform set_config('permdock.m.ver', v_disc || E'\\n' || coalesce(v_ver::text, ''), true);
+  return v_ver;
 end;
 $$;
 revoke execute on function ${fn}() from public, anon;

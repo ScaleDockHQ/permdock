@@ -131,7 +131,7 @@ function buffers(plan: PlanNode): number {
  */
 function memoHitList(sql: string): string {
   const match =
-    /"orgId" in \((select e::uuid from jsonb_array_elements_text\([\s\S]*?\) s\(e\))\)/u.exec(
+    /"orgId" in \((select e from \(select [\s\S]*?\) m, lateral unnest\([\s\S]*?\) s\(e\))\)/u.exec(
       sql,
     );
   if (match?.[1] === undefined) {

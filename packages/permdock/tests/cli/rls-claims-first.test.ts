@@ -128,29 +128,45 @@ describe("claims first helpers", () => {
     expect(body).toContain("language plpgsql\nvolatile\nsecurity definer");
     expect(body).toContain("v_ids uuid[];");
     expect(body).toContain(
+      "v_claims text := coalesce(current_setting('request.jwt.claims', true), '');",
+    );
+    expect(body).toContain(
+      "v_jwt jsonb := case when v_claims = '' then coalesce((select auth.jwt()), '{}'::jsonb) else v_claims::jsonb end;",
+    );
+    expect(body).toContain(
       "v_key text := 'permdock.m.' || 'org' || '.k' || (hashtext(p_grant) & 1023)::text;",
     );
     expect(body).toContain("v_disc text := md5(concat_ws('|',");
     expect(body).toContain("v_user,");
     expect(body).toContain("p_grant,");
-    expect(body).toContain("coalesce((select auth.jwt()) ->> 'authz_ver', '')");
+    expect(body).toContain("coalesce(v_jwt ->> 'authz_ver', '')");
     expect(body).toContain(
       "coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0')",
     );
     expect(body).toContain("statement_timestamp()::text");
-    expect(body).toContain(
-      "coalesce((select auth.jwt()) ->> 'session_id', '')",
-    );
+    expect(body).toContain("coalesce(v_jwt ->> 'session_id', '')");
     expect(body).toContain(
       "v_memo text := nullif(current_setting(v_key, true), '');",
     );
     expect(body).toContain(
-      "if v_memo is not null and (v_memo::jsonb ->> 'k') = v_disc then",
+      "if v_memo is not null and left(v_memo, 33) = v_disc || E'\\n' then",
     );
     expect(body).toContain(
-      "perform set_config(v_key, jsonb_build_object('k', v_disc, 'ids', to_jsonb(v_ids))::text, true);",
+      "return query select unnest(substr(v_memo, 34)::uuid[]);",
+    );
+    expect(body).toContain(
+      "perform set_config(v_key, v_disc || E'\\n' || coalesce(v_ids::text, '{}'), true);",
     );
     expect(body).toContain("return query select unnest(v_ids);");
+    // Only the fallback in v_jwt's declaration calls auth.jwt(), never the hit path.
+    const hitPath = body.split("end if;")[0] ?? "";
+    expect(hitPath.match(/\(select auth\.jwt\(\)\)/gu)).toHaveLength(1);
+    expect(body).not.toContain("v_memo::jsonb");
+    const memberBody = fnBody(helpers(), "member_org_ids");
+    const memberHitPath = memberBody.split("end if;")[0] ?? "";
+    expect(memberHitPath.match(/\(select auth\.jwt\(\)\)/gu)).toHaveLength(1);
+    expect(memberHitPath.match(/md5\(v_claims\)/gu)).toHaveLength(1);
+    expect(memberHitPath).not.toContain("permdock_user_id()");
   });
 
   it("bumps the memo generation on permission, custom-role and suspension writes", () => {
@@ -264,6 +280,36 @@ describe("claims first helpers", () => {
       scope: "org",
       user: '(select "permdock".permdock_user_id())',
     });
+  });
+
+  it("memoizes permitted_<scope>_ids_by_permission when rls.memo is enabled", async () => {
+    const withMemo = await text({
+      config: config({ rls: { memo: "permdock" } }),
+    });
+    const oneArgStart = withMemo.indexOf(
+      'create or replace function "permdock".permitted_tenant_ids_by_permission(p_permission text)\n',
+    );
+    const oneArg = withMemo.slice(
+      oneArgStart,
+      withMemo.indexOf("$$;", oneArgStart),
+    );
+    expect(oneArg).toContain("language plpgsql\nvolatile\nsecurity definer");
+    expect(oneArg).toContain("'permdock.m.' || 'by_perm_tenant'");
+    expect(oneArg).not.toContain("parallel safe");
+
+    const withoutMemo = await text({
+      config: config({ rls: { memo: "none" } }),
+    });
+    const plainStart = withoutMemo.indexOf(
+      'create or replace function "permdock".permitted_tenant_ids_by_permission(p_permission text)\n',
+    );
+    const plain = withoutMemo.slice(
+      plainStart,
+      withoutMemo.indexOf("$$;", plainStart),
+    );
+    expect(plain).toContain("language plpgsql\nstable\nsecurity definer");
+    expect(plain).toContain("parallel safe");
+    expect(plain).not.toContain("permdock.m.");
   });
 });
 

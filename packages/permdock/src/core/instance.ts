@@ -6,7 +6,7 @@ import type {
 } from "./check.ts";
 import type { Decision, ExplainedDecision, TraceSkip } from "./decision.ts";
 import type { AuthEvent } from "./event-types.ts";
-import type { EvalEnv } from "./events.ts";
+import type { EvalEnv, ListenerMap } from "./events.ts";
 import type {
   GrantedPermissionSets,
   GrantedPermissionSetsOptions,
@@ -107,15 +107,19 @@ function selectionOf(policy: Policy, scope: string, id: string): Within {
   });
 }
 
+/**
+ * Shared read-only listener sets used until an instance registers a listener
+ * with `on()`.
+ */
+const NO_LISTENERS: ListenerMap = Object.freeze(emptyListeners());
+
 export function buildInstance(
   policy: Policy,
   subject: Subject,
   envBase: InstanceEnv,
   within?: Within,
 ): PermDock {
-  const listeners = emptyListeners();
-  const queuedAuth = [...envBase.queuedAuth];
-  const queuedErrors = [...(envBase.queuedErrors ?? [])];
+  let listeners: ListenerMap | undefined;
   const customLookup =
     envBase.customLookup ?? indexCustomRoles(policy, envBase.customRoles);
   const customGrants = customLookup.grants;
@@ -125,24 +129,25 @@ export function buildInstance(
   const shared = sharedFor(envBase.shared, customLookup);
   const held = heldSlot(teamShared(shared, within), subject);
   // A snapshot lists no grants in a tenant whose authentication rule the subject misses.
-  const snapshotSubject = ungatedSubject(
-    subject,
-    envBase.tenantAuthentication,
-    scopeList(policy.scopes),
-    nowSeconds,
-  );
-  const childEnv: InstanceEnv = {
-    ...envBase,
-    relationCache,
-    customLookup,
-    shared,
-  };
+  let snapshotSubjectValue: Subject | undefined;
+  const snapshotSubjectOf = (): Subject =>
+    (snapshotSubjectValue ??= ungatedSubject(
+      subject,
+      envBase.tenantAuthentication,
+      scopeList(policy.scopes),
+      nowSeconds,
+    ));
+  let childEnvValue: InstanceEnv | undefined;
+  const childEnvOf = (): InstanceEnv =>
+    (childEnvValue ??= { ...envBase, relationCache, customLookup, shared });
   // Every tenant's grants, built on the first `grantedPermissions()` call. The
   // subject, custom grants and simulation flag are fixed for an instance and a
   // snapshot carries no relations, so listing many tenants builds it once.
   let listing: ReturnType<typeof permissionListing> | undefined;
   // Tenant instances `check()` built, kept for this instance only.
-  const checkState = checkContext(policy);
+  let checkStateValue: ReturnType<typeof checkContext> | undefined;
+  const checkStateOf = (): ReturnType<typeof checkContext> =>
+    (checkStateValue ??= checkContext(policy));
   const relations = relationReader(
     envBase.relations,
     relationCache,
@@ -182,7 +187,7 @@ export function buildInstance(
     customGrants,
     customLookup,
     held,
-    listeners,
+    listeners: listeners ?? NO_LISTENERS,
     sink: envBase.sink,
     limits: envBase.limits,
     limitCache: envBase.limitCache,
@@ -333,9 +338,10 @@ export function buildInstance(
     const env = envFor(call !== "simulate", call === "can");
     const unheard =
       envBase.sink === undefined &&
-      listeners.decision.size === 0 &&
-      listeners.denied.size === 0 &&
-      listeners.approval.size === 0;
+      (listeners === undefined ||
+        (listeners.decision.size === 0 &&
+          listeners.denied.size === 0 &&
+          listeners.approval.size === 0));
     try {
       return (
         evaluate(
@@ -729,7 +735,7 @@ export function buildInstance(
       return buildInstance(
         policy,
         previewSubject(policy, subject, preview),
-        { ...childEnv, simulated: true },
+        { ...childEnvOf(), simulated: true },
         within,
       );
     }) as PermDock["simulate"],
@@ -737,7 +743,7 @@ export function buildInstance(
     snapshot: ((options?: SnapshotOptions): Snapshot | Promise<string> => {
       const expanded = snapshotOf(
         policy,
-        snapshotSubject,
+        snapshotSubjectOf(),
         compact<Parameters<typeof snapshotOf>[2]>({
           customRoles: envBase.customRoles,
           customGrants,
@@ -763,21 +769,22 @@ export function buildInstance(
       return snapshot;
     }) as PermDock["snapshot"],
     on(event, handler) {
+      const map = (listeners ??= emptyListeners());
       // SAFETY: on() types handler by event name, so each set only receives matching handlers.
-      const set = listeners[event] as Set<(payload: unknown) => void>;
+      const set = map[event] as Set<(payload: unknown) => void>;
       set.add(handler);
       if (event === "auth") {
-        for (const queued of queuedAuth) {
+        for (const queued of envBase.queuedAuth) {
           try {
             // SAFETY: event is 'auth' here, so handler is the auth handler on() was typed with.
             (handler as (payload: AuthEvent) => void)(queued);
           } catch (error) {
-            emitSafe(listeners.error, error, listeners);
+            emitSafe(map.error, error, map);
           }
         }
       }
       if (event === "error") {
-        for (const queued of queuedErrors) {
+        for (const queued of envBase.queuedErrors ?? []) {
           try {
             handler(queued);
           } catch {
@@ -791,7 +798,7 @@ export function buildInstance(
     },
     tenant(id: string): PermDock {
       if (subject.principal === null) {
-        return buildInstance(policy, subject, childEnv, within);
+        return buildInstance(policy, subject, childEnvOf(), within);
       }
       const principal = subject.principal;
       const next = scopedSubject(shared, subject, id, () => {
@@ -811,13 +818,13 @@ export function buildInstance(
           }),
         );
       });
-      return buildInstance(policy, next, childEnv, within);
+      return buildInstance(policy, next, childEnvOf(), within);
     },
     within(scope: string, id: string): PermDock {
       return buildInstance(
         policy,
         subject,
-        childEnv,
+        childEnvOf(),
         selectionOf(policy, scope, id),
       );
     },
@@ -825,7 +832,7 @@ export function buildInstance(
       return buildInstance(
         policy,
         subject,
-        childEnv,
+        childEnvOf(),
         selectionOf(policy, "team", id),
       );
     },
@@ -837,7 +844,7 @@ export function buildInstance(
     ): readonly Permission[] {
       listing ??= permissionListing(
         policy,
-        snapshotOf(policy, snapshotSubject, {
+        snapshotOf(policy, snapshotSubjectOf(), {
           customRoles: envBase.customRoles,
           customGrants,
           omitAssignable: true,
@@ -870,10 +877,10 @@ export function buildInstance(
       );
     },
     check(permission: Permission, options?: CheckOptions) {
-      return checkWith(checkState, instance, permission, options);
+      return checkWith(checkStateOf(), instance, permission, options);
     },
     grantedKeySets(options?: GrantedKeySetsOptions): GrantedKeySets {
-      return grantedKeySetsWith(checkState, instance, options);
+      return grantedKeySetsWith(checkStateOf(), instance, options);
     },
     tenants(): readonly string[] {
       return tenantsOf(subject.principal, scopeList(policy.scopes));
@@ -1011,7 +1018,7 @@ export function buildInstance(
   function expandedView(key?: string): ExpandedSnapshot {
     return snapshotOf(
       policy,
-      snapshotSubject,
+      snapshotSubjectOf(),
       compact<Parameters<typeof snapshotOf>[2]>({
         customRoles: envBase.customRoles,
         customGrants,

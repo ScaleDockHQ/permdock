@@ -63,7 +63,7 @@ describe("rls realtime storage", () => {
     return { code: result.code, sql, output: result.stdout + result.stderr };
   }
 
-  const IDS = `in (select x::text from "permdock".permitted_organization_ids_by_permission`;
+  const IDS = `= any(array(select x::text from "permdock".permitted_organization_ids_by_permission`;
 
   const storedRow = (
     resource: string,
@@ -88,11 +88,11 @@ describe("rls realtime storage", () => {
   to authenticated
   using (extension in ('broadcast', 'presence')
     and (select realtime.topic()) ~ '^org:[^:]+:assets$'
-    and split_part((select realtime.topic()), ':', 2) ${IDS}('asset.read') x));`);
+    and split_part((select realtime.topic()), ':', 2) ${IDS}('asset.read') x)));`);
       expect(sql).toContain(`for insert
   to authenticated
   with check (extension in ('broadcast', 'presence')`);
-      expect(sql).toContain(`${IDS}('asset.update') x));`);
+      expect(sql).toContain(`${IDS}('asset.update') x)));`);
       expect(sql).not.toContain("_persist_insert");
       expect(sql).not.toMatch(/alter table "realtime"|grant .* on "realtime"/u);
     });

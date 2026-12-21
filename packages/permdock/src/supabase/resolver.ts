@@ -55,6 +55,7 @@ export type ResolverOptions<V extends PolicyVocabulary, TSource, TVersions> = {
   readonly versions?: TVersions;
   readonly instances?: InstanceCache;
   readonly subjects?: SubjectCache;
+  readonly staleTokens?: "check" | "refused-by-database";
   readonly options?: Omit<PermDockOptions, "tenant" | "intent" | "version">;
   /** The subject of `source`; `result` is set when `source` is an access result. */
   readonly subjectOf: (
@@ -112,6 +113,7 @@ function withDefinition<V extends PolicyVocabulary, TSource, TVersions>(
       // SAFETY: the app's version cache is a PermDock VersionCache, which every caller's cache type includes.
       versions: options.versions ?? (app.versions as TVersions | undefined),
       subjects: options.subjects ?? app.subjects,
+      staleTokens: options.staleTokens ?? app.staleTokens,
     }),
     options: {
       ...sources,

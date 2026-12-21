@@ -20,14 +20,23 @@ function soleColumn(expr: unknown): string | undefined {
   return column.length === 1 ? column[0] : undefined;
 }
 
+/** Unwraps `TypeCast` layers around an argument expression (e.g. `'key'::text`). */
+function unwrapCast(expr: unknown): unknown {
+  let current: unknown = expr;
+  while (isRecord(current) && isRecord(current["TypeCast"])) {
+    current = current["TypeCast"]["arg"];
+  }
+  return current;
+}
+
 /**
- * The key of `select <one of helpers>('<key>')` with no `from`; `undefined` for
- * any other subquery.
+ * The `FuncCall` of `select <one of helpers>(...)` with no `from`; `undefined`
+ * for any other subquery.
  */
-function helperKey(
+function helperCall(
   subselect: unknown,
   helpers: readonly string[],
-): string | undefined {
+): Record<string, unknown> | undefined {
   const select: unknown = isRecord(subselect)
     ? subselect["SelectStmt"]
     : undefined;
@@ -45,17 +54,45 @@ function helperKey(
     isRecord(target) && isRecord(target["val"])
       ? target["val"]["FuncCall"]
       : undefined;
-  if (!isRecord(call) || !helpers.includes(svals(call["funcname"]).join("."))) {
+  return isRecord(call) && helpers.includes(svals(call["funcname"]).join("."))
+    ? call
+    : undefined;
+}
+
+/**
+ * The key of `select <one of helpers>('<key>')` with no `from`; `undefined` for
+ * any other subquery. Unwraps `TypeCast` (`'<key>'::text`) around the
+ * constant.
+ */
+function helperKey(
+  subselect: unknown,
+  helpers: readonly string[],
+): string | undefined {
+  const call = helperCall(subselect, helpers);
+  if (call === undefined) {
     return undefined;
   }
   const args = Array.isArray(call["args"]) ? call["args"] : [];
-  const constant: unknown =
-    args.length === 1 && isRecord(args[0]) ? args[0]["A_Const"] : undefined;
+  if (args.length !== 1) {
+    return undefined;
+  }
+  const inner = unwrapCast(args[0]);
+  const constant: unknown = isRecord(inner) ? inner["A_Const"] : undefined;
   const value: unknown =
     isRecord(constant) && isRecord(constant["sval"])
       ? constant["sval"]["sval"]
       : undefined;
   return typeof value === "string" ? value : undefined;
+}
+
+/** Whether `subselect` is a zero-argument `select <helper>()` with no `from`. */
+function isZeroArgHelper(subselect: unknown, helper: string): boolean {
+  const call = helperCall(subselect, [helper]);
+  if (call === undefined) {
+    return false;
+  }
+  const args = call["args"];
+  return args === undefined || (Array.isArray(args) && args.length === 0);
 }
 
 function checkOf(
@@ -118,6 +155,50 @@ export function tenantCheck(
         `${helper.slice(0, -"_ids".length)}_id_array`,
       ]),
     );
+  }
+  return undefined;
+}
+
+/**
+ * A bare tenant membership check on `<schema>.member_<scope>_ids()` in any of
+ * the shapes that test one column against it:
+ *
+ * - `<column> in (select <helper>())`, and `= any (select ...)`;
+ * - `<column> = any(array(select <helper>()))`.
+ */
+export function memberTenantCheck(
+  expr: unknown,
+  helper: string,
+): { readonly column: string } | undefined {
+  const link: unknown = isRecord(expr) ? expr["SubLink"] : undefined;
+  if (isRecord(link)) {
+    if (
+      link["subLinkType"] !== "ANY_SUBLINK" ||
+      !isZeroArgHelper(link["subselect"], helper)
+    ) {
+      return undefined;
+    }
+    const column = soleColumn(link["testexpr"]);
+    return column === undefined ? undefined : { column };
+  }
+  const any: unknown = isRecord(expr) ? expr["A_Expr"] : undefined;
+  if (
+    !isRecord(any) ||
+    any["kind"] !== "AEXPR_OP_ANY" ||
+    svals(any["name"]).join("") !== "="
+  ) {
+    return undefined;
+  }
+  const column = soleColumn(any["lexpr"]);
+  const right: unknown = any["rexpr"];
+  const array: unknown = isRecord(right) ? right["SubLink"] : undefined;
+  if (
+    column !== undefined &&
+    isRecord(array) &&
+    array["subLinkType"] === "ARRAY_SUBLINK" &&
+    isZeroArgHelper(array["subselect"], helper)
+  ) {
+    return { column };
   }
   return undefined;
 }

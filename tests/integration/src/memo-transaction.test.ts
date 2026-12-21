@@ -55,19 +55,16 @@ as $$
 begin
   perform set_config(
     'permdock.m.tenant.k' || (hashtext(p_grant) & 1023)::text,
-    jsonb_build_object(
-      'k', md5(concat_ws('|',
-        (select permdock.permdock_user_id())::text,
-        p_grant,
-        coalesce((select auth.jwt()) ->> 'authz_ver', ''),
-        coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
-        coalesce((select auth.jwt()) ->> 'session_id', ''),
-        md5(coalesce(current_setting('request.jwt.claims', true), '')),
-        coalesce((select permdock.permdock_authz_version_current())::text, ''),
-        transaction_timestamp()::text
-      )),
-      'ids', to_jsonb(array[p_fake]::text[])
-    )::text,
+    md5(concat_ws('|',
+      (select permdock.permdock_user_id())::text,
+      p_grant,
+      coalesce((select auth.jwt()) ->> 'authz_ver', ''),
+      coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
+      coalesce((select auth.jwt()) ->> 'session_id', ''),
+      md5(coalesce(current_setting('request.jwt.claims', true), '')),
+      coalesce((select permdock.permdock_authz_version_current())::text, ''),
+      transaction_timestamp()::text
+    )) || E'\\n' || array[p_fake]::text[]::text,
     true
   );
 end;
@@ -192,6 +189,66 @@ describe("rls.memoLifetime 'transaction' against Postgres", () => {
       );
       await target().tester.query("set local role authenticated");
       expect(await ids()).toStrictEqual([]);
+    });
+  });
+
+  it("caches permdock_authz_version_current per statement and refreshes on the next statement", async () => {
+    await inTransaction(async () => {
+      // First statement: populates permdock.m.ver and serves repeated calls from the GUC.
+      const before = await target().tester.query<{
+        readonly v1: string | null;
+        readonly v2: string | null;
+        readonly guc: string | null;
+      }>(
+        `select
+          (select permdock.permdock_authz_version_current())::text as v1,
+          (select permdock.permdock_authz_version_current())::text as v2,
+          nullif(current_setting('permdock.m.ver', true), '') as guc`,
+      );
+      expect(before.rows[0]?.v1).toBe(before.rows[0]?.v2);
+      expect(before.rows[0]?.guc).toContain("\n");
+
+      // Another session commits a bump; the next statement advances statement_timestamp() and sees it.
+      await target().admin.query(
+        `update permdock.permdock_authz_version set version = version + 1 where user_id = '${ADMIN}'`,
+      );
+      const after = await target().tester.query<{ readonly v: string | null }>(
+        "select permdock.permdock_authz_version_current()::text as v",
+      );
+      expect(Number(after.rows[0]?.v)).toBe(Number(before.rows[0]?.v1) + 1);
+    });
+  });
+
+  it("memoises permitted_tenant_ids_by_permission across statements in one transaction", async () => {
+    await inTransaction(async () => {
+      const first = await target().tester.query<{
+        readonly ids: string[];
+        readonly guc: string | null;
+      }>(
+        `select
+          array(select permdock.permitted_tenant_ids_by_permission('job.read')) as ids,
+          nullif(current_setting('permdock.m.by_perm_tenant.k' || (hashtext('job.read') & 1023)::text, true), '') as guc`,
+      );
+      expect(first.rows[0]?.ids).toStrictEqual(["acme"]);
+      expect(first.rows[0]?.guc).toContain("\n{acme}");
+      // Overwrite the stored payload with the same discriminator so the next statement proves a hit.
+      const disc = (first.rows[0]?.guc ?? "").split("\n")[0];
+      await target().tester.query(
+        "select set_config('permdock.m.by_perm_tenant.k' || (hashtext('job.read') & 1023)::text, $1, true)",
+        [`${disc ?? ""}\n{fake}`],
+      );
+      const hit = await target().tester.query<{ readonly ids: string[] }>(
+        "select array(select permdock.permitted_tenant_ids_by_permission('job.read')) as ids",
+      );
+      expect(hit.rows[0]?.ids).toStrictEqual(["fake"]);
+      // A version bump from another session invalidates the transaction memo.
+      await target().admin.query(
+        `update permdock.permdock_authz_version set version = version + 1 where user_id = '${ADMIN}'`,
+      );
+      const refreshed = await target().tester.query<{ readonly ids: string[] }>(
+        "select array(select permdock.permitted_tenant_ids_by_permission('job.read')) as ids",
+      );
+      expect(refreshed.rows[0]?.ids).toStrictEqual(["acme"]);
     });
   });
 });

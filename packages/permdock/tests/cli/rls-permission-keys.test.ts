@@ -134,6 +134,46 @@ describe("permission-key helpers", () => {
     expect(text).toContain(
       'revoke execute on function "permdock".permdock_has_permission_for(uuid, text) from public, anon, authenticated;',
     );
+    // Both caller overloads memoise under database mode; _for stays unmemoised.
+    const oneArgStart = text.indexOf(
+      'create or replace function "permdock".permitted_tenant_ids_by_permission(p_permission text)\n',
+    );
+    const oneArg = text.slice(oneArgStart, text.indexOf("$$;", oneArgStart));
+    expect(oneArg).toContain("language plpgsql\nvolatile\nsecurity definer");
+    expect(oneArg).toContain("'permdock.m.' || 'by_perm_tenant'");
+    expect(oneArg).toContain("v_memo_key text := coalesce(p_permission, '');");
+    expect(oneArg).not.toContain("parallel safe");
+
+    const twoArgStart = text.indexOf(
+      'create or replace function "permdock".permitted_tenant_ids_by_permission(p_permission text, p_conditioned boolean)\n',
+    );
+    const twoArg = text.slice(twoArgStart, text.indexOf("$$;", twoArgStart));
+    expect(twoArg).toContain("language plpgsql\nvolatile\nsecurity definer");
+    expect(twoArg).toContain("'permdock.m.' || 'by_perm_c_tenant'");
+    expect(twoArg).toContain(
+      "v_memo_key text := coalesce(p_permission, '') || '|' || coalesce(p_conditioned, false)::text;",
+    );
+    expect(twoArg).not.toContain("parallel safe");
+
+    const forStart = text.indexOf(
+      'create or replace function "permdock".permitted_tenant_ids_by_permission_for(p_user uuid, p_permission text)\n',
+    );
+    const forFn = text.slice(forStart, text.indexOf("$$;", forStart));
+    expect(forFn).toContain("language plpgsql\nstable\nsecurity definer");
+    expect(forFn).not.toContain("permdock.m.");
+
+    // With noMemo: true, both caller overloads stay stable and parallel safe.
+    const unmemoised = sql({ ...base, authorize: "database", noMemo: true });
+    const unmemoStart = unmemoised.indexOf(
+      'create or replace function "permdock".permitted_tenant_ids_by_permission(p_permission text)\n',
+    );
+    const unmemoOne = unmemoised.slice(
+      unmemoStart,
+      unmemoised.indexOf("$$;", unmemoStart),
+    );
+    expect(unmemoOne).toContain("language plpgsql\nstable\nsecurity definer");
+    expect(unmemoOne).toContain("parallel safe");
+    expect(unmemoOne).not.toContain("permdock.m.");
   });
 
   it("lists the keys held on one instance with one set-based query per variant", () => {

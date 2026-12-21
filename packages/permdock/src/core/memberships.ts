@@ -269,7 +269,7 @@ export function claimsFirst(
     readonly version?: MembershipSource["version"];
     readonly onStale?: "deny" | "reread";
     readonly versions?: VersionCache;
-    readonly staleTokens?: "refused-by-database";
+    readonly staleTokens?: "check" | "refused-by-database";
   } = {},
 ): MembershipSource {
   const inner = asMembershipSource(source);

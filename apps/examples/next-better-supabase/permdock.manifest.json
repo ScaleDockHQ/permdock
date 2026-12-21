@@ -460,7 +460,7 @@
         "table": "public.roles",
         "share": "row",
         "rules": ["condition"],
-        "reason": "policy roles_read_members in supabase/schemas/public/tables/roles.sql is a row condition: it calls permdock.member_organization_ids() and reads column organization_id, which no tenant check of permdock.permitted_organization_ids_by_permission covers"
+        "reason": "select policies check tenant membership or plan without listing a permission key; share: \"tenant\" requires at least one permission key"
       },
       {
         "table": "public.staff",

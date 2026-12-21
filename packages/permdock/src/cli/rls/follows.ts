@@ -298,12 +298,12 @@ as $$
   with recursive tree(id) as (
     select t.${id}
     from ${from} t
-    where t.${org} in (select ${members}())
+    where t.${org} = any(array(select ${members}()))
     union
     select c.${id}
     from ${from} c
     join tree w on c.${up} = w.id
-    where c.${org} in (select ${members}())
+    where c.${org} = any(array(select ${members}()))
   )
   select id from tree
 $$;

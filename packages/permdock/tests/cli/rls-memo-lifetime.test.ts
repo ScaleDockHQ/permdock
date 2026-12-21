@@ -72,9 +72,10 @@ describe("rls.memoLifetime", () => {
     expect(outcome.code).toBe(0);
     const body = helper(outcome.text, "permitted_tenant_ids");
     expect(body).not.toContain("statement_timestamp()");
+    expect(body).toContain("v_claims_md5 text := md5(v_claims);");
     expect(body).toContain(
-      `coalesce((select auth.jwt()) ->> 'session_id', ''),
-      md5(coalesce(current_setting('request.jwt.claims', true), '')),
+      `coalesce(v_jwt ->> 'session_id', ''),
+      v_claims_md5,
       coalesce((select "permdock".permdock_authz_version_current())::text, ''),
       transaction_timestamp()::text
     ))`,
@@ -85,10 +86,12 @@ describe("rls.memoLifetime", () => {
     );
     const version = helper(outcome.text, "permdock_authz_version_current");
     expect(version).toContain(
-      "returns bigint\nlanguage plpgsql\nstable\nsecurity definer",
+      "returns bigint\nlanguage plpgsql\nvolatile\nsecurity definer",
     );
+    expect(version).toContain("permdock.m.ver");
+    expect(version).toContain("statement_timestamp()::text");
     expect(version).toContain(
-      `select v.version from "permdock"."permdock_authz_version" v where v.user_id = `,
+      `select v.version into v_ver from "permdock"."permdock_authz_version" v where v.user_id = v_user;`,
     );
     expect(outcome.text).toContain(
       'grant execute on function "permdock".permdock_authz_version_current() to authenticated;',
@@ -105,9 +108,7 @@ describe("rls.memoLifetime", () => {
     expect(outcome.code).toBe(0);
     const body = helper(outcome.text, "permitted_tenant_ids");
     expect(body).toContain("transaction_timestamp()::text");
-    expect(body).toContain(
-      "md5(coalesce(current_setting('request.jwt.claims', true), ''))",
-    );
+    expect(body).toContain("v_claims_md5 text := md5(v_claims);");
     expect(outcome.text).not.toContain("permdock_authz_version_current");
   });
 

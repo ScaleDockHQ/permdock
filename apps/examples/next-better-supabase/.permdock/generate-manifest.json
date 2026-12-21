@@ -15,7 +15,7 @@
     },
     {
       "path": "supabase/schemas/permdock/helpers.sql",
-      "hash": "11b3d8335940bb4cb09e06bffc06948c4b25fc204fd656e6b5c9eae2d2a5beee",
+      "hash": "d61e3503d7450458d090b24c1b247c82c07aa1d24d5125fc7cefc85b694b777d",
       "plugin": "rls",
       "task": "sql"
     },
@@ -39,7 +39,7 @@
     },
     {
       "path": "supabase/service/realtime/permdock.sql",
-      "hash": "21e15d310267e4b9a2df942fc67b761733f5db861887c7f93f61393293a93433",
+      "hash": "b07c1ebd008647bdc94952696a8b89bbaf769e1dba012e809ed74b83d0845442",
       "plugin": "rls",
       "task": "sql"
     },

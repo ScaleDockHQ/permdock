@@ -106,6 +106,12 @@ export type PermDockForOptions<V extends PolicyVocabulary = PolicyVocabulary> =
      * tells it that version, which drops a record older than it.
      */
     readonly subjects?: SubjectCache;
+    /**
+     * How `claimsFirst` handles stale tokens on `write` and `database-write`.
+     * Default `"check"` reads the stored version; `"refused-by-database"`
+     * trusts the token's own `authz_ver` and `custom_roles_ver` claims.
+     */
+    readonly staleTokens?: "check" | "refused-by-database";
     /** Sources and sinks for each instance. */
     readonly options?: Omit<PermDockOptions, "tenant" | "intent" | "version">;
   };
@@ -128,6 +134,7 @@ const RESOLVER_OWNS = [
   "versions",
   "instances",
   "subjects",
+  "staleTokens",
   "options",
 ] as const;
 

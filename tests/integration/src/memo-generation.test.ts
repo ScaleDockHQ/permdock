@@ -57,17 +57,14 @@ begin
   );
   perform set_config(
     'permdock.m.tenant.k' || (hashtext(p_grant) & 1023)::text,
-    jsonb_build_object(
-      'k', md5(concat_ws('|',
-        (select permdock.permdock_user_id())::text,
-        p_grant,
-        coalesce((select auth.jwt()) ->> 'authz_ver', ''),
-        coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
-        coalesce((select auth.jwt()) ->> 'session_id', ''),
-        statement_timestamp()::text
-      )),
-      'ids', to_jsonb(array[p_fake]::text[])
-    )::text,
+    md5(concat_ws('|',
+      (select permdock.permdock_user_id())::text,
+      p_grant,
+      coalesce((select auth.jwt()) ->> 'authz_ver', ''),
+      coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
+      coalesce((select auth.jwt()) ->> 'session_id', ''),
+      statement_timestamp()::text
+    )) || E'\\n' || array[p_fake]::text[]::text,
     true
   );
   return array(select permdock.permitted_tenant_ids(p_grant));
@@ -174,17 +171,14 @@ begin
   perform set_config('request.jwt.claims', p_seed, true);
   perform set_config(
     'permdock.m.member.tenant.k' || (hashtext('member:' || md5(p_seed)) & 1023)::text,
-    jsonb_build_object(
-      'k', md5(concat_ws('|',
-        (select permdock.permdock_user_id())::text,
-        'member:' || md5(p_seed),
-        coalesce((select auth.jwt()) ->> 'authz_ver', ''),
-        coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
-        coalesce((select auth.jwt()) ->> 'session_id', ''),
-        statement_timestamp()::text
-      )),
-      'ids', to_jsonb(array[p_fake]::text[])
-    )::text,
+    md5(concat_ws('|',
+      (select permdock.permdock_user_id())::text,
+      'member:' || md5(p_seed),
+      coalesce((select auth.jwt()) ->> 'authz_ver', ''),
+      coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
+      coalesce((select auth.jwt()) ->> 'session_id', ''),
+      statement_timestamp()::text
+    )) || E'\\n' || array[p_fake]::text[]::text,
     true
   );
   seeded := array(select permdock.member_tenant_ids());
@@ -207,6 +201,50 @@ begin
   first := array(select permdock.member_tenant_ids());
   insert into public.organization_members values ('acme', p_user, 'member');
   second := array(select permdock.member_tenant_ids());
+  return next;
+end;
+$$;
+
+create function public.seed_by_perm_memo(p_user uuid, p_permission text, p_fake text)
+returns text[]
+language plpgsql
+as $$
+begin
+  perform set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', p_user, 'role', 'authenticated')::text,
+    true
+  );
+  perform set_config(
+    'permdock.m.by_perm_tenant.k' || (hashtext(coalesce(p_permission, '')) & 1023)::text,
+    md5(concat_ws('|',
+      (select permdock.permdock_user_id())::text,
+      coalesce(p_permission, ''),
+      coalesce((select auth.jwt()) ->> 'authz_ver', ''),
+      coalesce(nullif(current_setting('permdock.m.gen', true), ''), '0'),
+      coalesce((select auth.jwt()) ->> 'session_id', ''),
+      statement_timestamp()::text
+    )) || E'\\n' || array[p_fake]::text[]::text,
+    true
+  );
+  return array(select permdock.permitted_tenant_ids_by_permission(p_permission));
+end;
+$$;
+
+create function public.by_perm_cycle_delete(p_user uuid, p_permission text)
+returns table (first text[], second text[])
+language plpgsql
+as $$
+begin
+  perform set_config(
+    'request.jwt.claims',
+    jsonb_build_object('sub', p_user, 'role', 'authenticated')::text,
+    true
+  );
+  first := array(select permdock.permitted_tenant_ids_by_permission(p_permission));
+  delete from public.organization_members
+  where user_id = p_user and organization_id = 'acme';
+  second := array(select permdock.permitted_tenant_ids_by_permission(p_permission));
   return next;
 end;
 $$;
@@ -488,6 +526,115 @@ describe("RLS memo generation against Postgres", () => {
         }>("select * from public.member_cycle_insert($1::uuid)", [NOBODY]);
         expect(result.rows[0]?.first).toStrictEqual([]);
         expect(result.rows[0]?.second).toStrictEqual(["acme"]);
+      });
+    });
+
+    it("round-trips text tenant ids with commas, quotes, backslashes, newlines and NULL through the array memo", async () => {
+      const tricky = [
+        "a,b",
+        'c"d',
+        "e\\f",
+        "g\nh",
+        "{braces}",
+        "NULL",
+      ].toSorted();
+      await rolledBack(async (tx) => {
+        for (const id of tricky) {
+          await tx.query(
+            "insert into public.organization_members values ($1, $2::uuid, 'member')",
+            [id, NOBODY],
+          );
+        }
+        const claims = JSON.stringify({
+          sub: NOBODY,
+          role: "authenticated",
+          authz_ver: 0,
+          session_id: "s-tricky",
+        });
+        const result = await tx.query<{
+          readonly perm_miss: string[];
+          readonly perm_hit: string[];
+          readonly mem_miss: string[];
+          readonly mem_hit: string[];
+        }>(
+          `select
+            (select array_agg(x order by x) from (select set_config('request.jwt.claims', $1, true)) _, permdock.permitted_tenant_ids('job.read') x) as perm_miss,
+            (select array_agg(x order by x) from permdock.permitted_tenant_ids('job.read') x) as perm_hit,
+            (select array_agg(x order by x) from permdock.member_tenant_ids() x) as mem_miss,
+            (select array_agg(x order by x) from permdock.member_tenant_ids() x) as mem_hit`,
+          [claims],
+        );
+        expect(result.rows[0]?.perm_miss).toStrictEqual(tricky);
+        expect(result.rows[0]?.perm_hit).toStrictEqual(tricky);
+        expect(result.rows[0]?.mem_miss).toStrictEqual(tricky);
+        expect(result.rows[0]?.mem_hit).toStrictEqual(tricky);
+      });
+    });
+  });
+
+  describe("permitted_<scope>_ids_by_permission()", () => {
+    it("reuses a matching memo inside one statement and recomputes in the next", async () => {
+      await rolledBack(async (tx) => {
+        await tx.query("select set_config('request.jwt.claims', $1, true)", [
+          CLAIMS(ADMIN),
+        ]);
+        const seeded = await tx.query<{ readonly ids: string[] }>(
+          "select public.seed_by_perm_memo($1::uuid, $2, $3) as ids",
+          [ADMIN, "job.read", "fake"],
+        );
+        expect(seeded.rows[0]?.ids).toStrictEqual(["fake"]);
+        // PGlite's WASM clock can resolve to 1 ms; advance past the seeded statement_timestamp().
+        await new Promise<void>((resolve) => {
+          setTimeout(resolve, 2);
+        });
+        const next = await tx.query<{ readonly ids: string[] }>(
+          "select array(select permdock.permitted_tenant_ids_by_permission('job.read')) as ids",
+        );
+        expect(next.rows[0]?.ids).toStrictEqual(["acme"]);
+      });
+    });
+
+    it("caches repeated calls in one statement and isolates 1-arg and 2-arg overloads", async () => {
+      await rolledBack(async (tx) => {
+        await tx.query("select set_config('request.jwt.claims', $1, true)", [
+          CLAIMS(ADMIN),
+        ]);
+        const result = await tx.query<{
+          readonly first: string[];
+          readonly second: string[];
+          readonly cond_true: string[];
+          readonly cond_false: string[];
+          readonly guc_one: string | null;
+          readonly guc_two: string | null;
+        }>(
+          `select
+            array(select permdock.permitted_tenant_ids_by_permission('job.read')) as first,
+            array(select permdock.permitted_tenant_ids_by_permission('job.read')) as second,
+            array(select permdock.permitted_tenant_ids_by_permission('job.read', true)) as cond_true,
+            array(select permdock.permitted_tenant_ids_by_permission('job.read', false)) as cond_false,
+            nullif(current_setting('permdock.m.by_perm_tenant.k' || (hashtext('job.read') & 1023)::text, true), '') as guc_one,
+            nullif(current_setting('permdock.m.by_perm_c_tenant.k' || (hashtext('job.read|true') & 1023)::text, true), '') as guc_two`,
+        );
+        expect(result.rows[0]?.first).toStrictEqual(["acme"]);
+        expect(result.rows[0]?.second).toStrictEqual(["acme"]);
+        expect(result.rows[0]?.cond_true).toStrictEqual(["acme"]);
+        expect(result.rows[0]?.cond_false).toStrictEqual(["acme"]);
+        expect(result.rows[0]?.guc_one).toContain("\n{acme}");
+        expect(result.rows[0]?.guc_two).toContain("\n{acme}");
+      });
+    });
+
+    it("sees a deleted membership in the same statement", async () => {
+      await rolledBack(async (tx) => {
+        const result = await tx.query<{
+          readonly first: string[];
+          readonly second: string[];
+        }>("select * from public.by_perm_cycle_delete($1::uuid, $2)", [
+          MEMBER,
+          "job.read",
+        ]);
+        expect(result.rows[0]?.first).toStrictEqual(["acme"]);
+        expect(result.rows[0]?.second).toStrictEqual([]);
       });
     });
   });

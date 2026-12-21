@@ -353,4 +353,77 @@ describe(definePermDock, () => {
     ).toBe(true);
     expect(calls).toContain("subject_for");
   });
+
+  it("skips authz_version_for on write intent when staleTokens is refused-by-database", async () => {
+    const tenantId = "0d8c5a2e-3f4b-4c6d-8e9f-a1b2c3d4e5f6";
+    const perms = definePermissions({
+      project: resource({
+        actions: ["update"],
+        relations: {
+          org: { field: "organization_id", memberOf: "organization" },
+        },
+      }),
+    });
+    const writePolicy = definePolicy(perms, {
+      scopes: { organization: { key: "organization_id" } },
+      roles: [
+        role("member", [allow(perms.project.update)], { on: "organization" }),
+      ],
+      subject: (user: Principal | null) => user,
+    });
+    const calls: string[] = [];
+    const client = {
+      schema: () => ({
+        rpc: (name: string) => {
+          calls.push(name);
+          return Promise.resolve({
+            data: name === "authz_version_for" ? 7 : null,
+            error: null,
+          });
+        },
+      }),
+    };
+    const jwtClaims = {
+      sub: "00000000-0000-4000-8000-0000000000a1",
+      role: "authenticated",
+      authz_ver: 7,
+      iat: Math.floor(Date.now() / 1000),
+      tenant_id: tenantId,
+      memberships: {
+        s: ["organization"],
+        r: ["member"],
+        e: [[0, "DYxaLj9LTG2On6Gyw9Tl9g", -1, 0]],
+      },
+    };
+
+    const refused = definePermDock(writePolicy, {
+      client: () => client,
+      staleTokens: "refused-by-database",
+    });
+    const writeClaims = await refused.fromClaims(jwtClaims, {
+      intent: "write",
+    });
+    expect(
+      writeClaims.can(perms.project.update, { organization_id: tenantId }),
+    ).toBe(true);
+    const writeSession = await refused.permdockFor(
+      { kind: "user", claims: jwtClaims },
+      { tenant: tenantId, intent: "write" },
+    );
+    expect(
+      writeSession.can(perms.project.update, { organization_id: tenantId }),
+    ).toBe(true);
+    expect(calls).toStrictEqual([]);
+
+    // Missing authz_ver still checks authz_version_for.
+    const { authz_ver: _omit, ...withoutVer } = jwtClaims;
+    await refused.fromClaims(withoutVer, { intent: "write" });
+    expect(calls).toContain("authz_version_for");
+
+    // Default ("check") still reads authz_version_for on write intent.
+    calls.length = 0;
+    const checked = definePermDock(writePolicy, { client: () => client });
+    await checked.fromClaims(jwtClaims, { intent: "write" });
+    expect(calls).toContain("authz_version_for");
+  });
 });
