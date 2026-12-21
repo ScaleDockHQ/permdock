@@ -181,7 +181,9 @@ async function executeAnnotate(
       permissions: given(flags.permissions),
       tenantPath: given(flags["tenant-path"]),
       out:
-        fileOut("openapi annotate", flags.out) ?? "src/operations.generated.ts",
+        fileOut("openapi annotate", flags.out) ??
+        ctx.config.openapi?.annotate?.out ??
+        "src/operations.generated.ts",
       check: flags.check,
       dryRun: flags["dry-run"],
       io: ctx.io,

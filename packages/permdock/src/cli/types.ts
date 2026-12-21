@@ -7,6 +7,11 @@ export type {
   DoctorSeverityOverride,
   GenConfig,
   GenKind,
+  OpenApiAnnotateConfig,
+  OpenApiAnnotateExport,
+  OpenApiAnnotateOperation,
+  OpenApiAnnotateRouteInfo,
+  OpenApiConfig,
   PermDockConfig,
 } from "./types-config.ts";
 export type {
