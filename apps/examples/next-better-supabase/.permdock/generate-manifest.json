@@ -3,7 +3,7 @@
   "files": [
     {
       "path": "src/generated/constants.ts",
-      "hash": "dfd34a4082fbfb232be5edf42f271e76c926c335e282c1730c0ee70902bb8ccf",
+      "hash": "bded748d59be231c78f1214ec6e46cf245dd7130791c0184a65cce9e85a8e876",
       "plugin": "gen",
       "task": "constants"
     },
