@@ -44,7 +44,26 @@ pnpm typecheck:perf                  # tsc --checkers 1 instantiation and time c
 pnpm generate:perf                   # generator time and peak RSS against scripts/generate-perf.json
 pnpm runtime:perf && pnpm rls-bench  # runtime matrix, plan-shape gate (rls-bench needs Docker)
 pnpm cli:startup                     # CLI startup ceiling
+node packages/permdock/tests/bench/custom-role-owners.ts
+node scripts/runtime-perf.ts --fixed
 ```
+
+The owner benchmark times 200 granted `tool0.invoke` checks on one instance,
+with five roles and four custom definitions per tenant. It reports the median
+of seven batches after one warm-up. Run it on both revisions with the same
+benchmark file, without other tests running. On an M5 Max with Node 26.13.1,
+150 memberships took 194.816 ms on `11a8bca42` and 5.182 ms with the owner
+index. This measures repeated checks, not construction or a worst case where
+all memberships share one owner. The fixed filter workload checks a different
+path and still kept 19,048 of 100,000 rows in order at all three tiers.
+
+For package size, run `pnpm --filter permdock build`, then
+`pnpm --dir packages/permdock pack --pack-destination /tmp/scale-final-pd`
+and `pnpm --filter @permdock/bundle size`. With pnpm 12.30.1 the archive
+fell from 2,152,678 to 1,890,724 bytes. Omitting duplicate JavaScript
+documentation reduced the full CLI graph from 1,266,820 to 1,066,652 gzip
+bytes. The tree-shaken core consumer grew from 66,059 to 66,206 gzip bytes.
+These are local comparisons, not new gate thresholds.
 
 ## Local dev and releases
 

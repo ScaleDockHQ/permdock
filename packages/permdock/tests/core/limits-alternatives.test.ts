@@ -38,6 +38,51 @@ function member(counter: LimitStore) {
 }
 
 describe("alternatives on a denial", () => {
+  it("lists only the current resource in declaration order and checks grants again", () => {
+    const relations = { org: { field: "org", memberOf: "tenant" } };
+    const p = definePermissions({
+      nested: {
+        file: resource({
+          name: "document",
+          actions: ["view", "edit"],
+          collection: ["create", "export"],
+          relations,
+        }),
+      },
+      folder: resource({ actions: ["view", "edit"], relations }),
+    });
+    const { file } = p.nested;
+    const scoped = definePolicy(p, {
+      subject: () => ({
+        id: "u",
+        tenant: "A",
+        memberships: [
+          { scope: "tenant", id: "A", roles: ["reader"] },
+          { scope: "tenant", id: "A", roles: ["author"], expiresAt: 2 },
+        ],
+      }),
+      scopes: { tenant: { key: "org" } },
+      roles: [
+        role("author", [allow(file.create)], { on: "tenant" }),
+        role("reader", [allow(file.view), allow(p.folder.view)], {
+          on: "tenant",
+        }),
+      ],
+    });
+    const pd = getPermDockSync(scoped, { id: "u" });
+    const now = { epochMilliseconds: 1000 };
+    expect(pd.decide(file.edit, undefined, { now })).toMatchObject({
+      alternatives: [file.view, file.create],
+    });
+    now.epochMilliseconds = 2000;
+    expect(pd.decide(file.export, undefined, { now })).toMatchObject({
+      alternatives: [file.view],
+    });
+    expect(pd.decide(p.folder.edit, undefined, { now })).toMatchObject({
+      alternatives: [p.folder.view],
+    });
+  });
+
   it("lists a quota grant as an alternative without spending its quota", async () => {
     const permdock = member(memoryLimitStore());
     const denied = permdock.decide(permissions.report.delete, report);

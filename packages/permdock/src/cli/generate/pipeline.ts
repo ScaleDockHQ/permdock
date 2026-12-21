@@ -176,6 +176,22 @@ function staleNotes(
   });
 }
 
+/**
+ * Only the local task cache sees this string. A change of property order costs
+ * a miss, but avoids sorting and copying every grant on every run.
+ */
+function modelCacheText(model: PolicyModel): string {
+  try {
+    return JSON.stringify(model);
+  } catch (error) {
+    if (error instanceof TypeError) {
+      // Structured cloning also accepts cycles and bigints.
+      return canonicalJson(model);
+    }
+    throw error;
+  }
+}
+
 function resolvedConfigKey(
   config: PermDockConfig,
   ctx: ProjectContext,
@@ -237,7 +253,7 @@ export function runGenerate(input: GenerateInput): Promise<GenerateRun> {
 
 async function generateRun(input: GenerateInput): Promise<GenerateRun> {
   const model = policyModel(input.policy);
-  const modelJson = canonicalJson(model);
+  let modelJson: string | undefined;
   const plugins = orderPlugins(input.plugins);
   const write = input.check !== true && input.dryRun !== true;
   const useCache = input.noCache !== true && write;
@@ -283,7 +299,7 @@ async function generateRun(input: GenerateInput): Promise<GenerateRun> {
           inputFiles: pluginInputs.files,
           options: pluginInputs.options,
           resolvedConfig,
-          modelJson,
+          modelJson: (modelJson ??= modelCacheText(model)),
           importGraph: input.importGraph ?? [],
           upstream: new Map(staged),
         });

@@ -99,6 +99,22 @@ describe("generate staging, caching, ownership, and plugin contract", () => {
   });
 
   describe("executeGenerate --only and unified config.gen task graph", () => {
+    it("enforces configured budgets even when no plugin needs to emit", async () => {
+      const cwd = tempProject();
+      const policyPath = writePolicyFixture(cwd);
+      const result = await executeGenerate({
+        cwd,
+        config: { policy: policyPath, budgets: { bundle: 1 } },
+        policyPath,
+        only: [],
+        check: true,
+        dryRun: false,
+        noCache: false,
+      });
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("budgets.bundle:");
+    });
+
     it("skips config.gen when --only rls is requested", async () => {
       const cwd = tempProject();
       const policyPath = writePolicyFixture(cwd);
@@ -616,6 +632,38 @@ describe("generate staging, caching, ownership, and plugin contract", () => {
       expect(readFileSync(join(cwd, "out/derived.txt"), "utf8")).toBe(
         "derived:policy:b.ts\n",
       );
+    });
+
+    it("invalidates a cached plugin when the policy alone changes", async () => {
+      const cwd = tempProject();
+      const plugin = definePlugin({
+        name: "roles",
+        version: "1.0.0",
+        plan: () => [{ id: "roles", out: "roles.json" }],
+        emit: (task, model) => [
+          { path: task.out, contents: JSON.stringify(model.roles) },
+        ],
+      });
+      const input = {
+        cwd,
+        policy,
+        plugins: [plugin],
+        config: {},
+        ctx: await projectContext(cwd),
+        check: false,
+        dryRun: false,
+      };
+      await runGenerate(input);
+      expect((await runGenerate(input)).summary.skipped).toBe(1);
+      const changed = definePolicy(permissions, {
+        scopes: { tenant: { key: "orgId" } },
+        subject: () => null,
+        roles: [],
+      });
+      expect(
+        (await runGenerate({ ...input, policy: changed })).summary.updated,
+      ).toBe(1);
+      expect(readFileSync(join(cwd, "roles.json"), "utf8")).toBe("[]");
     });
 
     it("bypasses cache reuse when db or readsDatabase is set", async () => {

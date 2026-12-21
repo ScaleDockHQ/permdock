@@ -26,6 +26,8 @@ Four optional members complete the contract:
 
 The cache key hashes each plugin's name and version, its canonical `options`, the content of every `inputs.files` entry (a directory counts every file under it), the config without `plugins`, `supabase/config.toml` and the model. A changed plugin option, schema-directory file or `config.toml` is a miss.
 
+The local task cache reads model properties in their original order. Reordering properties can cause a cache miss, as can the first run after upgrading. This does not change the digests in generated file headers.
+
 ## Kinds of extension
 
 | Kind               | Where it lives                                                          | Example                                           |

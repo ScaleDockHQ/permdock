@@ -27,11 +27,23 @@ export function alternativesFor(
   now: number,
   env: EvalEnv,
 ): Permission[] {
-  const same = listPermissions(policy.permissions).filter(
-    (leaf) =>
-      leaf.resource === permission.resource && leaf.key !== permission.key,
-  );
-  return same.filter((leaf) => {
+  const { resource } = permission;
+  let siblings = env.held?.siblings;
+  if (siblings === undefined || siblings.resource !== resource) {
+    siblings = {
+      resource,
+      leaves: listPermissions(policy.permissions).filter(
+        (leaf) => leaf.resource === resource,
+      ),
+    };
+    if (env.held !== undefined) {
+      env.held.siblings = siblings;
+    }
+  }
+  return siblings.leaves.filter((leaf) => {
+    if (leaf.key === permission.key) {
+      return false;
+    }
     const decision = evaluate(
       policy,
       subject,

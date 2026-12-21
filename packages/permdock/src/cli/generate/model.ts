@@ -11,7 +11,7 @@ import {
   listPermissions,
 } from "../../core/permission-registry.ts";
 import { grantList } from "../../core/policy.ts";
-import { jsonSchemaOf } from "../catalog-doc.ts";
+import { resourceJsonSchema } from "../../core/resource-schema.ts";
 import { dialectsFor } from "./dialects.ts";
 
 /**
@@ -98,6 +98,7 @@ export type PolicyModel = {
 function branchOf(
   grant: Grant,
   scopes: readonly Scope[],
+  branches: Map<Condition, ConditionBranch>,
 ): ConditionBranch | undefined {
   if (grant.portable === false || grant.closure !== undefined) {
     return { portable: false, key: grant.permission.key };
@@ -105,17 +106,27 @@ function branchOf(
   if (grant.where === undefined) {
     return undefined;
   }
+  const known = branches.get(grant.where);
+  if (known !== undefined) {
+    return known;
+  }
   const dialects = dialectsFor(grant.where, scopes);
-  return {
+  const branch: ConditionBranch = {
     portable: true,
     condition: grant.where,
     rls: dialects?.rls ?? null,
     stream: dialects?.stream ?? null,
   };
+  branches.set(grant.where, branch);
+  return branch;
 }
 
-function grantOf(grant: Grant, scopes: readonly Scope[]): ModelGrant {
-  const where = branchOf(grant, scopes);
+function grantOf(
+  grant: Grant,
+  scopes: readonly Scope[],
+  branches: Map<Condition, ConditionBranch>,
+): ModelGrant {
+  const where = branchOf(grant, scopes, branches);
   return compact<ModelGrant>({
     permission: grant.permission.key,
     effect: grant.effect,
@@ -149,7 +160,7 @@ function plainData<T>(value: T): T {
 function schemaOf(
   node: ResourceNode,
 ): Readonly<Record<string, unknown>> | null {
-  const schema = jsonSchemaOf(node);
+  const schema = resourceJsonSchema(node);
   return schema !== null && typeof schema === "object" && !Array.isArray(schema)
     ? plainData(Object.fromEntries(Object.entries(schema)))
     : null;
@@ -173,6 +184,10 @@ function resourceOf(node: ResourceNode): ModelResource {
 
 /** Builds the model once per run. The result is frozen and clone-safe. */
 export function policyModel(policy: Policy): PolicyModel {
+  // Portable dialects depend on this policy's scopes, not the granting role.
+  const branches = new Map<Condition, ConditionBranch>();
+  const toGrant = (grant: Grant): ModelGrant =>
+    grantOf(grant, policy.scopes, branches);
   const resources = isRegistryTree(policy.permissions)
     ? [...getRegistry(policy.permissions).values()].map(resourceOf)
     : [];
@@ -189,11 +204,11 @@ export function policyModel(policy: Policy): PolicyModel {
       name: binding.name,
       scope: roleScope(binding),
       assignable: binding.assignable,
-      grants: binding.grants.map((grant) => grantOf(grant, policy.scopes)),
+      grants: binding.grants.map(toGrant),
     })),
     grants: grantList(policy)
       .filter((grant) => grant.role === null)
-      .map((grant) => grantOf(grant, policy.scopes)),
+      .map(toGrant),
     scopes: policy.scopes.map((scope) => ({ ...scope })),
     resources,
     levels: plainData(policy.levels ?? {}),

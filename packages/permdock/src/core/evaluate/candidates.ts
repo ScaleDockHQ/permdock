@@ -130,13 +130,25 @@ export function breakGlassFor(
 }
 
 function holdsCustom(state: EvaluationState, custom: CustomRole): boolean {
-  return isGlobalCustomRole(custom)
-    ? holdsGlobalCustomRole(state.subject.principal?.roles ?? [], custom)
-    : (state.subject.principal?.memberships ?? []).some(
-        (membership) =>
-          inWithin(membership, state.scopes, state.env.within) &&
+  if (isGlobalCustomRole(custom)) {
+    return holdsGlobalCustomRole(state.subject.principal?.roles ?? [], custom);
+  }
+  // Shared roles have no single owner. The index already respects `within`,
+  // but only matchScopedMembership can decide expiry and row reach.
+  if (custom.tenant !== undefined && state.roles.byOwner !== undefined) {
+    return (
+      state.roles.byOwner
+        .get(custom.tenant)
+        ?.some((membership) =>
           holdsCustomRole(membership, custom, state.scopes),
-      );
+        ) ?? false
+    );
+  }
+  return (state.subject.principal?.memberships ?? []).some(
+    (membership) =>
+      inWithin(membership, state.scopes, state.env.within) &&
+      holdsCustomRole(membership, custom, state.scopes),
+  );
 }
 
 function holdsRole(

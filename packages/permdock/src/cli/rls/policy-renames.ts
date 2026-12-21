@@ -11,7 +11,7 @@ export type PolicyRename =
     }
   | {
       readonly kind: "rule";
-      readonly names: ReadonlySet<string>;
+      readonly names: Readonly<Record<string, true>>;
       readonly prefixes: readonly string[];
       /** The new name: `prefix` and the old name from character `from` on. */
       readonly prefix: string;
@@ -116,7 +116,8 @@ export function doBlockRenames(body: string): readonly PolicyRename[] {
     if (prefix === undefined || !Number.isInteger(from)) {
       continue;
     }
-    const names = new Set<string>();
+    // SQL facts cross a JSON boundary, and a policy name can be any identifier.
+    const names: Record<string, true> = Object.create(null);
     const prefixes: string[] = [];
     for (const [name, items] of lists) {
       if (new RegExp(String.raw`unnest\(\s*${name}\s*\)`, "iu").test(body)) {
@@ -125,7 +126,7 @@ export function doBlockRenames(body: string): readonly PolicyRename[] {
         new RegExp(String.raw`=\s*any\s*\(\s*${name}\s*\)`, "iu").test(body)
       ) {
         for (const item of items) {
-          names.add(item);
+          names[item] = true;
         }
       }
     }
@@ -170,7 +171,7 @@ export function renamedName(
       ? rename.to
       : undefined;
   }
-  return rename.names.has(name) ||
+  return Object.hasOwn(rename.names, name) ||
     rename.prefixes.some((prefix) => name.startsWith(prefix))
     ? `${rename.prefix}${name.slice(rename.from - 1)}`
     : undefined;

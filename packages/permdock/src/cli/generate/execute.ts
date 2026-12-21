@@ -6,11 +6,8 @@ import type { GenKind, PermDockConfig } from "../types.ts";
 import type { GenerateRun, GenerateSummary } from "./pipeline.ts";
 import type { PermDockPlugin } from "./plugin.ts";
 
-import { breachText, budgetBreaches } from "../budgets/budgets.ts";
 import { suggestion } from "../core/args.ts";
 import { CliError } from "../core/errors.ts";
-import { FILE_NAMES } from "../gen/emit/render.ts";
-import { renderKinds, resolveGenConfig } from "../gen/gen.ts";
 import { requirePolicy } from "../project/load.ts";
 import { withSqlMemo } from "../sql/memo.ts";
 import { cacheDirectory, expandInputPaths } from "./cache.ts";
@@ -23,6 +20,11 @@ import {
   pluginApiVersionError,
 } from "./plugin.ts";
 import { pluginVersion } from "./plugins/version.ts";
+
+// Lazy: plugin-only runs need neither the typed emitters nor the budget probes.
+const loadGen = () => import("../gen/gen.ts");
+const loadRender = () => import("../gen/emit/render.ts");
+const loadBudgets = () => import("../budgets/budgets.ts");
 
 export type GenerateRequest = {
   readonly cwd: string;
@@ -77,10 +79,13 @@ function pluginsOf(value: readonly unknown[] | undefined): PermDockPlugin[] {
  * `--only` selects it explicitly by name (`gen`) and skips it when another
  * owner (such as `--only rls`) is requested.
  */
-function genConfigPlugin(
+async function genConfigPlugin(
   config: PermDockConfig,
   policyPath: string | undefined,
-): PermDockPlugin {
+): Promise<PermDockPlugin> {
+  const [{ renderKinds, resolveGenConfig }, { FILE_NAMES }] = await Promise.all(
+    [loadGen(), loadRender()],
+  );
   const { kinds, dir } = resolveGenConfig(config);
   const kindById = new Map<string, GenKind>(kinds.map((kind) => [kind, kind]));
   return definePlugin({
@@ -182,7 +187,7 @@ async function generateOnce(
   const allPlugins =
     input.config.gen === undefined
       ? configured
-      : [...configured, genConfigPlugin(input.config, input.policyPath)];
+      : [...configured, await genConfigPlugin(input.config, input.policyPath)];
   const plugins = selected(allPlugins, input.only);
   const inputs = new Set<string>();
   if (input.policyPath !== undefined && input.policyPath !== "") {
@@ -229,9 +234,11 @@ async function generateOnce(
     ...(input.prune === undefined ? {} : { prune: input.prune }),
   });
   const written = run.files.map((file) => resolve(input.cwd, file.path));
-  const breaches = input.check
-    ? budgetBreaches(loaded.value, input.config).map(breachText)
-    : [];
+  let breaches: string[] = [];
+  if (input.check && input.config.budgets !== undefined) {
+    const { breachText, budgetBreaches } = await loadBudgets();
+    breaches = budgetBreaches(loaded.value, input.config).map(breachText);
+  }
   const code: ExitCode = run.code === 0 && breaches.length > 0 ? 1 : run.code;
   return {
     run,
