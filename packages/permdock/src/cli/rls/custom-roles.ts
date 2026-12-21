@@ -828,7 +828,7 @@ export function customKeysQuery(
 ): string {
   return `select k.grant_key
       from (${customKeysArrayQuery(ctx, input)}) pdk_e
-      cross join lateral unnest(pdk_e.keys) k(grant_key)`;
+      cross join lateral unnest(pdk_e.keys) k(grant_key)${ctx.grantKeys === undefined ? "" : `\n      where k.grant_key = any(${ctx.grantKeys})`}`;
 }
 
 /**
