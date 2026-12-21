@@ -2,6 +2,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 import { DockerUnavailableError, startDatabase } from "./database.ts";
+import { ensureSigningKey } from "./signing-key.ts";
 
 const cwd = path.join(import.meta.dirname, "..");
 const bin = path.join(cwd, "node_modules/.bin/better-supabase");
@@ -13,6 +14,9 @@ const bin = path.join(cwd, "node_modules/.bin/better-supabase");
  * lints.
  */
 const args = process.argv.slice(2);
+if (args[0] === "doctor") {
+  ensureSigningKey(cwd);
+}
 const database = await startDatabase().catch((error: unknown) => {
   if (error instanceof DockerUnavailableError) {
     process.stderr.write(`${error.message}\n`);

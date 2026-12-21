@@ -1,6 +1,6 @@
 -- better-supabase module: api-keys
 -- @bsb-block api-keys@6 managed
--- @bsb-hash sha256:88416479f7b3b76aafb5b5c38a3354e42a033ec95ca2463603511a554ed70409
+-- @bsb-hash sha256:de2b58faa0aef67535ebf4279009cc422fd8ceb5a43f39d0784437c2836d60d1
 -- Hashed API keys for tenants and users with scopes, expiry, rotation with a grace period, a per-key rate limit and throttled last-used tracking. verify_api_key() backs apiKeyResolver; has_scope() and api_key_tenant() go in policies.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -9,59 +9,75 @@
 -- is stored. A key acts as its user (user_id), as its tenant (organization_id
 -- without user_id), or as a user inside one tenant (both).
 create table "better_supabase"."api_keys" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid,
-  "user_id" uuid references auth.users (id) on delete cascade,
-  "name" text not null constraint bsb_api_keys_name_check check (length(trim("name")) > 0),
-  "prefix" text not null constraint bsb_api_keys_prefix_check check ("prefix" ~ '^[a-z][a-z0-9]*$'),
-  "public_id" text not null unique constraint bsb_api_keys_public_id_check check ("public_id" ~ '^[0-9a-f]{16}$'),
-  "secret_hash" text not null constraint bsb_api_keys_secret_hash_check check ("secret_hash" ~ '^[0-9a-f]{64}$'),
-  "scopes" text[] not null default '{}',
-  "rate_limit" integer constraint bsb_api_keys_rate_limit_check check ("rate_limit" > 0),
+  "id"                uuid        primary key default gen_random_uuid(),
+  "tenant_id"         uuid,
+  "user_id"           uuid        references auth.users (id) on delete cascade,
+  "name"              text        not null constraint bsb_api_keys_name_check
+    check (length(trim("name")) > 0),
+  "prefix"            text        not null constraint bsb_api_keys_prefix_check
+    check ("prefix" ~ '^[a-z][a-z0-9]*$'),
+  "public_id"         text        not null unique constraint bsb_api_keys_public_id_check
+    check ("public_id" ~ '^[0-9a-f]{16}$'),
+  "secret_hash"       text        not null constraint bsb_api_keys_secret_hash_check
+    check ("secret_hash" ~ '^[0-9a-f]{64}$'),
+  "scopes"            text[]      not null default '{}',
+  "rate_limit"        integer     constraint bsb_api_keys_rate_limit_check check ("rate_limit" > 0),
   "window_started_at" timestamptz,
-  "window_hits" integer not null default 0,
-  "expires_at" timestamptz,
-  "last_used_at" timestamptz,
-  "revoked_at" timestamptz,
-  "rotated_from" uuid references "better_supabase"."api_keys" ("id") on delete set null,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "window_hits"       integer     not null default 0,
+  "expires_at"        timestamptz,
+  "last_used_at"      timestamptz,
+  "revoked_at"        timestamptz,
+  "rotated_from"      uuid        references "better_supabase"."api_keys" ("id") on delete set null,
+  "created_by"        uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"        timestamptz not null default now(),
   constraint bsb_api_keys_check check ("tenant_id" is not null or "user_id" is not null)
 );
+
 -- verify_api_key updates the counters on every request; free space on each
 -- page keeps those updates HOT (no index writes).
-alter table "better_supabase"."api_keys" set (fillfactor = 80);
+alter table "better_supabase"."api_keys"
+  set (fillfactor = 80);
+
 create index api_keys_tenant_idx on "better_supabase"."api_keys" ("tenant_id");
+
 create index api_keys_user_idx on "better_supabase"."api_keys" ("user_id");
+
 create index api_keys_rotated_from_idx on "better_supabase"."api_keys" ("rotated_from");
+
 create index api_keys_created_by_idx on "better_supabase"."api_keys" ("created_by");
+
 -- What a key is for (blocks.api-keys.options.kinds), such as client or export.
-alter table "better_supabase"."api_keys" add column "kind" text;
-alter table "better_supabase"."api_keys" enable row level security;
+alter table "better_supabase"."api_keys"
+  add column "kind" text;
+
+alter table "better_supabase"."api_keys"
+  enable row level security;
+
 revoke all on "better_supabase"."api_keys" from public, anon, authenticated;
+
 grant all on "better_supabase"."api_keys" to service_role;
 
 -- Creates a key. TypeScript generates the public id and the secret and sends
 -- only the secret's SHA-256. A tenant key needs api_keys.manage; a personal
 -- key in a tenant needs api_keys.own there.
 
-create or replace function "better_supabase"."create_api_key"(
-  name text,
-  public_id text,
+create or replace function "better_supabase"."create_api_key" (
+  name        text,
+  public_id   text,
   secret_hash text,
-  tenant uuid default null,
-  personal boolean default false,
-  scopes text[] default '{}',
-  expires_at timestamptz default null,
-  rate_limit integer default null,
-  prefix text default 'bs',
-  kind text default null
+  tenant      uuid        default null,
+  personal    boolean     default false,
+  scopes      text[]      default '{}',
+  expires_at  timestamptz default null,
+  rate_limit  integer     default null,
+  prefix      text        default 'bs',
+  kind        text        default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   owner uuid := case when personal then auth.uid() end;
   created "better_supabase"."api_keys";
@@ -107,6 +123,8 @@ begin
             else '{}'::text[]
           end) t(scope)
         where t.scope <> ''
+          and (coalesce(auth.jwt() ->> 'client_id', '') = ''
+            or better_supabase.client_may_use(auth.jwt() ->> 'client_id', t.scope))
           and (t.scope = s or exists (
             select 1 from unnest(better_supabase.scope_permissions(t.scope)) k(key)
             where better_supabase.permission_matches(k.key, s)
@@ -182,13 +200,15 @@ end;
 $$;
 
 -- A tenant's keys for its managers, or the caller's own keys.
-create or replace function "better_supabase"."list_api_keys"(tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_api_keys" (
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   -- One plain filter per branch, so each reads through the tenant or user index.
   if list_api_keys.tenant is null then
@@ -216,7 +236,7 @@ begin
     end,
     'successor_id', (select s."id" from "better_supabase"."api_keys" s where s."rotated_from" = k."id" order by s."created_at" desc limit 1)
   ) order by k."created_at" desc), '[]'::jsonb)
-      from "better_supabase"."api_keys" k where k."user_id" = auth.uid());
+      from "better_supabase"."api_keys" k where (k."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')));
   end if;
   if coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_api_keys.tenant, 'api_keys.manage'), false) then
     return (select coalesce(jsonb_agg(jsonb_build_object(
@@ -269,18 +289,21 @@ begin
     end,
     'successor_id', (select s."id" from "better_supabase"."api_keys" s where s."rotated_from" = k."id" order by s."created_at" desc limit 1)
   ) order by k."created_at" desc), '[]'::jsonb)
-    from "better_supabase"."api_keys" k where k."tenant_id" = list_api_keys.tenant and k."user_id" = auth.uid());
+    from "better_supabase"."api_keys" k where k."tenant_id" = list_api_keys.tenant and (k."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')));
 end;
 $$;
 
 -- A tenant's API keys for its managers (the caller's own otherwise) or, without a tenant, the caller's personal keys, as a keyset page, newest first (ADR 1077). filters is { userId, revoked (each a value or a list), search, sort (createdAt, name, expiresAt, lastUsedAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_api_keys"(tenant uuid default null, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_api_keys" (
+  tenant  uuid  default null,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_api_keys.filters, '{}'::jsonb);
@@ -311,7 +334,7 @@ begin
     with s as (
       select (case v_facet when 'revoked' then ((x."revoked_at" is not null)::text)::text end) as v
       from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -328,7 +351,7 @@ begin
   if v_count then
     select count(*) into v_total from (
       select 1 from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -377,7 +400,7 @@ begin
   ) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -421,7 +444,7 @@ begin
   ) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -465,7 +488,7 @@ begin
   ) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -509,7 +532,7 @@ begin
   ) as j, jsonb_build_array((x."created_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -553,7 +576,7 @@ begin
   ) as j, jsonb_build_array((x."name")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -597,7 +620,7 @@ begin
   ) as j, jsonb_build_array((x."name")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -641,7 +664,7 @@ begin
   ) as j, jsonb_build_array((x."expires_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -685,7 +708,7 @@ begin
   ) as j, jsonb_build_array((x."expires_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -729,7 +752,7 @@ begin
   ) as j, jsonb_build_array((x."last_used_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -773,7 +796,7 @@ begin
   ) as j, jsonb_build_array((x."last_used_at")::text, (x."id")::text) as k
     from (
       select * from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -789,7 +812,7 @@ begin
   if coalesce((v_filters ->> 'total')::boolean, false) then
     select count(*) into v_total from (
       select 1 from "better_supabase"."api_keys" x
-      where (case when page_api_keys.tenant is null then x."user_id" = auth.uid() else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or x."user_id" = auth.uid()) end)
+      where (case when page_api_keys.tenant is null then (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')) else x."tenant_id" = page_api_keys.tenant and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', page_api_keys.tenant, 'api_keys.manage'), false) or (x."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own'))) end)
         and (not (v_filters -> 'userId' is not null and jsonb_typeof(v_filters -> 'userId') <> 'null' and not (jsonb_typeof(v_filters -> 'userId') = 'array' and jsonb_array_length(v_filters -> 'userId') = 0)) or x."user_id"::text = any((case when jsonb_typeof(v_filters -> 'userId') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'userId')) else array[v_filters ->> 'userId'] end)::text[]))
         and (not (v_filters -> 'revoked' is not null and jsonb_typeof(v_filters -> 'revoked') <> 'null' and not (jsonb_typeof(v_filters -> 'revoked') = 'array' and jsonb_array_length(v_filters -> 'revoked') = 0)) or (x."revoked_at" is not null)::text = any((case when jsonb_typeof(v_filters -> 'revoked') = 'array' then array(select jsonb_array_elements_text(v_filters -> 'revoked')) else array[v_filters ->> 'revoked'] end)::text[]))
         and (v_search is null or x."name" ilike v_search or x."prefix" ilike v_search)
@@ -802,12 +825,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."revoke_api_key"(key uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."revoke_api_key" (
+  key uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   found "better_supabase"."api_keys";
 begin
@@ -815,7 +840,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into found from "better_supabase"."api_keys" k where k."id" = revoke_api_key.key;
-  if found."id" is null or not ((found."tenant_id" is not null and coalesce(better_supabase.can('tenant', found."tenant_id", 'api_keys.manage'), false)) or coalesce(found."user_id" = auth.uid(), false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+  if found."id" is null or not ((found."tenant_id" is not null and coalesce(better_supabase.can('tenant', found."tenant_id", 'api_keys.manage'), false)) or coalesce((found."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')), false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'API key not found' using errcode = 'P0002', hint = 'API_KEY_NOT_FOUND';
   end if;
   update "better_supabase"."api_keys" k set "revoked_at" = now()
@@ -835,17 +860,17 @@ $$;
 
 -- Replaces a key with a new secret. The old key keeps working for grace,
 -- so deployments can switch over.
-create or replace function "better_supabase"."rotate_api_key"(
-  key uuid,
-  public_id text,
+create or replace function "better_supabase"."rotate_api_key" (
+  key         uuid,
+  public_id   text,
   secret_hash text,
-  grace interval default interval '1 day'
+  grace       interval default interval '1 day'
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   old "better_supabase"."api_keys";
   created "better_supabase"."api_keys";
@@ -854,7 +879,7 @@ begin
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
   select * into old from "better_supabase"."api_keys" k where k."id" = rotate_api_key.key for update;
-  if old."id" is null or not ((old."tenant_id" is not null and coalesce(better_supabase.can('tenant', old."tenant_id", 'api_keys.manage'), false)) or coalesce(old."user_id" = auth.uid(), false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
+  if old."id" is null or not ((old."tenant_id" is not null and coalesce(better_supabase.can('tenant', old."tenant_id", 'api_keys.manage'), false)) or coalesce((old."user_id" = auth.uid() and better_supabase.cap_allows('api_keys.own')), false) or coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'API key not found' using errcode = 'P0002', hint = 'API_KEY_NOT_FOUND';
   end if;
   -- The new secret acts as the key's user, so only that user rotates a personal key.
@@ -876,6 +901,8 @@ begin
             else '{}'::text[]
           end) t(scope)
         where t.scope <> ''
+          and (coalesce(auth.jwt() ->> 'client_id', '') = ''
+            or better_supabase.client_may_use(auth.jwt() ->> 'client_id', t.scope))
           and (t.scope = s or exists (
             select 1 from unnest(better_supabase.scope_permissions(t.scope)) k(key)
             where better_supabase.permission_matches(k.key, s)
@@ -958,12 +985,15 @@ $$;
 -- { status: 'ok', key } or { status: 'invalid' }, or
 -- { status: 'rate_limited', retry_after, limit } with the key's requests per minute.
 -- It never raises for a bad key, so the counter update commits.
-create or replace function "better_supabase"."verify_api_key"(public_id text, secret_hash text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_api_key" (
+  public_id   text,
+  secret_hash text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   found "better_supabase"."api_keys";
   started timestamptz;
@@ -1033,12 +1063,14 @@ $$;
 -- without an API key (a signed-in user) are not limited by scopes. Wrap the
 -- calls in (select ...) so they run once per statement, not once per row:
 --   using (organization_id = (select better_supabase.api_key_tenant()) and (select better_supabase.has_scope('deals:read')))
-create or replace function "better_supabase"."has_scope"(scope text)
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."has_scope" (
+  scope text
+)
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select case
     when auth.jwt() -> 'api_key' is null then true
     else coalesce(auth.jwt() -> 'api_key' -> 'scopes', '[]'::jsonb) ?| array['*', has_scope.scope]
@@ -1047,28 +1079,64 @@ $$;
 
 -- The tenant of the request's tenant API key, or null.
 create or replace function "better_supabase"."api_key_tenant"()
-returns uuid
-language sql
-stable
-set search_path = ''
-as $$
+  returns uuid
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select nullif(auth.jwt() -> 'api_key' ->> 'organization_id', '')::uuid
 $$;
 
-revoke execute on function "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text, text) from public, anon;
+revoke execute
+  on function
+    "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz,
+    integer, text, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."list_api_keys"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."page_api_keys"(uuid, jsonb) from public, anon;
+
 revoke execute on function "better_supabase"."revoke_api_key"(uuid) from public, anon;
-revoke execute on function "better_supabase"."rotate_api_key"(uuid, text, text, interval) from public, anon;
-revoke execute on function "better_supabase"."verify_api_key"(text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz, integer, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rotate_api_key"(uuid, text, text, interval)
+  from public, anon;
+
+revoke execute
+  on function "better_supabase"."verify_api_key"(text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."create_api_key"(text, text, text, uuid, boolean, text[], timestamptz,
+    integer, text, text)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."list_api_keys"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."page_api_keys"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_api_keys"(uuid, jsonb)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."revoke_api_key"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."rotate_api_key"(uuid, text, text, interval) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rotate_api_key"(uuid, text, text, interval)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."verify_api_key"(text, text) to service_role;
+
 grant execute on function "better_supabase"."has_scope"(text) to anon, authenticated, service_role;
+
 grant execute on function "better_supabase"."api_key_tenant"() to anon, authenticated, service_role;
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.api_keys deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"api_key","event_prefix":"api_key"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.api_keys deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"api_key","event_prefix":"api_key"}');

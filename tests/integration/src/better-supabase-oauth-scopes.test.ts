@@ -122,3 +122,102 @@ describe("policy oauthScopes in better-supabase's SQL delegation cap", () => {
     }).toStrictEqual({ read: true, update: false });
   });
 });
+
+describe("delegation.clients in better-supabase's SQL client scope cap", () => {
+  let lite: PGlite | undefined;
+  let clients: Readonly<Record<string, true | readonly string[]>> | undefined;
+
+  beforeAll(async () => {
+    const exported = await run(["catalog"], { cwd: FIXTURE });
+    if (exported.code !== 0) {
+      throw new Error(`catalog: ${exported.stdout}`);
+    }
+    const provider = authorizationProvider({
+      manifest: {
+        ...supabaseHookManifestFixture,
+        rls: {
+          ...supabaseHookManifestFixture.rls,
+          tokenScopes: true,
+          tokenScopeClients: {
+            "*": [],
+            "mcp-reader": ["mcp:read"],
+            "mcp-writer": ["mcp:read", "mcp:write"],
+          },
+        },
+      },
+      catalog: exported.stdout,
+    });
+    clients = provider.delegation?.clients;
+    lite = new PGlite();
+    await lite.exec(SETUP);
+    for (const contents of permissionsBlockSql({
+      delegationScopes: provider.delegation?.scopes ?? {},
+      delegationClients: clients ?? {},
+    })) {
+      await lite.exec(contents);
+    }
+    await lite.exec(
+      `insert into better_supabase.memberships (organization_id, user_id, role) values ('${ORG}', '${OWNER}', 'owner');`,
+    );
+  }, 120_000);
+
+  afterAll(async () => {
+    await lite?.close();
+  });
+
+  const memberCan = async (
+    claims: Readonly<Record<string, unknown>>,
+    permission: string,
+  ): Promise<unknown> => {
+    if (lite === undefined) {
+      throw new Error("PermDock: PGlite did not start");
+    }
+    await lite.exec("begin;");
+    try {
+      await lite.query("select set_config('request.jwt.claims', $1, true)", [
+        JSON.stringify({ sub: OWNER, role: "authenticated", ...claims }),
+      ]);
+      const result = await lite.query<{ readonly ok: unknown }>(
+        "select better_supabase.member_can($1::uuid, $2::uuid, $3) as ok",
+        [OWNER, ORG, permission],
+      );
+      return result.rows[0]?.ok;
+    } finally {
+      await lite.exec("rollback");
+    }
+  };
+
+  it("emits delegation.clients from rls.tokenScopeClients", () => {
+    expect(clients).toStrictEqual({
+      "*": [],
+      "mcp-reader": ["mcp:read"],
+      "mcp-writer": ["mcp:read", "mcp:write"],
+    });
+  });
+
+  it("restricts each OAuth client to the scopes listed in delegation.clients", async () => {
+    expect({
+      readerRead: await memberCan(
+        { client_id: "mcp-reader", scope: "mcp:read" },
+        "task.read",
+      ),
+      readerWrite: await memberCan(
+        { client_id: "mcp-reader", scope: "mcp:write" },
+        "task.update",
+      ),
+      writerWrite: await memberCan(
+        { client_id: "mcp-writer", scope: "mcp:write" },
+        "task.update",
+      ),
+      unlistedClient: await memberCan(
+        { client_id: "unknown-client", scope: "mcp:read" },
+        "task.read",
+      ),
+    }).toStrictEqual({
+      readerRead: true,
+      readerWrite: false,
+      writerWrite: true,
+      unlistedClient: false,
+    });
+  });
+});

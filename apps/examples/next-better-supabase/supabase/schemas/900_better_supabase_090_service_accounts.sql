@@ -1,6 +1,6 @@
 -- better-supabase module: service-accounts
 -- @bsb-block service-accounts@1 managed
--- @bsb-hash sha256:e54d9b6cb48497597e8f6d6fd15be56fb62c5965e4646084348effa68c21aeb3
+-- @bsb-hash sha256:edaa12fe6c1f976260b0f04dd0c60b18f7e0270ab0c1017633a6f6e6d6d47575
 -- Non-human tenant members backed by auth.users rows that can't sign in, with roles through memberships. Organization-owned workflow versions and service webhook endpoints run as the tenant's default principal.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,27 +11,40 @@
 -- membership like any member. Organization-owned workflow versions and
 -- service webhook endpoints run as the tenant's default principal.
 create table "better_supabase"."service_principals" (
-  "id" uuid primary key references auth.users (id) on delete cascade,
-  "tenant_id" uuid not null,
-  "name" text not null constraint bsb_service_principals_name_check check (length("name") >= 1 and length("name") <= 120),
-  "role" text not null constraint bsb_service_principals_role_check check (length("role") >= 1 and length("role") <= 200),
-  "is_default" boolean not null default false,
-  "created_by" uuid references auth.users (id) on delete set null,
-  "created_at" timestamptz not null default now(),
+  "id"          uuid        primary key references auth.users (id) on delete cascade,
+  "tenant_id"   uuid        not null,
+  "name"        text        not null constraint bsb_service_principals_name_check
+    check (length("name") >= 1 and length("name") <= 120),
+  "role"        text        not null constraint bsb_service_principals_role_check
+    check (length("role") >= 1 and length("role") <= 200),
+  "is_default"  boolean     not null default false,
+  "created_by"  uuid        references auth.users (id) on delete set null,
+  "created_at"  timestamptz not null default now(),
   "disabled_at" timestamptz,
   unique ("tenant_id", "name")
 );
+
 create index service_principals_tenant_idx on "better_supabase"."service_principals" ("tenant_id");
-create index service_principals_created_by_idx on "better_supabase"."service_principals" ("created_by");
-create unique index service_principals_default_idx on "better_supabase"."service_principals" ("tenant_id")
+
+create index service_principals_created_by_idx
+  on "better_supabase"."service_principals" ("created_by");
+
+create unique index service_principals_default_idx
+  on "better_supabase"."service_principals" ("tenant_id")
   where "is_default" and "disabled_at" is null;
-alter table "better_supabase"."service_principals" enable row level security;
+
+alter table "better_supabase"."service_principals"
+  enable row level security;
+
 revoke all on "better_supabase"."service_principals" from public, anon, authenticated;
+
 grant select on "better_supabase"."service_principals" to authenticated;
+
 grant all on "better_supabase"."service_principals" to service_role;
 
 create policy bsb_service_principals_read on "better_supabase"."service_principals"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('service_accounts.read'))));
 
 -- Registers an auth.users row the service created for a principal and adds
@@ -40,12 +53,19 @@ create policy bsb_service_principals_read on "better_supabase"."service_principa
 -- never becomes one. With created_by, that member needs the manage
 -- permission and may assign role. Service role only.
 
-create or replace function "better_supabase"."register_service_principal"(principal uuid, tenant uuid, name text, role text, is_default boolean default false, created_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_service_principal" (
+  principal  uuid,
+  tenant     uuid,
+  name       text,
+  role       text,
+  is_default boolean default false,
+  created_by uuid    default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
@@ -92,17 +112,27 @@ begin
     'isDefault', coalesce(register_service_principal.is_default, false));
 end;
 $$;
-revoke execute on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."register_service_principal"(uuid, uuid, text, text, boolean, uuid)
+  to service_role;
 
 -- Changes a principal's role and its membership. Service role only; with
 -- created_by, that member needs the manage permission and may assign role.
-create or replace function "better_supabase"."set_service_principal_role"(principal uuid, role text, created_by uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_service_principal_role" (
+  principal  uuid,
+  role       text,
+  created_by uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."service_principals";
@@ -139,18 +169,27 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."set_service_principal_role"(uuid, text, uuid) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_service_principal_role"(uuid, text, uuid) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_service_principal_role"(uuid, text, uuid)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_service_principal_role"(uuid, text, uuid)
+  to service_role;
 
 -- Switches a principal off: it loses its membership and stops being the
 -- default, so workflow steps and deliveries that resolve to it are refused.
 -- The auth.users row stays for the audit trail. Service role only.
-create or replace function "better_supabase"."disable_service_principal"(principal uuid, created_by uuid default null)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."disable_service_principal" (
+  principal  uuid,
+  created_by uuid default null
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."service_principals";
@@ -183,32 +222,44 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."disable_service_principal"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."disable_service_principal"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."disable_service_principal"(uuid, uuid) to service_role;
 
 -- The tenant's default principal, or null. Workflow builder and webhook
 -- delivery resolve organization-owned work to it.
-create or replace function "better_supabase"."default_service_principal"(tenant uuid)
-returns uuid
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."default_service_principal" (
+  tenant uuid
+)
+  returns uuid
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select p."id" from "better_supabase"."service_principals" p
   where p."tenant_id" = default_service_principal.tenant and p."is_default" and p."disabled_at" is null
 $$;
-revoke execute on function "better_supabase"."default_service_principal"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."default_service_principal"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."default_service_principal"(uuid) to service_role;
 
 -- The tenant's principals the caller may read, through the read policy.
-create or replace function "better_supabase"."service_principals_list"(tenant uuid)
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."service_principals_list" (
+  tenant uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', p."id", 'name', p."name", 'role', p."role", 'isDefault', p."is_default",
     'createdBy', p."created_by", 'createdAt', p."created_at", 'disabledAt', p."disabled_at"
@@ -216,17 +267,24 @@ as $$
   from "better_supabase"."service_principals" p
   where p."tenant_id" = service_principals_list.tenant
 $$;
+
 revoke execute on function "better_supabase"."service_principals_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."service_principals_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."service_principals_list"(uuid)
+  to authenticated, service_role;
 
 -- The tenant's principals the caller may read, as a keyset page, by name (ADR 1077). filters is { role, isDefault, disabled (each a value or a list), search, sort (name, createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_service_principals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_service_principals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_service_principals.filters, '{}'::jsonb);
@@ -460,25 +518,42 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_service_principals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_service_principals"(uuid, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."page_service_principals"(uuid, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."page_service_principals"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."service_principals" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."service_principals"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('service_accounts.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."service_principals" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."service_principals"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."service_principals" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."service_principals"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."service_principals" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."service_principals"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
