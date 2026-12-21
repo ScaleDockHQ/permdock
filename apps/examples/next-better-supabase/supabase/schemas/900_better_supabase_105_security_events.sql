@@ -1,6 +1,6 @@
 -- better-supabase module: security-events
 -- @bsb-block security-events@2 managed
--- @bsb-hash sha256:e10ddbd9a92ba846c3c46bdf6dba957ba805de6cd7021bd0021b0f9ccab2400a
+-- @bsb-hash sha256:4ddc199e4e91e4134767cf52d31bb01a68560b896f741a3eea22472686a3710f
 -- OpenID Shared Signals streams: stream configuration and status per receiver, push delivery through a webhooks endpoint with format 'set' (RFC 8935), a poll queue (RFC 8936), SETs held while a stream is paused, and a receiver replay table. Only the service role calls it; createSsfTransmitter() and createSsfReceiver() in better-supabase/blocks/security-events mint and verify the SETs.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,62 +10,105 @@
 -- polled (RFC 8936). ssf_events holds SETs to poll or held while paused;
 -- ssf_received is the receiver's replay table of (issuer, jti).
 create table "better_supabase"."ssf_streams" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant" text constraint bsb_ssf_streams_tenant_check check (length("tenant") >= 1 and length("tenant") <= 200),
-  "receiver" text not null constraint bsb_ssf_streams_receiver_check check (length("receiver") >= 1 and length("receiver") <= 200),
-  "audience" text[] not null constraint bsb_ssf_streams_audience_check check (cardinality("audience") >= 1 and cardinality("audience") <= 20),
-  "description" text constraint bsb_ssf_streams_description_check check (length("description") <= 1000),
-  "events_requested" text[] not null default '{}',
-  "events_delivered" text[] not null default '{}',
-  "delivery_method" text not null constraint bsb_ssf_streams_delivery_method_check check ("delivery_method" in ('urn:ietf:rfc:8935', 'urn:ietf:rfc:8936')),
-  "endpoint_id" uuid,
-  "status" text not null default 'enabled' constraint bsb_ssf_streams_status_check check ("status" in ('enabled', 'paused', 'disabled')),
-  "reason" text constraint bsb_ssf_streams_reason_check check (length("reason") <= 1000),
-  "verified_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"               uuid        primary key default gen_random_uuid(),
+  "tenant"           text        constraint bsb_ssf_streams_tenant_check
+    check (length("tenant") >= 1 and length("tenant") <= 200),
+  "receiver"         text        not null constraint bsb_ssf_streams_receiver_check
+    check (length("receiver") >= 1 and length("receiver") <= 200),
+  "audience"         text[]      not null constraint bsb_ssf_streams_audience_check
+    check (cardinality("audience") >= 1 and cardinality("audience") <= 20),
+  "description"      text        constraint bsb_ssf_streams_description_check
+    check (length("description") <= 1000),
+  "events_requested" text[]      not null default '{}',
+  "events_delivered" text[]      not null default '{}',
+  "delivery_method"  text        not null constraint bsb_ssf_streams_delivery_method_check
+    check ("delivery_method" in ('urn:ietf:rfc:8935', 'urn:ietf:rfc:8936')),
+  "endpoint_id"      uuid,
+  "status"           text        not null default 'enabled' constraint bsb_ssf_streams_status_check
+    check ("status" in ('enabled', 'paused', 'disabled')),
+  "reason"           text        constraint bsb_ssf_streams_reason_check
+    check (length("reason") <= 1000),
+  "verified_at"      timestamptz,
+  "created_at"       timestamptz not null default now(),
+  "updated_at"       timestamptz not null default now()
 );
+
 create index ssf_streams_receiver_idx on "better_supabase"."ssf_streams" ("receiver");
-create index ssf_streams_events_idx on "better_supabase"."ssf_streams" using gin ("events_delivered");
-create index ssf_streams_endpoint_idx on "better_supabase"."ssf_streams" ("endpoint_id") where "endpoint_id" is not null;
-create trigger bsb_updated_at before update on "better_supabase"."ssf_streams"
+
+create index ssf_streams_events_idx on "better_supabase"."ssf_streams"
+  using gin ("events_delivered");
+
+create index ssf_streams_endpoint_idx on "better_supabase"."ssf_streams" ("endpoint_id")
+  where "endpoint_id" is not null;
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."ssf_streams"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-alter table "better_supabase"."ssf_streams" enable row level security;
+
+alter table "better_supabase"."ssf_streams"
+  enable row level security;
+
 revoke all on "better_supabase"."ssf_streams" from public, anon, authenticated;
+
 grant all on "better_supabase"."ssf_streams" to service_role;
 
 create table "better_supabase"."ssf_events" (
-  "stream_id" uuid not null references "better_supabase"."ssf_streams" ("id") on delete cascade,
-  "jti" text not null constraint bsb_ssf_events_jti_check check (length("jti") >= 1 and length("jti") <= 200),
-  "token" text not null,
+  "stream_id"  uuid        not null references "better_supabase"."ssf_streams" ("id")
+    on delete cascade,
+  "jti"        text        not null constraint bsb_ssf_events_jti_check
+    check (length("jti") >= 1 and length("jti") <= 200),
+  "token"      text        not null,
   "created_at" timestamptz not null default now(),
   primary key ("stream_id", "jti")
 );
+
 create index ssf_events_order_idx on "better_supabase"."ssf_events" ("stream_id", "created_at");
+
 create index ssf_events_created_idx on "better_supabase"."ssf_events" ("created_at");
-alter table "better_supabase"."ssf_events" enable row level security;
+
+alter table "better_supabase"."ssf_events"
+  enable row level security;
+
 revoke all on "better_supabase"."ssf_events" from public, anon, authenticated;
+
 grant all on "better_supabase"."ssf_events" to service_role;
 
 create table "better_supabase"."ssf_received" (
-  "issuer" text not null,
-  "jti" text not null constraint bsb_ssf_received_jti_check check (length("jti") >= 1 and length("jti") <= 200),
+  "issuer"      text        not null,
+  "jti"         text        not null constraint bsb_ssf_received_jti_check
+    check (length("jti") >= 1 and length("jti") <= 200),
   "received_at" timestamptz not null default now(),
   primary key ("issuer", "jti")
 );
+
 create index ssf_received_at_idx on "better_supabase"."ssf_received" ("received_at");
-alter table "better_supabase"."ssf_received" enable row level security;
+
+alter table "better_supabase"."ssf_received"
+  enable row level security;
+
 revoke all on "better_supabase"."ssf_received" from public, anon, authenticated;
+
 grant all on "better_supabase"."ssf_received" to service_role;
 
 -- Creates a stream; a push stream gets a webhooks endpoint with format 'set'.
-create or replace function "better_supabase"."create_ssf_stream"(id uuid, receiver text, tenant text, audience text[], delivery_method text, events_requested text[], events_delivered text[], description text default null, endpoint_url text default null, credential_ref jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_ssf_stream" (
+  id               uuid,
+  receiver         text,
+  tenant           text,
+  audience         text[],
+  delivery_method  text,
+  events_requested text[],
+  events_delivered text[],
+  description      text   default null,
+  endpoint_url     text   default null,
+  credential_ref   jsonb  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ssf_streams";
   v_endpoint uuid;
@@ -108,17 +151,29 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."create_ssf_stream"(uuid, text, text, text[], text, text[], text[], text, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."create_ssf_stream"(uuid, text, text, text[], text, text[], text[], text, text, jsonb) to service_role;
+
+revoke execute
+  on function
+    "better_supabase"."create_ssf_stream"(uuid, text, text, text[], text, text[], text[], text,
+    text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function
+    "better_supabase"."create_ssf_stream"(uuid, text, text, text[], text, text[], text[], text,
+    text, jsonb)
+  to service_role;
 
 -- One stream, or null.
-create or replace function "better_supabase"."ssf_stream"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ssf_stream" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
@@ -140,17 +195,21 @@ begin
   ) from "better_supabase"."ssf_streams" s where s."id" = ssf_stream.id);
 end;
 $$;
+
 revoke execute on function "better_supabase"."ssf_stream"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ssf_stream"(uuid) to service_role;
 
 -- The streams of a receiver, oldest first.
-create or replace function "better_supabase"."ssf_streams"(receiver text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ssf_streams" (
+  receiver text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
@@ -175,17 +234,22 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
+
 revoke execute on function "better_supabase"."ssf_streams"(text) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ssf_streams"(text) to service_role;
 
 -- Updates the receiver-supplied fields present in patch: description,
 -- eventsRequested, eventsDelivered and endpointUrl.
-create or replace function "better_supabase"."update_ssf_stream"(id uuid, patch jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_ssf_stream" (
+  id    uuid,
+  patch jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ssf_streams";
 begin
@@ -220,16 +284,22 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."update_ssf_stream"(uuid, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."update_ssf_stream"(uuid, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."update_ssf_stream"(uuid, jsonb) to service_role;
 
 -- Deletes a stream, its held SETs and its endpoint.
-create or replace function "better_supabase"."delete_ssf_stream"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_ssf_stream" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ssf_streams";
 begin
@@ -250,18 +320,26 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."delete_ssf_stream"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."delete_ssf_stream"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."delete_ssf_stream"(uuid) to service_role;
 
 -- Sends a SET to a stream: dispatched to an enabled push endpoint, queued
 -- for polling, held while paused (or while the endpoint is disabled), or
 -- dropped on a disabled stream. Returns which.
-create or replace function "better_supabase"."queue_ssf_set"(stream_id uuid, jti text, token text)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."queue_ssf_set" (
+  stream_id uuid,
+  jti       text,
+  token     text
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ssf_streams";
 begin
@@ -285,17 +363,25 @@ begin
   return case when v_row."delivery_method" = 'urn:ietf:rfc:8936' and v_row."status" = 'enabled' then 'queued' else 'held' end;
 end;
 $$;
-revoke execute on function "better_supabase"."queue_ssf_set"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."queue_ssf_set"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."queue_ssf_set"(uuid, text, text) to service_role;
 
 -- Sets a stream's status. Enabling a push stream dispatches the SETs held
 -- while it was paused; disabling drops them. Returns the previous status.
-create or replace function "better_supabase"."set_ssf_stream_status"(id uuid, status text, reason text default null)
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_ssf_stream_status" (
+  id     uuid,
+  status text,
+  reason text default null
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ssf_streams";
   v_previous text;
@@ -337,17 +423,26 @@ begin
   return v_previous;
 end;
 $$;
-revoke execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."set_ssf_stream_status"(uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."set_ssf_stream_status"(uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."set_ssf_stream_status"(uuid, text, text)
+  to service_role;
 
 -- The streams an event of event_type goes to: streams of the tenant that deliver it and aren't disabled.
-create or replace function "better_supabase"."ssf_streams_for_event"(tenant text, event_type text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."ssf_streams_for_event" (
+  tenant     text,
+  event_type text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
@@ -361,17 +456,26 @@ begin
   ), '[]'::jsonb);
 end;
 $$;
-revoke execute on function "better_supabase"."ssf_streams_for_event"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."ssf_streams_for_event"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."ssf_streams_for_event"(text, text) to service_role;
 
 -- RFC 8936: acknowledges ack and the jtis in errors, then returns up to
 -- max_events SETs of an enabled poll stream. A SET stays until acknowledged.
-create or replace function "better_supabase"."poll_ssf_events"(stream_id uuid, max_events integer, ack text[] default '{}', errors jsonb default '{}')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."poll_ssf_events" (
+  stream_id  uuid,
+  max_events integer,
+  ack        text[]  default '{}',
+  errors     jsonb   default '{}'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."ssf_streams";
   v_limit integer := least(greatest(coalesce(poll_ssf_events.max_events, 100), 0), 1000);
@@ -407,17 +511,26 @@ begin
   return jsonb_build_object('sets', v_sets, 'moreAvailable', v_more);
 end;
 $$;
-revoke execute on function "better_supabase"."poll_ssf_events"(uuid, integer, text[], jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."poll_ssf_events"(uuid, integer, text[], jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."poll_ssf_events"(uuid, integer, text[], jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."poll_ssf_events"(uuid, integer, text[], jsonb)
+  to service_role;
 
 -- Records a verification request; false when the stream's last one is newer
 -- than min_interval, which the endpoint answers with 429.
-create or replace function "better_supabase"."note_ssf_verification"(stream_id uuid, min_interval interval)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."note_ssf_verification" (
+  stream_id    uuid,
+  min_interval interval
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_noted boolean;
 begin
@@ -434,16 +547,23 @@ begin
   return coalesce(v_noted, false);
 end;
 $$;
-revoke execute on function "better_supabase"."note_ssf_verification"(uuid, interval) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."note_ssf_verification"(uuid, interval)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."note_ssf_verification"(uuid, interval) to service_role;
 
 -- The receiver's replay check: true the first time (issuer, jti) is seen.
-create or replace function "better_supabase"."record_ssf_received"(issuer text, jti text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_ssf_received" (
+  issuer text,
+  jti    text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_new boolean;
 begin
@@ -457,16 +577,23 @@ begin
   return coalesce(v_new, false);
 end;
 $$;
-revoke execute on function "better_supabase"."record_ssf_received"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."record_ssf_received"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."record_ssf_received"(text, text) to service_role;
 
 -- Forgets a received SET whose handler failed, so the transmitter's retry is processed.
-create or replace function "better_supabase"."forget_ssf_received"(issuer text, jti text)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."forget_ssf_received" (
+  issuer text,
+  jti    text
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'only the service role manages shared signals streams' using errcode = '42501', hint = 'SECURITY_EVENT_FORBIDDEN';
@@ -475,16 +602,22 @@ begin
   return found;
 end;
 $$;
-revoke execute on function "better_supabase"."forget_ssf_received"(text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."forget_ssf_received"(text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."forget_ssf_received"(text, text) to service_role;
 
 -- Deletes replay entries and held or unpolled SETs older than the retention.
-create or replace function "better_supabase"."purge_shared_signals"(older_than interval default null)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."purge_shared_signals" (
+  older_than interval default null
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_cutoff timestamptz := now() - coalesce(purge_shared_signals.older_than, '7 days'::interval);
   v_received integer;
@@ -500,5 +633,9 @@ begin
   return v_received + v_events;
 end;
 $$;
-revoke execute on function "better_supabase"."purge_shared_signals"(interval) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."purge_shared_signals"(interval)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."purge_shared_signals"(interval) to service_role;

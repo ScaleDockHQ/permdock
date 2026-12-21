@@ -1,115 +1,178 @@
 -- better-supabase module: approvals
 -- @bsb-block approvals@8 managed
--- @bsb-hash sha256:e622c534ccd995ea3334b6349d1cf3a9ab38c22bcf9f0bd1d5c77290aba1b308
+-- @bsb-hash sha256:5153b5d810c9b4e48664db202d1311e5e3e4f4dba371d5d525064b56fc5e00c1
 -- Approval requests with steps per subject type and action: approvers by permission, role, team, user or the requester's manager, a required count, delegation, expiry and reminders. Tenants tighten the configured policies with conditions and a confirm or authorize mode, and an approval is consumed once against a request fingerprint. The final approval runs a state-machine transition or a job.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."approval_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null,
-  "subject_id" text not null,
-  "action" text not null,
-  "policy" jsonb not null,
-  "step" integer not null default 0 constraint bsb_approval_requests_step_check check ("step" >= 0),
-  "status" text not null default 'pending' constraint bsb_approval_requests_status_check check ("status" in ('pending', 'approved', 'rejected', 'cancelled', 'expired', 'consumed')),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "subject_type" text        not null,
+  "subject_id"   text        not null,
+  "action"       text        not null,
+  "policy"       jsonb       not null,
+  "step"         integer     not null default 0 constraint bsb_approval_requests_step_check
+    check ("step" >= 0),
+  "status"       text        not null default 'pending'
+    constraint bsb_approval_requests_status_check
+    check ("status" in ('pending', 'approved', 'rejected', 'cancelled', 'expired', 'consumed')),
   "requested_by" uuid,
-  "reason" text constraint bsb_approval_requests_reason_check check ("reason" is null or length("reason") <= 2000),
-  "payload" jsonb not null default '{}'::jsonb,
-  "expires_at" timestamptz,
-  "reminded_at" timestamptz,
-  "decided_at" timestamptz,
-  "fingerprint" text constraint bsb_approval_requests_fingerprint_check check ("fingerprint" is null or "fingerprint" ~ '^[0-9a-f]{64}$'),
-  "consumed_at" timestamptz,
-  "created_at" timestamptz not null default now(),
-  constraint "bsb_approval_requests_consumed_check" check (("status" = 'consumed') = ("consumed_at" is not null))
+  "reason"       text        constraint bsb_approval_requests_reason_check
+    check ("reason" is null or length("reason") <= 2000),
+  "payload"      jsonb       not null default '{}'::jsonb,
+  "expires_at"   timestamptz,
+  "reminded_at"  timestamptz,
+  "decided_at"   timestamptz,
+  "fingerprint"  text        constraint bsb_approval_requests_fingerprint_check
+    check ("fingerprint" is null or "fingerprint" ~ '^[0-9a-f]{64}$'),
+  "consumed_at"  timestamptz,
+  "created_at"   timestamptz not null default now(),
+  constraint "bsb_approval_requests_consumed_check"
+    check (("status" = 'consumed') = ("consumed_at" is not null))
 );
-create unique index "approval_requests_pending_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id", "action") where "status" = 'pending';
-create index "approval_requests_subject_idx" on "better_supabase"."approval_requests" ("subject_type", "subject_id");
-create index "approval_requests_tenant_idx" on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
-alter table "better_supabase"."approval_requests" enable row level security;
+
+create unique index "approval_requests_pending_tenant_idx"
+  on "better_supabase"."approval_requests" ("tenant_id", "subject_type", "subject_id", "action")
+  nulls not distinct
+  where "status" = 'pending';
+
+create index "approval_requests_subject_idx"
+  on "better_supabase"."approval_requests" ("subject_type", "subject_id");
+
+create index "approval_requests_tenant_idx"
+  on "better_supabase"."approval_requests" ("tenant_id", "status", "created_at" desc, "id" desc);
+
+alter table "better_supabase"."approval_requests"
+  enable row level security;
+
 revoke all on "better_supabase"."approval_requests" from public, anon, authenticated;
+
 grant select on "better_supabase"."approval_requests" to authenticated;
+
 grant all on "better_supabase"."approval_requests" to service_role;
+
 create policy bsb_approval_requests_read on "better_supabase"."approval_requests"
-  for select to authenticated
-  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))) and not "subject_type" in ('support_request')) or "requested_by" = (select auth.uid()));
+  for select
+  to authenticated
+  using (("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))) and
+    not "subject_type" in ('support_request')) or "requested_by" = (select auth.uid()));
 
 create table "better_supabase"."approval_decisions" (
-  "id" uuid primary key default gen_random_uuid(),
-  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "step" integer not null,
-  "approver" uuid,
-  "decision" text not null constraint bsb_approval_decisions_decision_check check ("decision" in ('approved', 'rejected', 'delegated')),
+  "id"          uuid        primary key default gen_random_uuid(),
+  "request_id"  uuid        not null references "better_supabase"."approval_requests" ("id")
+    on delete cascade,
+  "tenant_id"   uuid        not null,
+  "step"        integer     not null,
+  "approver"    uuid,
+  "decision"    text        not null constraint bsb_approval_decisions_decision_check
+    check ("decision" in ('approved', 'rejected', 'delegated')),
   "delegate_to" uuid,
-  "comment" text constraint bsb_approval_decisions_comment_check check ("comment" is null or length("comment") <= 2000),
-  "created_at" timestamptz not null default clock_timestamp(),
-  constraint bsb_approval_decisions_check check (("decision" = 'delegated') = ("delegate_to" is not null)),
+  "comment"     text        constraint bsb_approval_decisions_comment_check
+    check ("comment" is null or length("comment") <= 2000),
+  "created_at"  timestamptz not null default clock_timestamp(),
+  constraint bsb_approval_decisions_check check (("decision" = 'delegated') = ("delegate_to" is
+    not null)),
   unique ("request_id", "step", "approver")
 );
-create index "approval_decisions_delegate_idx" on "better_supabase"."approval_decisions" ("delegate_to") where "delegate_to" is not null;
-alter table "better_supabase"."approval_decisions" enable row level security;
+
+create index "approval_decisions_delegate_idx"
+  on "better_supabase"."approval_decisions" ("delegate_to")
+  where "delegate_to" is not null;
+
+alter table "better_supabase"."approval_decisions"
+  enable row level security;
+
 revoke all on "better_supabase"."approval_decisions" from public, anon, authenticated;
+
 grant select on "better_supabase"."approval_decisions" to authenticated;
+
 grant all on "better_supabase"."approval_decisions" to service_role;
+
 create policy bsb_approval_decisions_read on "better_supabase"."approval_decisions"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
 
 create table "better_supabase"."approval_items" (
-  "id" uuid primary key default gen_random_uuid(),
-  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "key" text not null constraint bsb_approval_items_key_check check (length("key") >= 1 and length("key") <= 200),
-  "label" text constraint bsb_approval_items_label_check check ("label" is null or length("label") <= 500),
-  "payload" jsonb not null default '{}'::jsonb,
-  "permission" text,
-  "depends_on" text[] not null default '{}',
-  "status" text not null default 'pending' constraint bsb_approval_items_status_check check ("status" in ('pending', 'approved', 'rejected')),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "request_id"   uuid        not null references "better_supabase"."approval_requests" ("id")
+    on delete cascade,
+  "tenant_id"    uuid        not null,
+  "key"          text        not null constraint bsb_approval_items_key_check
+    check (length("key") >= 1 and length("key") <= 200),
+  "label"        text        constraint bsb_approval_items_label_check
+    check ("label" is null or length("label") <= 500),
+  "payload"      jsonb       not null default '{}'::jsonb,
+  "permission"   text,
+  "depends_on"   text[]      not null default '{}',
+  "status"       text        not null default 'pending' constraint bsb_approval_items_status_check
+    check ("status" in ('pending', 'approved', 'rejected')),
   "created_type" text,
-  "created_id" text,
-  "decided_by" uuid,
-  "decided_at" timestamptz,
-  "created_at" timestamptz not null default now(),
+  "created_id"   text,
+  "decided_by"   uuid,
+  "decided_at"   timestamptz,
+  "created_at"   timestamptz not null default now(),
   unique ("request_id", "key"),
   constraint bsb_approval_items_check check (("created_type" is null) = ("created_id" is null))
 );
-create index "approval_items_tenant_idx" on "better_supabase"."approval_items" ("tenant_id", "status");
-alter table "better_supabase"."approval_items" enable row level security;
+
+create index "approval_items_tenant_idx"
+  on "better_supabase"."approval_items" ("tenant_id", "status");
+
+alter table "better_supabase"."approval_items"
+  enable row level security;
+
 revoke all on "better_supabase"."approval_items" from public, anon, authenticated;
+
 grant select on "better_supabase"."approval_items" to authenticated;
+
 grant all on "better_supabase"."approval_items" to service_role;
+
 create policy bsb_approval_items_read on "better_supabase"."approval_items"
-  for select to authenticated
+  for select
+  to authenticated
   using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))));
 
 create table "better_supabase"."approval_links" (
-  "id" uuid primary key default gen_random_uuid(),
-  "request_id" uuid not null references "better_supabase"."approval_requests" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "approver" uuid not null,
-  "decision" text not null constraint bsb_approval_links_decision_check check ("decision" in ('approved', 'rejected')),
-  "token_hash" text not null unique constraint bsb_approval_links_token_hash_check check ("token_hash" ~ '^[0-9a-f]{64}$'),
-  "version" text not null,
+  "id"         uuid        primary key default gen_random_uuid(),
+  "request_id" uuid        not null references "better_supabase"."approval_requests" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "approver"   uuid        not null,
+  "decision"   text        not null constraint bsb_approval_links_decision_check
+    check ("decision" in ('approved', 'rejected')),
+  "token_hash" text        not null unique constraint bsb_approval_links_token_hash_check
+    check ("token_hash" ~ '^[0-9a-f]{64}$'),
+  "version"    text        not null,
   "expires_at" timestamptz not null,
-  "used_at" timestamptz,
+  "used_at"    timestamptz,
   "created_at" timestamptz not null default now()
 );
-create index "approval_links_request_idx" on "better_supabase"."approval_links" ("request_id", "approver");
-alter table "better_supabase"."approval_links" enable row level security;
+
+create index "approval_links_tenant_idx" on "better_supabase"."approval_links" ("tenant_id");
+
+create index "approval_links_request_idx"
+  on "better_supabase"."approval_links" ("request_id", "approver");
+
+alter table "better_supabase"."approval_links"
+  enable row level security;
+
 revoke all on "better_supabase"."approval_links" from public, anon, authenticated;
+
 grant all on "better_supabase"."approval_links" to service_role;
 
 -- The policy a new request snapshots: the approval_floor rows the app declared
 -- (most specific first), else options.policies.
-create or replace function "better_supabase"."approval_policy"(subject_type text, action text)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_policy" (
+  subject_type text,
+  action       text
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select coalesce(
     better_supabase.declared_defaults_of('approval_floor', approval_policy.subject_type || ':' || approval_policy.action) -> 0,
     better_supabase.declared_defaults_of('approval_floor', approval_policy.subject_type || ':*') -> 0,
@@ -118,33 +181,49 @@ as $$
     null::jsonb
   )
 $$;
+
 revoke execute on function "better_supabase"."approval_policy"(text, text) from public, anon;
-grant execute on function "better_supabase"."approval_policy"(text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."approval_policy"(text, text)
+  to authenticated, service_role;
 
 create or replace function "better_supabase"."approval_memo_bump"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform better_supabase.memo_set('approvals.gen', (coalesce(better_supabase.memo_get('approvals.gen'), '0')::bigint + 1)::text);
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."approval_memo_bump"() from public, anon, authenticated;
-create trigger "bsb_approval_memo" after insert or update or delete on "public"."organization_memberships"
-  for each statement execute function "better_supabase"."approval_memo_bump"();
-create trigger "bsb_approval_memo" after insert or update or delete on "better_supabase"."team_members"
-  for each statement execute function "better_supabase"."approval_memo_bump"();
 
-create or replace function "better_supabase"."approval_fact"(tenant uuid, kind text, value text, requester uuid default null)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."approval_memo_bump"() from public, anon, authenticated;
+
+create trigger "bsb_approval_memo"
+  after insert or update or delete on "public"."organization_memberships"
+  for each statement
+  execute function "better_supabase"."approval_memo_bump"();
+
+create trigger "bsb_approval_memo"
+  after insert or update or delete on "better_supabase"."team_members"
+  for each statement
+  execute function "better_supabase"."approval_memo_bump"();
+
+create or replace function "better_supabase"."approval_fact" (
+  tenant    uuid,
+  kind      text,
+  value     text,
+  requester uuid default null
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_me uuid := auth.uid();
   v_key text := 'approvals.f' || md5(format('%s|%s|%s|%s|%s', v_me, approval_fact.tenant, approval_fact.kind, approval_fact.value, approval_fact.requester));
@@ -156,11 +235,11 @@ begin
     return split_part(v_hit, '|', 2) = 't';
   end if;
   v_result := coalesce(case approval_fact.kind
-    when 'role' then exists (
+    when 'role' then (exists (
       select 1 from "public"."organization_memberships" m
       where m."organization_id" = approval_fact.tenant and m."user_id" = v_me and m."role" = approval_fact.value
-    )
-    when 'team' then exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = approval_fact.value and tm."user_id" = v_me)
+    ) and (approval_fact.tenant is not null and approval_fact.tenant::text in (select t.id::text from permdock.member_organization_ids_for(v_me) as t(id))))
+    when 'team' then (exists (select 1 from "better_supabase"."team_members" tm join "better_supabase"."teams" tt on tt."id" = tm."team_id" where tm."team_id"::text = approval_fact.value and tm."user_id" = v_me and tt."tenant_id" = approval_fact.tenant) and (approval_fact.tenant is not null and approval_fact.tenant::text in (select t.id::text from permdock.member_organization_ids_for(v_me) as t(id))))
     when 'manager' then false
     else false
   end, false);
@@ -168,18 +247,23 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."approval_fact"(uuid, text, text, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approval_fact"(uuid, text, text, uuid)
+  from public, anon, authenticated;
 
 -- Whether the caller may decide the request's current step: a named user,
 -- a holder of the permission, a member with the role or in the team, or a
 -- delegate. The requester can't, unless the policy allows self-approval.
-create or replace function "better_supabase"."approval_eligible"(request "better_supabase"."approval_requests")
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_eligible" (
+  request "better_supabase"."approval_requests"
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype := approval_eligible.request;
   v_step jsonb;
@@ -211,7 +295,7 @@ begin
   end if;
   v_step := v_req."policy" -> 'steps' -> v_req."step";
   v_approvers := v_step -> 'approvers';
-  if ((coalesce(v_approvers -> 'users', '[]'::jsonb) ? v_me::text)
+  if ((coalesce(v_approvers -> 'users', '[]'::jsonb) ? v_me::text and (v_req."tenant_id" is null or (v_req."tenant_id" is not null and v_req."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(v_me) as t(id)))))
     or (v_approvers ->> 'permission' is not null and coalesce(better_supabase.can('tenant', v_req."tenant_id", v_approvers ->> 'permission'), false))
     or (v_approvers ->> 'role' is not null and "better_supabase"."approval_fact"(v_req."tenant_id", 'role', v_approvers ->> 'role', null))
     or (v_approvers ->> 'team' is not null and "better_supabase"."approval_fact"(v_req."tenant_id", 'team', v_approvers ->> 'team', null))) then
@@ -219,7 +303,7 @@ begin
   end if;
   if coalesce((v_step ->> 'escalated')::boolean, false) then
     v_approvers := v_step -> 'escalateTo';
-    if ((coalesce(v_approvers -> 'users', '[]'::jsonb) ? v_me::text)
+    if ((coalesce(v_approvers -> 'users', '[]'::jsonb) ? v_me::text and (v_req."tenant_id" is null or (v_req."tenant_id" is not null and v_req."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(v_me) as t(id)))))
     or (v_approvers ->> 'permission' is not null and coalesce(better_supabase.can('tenant', v_req."tenant_id", v_approvers ->> 'permission'), false))
     or (v_approvers ->> 'role' is not null and "better_supabase"."approval_fact"(v_req."tenant_id", 'role', v_approvers ->> 'role', null))
     or (v_approvers ->> 'team' is not null and "better_supabase"."approval_fact"(v_req."tenant_id", 'team', v_approvers ->> 'team', null))) then
@@ -230,19 +314,27 @@ begin
       select 1 from "better_supabase"."approval_decisions" x
       where x."request_id" = v_req."id" and x."step" = v_req."step"
         and x."decision" = 'delegated' and x."delegate_to" = v_me
-    );
+    ) and (v_req."tenant_id" is null or (v_req."tenant_id" is not null and v_req."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(v_me) as t(id))));
 end;
 $$;
-revoke execute on function "better_supabase"."approval_eligible"("better_supabase"."approval_requests") from public, anon;
-grant execute on function "better_supabase"."approval_eligible"("better_supabase"."approval_requests") to authenticated, service_role;
 
-create or replace function "better_supabase"."approval_eligible"(request_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."approval_eligible"("better_supabase"."approval_requests")
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approval_eligible"("better_supabase"."approval_requests")
+  to authenticated, service_role;
+
+create or replace function "better_supabase"."approval_eligible" (
+  request_id uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
@@ -253,7 +345,9 @@ begin
   return "better_supabase"."approval_eligible"(v_req);
 end;
 $$;
+
 revoke execute on function "better_supabase"."approval_eligible"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."approval_eligible"(uuid) to authenticated, service_role;
 
 -- The pending requests the caller may decide, as a set, for a policy or a list.
@@ -270,13 +364,16 @@ grant execute on function "better_supabase"."approval_eligible"(uuid) to authent
 -- permission is checked once through the tenants the caller holds it in),
 -- and a parity test keeps the two in step. It is PL/pgSQL so the body may name
 -- tables a later module creates.
-create or replace function "better_supabase"."approval_eligible_ids_in"(tenants uuid[] default null, outside boolean default false)
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_eligible_ids_in" (
+  tenants uuid[]  default null,
+  outside boolean default false
+)
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenants uuid[] := coalesce(approval_eligible_ids_in.tenants, array(select better_supabase.member_organization_ids()));
 begin
@@ -305,21 +402,21 @@ begin
     and ((q.bsb_me = q."requested_by" and q."policy" ->> 'mode' = 'confirm')
       or ((q.bsb_me is distinct from q."requested_by" or coalesce((q."policy" ->> 'selfApproval')::boolean, false))
         and (case when q."subject_type" = 'support_request' then ("better_supabase"."support_request_approvable"(q."subject_id"::uuid))
-          else ((((coalesce((q.bsb_step -> 'approvers') -> 'users', '[]'::jsonb) ? q.bsb_me::text)
+          else ((((coalesce((q.bsb_step -> 'approvers') -> 'users', '[]'::jsonb) ? q.bsb_me::text and (q."tenant_id" is null or (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))
     or ((q.bsb_step -> 'approvers') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'approvers') ->> 'permission'))
     or ((q.bsb_step -> 'approvers') ->> 'role' is not null and exists (
       select 1 from "public"."organization_memberships" mm
       where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (q.bsb_step -> 'approvers') ->> 'role'
-    ))
-    or ((q.bsb_step -> 'approvers') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me)))
-    or (coalesce((q.bsb_step ->> 'escalated')::boolean, false) and ((coalesce((q.bsb_step -> 'escalateTo') -> 'users', '[]'::jsonb) ? q.bsb_me::text)
+    ) and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id))))
+    or ((q.bsb_step -> 'approvers') ->> 'team' is not null and (exists (select 1 from "better_supabase"."team_members" tm join "better_supabase"."teams" tt on tt."id" = tm."team_id" where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me and tt."tenant_id" = q."tenant_id") and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id))))))
+    or (coalesce((q.bsb_step ->> 'escalated')::boolean, false) and ((coalesce((q.bsb_step -> 'escalateTo') -> 'users', '[]'::jsonb) ? q.bsb_me::text and (q."tenant_id" is null or (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))
     or ((q.bsb_step -> 'escalateTo') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'escalateTo') ->> 'permission'))
     or ((q.bsb_step -> 'escalateTo') ->> 'role' is not null and exists (
       select 1 from "public"."organization_memberships" mm
       where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (q.bsb_step -> 'escalateTo') ->> 'role'
-    ))
-    or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me))))
-    or exists (select 1 from "better_supabase"."approval_decisions" x where x."request_id" = q."id" and x."step" = q."step" and x."decision" = 'delegated' and x."delegate_to" = q.bsb_me))) end)));
+    ) and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id))))
+    or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and (exists (select 1 from "better_supabase"."team_members" tm join "better_supabase"."teams" tt on tt."id" = tm."team_id" where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me and tt."tenant_id" = q."tenant_id") and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))))
+    or exists (select 1 from "better_supabase"."approval_decisions" x where x."request_id" = q."id" and x."step" = q."step" and x."decision" = 'delegated' and x."delegate_to" = q.bsb_me) and (q."tenant_id" is null or (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))) end)));
   else
     return query
     with base as (
@@ -345,38 +442,46 @@ begin
     and ((q.bsb_me = q."requested_by" and q."policy" ->> 'mode' = 'confirm')
       or ((q.bsb_me is distinct from q."requested_by" or coalesce((q."policy" ->> 'selfApproval')::boolean, false))
         and (case when q."subject_type" = 'support_request' then ("better_supabase"."support_request_approvable"(q."subject_id"::uuid))
-          else ((((coalesce((q.bsb_step -> 'approvers') -> 'users', '[]'::jsonb) ? q.bsb_me::text)
+          else ((((coalesce((q.bsb_step -> 'approvers') -> 'users', '[]'::jsonb) ? q.bsb_me::text and (q."tenant_id" is null or (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))
     or ((q.bsb_step -> 'approvers') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'approvers') ->> 'permission'))
     or ((q.bsb_step -> 'approvers') ->> 'role' is not null and exists (
       select 1 from "public"."organization_memberships" mm
       where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (q.bsb_step -> 'approvers') ->> 'role'
-    ))
-    or ((q.bsb_step -> 'approvers') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me)))
-    or (coalesce((q.bsb_step ->> 'escalated')::boolean, false) and ((coalesce((q.bsb_step -> 'escalateTo') -> 'users', '[]'::jsonb) ? q.bsb_me::text)
+    ) and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id))))
+    or ((q.bsb_step -> 'approvers') ->> 'team' is not null and (exists (select 1 from "better_supabase"."team_members" tm join "better_supabase"."teams" tt on tt."id" = tm."team_id" where tm."team_id"::text = (q.bsb_step -> 'approvers') ->> 'team' and tm."user_id" = q.bsb_me and tt."tenant_id" = q."tenant_id") and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id))))))
+    or (coalesce((q.bsb_step ->> 'escalated')::boolean, false) and ((coalesce((q.bsb_step -> 'escalateTo') -> 'users', '[]'::jsonb) ? q.bsb_me::text and (q."tenant_id" is null or (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))
     or ((q.bsb_step -> 'escalateTo') ->> 'permission' is not null and exists (select 1 from granted g where g.t is not distinct from q."tenant_id" and g.p = (q.bsb_step -> 'escalateTo') ->> 'permission'))
     or ((q.bsb_step -> 'escalateTo') ->> 'role' is not null and exists (
       select 1 from "public"."organization_memberships" mm
       where mm."organization_id" = q."tenant_id" and mm."user_id" = q.bsb_me and mm."role" = (q.bsb_step -> 'escalateTo') ->> 'role'
-    ))
-    or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and exists (select 1 from "better_supabase"."team_members" tm where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me))))
-    or exists (select 1 from "better_supabase"."approval_decisions" x where x."request_id" = q."id" and x."step" = q."step" and x."decision" = 'delegated' and x."delegate_to" = q.bsb_me))) end)));
+    ) and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id))))
+    or ((q.bsb_step -> 'escalateTo') ->> 'team' is not null and (exists (select 1 from "better_supabase"."team_members" tm join "better_supabase"."teams" tt on tt."id" = tm."team_id" where tm."team_id"::text = (q.bsb_step -> 'escalateTo') ->> 'team' and tm."user_id" = q.bsb_me and tt."tenant_id" = q."tenant_id") and (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))))
+    or exists (select 1 from "better_supabase"."approval_decisions" x where x."request_id" = q."id" and x."step" = q."step" and x."decision" = 'delegated' and x."delegate_to" = q.bsb_me) and (q."tenant_id" is null or (q."tenant_id" is not null and q."tenant_id"::text in (select t.id::text from permdock.member_organization_ids_for(q.bsb_me) as t(id)))))) end)));
   end if;
 end;
 $$;
-revoke execute on function "better_supabase"."approval_eligible_ids_in"(uuid[], boolean) from public, anon;
-grant execute on function "better_supabase"."approval_eligible_ids_in"(uuid[], boolean) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."approval_eligible_ids_in"(uuid[], boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approval_eligible_ids_in"(uuid[], boolean)
+  to authenticated, service_role;
 
 -- approval_eligible_ids_in for one tenant, or every tenant when null. It runs
 -- as the caller; approval_eligible_ids_in reads the requests as the owner. It
 -- stays PL/pgSQL: a schema diff drops and recreates a function whose language
 -- changes, and app policies that call this one depend on it.
-create or replace function "better_supabase"."approval_eligible_ids"(tenant uuid default null)
-returns setof uuid
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_eligible_ids" (
+  tenant uuid default null
+)
+  returns setof uuid
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if approval_eligible_ids.tenant is not null then
     return query select x from "better_supabase"."approval_eligible_ids_in"(array[approval_eligible_ids.tenant]) as x;
@@ -388,18 +493,25 @@ begin
   select x from "better_supabase"."approval_eligible_ids_in"(outside => true) as x;
 end;
 $$;
+
 revoke execute on function "better_supabase"."approval_eligible_ids"(uuid) from public, anon;
-grant execute on function "better_supabase"."approval_eligible_ids"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."approval_eligible_ids"(uuid)
+  to authenticated, service_role;
 
 -- Notifies the current step's approvers (requested, reminder), its fallback
 -- approvers (escalated), a delegate (delegated) or the requester (approved,
 -- rejected, expired).
-create or replace function "better_supabase"."approval_notify"(request_id uuid, kind text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_notify" (
+  request_id uuid,
+  kind       text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
   v_approvers jsonb;
@@ -410,16 +522,21 @@ begin
   null;
 end;
 $$;
-revoke execute on function "better_supabase"."approval_notify"(uuid, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approval_notify"(uuid, text)
+  from public, anon, authenticated;
 
 -- Runs what the final approval unlocks: the policy's state-machine
 -- transition or job, or the grant or decision of the module that filed it.
-create or replace function "better_supabase"."approval_finalize"(request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_finalize" (
+  request_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
   v_run jsonb;
@@ -444,7 +561,10 @@ begin
   perform "better_supabase"."approval_notify"(v_req."id", 'approved');
 end;
 $$;
-revoke execute on function "better_supabase"."approval_finalize"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approval_finalize"(uuid)
+  from public, anon, authenticated;
 
 -- Files a request under an explicit policy snapshot. request_approval and
 -- the access-requests module call it after their own checks. requested_by
@@ -452,12 +572,22 @@ revoke execute on function "better_supabase"."approval_finalize"(uuid) from publ
 -- owner: null then means an owner without a login, never the caller, so a
 -- member who files for that owner can still decide the request.
 
-create or replace function "better_supabase"."open_approval"(tenant uuid, subject_type text, subject_id text, action text, policy jsonb, reason text, payload jsonb, requested_by uuid default null, on_behalf boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_approval" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  action       text,
+  policy       jsonb,
+  reason       text,
+  payload      jsonb,
+  requested_by uuid    default null,
+  on_behalf    boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -492,7 +622,7 @@ begin
   insert into "better_supabase"."approval_requests" ("tenant_id", "subject_type", "subject_id", "action", "policy", "requested_by", "reason", "payload", "expires_at")
   values (open_approval.tenant, open_approval.subject_type, open_approval.subject_id, open_approval.action, v_policy, v_requester, open_approval.reason, coalesce(open_approval.payload, '{}'::jsonb),
     case when open_approval.policy ->> 'expiresIn' is not null then now() + (open_approval.policy ->> 'expiresIn')::interval end)
-  on conflict ("subject_type", "subject_id", "action") where "status" = 'pending' do nothing
+  on conflict ("tenant_id", "subject_type", "subject_id", "action") where "status" = 'pending' do nothing
   returning * into v_req;
   if not found then
     raise exception 'this record already has a pending request for that action' using errcode = '23505', hint = 'APPROVAL_PENDING';
@@ -518,17 +648,28 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at", 'fields', jsonb_build_object('token', v_req."token", 'body', v_req."body"));
 end;
 $$;
-revoke execute on function "better_supabase"."open_approval"(uuid, text, text, text, jsonb, text, jsonb, uuid, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function
+    "better_supabase"."open_approval"(uuid, text, text, text, jsonb, text, jsonb, uuid, boolean)
+  from public, anon, authenticated;
 
 -- Closes the pending request for a subject that its own module decided
 -- (decide_ai_tool_approval, approve_support_request) without running the
 -- module again. A request that is no longer pending is left as it is.
-create or replace function "better_supabase"."approval_settle"(subject_type text, subject_id text, action text, decision text, approver uuid, comment text default null)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_settle" (
+  subject_type text,
+  subject_id   text,
+  action       text,
+  decision     text,
+  approver     uuid,
+  comment      text default null
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -585,20 +726,29 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."approval_settle"(text, text, text, text, uuid, text) from public, anon, authenticated;
 
-
+revoke execute
+  on function "better_supabase"."approval_settle"(text, text, text, text, uuid, text)
+  from public, anon, authenticated;
 
 -- The policy a request snapshots: options.policies, as tenant policies are off.
-create or replace function "better_supabase"."approval_effective_policy"(tenant uuid, subject_type text, action text, subject jsonb default '{}'::jsonb)
-returns jsonb
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_effective_policy" (
+  tenant       uuid,
+  subject_type text,
+  action       text,
+  subject      jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select "better_supabase"."approval_policy"(approval_effective_policy.subject_type, approval_effective_policy.action)
 $$;
-revoke execute on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approval_effective_policy"(uuid, text, text, jsonb)
+  from public, anon, authenticated;
 
 -- Resolves the policy snapshot for a block-filed request: tightens the block's
 -- own policy with every matching tenant policy (steps append, stricter mode,
@@ -606,13 +756,20 @@ revoke execute on function "better_supabase"."approval_effective_policy"(uuid, t
 -- include_own is false (for example an app approvalRequired function answered
 -- false), a matching tenant policy still wins; returns null only when nothing
 -- requires approval.
-create or replace function "better_supabase"."approval_block_policy"(tenant uuid, subject_type text, action text, subject jsonb, own jsonb, include_own boolean default true)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_block_policy" (
+  tenant       uuid,
+  subject_type text,
+  action       text,
+  subject      jsonb,
+  own          jsonb,
+  include_own  boolean default true
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_tenant jsonb := "better_supabase"."approval_effective_policy"(approval_block_policy.tenant, approval_block_policy.subject_type, approval_block_policy.action, coalesce(approval_block_policy.subject, '{}'::jsonb));
   v_own_steps jsonb;
@@ -649,18 +806,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approval_block_policy"(uuid, text, text, jsonb, jsonb, boolean)
+  from public, anon, authenticated;
 
 -- What a request for the subject type and action would need right now, with
 -- subject as the request payload the tenant policies' conditions read; null
 -- when nothing is required.
-create or replace function "better_supabase"."approval_requirement"(tenant uuid, subject_type text, action text, subject jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_requirement" (
+  tenant       uuid,
+  subject_type text,
+  action       text,
+  subject      jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_policy jsonb;
 begin
@@ -674,19 +839,28 @@ begin
   return v_policy || jsonb_build_object('mode', coalesce(v_policy ->> 'mode', 'authorize'));
 end;
 $$;
-revoke execute on function "better_supabase"."approval_requirement"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."approval_requirement"(uuid, text, text, jsonb) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."approval_requirement"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approval_requirement"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- An app's own policy for one request, tightened by the policy the request
 -- would get anyway (base, null when there is none): steps add up, the stricter
 -- mode wins, self-approval needs both to allow it and the shorter expiry
 -- applies. It never loosens base.
-create or replace function "better_supabase"."approval_policy_tighten"(base jsonb, own jsonb)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_policy_tighten" (
+  base jsonb,
+  own  jsonb
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_step jsonb;
   v_who jsonb;
@@ -756,17 +930,32 @@ exception
     raise exception 'policy must be { steps: [{ approvers: { permission, role, team, users, decider }, required, escalateAfter, escalateTo }], mode, selfApproval, expiresIn }' using errcode = '22023', hint = 'APPROVAL_POLICY_INVALID';
 end;
 $$;
-revoke execute on function "better_supabase"."approval_policy_tighten"(jsonb, jsonb) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approval_policy_tighten"(jsonb, jsonb)
+  from public, anon, authenticated;
+
 -- fingerprint: the hex SHA-256 of the request's canonical form, which
 -- consume_approval checks before the approved action runs. The service role
 -- may pass its own policy, which only tightens the configured and stored ones,
 -- and requested_by, the user it files for, who can't approve it.
-create or replace function "better_supabase"."request_approval"(tenant uuid, subject_type text, subject_id text, action text, reason text default null, payload jsonb default '{}'::jsonb, fields jsonb default null, fingerprint text default null, policy jsonb default null, requested_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_approval" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  action       text,
+  reason       text  default null,
+  payload      jsonb default '{}'::jsonb,
+  fields       jsonb default null,
+  fingerprint  text  default null,
+  policy       jsonb default null,
+  requested_by uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_policy jsonb := "better_supabase"."approval_effective_policy"(request_approval.tenant, request_approval.subject_type, request_approval.action, coalesce(request_approval.payload, '{}'::jsonb));
   v_service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -814,18 +1003,31 @@ begin
   return v_result;
 end;
 $$;
-revoke execute on function "better_supabase"."request_approval"(uuid, text, text, text, text, jsonb, jsonb, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."request_approval"(uuid, text, text, text, text, jsonb, jsonb, text, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."request_approval"(uuid, text, text, text, text, jsonb, jsonb, text, jsonb,
+    uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."request_approval"(uuid, text, text, text, text, jsonb, jsonb, text, jsonb,
+    uuid)
+  to authenticated, service_role;
 
 -- Uses an approved request once, right before the approved action runs. The
 -- fingerprint must match the one the request was filed with, so an approval
 -- never covers a request that changed after it was decided.
-create or replace function "better_supabase"."consume_approval"(request_id uuid, fingerprint text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."consume_approval" (
+  request_id  uuid,
+  fingerprint text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -863,8 +1065,12 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at", 'fields', jsonb_build_object('token', v_req."token", 'body', v_req."body"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."consume_approval"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."consume_approval"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."consume_approval"(uuid, text)
+  to authenticated, service_role;
 
 -- Approves or rejects the current step. Enough approvals move the request
 -- to the next step, and the last step runs the policy's action. A step marked
@@ -874,12 +1080,17 @@ grant execute on function "better_supabase"."consume_approval"(uuid, text) to au
 -- it skips the approver check, never the requester's. An agent or OAuth client
 -- holding the user's delegated token may not decide (ACTOR_APPROVAL_FORBIDDEN).
 
-create or replace function "better_supabase"."decide_approval"(request_id uuid, decision text, comment text default null, decided_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_approval" (
+  request_id uuid,
+  decision   text,
+  comment    text default null,
+  decided_by uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -1000,20 +1211,37 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at", 'fields', jsonb_build_object('token', v_req."token", 'body', v_req."body"));
 end;
 $$;
-revoke execute on function "better_supabase"."decide_approval"(uuid, text, text, uuid) from public, anon;
-grant execute on function "better_supabase"."decide_approval"(uuid, text, text, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_approval"(uuid, text, text, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_approval"(uuid, text, text, uuid)
+  to authenticated, service_role;
 
 -- Files a request that asks for several things. Each item carries its own
 -- permission and may depend on items filed before it. request_approval
 -- checks the caller, the policy and the record, so an item request is filed
 -- under the same rules as any other, and the items are written in the same
 -- transaction.
-create or replace function "better_supabase"."request_approval_items"(tenant uuid, subject_type text, subject_id text, action text, items jsonb, reason text default null, payload jsonb default '{}'::jsonb, fingerprint text default null, policy jsonb default null, requested_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."request_approval_items" (
+  tenant       uuid,
+  subject_type text,
+  subject_id   text,
+  action       text,
+  items        jsonb,
+  reason       text  default null,
+  payload      jsonb default '{}'::jsonb,
+  fingerprint  text  default null,
+  policy       jsonb default null,
+  requested_by uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_result jsonb;
@@ -1076,8 +1304,18 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."request_approval_items"(uuid, text, text, text, jsonb, text, jsonb, text, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."request_approval_items"(uuid, text, text, text, jsonb, text, jsonb, text, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."request_approval_items"(uuid, text, text, text, jsonb, text, jsonb, text,
+    jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."request_approval_items"(uuid, text, text, text, jsonb, text, jsonb, text,
+    jsonb, uuid)
+  to authenticated, service_role;
 
 -- Approves or rejects items of a pending request. An item with a permission
 -- needs the caller to hold it; one without follows the step's approvers. An
@@ -1087,12 +1325,16 @@ grant execute on function "better_supabase"."request_approval_items"(uuid, text,
 -- approved, rejected otherwise. The service role decides for the user in
 -- decided_by, who is recorded on the items. An agent or OAuth client acting for
 -- the user may not decide (ACTOR_APPROVAL_FORBIDDEN).
-create or replace function "better_supabase"."decide_approval_items"(request_id uuid, decisions jsonb, decided_by uuid default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."decide_approval_items" (
+  request_id uuid,
+  decisions  jsonb,
+  decided_by uuid  default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -1226,18 +1468,29 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."decide_approval_items"(uuid, jsonb, uuid) from public, anon;
-grant execute on function "better_supabase"."decide_approval_items"(uuid, jsonb, uuid) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."decide_approval_items"(uuid, jsonb, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."decide_approval_items"(uuid, jsonb, uuid)
+  to authenticated, service_role;
 
 -- Notes the record an approved item created, so a retry of the run that
 -- creates it finds the record instead of creating another. The requester, a
 -- manager or the service role records it, once per item.
-create or replace function "better_supabase"."record_approval_created"(request_id uuid, item_key text, created_type text, created_id text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_approval_created" (
+  request_id   uuid,
+  item_key     text,
+  created_type text,
+  created_id   text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -1275,19 +1528,29 @@ begin
   return jsonb_build_object('id', v_item."id", 'key', v_item."key", 'label', v_item."label", 'payload', v_item."payload", 'permission', v_item."permission", 'dependsOn', to_jsonb(v_item."depends_on"), 'status', v_item."status", 'createdType', v_item."created_type", 'createdId', v_item."created_id", 'decidedBy', v_item."decided_by", 'decidedAt', v_item."decided_at", 'createdAt', v_item."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."record_approval_created"(uuid, text, text, text) from public, anon;
-grant execute on function "better_supabase"."record_approval_created"(uuid, text, text, text) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_approval_created"(uuid, text, text, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_approval_created"(uuid, text, text, text)
+  to authenticated, service_role;
 
 -- Closes a pending request on the system's behalf, such as a run that
 -- finished or gave up. It writes a decision without an approver, settles the
 -- items still pending to the outcome, and records the same events and runs the
 -- same final approval as a person's decision, so waiters wake.
-create or replace function "better_supabase"."settle_approval"(request_id uuid, outcome text, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."settle_approval" (
+  request_id uuid,
+  outcome    text,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -1344,7 +1607,11 @@ begin
     ), '[]'::jsonb));
 end;
 $$;
-revoke execute on function "better_supabase"."settle_approval"(uuid, text, text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."settle_approval"(uuid, text, text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."settle_approval"(uuid, text, text) to service_role;
 
 -- Issues a link for one approver on one pending request, for the service role
@@ -1353,12 +1620,17 @@ grant execute on function "better_supabase"."settle_approval"(uuid, text, text) 
 -- opens the request in a signed-in session and proposes the decision; it
 -- decides nothing. decision is approved or rejected, expires_in an interval
 -- such as '3 days' (default 3 days).
-create or replace function "better_supabase"."issue_approval_link"(request_id uuid, approver uuid, decision text default 'approved', expires_in text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."issue_approval_link" (
+  request_id uuid,
+  approver   uuid,
+  decision   text default 'approved',
+  expires_in text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -1395,21 +1667,29 @@ begin
   return jsonb_build_object('id', v_id, 'token', v_token, 'requestId', v_req."id", 'decision', issue_approval_link.decision, 'expiresAt', v_expires);
 end;
 $$;
-revoke execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) from public, anon, authenticated;
-grant execute on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text) to service_role;
+
+revoke execute
+  on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."issue_approval_link"(uuid, uuid, text, text)
+  to service_role;
 
 -- Resolves a link for the signed-in caller without using it: the request, the
 -- decision the link proposes and whether the confirm step needs a recent
 -- sign-in or a second factor. It is refused for any user but the approver the
 -- link was issued to, once the link was used or expired, and when the request
 -- changed after the link was sent.
-create or replace function "better_supabase"."open_approval_link"(token text)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."open_approval_link" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_link "better_supabase"."approval_links"%rowtype;
@@ -1442,8 +1722,12 @@ begin
   return jsonb_build_object('request', jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at", 'fields', jsonb_build_object('token', v_req."token", 'body', v_req."body")), 'decision', v_link."decision", 'expiresAt', v_link."expires_at", 'stepUp', jsonb_build_object('required', false, 'mfa', false, 'within', (interval '10 minutes')::text));
 end;
 $$;
+
 revoke execute on function "better_supabase"."open_approval_link"(text) from public, anon;
-grant execute on function "better_supabase"."open_approval_link"(text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."open_approval_link"(text)
+  to authenticated, service_role;
 
 -- Confirms a link: the one place a link decides, and only for its approver
 -- in a signed-in session. It uses the link once, then decides through
@@ -1451,12 +1735,15 @@ grant execute on function "better_supabase"."open_approval_link"(text) to authen
 -- same as in the app. Above the step-up threshold of the request's kind the
 -- caller must have signed in recently (and passed MFA when the kind asks).
 -- @bsb-human-only
-create or replace function "better_supabase"."confirm_approval_link"(token text, comment text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."confirm_approval_link" (
+  token   text,
+  comment text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_link "better_supabase"."approval_links"%rowtype;
@@ -1512,18 +1799,25 @@ begin
   return "better_supabase"."decide_approval"(v_req."id", v_link."decision", confirm_approval_link.comment, null);
 end;
 $$;
-revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
-grant execute on function "better_supabase"."confirm_approval_link"(text, text) to authenticated, service_role;
 
+revoke execute on function "better_supabase"."confirm_approval_link"(text, text) from public, anon;
+
+grant execute
+  on function "better_supabase"."confirm_approval_link"(text, text)
+  to authenticated, service_role;
 
 -- Hands the caller's place on the current step to another user.
 -- @bsb-human-only
-create or replace function "better_supabase"."delegate_approval"(request_id uuid, to_user uuid, comment text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delegate_approval" (
+  request_id uuid,
+  to_user    uuid,
+  comment    text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
@@ -1573,19 +1867,26 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at", 'fields', jsonb_build_object('token', v_req."token", 'body', v_req."body"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."delegate_approval"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."delegate_approval"(uuid, uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delegate_approval"(uuid, uuid, text)
+  to authenticated, service_role;
 
 -- reason (up to 500 characters) goes into the audit entry, so a system that
 -- cancels requests on the user's behalf, such as an agent session that ended,
 -- says why.
 
-create or replace function "better_supabase"."cancel_approval"(request_id uuid, reason text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_approval" (
+  request_id uuid,
+  reason     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
@@ -1619,18 +1920,25 @@ begin
   return jsonb_build_object('id', v_req."id", 'organizationId', v_req."tenant_id", 'subjectType', v_req."subject_type", 'subjectId', v_req."subject_id", 'action', v_req."action", 'status', v_req."status", 'step', v_req."step", 'steps', v_req."policy" -> 'steps', 'requestedBy', v_req."requested_by", 'reason', v_req."reason", 'payload', v_req."payload", 'expiresAt', v_req."expires_at", 'decidedAt', v_req."decided_at", 'mode', coalesce(v_req."policy" ->> 'mode', 'authorize'), 'fingerprint', v_req."fingerprint", 'consumedAt', v_req."consumed_at", 'createdAt', v_req."created_at", 'fields', jsonb_build_object('token', v_req."token", 'body', v_req."body"));
 end;
 $$;
+
 revoke execute on function "better_supabase"."cancel_approval"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."cancel_approval"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."cancel_approval"(uuid, text)
+  to authenticated, service_role;
 
 -- Cancels every pending request a member filed in one organization, such as
 -- when they leave it or SCIM deprovisions them. Returns how many went.
 -- Service role only; the trigger below calls it when a membership goes.
-create or replace function "better_supabase"."cancel_approvals_for"(member uuid, tenant uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."cancel_approvals_for" (
+  member uuid,
+  tenant uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
   v_count integer := 0;
@@ -1660,31 +1968,43 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."cancel_approvals_for"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."cancel_approvals_for"(uuid, uuid) to service_role;
 
 create or replace function "better_supabase"."cancel_departed_approvals"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   perform "better_supabase"."cancel_approvals_for"(old."user_id", old."organization_id");
   return null;
 end;
 $$;
-revoke execute on function "better_supabase"."cancel_departed_approvals"() from public, anon, authenticated;
-create trigger "bsb_approvals_member_removed" after delete on "public"."organization_memberships"
-  for each row execute function "better_supabase"."cancel_departed_approvals"();
 
-create or replace function "better_supabase"."get_approval"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute
+  on function "better_supabase"."cancel_departed_approvals"()
+  from public, anon, authenticated;
+
+create trigger "bsb_approvals_member_removed"
+  after delete on "public"."organization_memberships"
+  for each row
+  execute function "better_supabase"."cancel_departed_approvals"();
+
+create or replace function "better_supabase"."get_approval" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
 begin
@@ -1709,19 +2029,23 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_approval"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."get_approval"(uuid) to authenticated, service_role;
 
 -- Many requests with their decisions and items in one read, in the order
 -- requested. A request that is missing or that the caller cannot read is left
 -- out instead of failing the batch.
-create or replace function "better_supabase"."get_approvals"(request_ids uuid[])
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_approvals" (
+  request_ids uuid[]
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object('id', r."id", 'organizationId', r."tenant_id", 'subjectType', r."subject_type", 'subjectId', r."subject_id", 'action', r."action", 'status', r."status", 'step', r."step", 'steps', r."policy" -> 'steps', 'requestedBy', r."requested_by", 'reason', r."reason", 'payload', r."payload", 'expiresAt', r."expires_at", 'decidedAt', r."decided_at", 'mode', coalesce(r."policy" ->> 'mode', 'authorize'), 'fingerprint', r."fingerprint", 'consumedAt', r."consumed_at", 'createdAt', r."created_at", 'fields', jsonb_build_object('token', r."token", 'body', r."body")) || jsonb_build_object(
@@ -1742,19 +2066,30 @@ begin
   );
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_approvals"(uuid[]) from public, anon;
+
 grant execute on function "better_supabase"."get_approvals"(uuid[]) to authenticated, service_role;
 
 -- assigned: only requests whose current step the caller can decide. Newest
 -- first; before and before_id (the last row's createdAt and id) page back.
 
-create or replace function "better_supabase"."list_approvals"(tenant uuid, status text default 'pending', assigned boolean default false, subject_type text default null, subject_id text default null, page_size integer default 50, before timestamptz default null, before_id uuid default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_approvals" (
+  tenant       uuid,
+  status       text        default 'pending',
+  assigned     boolean     default false,
+  subject_type text        default null,
+  subject_id   text        default null,
+  page_size    integer     default 50,
+  before       timestamptz default null,
+  before_id    uuid        default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rows jsonb;
   v_read boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', list_approvals.tenant, 'approvals.read'), false);
@@ -1778,21 +2113,32 @@ begin
   return v_rows;
 end;
 $$;
-revoke execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) from public, anon;
-grant execute on function "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid) to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."list_approvals"(uuid, text, boolean, text, text, integer, timestamptz, uuid)
+  to authenticated, service_role;
 
 -- The requests of an organization as a keyset page (ADR 0749, 0949), newest
 -- first. filters is { status, subjectType, subjectId, action (each a value or
 -- a list of them), assigned (only requests the caller can decide), sort,
 -- direction, facet, count, limit, after, paged, total, totalCap }. The
 -- caller sees the same requests list_approvals shows.
-create or replace function "better_supabase"."page_approvals"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_approvals" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_approvals.filters, '{}'::jsonb);
@@ -2027,34 +2373,50 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
-revoke execute on function "better_supabase"."page_approvals"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."page_approvals"(uuid, jsonb) to authenticated, service_role;
 
--- Whether the subject's latest request for the action was approved.
-create or replace function "better_supabase"."is_approved"(subject_type text, subject_id text, action text)
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+revoke execute on function "better_supabase"."page_approvals"(uuid, jsonb) from public, anon;
+
+grant execute
+  on function "better_supabase"."page_approvals"(uuid, jsonb)
+  to authenticated, service_role;
+
+-- Whether the subject's latest request for the action was approved, among
+-- the requests of the caller's member tenants (tenantless ones included).
+create or replace function "better_supabase"."is_approved" (
+  subject_type text,
+  subject_id   text,
+  action       text
+)
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce((
     select x."status"::text in ('approved', 'consumed') from "better_supabase"."approval_requests" x
     where x."subject_type" = is_approved.subject_type and x."subject_id" = is_approved.subject_id and x."action" = is_approved.action
+      and (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or x."tenant_id" is null or x."tenant_id" = any(array(select better_supabase.member_organization_ids())))
     order by x."created_at" desc limit 1
   ), false)
 $$;
+
 revoke execute on function "better_supabase"."is_approved"(text, text, text) from public, anon;
-grant execute on function "better_supabase"."is_approved"(text, text, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."is_approved"(text, text, text)
+  to authenticated, service_role;
 
 -- Closes pending requests past expires_at. Run it from pg_cron:
 --   select cron.schedule('expire-approvals', '*/15 * * * *', 'select "better_supabase"."expire_approvals"()');
-create or replace function "better_supabase"."expire_approvals"(max_requests integer default 500)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expire_approvals" (
+  max_requests integer default 500
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
   v_count integer := 0;
@@ -2077,17 +2439,24 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_approvals"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_approvals"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_approvals"(integer) to service_role;
 
 -- Reminds the approvers of requests pending longer than `after`, once per
 -- `after`. Run it from pg_cron like expire_approvals.
-create or replace function "better_supabase"."remind_approvals"(after interval default interval '1 day', max_requests integer default 200)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."remind_approvals" (
+  after        interval default interval '1 day',
+  max_requests integer  default 200
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
   v_count integer := 0;
@@ -2112,20 +2481,28 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."remind_approvals"(interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
 
+revoke execute
+  on function "better_supabase"."remind_approvals"(interval, integer)
+  from public, anon, authenticated;
+
+grant execute on function "better_supabase"."remind_approvals"(interval, integer) to service_role;
 
 -- The users one step's approvers object names in a tenant, as a set. It is the
 -- shared lookup of approvals_policy_test and the overdue digest; a decider is
 -- decided by the block that files the request, so it lists nobody.
-create or replace function "better_supabase"."approval_step_users"(tenant uuid, approvers jsonb, requester uuid default null, manager_of text default null)
-returns setof uuid
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_step_users" (
+  tenant     uuid,
+  approvers  jsonb,
+  requester  uuid  default null,
+  manager_of text  default null
+)
+  returns setof uuid
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return query
   select distinct s.u from (
@@ -2143,8 +2520,10 @@ begin
   where s.u is not null;
 end;
 $$;
-revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text) from public, anon, authenticated;
 
+revoke execute
+  on function "better_supabase"."approval_step_users"(uuid, jsonb, uuid, text)
+  from public, anon, authenticated;
 
 -- Dry-runs the approval policies of a subject type and action for a tenant and
 -- lists what would leave a request stuck or too easy to pass (BS-I26). probes is
@@ -2159,13 +2538,18 @@ revoke execute on function "better_supabase"."approval_step_users"(uuid, jsonb, 
 --   expired_delegation         an expired request that still waits on a delegate
 -- A manager or decider step counts as satisfiable, as only the filed request
 -- says who they are. Needs approvals.manage.
-create or replace function "better_supabase"."approvals_policy_test"(tenant uuid, subject_type text, action text, probes jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approvals_policy_test" (
+  tenant       uuid,
+  subject_type text,
+  action       text,
+  probes       jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_probes jsonb := coalesce(approvals_policy_test.probes, '[{"label": "default", "payload": {}}]'::jsonb);
@@ -2280,20 +2664,28 @@ begin
   return v_findings;
 end;
 $$;
-revoke execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb) to authenticated, service_role;
 
+revoke execute
+  on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approvals_policy_test"(uuid, text, text, jsonb)
+  to authenticated, service_role;
 
 -- The overdue approvals per approver: pending requests older than after (a day
 -- by default), each listed once for each approver who can decide the current
 -- step, delegates included. Run by the service role; send_approval_digest sends it.
-create or replace function "better_supabase"."approval_overdue_digest"(after interval default interval '1 day', max_requests integer default 500)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."approval_overdue_digest" (
+  after        interval default interval '1 day',
+  max_requests integer  default 500
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   return (
     select coalesce(jsonb_agg(jsonb_build_object(
@@ -2330,17 +2722,26 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."approval_overdue_digest"(interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."approval_overdue_digest"(interval, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."approval_overdue_digest"(interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."approval_overdue_digest"(interval, integer)
+  to service_role;
 
 -- Notifies each approver once a day with how many approvals wait on them. Run it
 -- nightly with the housekeeping jobs. Returns the approvers notified.
-create or replace function "better_supabase"."send_approval_digest"(after interval default interval '1 day', max_requests integer default 500)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."send_approval_digest" (
+  after        interval default interval '1 day',
+  max_requests integer  default 500
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row record;
   v_note jsonb;
@@ -2350,18 +2751,26 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."send_approval_digest"(interval, integer) from public, anon, authenticated;
-grant execute on function "better_supabase"."send_approval_digest"(interval, integer) to service_role;
+
+revoke execute
+  on function "better_supabase"."send_approval_digest"(interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."send_approval_digest"(interval, integer)
+  to service_role;
 
 -- Lets the fallback approvers (escalateTo) of a step decide it too once the
 -- step has waited its escalateAfter, and asks them. Run it from pg_cron like
 -- remind_approvals.
-create or replace function "better_supabase"."escalate_approvals"(max_requests integer default 200)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."escalate_approvals" (
+  max_requests integer default 200
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_req "better_supabase"."approval_requests"%rowtype;
   v_count integer := 0;
@@ -2398,59 +2807,99 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."escalate_approvals"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."escalate_approvals"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."escalate_approvals"(integer) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."approval_requests" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."approval_requests"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or (("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))) and not "subject_type" in ('support_request')) or "requested_by" = (select auth.uid()))
+    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))))
+    or ("requested_by" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."approval_requests" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."approval_requests"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."approval_requests" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."approval_requests"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."approval_requests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."approval_requests"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."approval_decisions" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."approval_decisions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."approval_decisions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."approval_decisions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."approval_decisions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."approval_decisions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."approval_decisions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."approval_decisions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."approval_items" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."approval_items"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('approvals.read'))))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."approval_items" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."approval_items"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."approval_items" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."approval_items"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."approval_items"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
@@ -2458,4 +2907,12 @@ create policy bsb_tenant_scope_delete on "better_supabase"."approval_items" as r
 create index "approval_decisions_tenant_idx" on "better_supabase"."approval_decisions" ("tenant_id");
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.approval_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"approval","event_prefix":"approval"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.approval_requests deferrable
+    initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"approval","event_prefix":"approval"}');

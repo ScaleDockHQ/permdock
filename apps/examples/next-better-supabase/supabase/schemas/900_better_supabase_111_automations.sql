@@ -1,6 +1,6 @@
 -- better-supabase module: automations
 -- @bsb-block automations@3 managed
--- @bsb-hash sha256:0202c085feeabe6d31fcea130ddf7388c9b18eb8861d095b9293e2e015f44631
+-- @bsb-hash sha256:3e815c87f66cede23758dff503152a7846334099077f4e618c19043dc4f7e9b8
 -- Tenant-editable automations: a filter tree over a subject type's field catalog, tested when a trigger event happens, with action references the action registry runs. Blocks ship default automations (rule_defaults) that every organization gets a copy of, may turn off or edit, and can reset. rule_matches() evaluates a tree in SQL the same way evaluateFilterQuery does in TypeScript.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -10,139 +10,207 @@
 -- with from_conditions also tests the record as it was (a transition); a rule
 -- with timing fires when a date field plus an offset comes due.
 create table "better_supabase"."automations" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "subject_type" text not null constraint bsb_automations_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "trigger" text not null constraint bsb_automations_trigger_check check (length("trigger") <= 128 and "trigger" ~ '^[a-z][a-z0-9_]*([.:][a-z0-9_]+)*$'),
-  "name" text not null constraint bsb_automations_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_automations_description_check check (length("description") <= 2000),
-  "conditions" jsonb not null,
-  "actions" jsonb not null default '[]'::jsonb constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
-  "enabled" boolean not null default false,
-  "stop_processing" boolean not null default false,
+  "id"              uuid        primary key default gen_random_uuid(),
+  "tenant_id"       uuid        not null,
+  "subject_type"    text        not null constraint bsb_automations_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "trigger"         text        not null constraint bsb_automations_trigger_check
+    check (length("trigger") <= 128 and "trigger" ~ '^[a-z][a-z0-9_]*([.:][a-z0-9_]+)*$'),
+  "name"            text        not null constraint bsb_automations_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"     text        constraint bsb_automations_description_check
+    check (length("description") <= 2000),
+  "conditions"      jsonb       not null,
+  "actions"         jsonb       not null default '[]'::jsonb
+    constraint bsb_automations_actions_check check (jsonb_typeof("actions") = 'array'),
+  "enabled"         boolean     not null default false,
+  "stop_processing" boolean     not null default false,
   "from_conditions" jsonb,
-  "timing" jsonb,
-  "activated_at" timestamptz,
-  "rank" text collate "C" not null default 'V',
-  "version" integer not null default 1,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "updated_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "timing"          jsonb,
+  "activated_at"    timestamptz,
+  "rank"            text        collate "C" not null default 'V',
+  "version"         integer     not null default 1,
+  "created_by"      uuid        references auth.users (id) on delete set null default auth.uid(),
+  "updated_by"      uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"      timestamptz not null default now(),
+  "updated_at"      timestamptz not null default now()
 );
-create index "automations_trigger_idx" on "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "rank");
-create index "automations_created_by_idx" on "better_supabase"."automations" ("created_by") where "created_by" is not null;
-create index "automations_updated_by_idx" on "better_supabase"."automations" ("updated_by") where "updated_by" is not null;
-alter table "better_supabase"."automations" add column "default_key" text;
-create unique index "automations_default_key_idx" on "better_supabase"."automations" ("tenant_id", "default_key") where "default_key" is not null;
-alter table "better_supabase"."automations" enable row level security;
+
+create index "automations_trigger_idx"
+  on "better_supabase"."automations" ("tenant_id", "subject_type", "trigger", "rank");
+
+create index "automations_created_by_idx" on "better_supabase"."automations" ("created_by")
+  where "created_by" is not null;
+
+create index "automations_updated_by_idx" on "better_supabase"."automations" ("updated_by")
+  where "updated_by" is not null;
+
+alter table "better_supabase"."automations"
+  add column "default_key" text;
+
+create unique index "automations_default_key_idx"
+  on "better_supabase"."automations" ("tenant_id", "default_key")
+  where "default_key" is not null;
+
+alter table "better_supabase"."automations"
+  enable row level security;
+
 revoke all on "better_supabase"."automations" from public, anon, authenticated;
+
 grant all on "better_supabase"."automations" to service_role;
 
 -- The automations blocks ship (defineBlock automations). Each organization
 -- gets its own copy in rules the first time its rules run or are listed, and
 -- may turn it off or edit it; reset_default_rule restores the shipped one.
 create table "better_supabase"."automation_defaults" (
-  "key" text primary key constraint bsb_automation_defaults_key_check check (length("key") <= 128 and "key" ~ '^[a-z][a-z0-9_]*([.][a-z0-9_]+)*$'),
-  "block" text not null,
-  "subject_type" text not null constraint bsb_automation_defaults_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "trigger" text not null constraint bsb_automation_defaults_trigger_check check (length("trigger") <= 128 and "trigger" ~ '^[a-z][a-z0-9_]*([.:][a-z0-9_]+)*$'),
-  "name" text not null constraint bsb_automation_defaults_name_check check (length("name") >= 1 and length("name") <= 200),
-  "description" text constraint bsb_automation_defaults_description_check check (length("description") <= 2000),
-  "conditions" jsonb not null default '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb,
-  "actions" jsonb not null default '[]'::jsonb constraint bsb_automation_defaults_actions_check check (jsonb_typeof("actions") = 'array'),
-  "enabled" boolean not null default true,
-  "updated_at" timestamptz not null default now()
+  "key"          text        primary key constraint bsb_automation_defaults_key_check
+    check (length("key") <= 128 and "key" ~ '^[a-z][a-z0-9_]*([.][a-z0-9_]+)*$'),
+  "block"        text        not null,
+  "subject_type" text        not null constraint bsb_automation_defaults_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "trigger"      text        not null constraint bsb_automation_defaults_trigger_check
+    check (length("trigger") <= 128 and "trigger" ~ '^[a-z][a-z0-9_]*([.:][a-z0-9_]+)*$'),
+  "name"         text        not null constraint bsb_automation_defaults_name_check
+    check (length("name") >= 1 and length("name") <= 200),
+  "description"  text        constraint bsb_automation_defaults_description_check
+    check (length("description") <= 2000),
+  "conditions"   jsonb
+    not null default '{"id": "root", "type": "group", "combinator": "and", "rules": []}'::jsonb,
+  "actions"      jsonb       not null default '[]'::jsonb
+    constraint bsb_automation_defaults_actions_check check (jsonb_typeof("actions") = 'array'),
+  "enabled"      boolean     not null default true,
+  "updated_at"   timestamptz not null default now()
 );
-alter table "better_supabase"."automation_defaults" enable row level security;
+
+alter table "better_supabase"."automation_defaults"
+  enable row level security;
+
 revoke all on "better_supabase"."automation_defaults" from public, anon, authenticated;
+
 grant all on "better_supabase"."automation_defaults" to service_role;
 
 -- Every saved version of a rule's conditions and actions.
 create table "better_supabase"."automation_versions" (
-  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
-  "version" integer not null,
-  "tenant_id" uuid not null,
-  "name" text not null,
-  "conditions" jsonb not null,
-  "actions" jsonb not null,
-  "saved_by" uuid,
-  "saved_at" timestamptz not null default now(),
+  "rule_id"    uuid        not null references "better_supabase"."automations" ("id")
+    on delete cascade,
+  "version"    integer     not null,
+  "tenant_id"  uuid        not null,
+  "name"       text        not null,
+  "conditions" jsonb       not null,
+  "actions"    jsonb       not null,
+  "saved_by"   uuid,
+  "saved_at"   timestamptz not null default now(),
   primary key ("rule_id", "version")
 );
-create index "automation_versions_tenant_idx" on "better_supabase"."automation_versions" ("tenant_id");
-alter table "better_supabase"."automation_versions" enable row level security;
+
+create index "automation_versions_tenant_idx"
+  on "better_supabase"."automation_versions" ("tenant_id");
+
+alter table "better_supabase"."automation_versions"
+  enable row level security;
+
 revoke all on "better_supabase"."automation_versions" from public, anon, authenticated;
+
 grant all on "better_supabase"."automation_versions" to service_role;
 
 -- Live and test evaluations: which rule version saw which subject, and the
 -- truth of every condition and group.
 create table "better_supabase"."automation_evaluations" (
-  "id" bigint generated always as identity primary key,
-  "tenant_id" uuid not null,
-  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
-  "version" integer not null,
-  "subject_type" text not null,
-  "subject_id" text,
-  "trigger" text not null,
-  "matched" boolean not null,
-  "results" jsonb not null default '{}'::jsonb,
-  "mode" text not null default 'live' constraint bsb_automation_evaluations_mode_check check ("mode" in ('live', 'test')),
+  "id"           bigint      generated always as identity primary key,
+  "tenant_id"    uuid        not null,
+  "rule_id"      uuid        not null references "better_supabase"."automations" ("id")
+    on delete cascade,
+  "version"      integer     not null,
+  "subject_type" text        not null,
+  "subject_id"   text,
+  "trigger"      text        not null,
+  "matched"      boolean     not null,
+  "results"      jsonb       not null default '{}'::jsonb,
+  "mode"         text        not null default 'live'
+    constraint bsb_automation_evaluations_mode_check check ("mode" in ('live', 'test')),
   "evaluated_by" uuid,
   "evaluated_at" timestamptz not null default now()
 );
-create index "automation_evaluations_rule_idx" on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
-create index "automation_evaluations_tenant_idx" on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
-alter table "better_supabase"."automation_evaluations" enable row level security;
+
+create index "automation_evaluations_rule_idx"
+  on "better_supabase"."automation_evaluations" ("rule_id", "evaluated_at" desc, "id" desc);
+
+create index "automation_evaluations_tenant_idx"
+  on "better_supabase"."automation_evaluations" ("tenant_id", "evaluated_at" desc);
+
+alter table "better_supabase"."automation_evaluations"
+  enable row level security;
+
 revoke all on "better_supabase"."automation_evaluations" from public, anon, authenticated;
+
 grant all on "better_supabase"."automation_evaluations" to service_role;
 
 -- One row per rule, record and occurrence a timed rule has fired for: the
 -- occurrence is the instant it came due, so a changed date fires once more and
 -- a repeated run fires nothing. The dedupe lives here, not on the subject.
 create table "better_supabase"."automation_occurrences" (
-  "tenant_id" uuid not null,
-  "rule_id" uuid not null references "better_supabase"."automations" ("id") on delete cascade,
-  "subject_id" text not null,
-  "occurrence" text not null,
-  "fired_at" timestamptz not null default now(),
+  "tenant_id"  uuid        not null,
+  "rule_id"    uuid        not null references "better_supabase"."automations" ("id")
+    on delete cascade,
+  "subject_id" text        not null,
+  "occurrence" text        not null,
+  "fired_at"   timestamptz not null default now(),
   primary key ("rule_id", "subject_id", "occurrence")
 );
-create index "automation_occurrences_tenant_idx" on "better_supabase"."automation_occurrences" ("tenant_id", "fired_at" desc);
-alter table "better_supabase"."automation_occurrences" enable row level security;
+
+create index "automation_occurrences_tenant_idx"
+  on "better_supabase"."automation_occurrences" ("tenant_id", "fired_at" desc);
+
+alter table "better_supabase"."automation_occurrences"
+  enable row level security;
+
 revoke all on "better_supabase"."automation_occurrences" from public, anon, authenticated;
+
 grant all on "better_supabase"."automation_occurrences" to service_role;
 
 -- The fields rules may test, per subject type. The app declares them in code
 -- (defineRuleFields) and syncs them with the service role.
 create table "better_supabase"."automation_fields" (
-  "subject_type" text not null constraint bsb_automation_fields_subject_type_check check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
-  "field_id" text not null constraint bsb_automation_fields_field_id_check check (length("field_id") <= 128 and "field_id" ~ '^[A-Za-z_][A-Za-z0-9_]*([.][A-Za-z_][A-Za-z0-9_]*)*$'),
-  "label" text not null,
-  "description" text,
-  "type" text not null constraint bsb_automation_fields_type_check check ("type" in ('text', 'number', 'date', 'select', 'relation', 'multiselect', 'boolean')),
-  "path" text not null constraint bsb_automation_fields_path_check check ("path" ~ '^[A-Za-z_][A-Za-z0-9_]*([.][A-Za-z_][A-Za-z0-9_]*)*$'),
-  "column_type" text not null,
-  "nullable" boolean not null default true,
-  "options" jsonb,
-  "operators" jsonb,
-  "position" integer not null default 0,
-  "updated_at" timestamptz not null default now(),
+  "subject_type" text        not null constraint bsb_automation_fields_subject_type_check
+    check ("subject_type" ~ '^[a-z][a-z0-9_-]{0,62}$'),
+  "field_id"     text        not null constraint bsb_automation_fields_field_id_check
+    check
+    (length("field_id") <= 128 and "field_id" ~
+    '^[A-Za-z_][A-Za-z0-9_]*([.][A-Za-z_][A-Za-z0-9_]*)*$'),
+  "label"        text        not null,
+  "description"  text,
+  "type"         text        not null constraint bsb_automation_fields_type_check
+    check ("type" in ('text', 'number', 'date', 'select', 'relation', 'multiselect', 'boolean')),
+  "path"         text        not null constraint bsb_automation_fields_path_check
+    check ("path" ~ '^[A-Za-z_][A-Za-z0-9_]*([.][A-Za-z_][A-Za-z0-9_]*)*$'),
+  "column_type"  text        not null,
+  "nullable"     boolean     not null default true,
+  "options"      jsonb,
+  "operators"    jsonb,
+  "position"     integer     not null default 0,
+  "updated_at"   timestamptz not null default now(),
   primary key ("subject_type", "field_id"),
-  constraint bsb_automation_fields_check check ("type" <> 'date' or "column_type" in ('date', 'timestamp', 'timestamptz'))
+  constraint bsb_automation_fields_check
+    check ("type" <> 'date' or "column_type" in ('date', 'timestamp', 'timestamptz'))
 );
-alter table "better_supabase"."automation_fields" enable row level security;
+
+alter table "better_supabase"."automation_fields"
+  enable row level security;
+
 revoke all on "better_supabase"."automation_fields" from public, anon, authenticated;
+
 grant all on "better_supabase"."automation_fields" to service_role;
 
 -- A JSON value as text the way the TypeScript evaluator reads it:
 -- strings as they are, numbers and booleans printed, anything else null.
-create or replace function "better_supabase"."rule_text"(value jsonb)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_text" (
+  value jsonb
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case jsonb_typeof(value)
     when 'string' then value #>> '{}'
     when 'number' then value::text
@@ -150,12 +218,14 @@ as $$
   end
 $$;
 
-create or replace function "better_supabase"."rule_numeric"(value jsonb)
-returns numeric
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_numeric" (
+  value jsonb
+)
+  returns numeric
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_text text;
 begin
@@ -175,12 +245,14 @@ exception when others then
 end;
 $$;
 
-create or replace function "better_supabase"."rule_boolean"(value jsonb)
-returns boolean
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_boolean" (
+  value jsonb
+)
+  returns boolean
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when jsonb_typeof(value) = 'boolean' then (value #>> '{}')::boolean
     when value = '"true"'::jsonb then true
@@ -189,12 +261,14 @@ as $$
 $$;
 
 -- An array value, or a string holding a JSON array, as text elements.
-create or replace function "better_supabase"."rule_list"(value jsonb)
-returns text[]
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_list" (
+  value jsonb
+)
+  returns text[]
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_array jsonb := value;
 begin
@@ -215,12 +289,15 @@ $$;
 
 -- A date value as a timestamp in the column's own ordering: the UTC instant
 -- for timestamptz, the day for date and the wall clock for timestamp.
-create or replace function "better_supabase"."rule_moment"(kind text, value jsonb)
-returns timestamp
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_moment" (
+  kind  text,
+  value jsonb
+)
+  returns timestamp
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_text text;
 begin
@@ -243,12 +320,14 @@ $$;
 -- A dynamic date token (today, today-3d, today+2w, today+1mo, today-1y, now,
 -- now+2h, now-30min) as the { relative } value parseDateToken returns, or
 -- null when the text is no token.
-create or replace function "better_supabase"."rule_token"(token text)
-returns jsonb
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_token" (
+  token text
+)
+  returns jsonb
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_match text[] := regexp_match(trim(token), '^(today|now)(?:([+-])([0-9]{1,6})(d|w|mo|y|h|min))?$');
   v_unit text;
@@ -277,12 +356,17 @@ $$;
 -- The [start, end) bounds of a date value ({ date, time, relative } or a
 -- dynamic date token) in the same ordering as rule_moment, the way dateBounds
 -- resolves them. hour and minute units are instants, cut to the minute.
-create or replace function "better_supabase"."rule_bounds"(kind text, value jsonb, time_zone text, now timestamptz)
-returns timestamp[]
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_bounds" (
+  kind      text,
+  value     jsonb,
+  time_zone text,
+  now       timestamptz
+)
+  returns timestamp[]
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_value jsonb := case when jsonb_typeof(value) = 'string' then "better_supabase"."rule_token"(value #>> '{}') else value end;
   v_day date;
@@ -339,12 +423,19 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."rule_date"(kind text, operator text, operand jsonb, value jsonb, time_zone text, now timestamptz)
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_date" (
+  kind      text,
+  operator  text,
+  operand   jsonb,
+  value     jsonb,
+  time_zone text,
+  now       timestamptz
+)
+  returns boolean
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_at timestamp := "better_supabase"."rule_moment"(kind, value);
   v_bounds timestamp[];
@@ -370,12 +461,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."rule_equal"(type text, operand jsonb, value jsonb)
-returns boolean
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_equal" (
+  type    text,
+  operand jsonb,
+  value   jsonb
+)
+  returns boolean
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_boolean boolean;
   v_number numeric;
@@ -398,12 +493,20 @@ end;
 $$;
 
 -- The truth of a positive operator (negations are handled by rule_node).
-create or replace function "better_supabase"."rule_positive"(type text, kind text, operator text, operand jsonb, value jsonb, time_zone text, now timestamptz)
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_positive" (
+  type      text,
+  kind      text,
+  operator  text,
+  operand   jsonb,
+  value     jsonb,
+  time_zone text,
+  now       timestamptz
+)
+  returns boolean
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_text text := "better_supabase"."rule_text"(value);
   v_needle text;
@@ -478,12 +581,18 @@ $$;
 
 -- One node of a tree: { truth, results } by node id, or null when the node
 -- takes no part (an unfinished rule, an unknown field, an empty group).
-create or replace function "better_supabase"."rule_node"(node jsonb, subject jsonb, fields jsonb, time_zone text, now timestamptz)
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_node" (
+  node      jsonb,
+  subject   jsonb,
+  fields    jsonb,
+  time_zone text,
+  now       timestamptz
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_field jsonb;
   v_value jsonb;
@@ -546,12 +655,18 @@ $$;
 -- A filter tree on one subject: { matched, results }, the same answer as
 -- evaluateFilterQuery. fields maps a field id to { type, column,
 -- columnType, nullable }, as rule_field_map returns it.
-create or replace function "better_supabase"."rule_evaluate"(conditions jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_evaluate" (
+  conditions jsonb,
+  subject    jsonb,
+  fields     jsonb,
+  time_zone  text        default 'UTC',
+  now        timestamptz default now()
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_node jsonb := "better_supabase"."rule_node"(conditions, subject, fields, time_zone, now);
 begin
@@ -562,24 +677,36 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."rule_matches"(conditions jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_matches" (
+  conditions jsonb,
+  subject    jsonb,
+  fields     jsonb,
+  time_zone  text        default 'UTC',
+  now        timestamptz default now()
+)
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$
   select ("better_supabase"."rule_evaluate"(conditions, subject, fields, time_zone, now) ->> 'matched')::boolean
 $$;
 
 -- A rule's from_conditions on the record as it was: { matched, results } with
 -- the result ids prefixed "from:". No from_conditions always match; a record
 -- that was not there before (old_subject null) matches none.
-create or replace function "better_supabase"."rule_from_evaluate"(from_conditions jsonb, old_subject jsonb, fields jsonb, time_zone text default 'UTC', now timestamptz default now())
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_from_evaluate" (
+  from_conditions jsonb,
+  old_subject     jsonb,
+  fields          jsonb,
+  time_zone       text        default 'UTC',
+  now             timestamptz default now()
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_eval jsonb;
 begin
@@ -601,12 +728,17 @@ $$;
 -- timing.offset in timing.unit (minute, hour, day, week or month). Days, weeks
 -- and months count on the wall clock in time_zone; a date field starts at
 -- midnight there. Null when the record has no date.
-create or replace function "better_supabase"."rule_due"(timing jsonb, subject jsonb, fields jsonb, time_zone text default 'UTC')
-returns timestamptz
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_due" (
+  timing    jsonb,
+  subject   jsonb,
+  fields    jsonb,
+  time_zone text  default 'UTC'
+)
+  returns timestamptz
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_field jsonb := fields -> (timing ->> 'field');
   v_text text;
@@ -639,12 +771,16 @@ $$;
 
 -- Checks a tree against a field map and the operator table; returns the
 -- number of conditions. Raises AUTOMATION_INVALID with the reason.
-create or replace function "better_supabase"."rule_check"(node jsonb, fields jsonb, depth integer default 1)
-returns integer
-language plpgsql
-immutable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_check" (
+  node   jsonb,
+  fields jsonb,
+  depth  integer default 1
+)
+  returns integer
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   v_operators constant jsonb := '{"text":{"contains":"one","not_contains":"one","starts_with":"one","ends_with":"one","is":"one","is_not":"one","empty":"none","not_empty":"none"},"number":{"eq":"one","neq":"one","gt":"one","gte":"one","lt":"one","lte":"one","between":"range","not_between":"range","empty":"none","not_empty":"none"},"date":{"is":"one","is_not":"one","is_before":"one","is_after":"one","is_on_or_before":"one","is_on_or_after":"one","between":"range","not_between":"range","empty":"none","not_empty":"none"},"select":{"is":"one","is_not":"one","is_any_of":"many","is_none_of":"many","empty":"none","not_empty":"none"},"relation":{"is":"one","is_not":"one","is_any_of":"many","is_none_of":"many","empty":"none","not_empty":"none"},"multiselect":{"has_any_of":"many","has_all_of":"many","has_none_of":"many","empty":"none","not_empty":"none"},"boolean":{"is":"one","is_not":"one","empty":"none","not_empty":"none"}}'::jsonb;
   v_field jsonb;
@@ -708,12 +844,15 @@ $$;
 -- Replaces a subject type's field catalog (service role). fields is an array of { id,
 -- label, description, type, column, columnType, nullable, options, operators }; returns
 -- how many fields the subject type has.
-create or replace function "better_supabase"."sync_rule_fields"(subject_type text, fields jsonb)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sync_rule_fields" (
+  subject_type text,
+  fields       jsonb
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_count integer;
@@ -751,26 +890,30 @@ end;
 $$;
 
 -- The field catalog, for the editor: one subject type, or all of them.
-create or replace function "better_supabase"."rule_fields_list"(subject_type text default null)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_fields_list" (
+  subject_type text default null
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object('subjectType', x."subject_type", 'id', x."field_id", 'label', x."label", 'description', x."description", 'type', x."type", 'column', x."path", 'columnType', x."column_type", 'nullable', x."nullable", 'options', x."options", 'operators', x."operators") order by x."subject_type", x."position"), '[]'::jsonb)
   from "better_supabase"."automation_fields" x
   where rule_fields_list.subject_type is null or x."subject_type" = rule_fields_list.subject_type
 $$;
 
 -- The fields argument of rule_evaluate for a subject type.
-create or replace function "better_supabase"."rule_field_map"(subject_type text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_field_map" (
+  subject_type text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_object_agg(x."field_id", jsonb_build_object(
     'type', x."type", 'column', x."path", 'columnType', x."column_type",
     'nullable', x."nullable", 'operators', x."operators"
@@ -782,12 +925,15 @@ $$;
 -- description, conditions, actions, enabled, stopProcessing }; keys left out keep
 -- their value. Creating or changing a disabled rule takes the edit permission;
 -- enabling one, or changing an enabled one, takes publish. version must be the stored one.
-create or replace function "better_supabase"."upsert_rule"(tenant uuid, rule jsonb)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."upsert_rule" (
+  tenant uuid,
+  rule   jsonb
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_id uuid;
@@ -997,12 +1143,17 @@ end;
 $$;
 
 -- An organization's rules in evaluation order, by subject type, trigger and enabled.
-create or replace function "better_supabase"."rules_list"(tenant uuid, subject_type text default null, trigger text default null, enabled boolean default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rules_list" (
+  tenant       uuid,
+  subject_type text    default null,
+  trigger      text    default null,
+  enabled      boolean default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') or coalesce(better_supabase.can('tenant', rules_list.tenant, 'automations.read'), false)) then
     raise exception 'You may not read this organization''s rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
@@ -1020,13 +1171,15 @@ end;
 $$;
 
 -- One rule, or null when the caller can't read it.
-create or replace function "better_supabase"."rule_get"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_get" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."automations";
 begin
@@ -1039,13 +1192,15 @@ end;
 $$;
 
 -- A rule's saved versions, newest first.
-create or replace function "better_supabase"."rule_versions_list"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_versions_list" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1065,12 +1220,15 @@ end;
 $$;
 
 -- Turns a rule on or off (publish permission).
-create or replace function "better_supabase"."set_rule_enabled"(id uuid, enabled boolean)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."set_rule_enabled" (
+  id      uuid,
+  enabled boolean
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."automations";
 begin
@@ -1117,12 +1275,15 @@ end;
 $$;
 
 -- Moves a rule to a rank key the client computed with rankBetween.
-create or replace function "better_supabase"."rank_rule"(id uuid, rank text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rank_rule" (
+  id   uuid,
+  rank text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."automations";
 begin
@@ -1147,12 +1308,14 @@ $$;
 
 -- Removes a rule with its versions and evaluations (admin permission);
 -- false when there is none the caller may remove.
-create or replace function "better_supabase"."delete_rule"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_rule" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."automations";
 begin
@@ -1205,13 +1368,20 @@ $$;
 -- The trigger <record>.status_changed:<transition> matches the rules for that
 -- move and the ones for every status change.
 
-create or replace function "better_supabase"."matching_rules"(tenant uuid, subject_type text, trigger text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."matching_rules" (
+  tenant       uuid,
+  subject_type text,
+  trigger      text,
+  subject      jsonb,
+  time_zone    text  default 'UTC',
+  old_subject  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
@@ -1243,12 +1413,18 @@ $$;
 
 -- Logs one evaluation. Live entries come from the service role and emit
 -- automation.matched when they match; a test entry takes the edit permission.
-create or replace function "better_supabase"."record_rule_evaluation"(rule uuid, subject_id text, matched boolean, results jsonb default '{}'::jsonb, mode text default 'live')
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."record_rule_evaluation" (
+  rule       uuid,
+  subject_id text,
+  matched    boolean,
+  results    jsonb   default '{}'::jsonb,
+  mode       text    default 'live'
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rule "better_supabase"."automations";
   v_row "better_supabase"."automation_evaluations";
@@ -1287,12 +1463,20 @@ $$;
 -- trigger <record>.status_changed:<transition> also runs the rules for every
 -- status change.
 
-create or replace function "better_supabase"."run_rules"(tenant uuid, subject_type text, trigger text, subject_id text, subject jsonb, time_zone text default 'UTC', old_subject jsonb default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_rules" (
+  tenant       uuid,
+  subject_type text,
+  trigger      text,
+  subject_id   text,
+  subject      jsonb,
+  time_zone    text  default 'UTC',
+  old_subject  jsonb default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_fields jsonb;
   v_rule "better_supabase"."automations";
@@ -1334,11 +1518,16 @@ $$;
 -- default one day), its conditions are true now and no row in the occurrences
 -- table says it already fired for that due time. Returns the records that
 -- fired: { subjectId, occurrence, due, results }.
-create or replace function "better_supabase"."run_timed_rule"(rule uuid, items jsonb, time_zone text default 'UTC', at timestamptz default now())
-returns jsonb
-language plpgsql
-set search_path = ''
-as $$
+create or replace function "better_supabase"."run_timed_rule" (
+  rule      uuid,
+  items     jsonb,
+  time_zone text        default 'UTC',
+  at        timestamptz default now()
+)
+  returns jsonb
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   v_rule "better_supabase"."automations";
   v_fields jsonb;
@@ -1394,12 +1583,14 @@ $$;
 
 -- For a job (service role): the enabled timed rules, of one organization or
 -- of all of them when tenant is null.
-create or replace function "better_supabase"."timed_rules"(tenant uuid default null)
-returns jsonb
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function "better_supabase"."timed_rules" (
+  tenant uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role lists timed rules' using errcode = '42501', hint = 'AUTOMATION_FORBIDDEN';
@@ -1422,13 +1613,19 @@ $$;
 -- fired (it fired for this due time), no_match (the conditions or the
 -- transition are false) and no_date (the record lacks the date). A draft or a
 -- disabled rule counts as turned on at "at".
-create or replace function "better_supabase"."preview_rule"(tenant uuid, rule jsonb, items jsonb, time_zone text default 'UTC', at timestamptz default now())
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."preview_rule" (
+  tenant    uuid,
+  rule      jsonb,
+  items     jsonb,
+  time_zone text        default 'UTC',
+  at        timestamptz default now()
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_rule "better_supabase"."automations";
   v_subject_type text;
@@ -1518,12 +1715,14 @@ $$;
 
 -- Copies the default automations an organization doesn't have yet into its
 -- rules (service role); returns how many it copied.
-create or replace function "better_supabase"."install_default_rules"(tenant uuid)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."install_default_rules" (
+  tenant uuid
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_count integer;
 begin
@@ -1542,12 +1741,14 @@ $$;
 -- Restores a default automation to what its block ships: trigger, name,
 -- description, conditions, actions and whether it is on. Takes the edit
 -- permission, or publish when the rule is or becomes enabled.
-create or replace function "better_supabase"."reset_default_rule"(id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."reset_default_rule" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."automations";
   v_default "better_supabase"."automation_defaults";
@@ -1599,13 +1800,18 @@ $$;
 -- A rule's evaluation log, newest first; before and before_id (the last
 -- row's evaluatedAt and id) page back.
 
-create or replace function "better_supabase"."rule_evaluations_list"(rule uuid, before timestamptz default null, before_id bigint default null, page_size integer default 50)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."rule_evaluations_list" (
+  rule      uuid,
+  before    timestamptz default null,
+  before_id bigint      default null,
+  page_size integer     default 50
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid;
 begin
@@ -1627,85 +1833,246 @@ end;
 $$;
 
 revoke execute on function "better_supabase"."rule_text"(jsonb) from public;
+
 grant execute on function "better_supabase"."rule_text"(jsonb) to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_numeric"(jsonb) from public;
-grant execute on function "better_supabase"."rule_numeric"(jsonb) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_numeric"(jsonb)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_boolean"(jsonb) from public;
-grant execute on function "better_supabase"."rule_boolean"(jsonb) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_boolean"(jsonb)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_list"(jsonb) from public;
+
 grant execute on function "better_supabase"."rule_list"(jsonb) to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_moment"(text, jsonb) from public;
-grant execute on function "better_supabase"."rule_moment"(text, jsonb) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_bounds"(text, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_bounds"(text, jsonb, text, timestamptz) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_date"(text, text, jsonb, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_date"(text, text, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_moment"(text, jsonb)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_bounds"(text, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_bounds"(text, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_date"(text, text, jsonb, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_date"(text, text, jsonb, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_equal"(text, jsonb, jsonb) from public;
-grant execute on function "better_supabase"."rule_equal"(text, jsonb, jsonb) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_positive"(text, text, text, jsonb, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_positive"(text, text, text, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_node"(jsonb, jsonb, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_node"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_equal"(text, jsonb, jsonb)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_positive"(text, text, text, jsonb, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_positive"(text, text, text, jsonb, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_node"(jsonb, jsonb, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_node"(jsonb, jsonb, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_evaluate"(jsonb, jsonb, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_matches"(jsonb, jsonb, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_token"(text) from public;
+
 grant execute on function "better_supabase"."rule_token"(text) to anon, authenticated, service_role;
-revoke execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) from public;
-grant execute on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz) to anon, authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz)
+  from public;
+
+grant execute
+  on function "better_supabase"."rule_from_evaluate"(jsonb, jsonb, jsonb, text, timestamptz)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) from public;
-grant execute on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_due"(jsonb, jsonb, jsonb, text)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) from public;
-grant execute on function "better_supabase"."rule_check"(jsonb, jsonb, integer) to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_check"(jsonb, jsonb, integer)
+  to anon, authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_fields_list"(text) from public, anon;
+
 grant execute on function "better_supabase"."rule_fields_list"(text) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_field_map"(text) from public, anon;
+
 grant execute on function "better_supabase"."rule_field_map"(text) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."upsert_rule"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."upsert_rule"(uuid, jsonb) to authenticated, service_role;
-revoke execute on function "better_supabase"."rules_list"(uuid, text, text, boolean) from public, anon;
-grant execute on function "better_supabase"."rules_list"(uuid, text, text, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."upsert_rule"(uuid, jsonb)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rules_list"(uuid, text, text, boolean)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rules_list"(uuid, text, text, boolean)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_get"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."rule_get"(uuid) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."rule_versions_list"(uuid) from public, anon;
-grant execute on function "better_supabase"."rule_versions_list"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."rule_versions_list"(uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."set_rule_enabled"(uuid, boolean) from public, anon;
-grant execute on function "better_supabase"."set_rule_enabled"(uuid, boolean) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."set_rule_enabled"(uuid, boolean)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."rank_rule"(uuid, text) from public, anon;
+
 grant execute on function "better_supabase"."rank_rule"(uuid, text) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."delete_rule"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."delete_rule"(uuid) to authenticated, service_role;
+
 revoke execute on function "better_supabase"."reset_default_rule"(uuid) from public, anon;
-grant execute on function "better_supabase"."reset_default_rule"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) from public, anon;
-grant execute on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb) to authenticated, service_role;
-revoke execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) from public, anon;
-grant execute on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) from public, anon;
-grant execute on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer) to authenticated, service_role;
-revoke execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) from public, anon;
-grant execute on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz) to authenticated, service_role;
-revoke execute on function "better_supabase"."sync_rule_fields"(text, jsonb) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."reset_default_rule"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."matching_rules"(uuid, text, text, jsonb, text, jsonb)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."record_rule_evaluation"(uuid, text, boolean, jsonb, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."rule_evaluations_list"(uuid, timestamptz, bigint, integer)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."preview_rule"(uuid, jsonb, jsonb, text, timestamptz)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."sync_rule_fields"(text, jsonb)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."sync_rule_fields"(text, jsonb) to service_role;
-revoke execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb) to service_role;
-revoke execute on function "better_supabase"."install_default_rules"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."run_rules"(uuid, text, text, text, jsonb, text, jsonb)
+  to service_role;
+
+revoke execute
+  on function "better_supabase"."install_default_rules"(uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."install_default_rules"(uuid) to service_role;
-revoke execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) from public, anon, authenticated;
-grant execute on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz) to service_role;
+
+revoke execute
+  on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."run_timed_rule"(uuid, jsonb, text, timestamptz)
+  to service_role;
+
 revoke execute on function "better_supabase"."timed_rules"(uuid) from public, anon, authenticated;
+
 grant execute on function "better_supabase"."timed_rules"(uuid) to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."automations"
+create trigger bsb_updated_at
+  before update on "better_supabase"."automations"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."automation_defaults"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."automation_defaults"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."automation_fields"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."automation_fields"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.automations deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.automations deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"automation","event_prefix":"automation"}');

@@ -69,9 +69,5 @@ export function parseTree(
   if (!parser.rawTransferSupported()) {
     return parser.parseSync(file, text, options);
   }
-  const raw: Oxc.ParserOptions & { readonly experimentalRawTransfer: true } = {
-    ...options,
-    experimentalRawTransfer: true,
-  };
-  return parser.parseSync(file, text, raw);
+  return parser.parseSync(file, text, { ...options, rawTransfer: true });
 }

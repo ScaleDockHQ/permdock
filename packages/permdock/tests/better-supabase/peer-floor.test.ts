@@ -8,7 +8,10 @@ import { describe, expect, it } from "vitest";
 import type { AuthorizationProviderOptions } from "../../src/better-supabase/index.ts";
 
 import { authorizationProvider } from "../../src/better-supabase/index.ts";
-import { betterSupabaseManifest } from "../../src/testing/fixtures/index.ts";
+import {
+  betterSupabaseCatalog,
+  betterSupabaseManifest,
+} from "../../src/testing/fixtures/index.ts";
 
 const ROOT = path.resolve(import.meta.dirname, "../..");
 const SOURCE = path.join(ROOT, "src/better-supabase");
@@ -225,6 +228,11 @@ const providers = [
         ...betterSupabaseManifest,
         rls: {
           ...betterSupabaseManifest.rls,
+          tokenScopes: true,
+          tokenScopeClients: {
+            "fixture-partner": ["mcp:read"],
+            "fixture-admin": true,
+          },
           plans: {
             table: "public.subscriptions",
             tenant: "organization_id",
@@ -245,6 +253,10 @@ const providers = [
           ],
         },
       },
+      catalog: {
+        ...betterSupabaseCatalog,
+        oauthScopes: [{ scope: "mcp:read", permissions: ["quotes.read"] }],
+      },
       ...everyField,
     }),
   ],
@@ -258,8 +270,8 @@ const sources = readdirSync(SOURCE)
   }));
 
 describe("better-supabase peer floor", () => {
-  it("declares a 0.118 floor and installs it as better-supabase-floor", () => {
-    expect(peerFloor()).toBe("0.118.0");
+  it("declares a 0.121 floor and installs it as better-supabase-floor", () => {
+    expect(peerFloor()).toBe("0.121.0");
     const floor: unknown = JSON.parse(
       readFileSync(path.join(floorRoot(), "package.json"), "utf8"),
     );
@@ -271,11 +283,17 @@ describe("better-supabase peer floor", () => {
     expect(provider.functions).toHaveProperty("idsReaching");
     expect(provider.versions).toHaveProperty("bump");
     expect(provider.tenantIdSets).toBeDefined();
+    expect(provider.doctor).toHaveProperty("cwd", "packages/identity");
     const [, fixture] = providers[1];
     expect(fixture.functions).toHaveProperty("tenantsWithPlan");
     expect(fixture.fieldWrites).toBeDefined();
     expect(fixture.fieldViews).toBeDefined();
     expect(fixture.readLogged).toBeDefined();
+    expect(fixture.delegation?.clients).toStrictEqual({
+      "*": ["mcp:read"],
+      "fixture-partner": ["mcp:read"],
+      "fixture-admin": true,
+    });
   });
 
   it.each(["better-supabase-floor", "better-supabase"])(

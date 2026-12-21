@@ -12,7 +12,7 @@ Every external dependency is an exact pin in the `catalog` of `pnpm-workspace.ya
 
 ## Pre-release pins
 
-- `better-supabase` 0.118.0 is the peer floor, `better-supabase-floor` and catalog pin (decision 0123; `@supabase/postgrest-typegen` 0.11.0 is its minimum), the first release whose config schema accepts `doctor.cwd` and whose generator API is v3 (under the rule of 0094 and 0110).
+- `better-supabase` 0.121.0 is the peer floor, `better-supabase-floor` and catalog pin (decision 0124; `@supabase/postgrest-typegen` 0.11.0 is its minimum), the first published release whose config schema accepts `delegation.clients` and `doctor.cwd` and whose generator API is v3 (under the rule of 0094 and 0110).
 - `@orpc/server`, `@orpc/client`, `@orpc/contract`, `@orpc/openapi` 2.0.0-beta.55: `permdock/orpc` targets oRPC 2's `openapi()` metadata. better-supabase 0.87.0 peers on `>=2.0.0-beta.53` (decision 0080).
 - `drizzle-orm` 1.0.0-rc.5: the release candidate the standard asks for; the peer also accepts 0.40.
 - `@supabase/pg-delta` 1.0.0-alpha.66 (`@supabase/pg-topo` 1.0.0-alpha.10 comes in as its peer): Declarative Schemas 2.0 for `tests/integration` and `db diff`. The peer floor stays 1.0.0-alpha.62, the release better-supabase pins.

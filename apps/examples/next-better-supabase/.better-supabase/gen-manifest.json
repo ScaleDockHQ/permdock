@@ -115,6 +115,261 @@
       "path": "src/lib/supabase/tables/staff.ts",
       "hash": "sha256:eb60507ede89bd996f7dfd07c51dc4249976d3bf9a828eab08be4b56be507300",
       "task": "types"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:0d4e56693e34d7ffc62666e620f7c34706c32a1a0bdb5ac1ecf4bd959b400b15",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_003_audit.sql",
+      "hash": "sha256:e9793e51c745a32277f4b40235f6dadb37cb583ba4494031a455c4cccf192523",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:bee12f1c7d8892ff60255d6b3bd819e95159d8fa6357d44faf81513a6b4bee4d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_005_invitations.sql",
+      "hash": "sha256:a6caa8544f415ec64f1253ff860ee0724c1eeab9366fbcdbb74a2ee360d3df9d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_016_entitlements.sql",
+      "hash": "sha256:a78b09b99d75c22ea9667e55d38aec9d677834b3c376c91db2d000da11216868",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:2780896740ca27daaaaca720f906f5c7ddcb9a883e14fb868785da8e6ffbe9c3",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_020_impersonation.sql",
+      "hash": "sha256:08de4bd3a5cfda758378dfafc2d105e5b5235cae76bea410a74a43f81519ca0b",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:620b08978d7eba83c3449c687e8fdcb11bdf9f792860b3af8e8cb08cedc193cf",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_026_sessions.sql",
+      "hash": "sha256:5b886232f99d68ec4dc17413cb7defc16296465a66d42499c04a87fed183f0c5",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_028_api_keys.sql",
+      "hash": "sha256:5315876735d0a67fdb1f16b617f0b9684331c7ede55ff274f9f6fd803433093a",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_029_settings.sql",
+      "hash": "sha256:aa9959a7c71d8605b3a21694c574701cdec6a651e96a2ed830dac21b8dd2f70d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_030_usage.sql",
+      "hash": "sha256:512c12e61b639c8e69523aa950ebfc89db7a182c8448e518fe2fc433c42eaf2a",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_036_sso.sql",
+      "hash": "sha256:a57e66279b619c23d58f4067bde2ba48e0cb57a71edd1d5d81ebcc36650ab80e",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_058_teams.sql",
+      "hash": "sha256:2573198a2c8e05784d2852a20feedfc3119e96c464d3f29b2969101cbcdd7e86",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_062_share_links.sql",
+      "hash": "sha256:7171e37054296a1f454ae040fb7a9952f1b46bf20fc860ff9eecc93c1fee4e30",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_068_relations.sql",
+      "hash": "sha256:c70717b2a4dbca4af91175afd3faaf0cb8293c3dceae8011a4df47d0f281ca3e",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_077_approvals.sql",
+      "hash": "sha256:22e4c7d665c727e0b8848e1aa89d4cb1fc28d67892b22f96a71f617ab5866f94",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_078_access_requests.sql",
+      "hash": "sha256:98f729de4cde84f5b4aa94cc766991b826f66cd82589611f64090c4a5ff5c187",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_090_service_accounts.sql",
+      "hash": "sha256:679ff7186957c32a99f7be6b6e53a02fe9054b6ed84df287260251694b67d8b9",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_105_security_events.sql",
+      "hash": "sha256:faeba657e4e8dac7e1cba54626f790972e71259552d1e9bccbccc76c4f519a5e",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_111_automations.sql",
+      "hash": "sha256:d1ceae6f5091537c3138d635f1d85411b4e79a472e47459ac6027e3854340091",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_176_housekeeping.sql",
+      "hash": "sha256:2b0f6fd4f45edf9b22c5f8c2a3bf72c58cb272a91e2abeb70390c89527c07003",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:75bc9b7fe134a1e49cb18915097d2569e34004f6efee9d2e7286cd336caa9667",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_000_prelude.sql",
+      "hash": "sha256:5d8c49b2248b7a626efcf5dc651e442292d8b1ad332ca3efcb577bc9a7e68919",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_001_updated_at.sql",
+      "hash": "sha256:5ec7e578cbadfdbda48d88f6c8d7323124441fec65c43784c6a8cc37c09c6dd8",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_003_audit.sql",
+      "hash": "sha256:2a2b558858459f471fd048dbdde987386ec8d46d427174c6bf30d5a858e8df4e",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_004_memberships.sql",
+      "hash": "sha256:00f012eb8d8664d718f362f475664ab94321d12a24b336fb2dec19113ceb9deb",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_005_invitations.sql",
+      "hash": "sha256:9078d7a3296d94678eca0ac88cceff8900cc95904607d50e97a56dabc03d97be",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_016_entitlements.sql",
+      "hash": "sha256:65e9efa87fc4c48a48c6617eb935f9fffead43a9f5f5bada243d593c4c4ab05f",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:1912cbf4b8ee264cb8d64dc00d4f99107f4bd078f00b7f8096a5165c0dbe87eb",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_020_impersonation.sql",
+      "hash": "sha256:fc99bb451790149c2356bd028f202810ef9ba28aa00a53c477cf9cc5edf842e2",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_021_organizations.sql",
+      "hash": "sha256:8769bb3e72eab9102b83b06778a5bd018bfc4110db1d2d0ac69802fe6b4db2ca",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_026_sessions.sql",
+      "hash": "sha256:204323be2dbda48b69a818f09aeb462df64973b54ce8eca0d8febbe16d458395",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_028_api_keys.sql",
+      "hash": "sha256:3b31c4a51822c2575b638f6abe0b22de397e7e43c9120dad3684a201d8b1b583",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_029_settings.sql",
+      "hash": "sha256:0697dab1d373ba58b4c400a0695dbb5016a9cc9ffe7bfb1cc90e43dc0603ed44",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_030_usage.sql",
+      "hash": "sha256:7191f8aa6325af51386f6faba31da4c10f9e302ffc931e3c88a47d0e6eb84ab5",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_036_sso.sql",
+      "hash": "sha256:93738c85fa9b3c7aee3d08a037eb7bce1e710cffb9dbae7ac9fa47b4d9ca7b63",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_058_teams.sql",
+      "hash": "sha256:bf79c6a2d208a1499d83c157c4b6a529ecc74befeecda4c8de6ede1e616b73f6",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_062_share_links.sql",
+      "hash": "sha256:4afc7b56b998bd23b925cb0158935e328b196533bc222945bc2f3574c924d44c",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_068_relations.sql",
+      "hash": "sha256:75343df9273219edad367f357ab080df802b00fe2bd79992fe135a7c51771a74",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_077_approvals.sql",
+      "hash": "sha256:aa0353dd5f03b73fcd19a2d279c6d1265abab51fca8c4dedaec670890bd94410",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_078_access_requests.sql",
+      "hash": "sha256:851d8bdc9a492259619c72a1c03f354e61b7df7b10943cb3039fcbd2edb84f22",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_090_service_accounts.sql",
+      "hash": "sha256:f10f74d9fab2fa873caf4c8d4f4f6bdc0936870a9dac1eb27d988b02963a8b5a",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_105_security_events.sql",
+      "hash": "sha256:d78728d5b685472551509dcc03d817c9452ac4a946a679b76591dea37f617ce3",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_111_automations.sql",
+      "hash": "sha256:5f9ae1b855d42c883d3385311de72468b41d695c614880611b6f81a375c816c9",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_176_housekeeping.sql",
+      "hash": "sha256:cf5fa0581c8b62451ee71a362ba8aa7e9001cb6c096b103ece1265647c3d5e4a",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_177_seeds.sql",
+      "hash": "sha256:b92f2f7a09f4d013f8d2408810f2e117608726e69d956b5d78161c5f333cdb9d",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_999_unscoped.sql",
+      "hash": "sha256:d61fe8c0cb874cc42557e1a5b277930072b1172eae64666154c894245ed6eb92",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/tests/000_better_supabase_pgtap.test.sql",
+      "hash": "sha256:f9c6e17d93f4341efbc61dbbcb5086ac20b2b2ce4c8510901e45428e9045da13",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/tests/900_better_supabase_approvals_eligible_ids.test.sql",
+      "hash": "sha256:ca0beb7caa308f98943df0423f7c257ab4c95e8852e18fabc55c2c53573541ca",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/tests/900_better_supabase_audit_tables.test.sql",
+      "hash": "sha256:3b54c7247dc45642174a76e2a70f9cc5f5d30947df1bd5e615cd6fd34fe11ff8",
+      "task": "sql"
     }
   ]
 }

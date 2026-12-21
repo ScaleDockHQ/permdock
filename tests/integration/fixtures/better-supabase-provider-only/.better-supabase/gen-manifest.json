@@ -1,0 +1,25 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "supabase/better-supabase-data/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:2780896740ca27daaaaca720f906f5c7ddcb9a883e14fb868785da8e6ffbe9c3",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_000_prelude.sql",
+      "hash": "sha256:b2ca55e513b8f1fc1d1bed904509ae3216a08c983e31c425d06a33f7f33dd8a1",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/schemas/900_better_supabase_019_permissions.sql",
+      "hash": "sha256:8a37cac93aebcfc54a4e6d897346f19fec34485d7ff138cf77767e982ff22732",
+      "task": "sql"
+    },
+    {
+      "path": "supabase/tests/000_better_supabase_pgtap.test.sql",
+      "hash": "sha256:cc352e2e804137ed984c9bf070626b5ebf046e0522bd4f60c6473dff23aba108",
+      "task": "sql"
+    }
+  ]
+}

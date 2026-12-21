@@ -70,7 +70,6 @@ jobs:
           - name: Boundaries
             run: pnpm run boundaries
 
-  # Includes the Nest adapter against Nest 11, the lowest peer version (tests/nest-11).
   test:
     name: test
     runs-on: ubuntu-latest

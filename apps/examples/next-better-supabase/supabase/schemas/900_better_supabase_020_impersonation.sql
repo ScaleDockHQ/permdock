@@ -1,25 +1,26 @@
 -- better-supabase module: impersonation
 -- @bsb-block impersonation@4 managed
--- @bsb-hash sha256:87e7b4ee9ce05e9bde24f1d9bf5a5fc2f8416018b0ff488f397df15f266ed9ac
+-- @bsb-hash sha256:d7d58a0ad733ce2b4c7380dded43b32e81f96ee77c5247352dacd3f9d177f7b4
 -- Lets platform staff view the app as a user: time-limited, read-only by default, gated by is_platform() and a second admin's approval, recorded in the audit log, with the target's claims built by your access token hook.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."support_sessions" (
-  "id" uuid primary key default gen_random_uuid(),
+  "id"         uuid        primary key default gen_random_uuid(),
   -- Sessions outlive a deleted user, so the record of who viewed whom stays.
   "admin_id" uuid references auth.users (id) on delete set null,
-  "target_id" uuid references auth.users (id) on delete set null,
-  "reason" text not null,
-  "tenant_id" uuid,
-  "read_only" boolean not null default true,
+  "target_id"  uuid        references auth.users (id) on delete set null,
+  "reason"     text        not null,
+  "tenant_id"  uuid,
+  "read_only"  boolean     not null default true,
   "started_at" timestamptz not null default now(),
   "expires_at" timestamptz not null,
-  "ended_at" timestamptz,
-  "ended_by" text constraint bsb_support_sessions_ended_by_check check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
+  "ended_at"   timestamptz,
+  "ended_by"   text        constraint bsb_support_sessions_ended_by_check
+    check ("ended_by" in ('admin', 'expired', 'revoked', 'grant_revoked')),
   -- App data, such as a ticket id.
   "metadata" jsonb not null default '{}',
-  "kind" text not null default 'support',
+  "kind"       text        not null default 'support',
   -- True when organization_id constrains the session, not just labels it.
   "tenant_scoped" boolean not null default false,
   -- Why the session was allowed, for example partners/<id>. Ending that grant ends the session.
@@ -27,72 +28,110 @@ create table "better_supabase"."support_sessions" (
   constraint bsb_support_sessions_check check ("admin_id" <> "target_id"),
   constraint bsb_support_sessions_check1 check ("expires_at" > "started_at")
 );
-create index support_sessions_admin_idx on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
-create index support_sessions_target_idx on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
-create unique index support_sessions_one_active_idx on "better_supabase"."support_sessions" ("admin_id") where "ended_at" is null;
-create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref") where "ended_at" is null;
-alter table "better_supabase"."support_sessions" enable row level security;
+
+create index support_sessions_admin_idx
+  on "better_supabase"."support_sessions" ("admin_id", "started_at" desc);
+
+create index support_sessions_target_idx
+  on "better_supabase"."support_sessions" ("target_id", "started_at" desc);
+
+create unique index support_sessions_one_active_idx
+  on "better_supabase"."support_sessions" ("admin_id")
+  where "ended_at" is null;
+
+create index support_sessions_grant_idx on "better_supabase"."support_sessions" ("grant_ref")
+  where "ended_at" is null;
+
+alter table "better_supabase"."support_sessions"
+  enable row level security;
+
 revoke all on "better_supabase"."support_sessions" from public, anon, authenticated;
+
 grant select on "better_supabase"."support_sessions" to service_role;
+
 -- Platform staff read every session.
 create policy bsb_support_read on "better_supabase"."support_sessions"
-  for select to authenticated
+  for select
+  to authenticated
   using ((select "better_supabase"."is_platform"('impersonation.read')));
+
 grant select on "better_supabase"."support_sessions" to authenticated;
 
 -- A support session waits for a second admin: the requester asks here, and
 -- another admin approves. Rows are written only through the functions below.
 create table "better_supabase"."support_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "admin_id" uuid not null references auth.users (id) on delete cascade,
-  "target_id" uuid not null references auth.users (id) on delete cascade,
-  "reason" text not null,
-  "tenant_id" uuid,
-  "read_only" boolean not null default true,
-  "metadata" jsonb not null default '{}',
+  "id"           uuid        primary key default gen_random_uuid(),
+  "admin_id"     uuid        not null references auth.users (id) on delete cascade,
+  "target_id"    uuid        not null references auth.users (id) on delete cascade,
+  "reason"       text        not null,
+  "tenant_id"    uuid,
+  "read_only"    boolean     not null default true,
+  "metadata"     jsonb       not null default '{}',
   "requested_at" timestamptz not null default now(),
-  "expires_at" timestamptz not null,
-  "approved_by" uuid references auth.users (id) on delete set null,
-  "approved_at" timestamptz,
+  "expires_at"   timestamptz not null,
+  "approved_by"  uuid        references auth.users (id) on delete set null,
+  "approved_at"  timestamptz,
   -- The session the approval started; an approval starts one session.
   "session_id" uuid,
   constraint bsb_support_requests_check check ("admin_id" <> "target_id"),
   constraint bsb_support_requests_distinct_approver check ("approved_by" <> "admin_id"),
   constraint bsb_support_requests_check1 check (("approved_by" is null) = ("approved_at" is null))
 );
-create index support_requests_admin_idx on "better_supabase"."support_requests" ("admin_id", "target_id", "requested_at" desc);
+
+create index support_requests_admin_idx
+  on "better_supabase"."support_requests" ("admin_id", "target_id", "requested_at" desc);
+
 create index support_requests_target_idx on "better_supabase"."support_requests" ("target_id");
-create index support_requests_approved_by_idx on "better_supabase"."support_requests" ("approved_by");
-alter table "better_supabase"."support_requests" enable row level security;
+
+create index support_requests_approved_by_idx
+  on "better_supabase"."support_requests" ("approved_by");
+
+alter table "better_supabase"."support_requests"
+  enable row level security;
+
 revoke all on "better_supabase"."support_requests" from public, anon, authenticated;
+
 grant select on "better_supabase"."support_requests" to service_role;
+
 -- The requester reads their own requests; platform staff read every one.
 create policy bsb_support_requests_read on "better_supabase"."support_requests"
-  for select to authenticated
+  for select
+  to authenticated
   using ("admin_id" = (select auth.uid())
     or (select "better_supabase"."is_platform"('impersonation.read')));
-grant select on "better_supabase"."support_requests" to authenticated;
 
+grant select on "better_supabase"."support_requests" to authenticated;
 
 -- The default support authorizer. A configured authorize list is tried after it.
 -- It returns one row when the caller may start a platform support session.
-create or replace function "better_supabase"."platform_support_authorizer"(
-  admin uuid,
-  target uuid,
+create or replace function "better_supabase"."platform_support_authorizer" (
+  admin           uuid,
+  target          uuid,
   organization_id uuid,
-  metadata jsonb
+  metadata        jsonb
 )
-returns table (kind text, read_only_forced boolean, max_ttl interval, grant_ref text)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  RETURNS TABLE (
+    kind             text,
+    read_only_forced boolean,
+    max_ttl          interval,
+    grant_ref        text
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select 'support'::text, false, null::interval, null::text
   where "better_supabase"."is_platform"('impersonation.start')
 $$;
-revoke execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) from public, anon, authenticated;
-grant execute on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb) to service_role;
+
+revoke execute
+  on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb)
+  from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."platform_support_authorizer"(uuid, uuid, uuid, jsonb)
+  to service_role;
 
 -- Asks for a support session. Another admin approves it with
 -- approve_support_request before start_support_session accepts it. The
@@ -100,20 +139,20 @@ grant execute on function "better_supabase"."platform_support_authorizer"(uuid, 
 -- authorization hook already decided. Errors carry a code in the hint:
 -- IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF, IMPERSONATION_SELF_APPROVAL,
 -- IMPERSONATION_TARGET_MISSING, IMPERSONATION_REASON_REQUIRED or IMPERSONATION_WRITES_DISABLED.
-create or replace function "better_supabase"."request_support_session"(
-  target uuid,
-  reason text default null,
-  read_only boolean default true,
-  metadata jsonb default '{}',
-  tenant uuid default null,
-  admin_id uuid default null,
-  approved_by uuid default null
+create or replace function "better_supabase"."request_support_session" (
+  target      uuid,
+  reason      text    default null,
+  read_only   boolean default true,
+  metadata    jsonb   default '{}',
+  tenant      uuid    default null,
+  admin_id    uuid    default null,
+  approved_by uuid    default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -185,15 +224,15 @@ $$;
 -- approver returns the row. Errors carry a code in the hint:
 -- IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF_APPROVAL, IMPERSONATION_REQUEST_MISSING,
 -- IMPERSONATION_REQUEST_CLOSED or IMPERSONATION_REQUEST_DECIDED.
-create or replace function "better_supabase"."approve_support_request"(
-  request_id uuid,
+create or replace function "better_supabase"."approve_support_request" (
+  request_id  uuid,
   approver_id uuid default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -230,12 +269,15 @@ end;
 $$;
 
 -- Records the approval of a waiting request, once; approve_support_request and the approvals module call it after their own checks.
-create or replace function "better_supabase"."apply_support_approval"(request_id uuid, approver uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_support_approval" (
+  request_id uuid,
+  approver   uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_row "better_supabase"."support_requests";
@@ -292,16 +334,21 @@ begin
   );
 end;
 $$;
-revoke execute on function "better_supabase"."apply_support_approval"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."apply_support_approval"(uuid, uuid)
+  from public, anon, authenticated;
 
 -- Whether the caller may approve the waiting request: never its requester.
-create or replace function "better_supabase"."support_request_approvable"(request_id uuid)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."support_request_approvable" (
+  request_id uuid
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."support_requests";
 begin
@@ -312,30 +359,40 @@ begin
     and coalesce("better_supabase"."is_platform"('impersonation.start'), false);
 end;
 $$;
-revoke execute on function "better_supabase"."support_request_approvable"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."support_request_approvable"(uuid)
+  from public, anon, authenticated;
 
 -- Closes a waiting request whose approval was rejected, so no start uses it.
-create or replace function "better_supabase"."close_support_request"(request_id uuid)
-returns void
-language sql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."close_support_request" (
+  request_id uuid
+)
+  returns void
+  language sql
+  security definer
+  set search_path = ''
+  as $$
   update "better_supabase"."support_requests" x set "expires_at" = least(x."expires_at", now())
   where x."id" = $1 and x."approved_by" is null and x."session_id" is null;
 $$;
-revoke execute on function "better_supabase"."close_support_request"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."close_support_request"(uuid)
+  from public, anon, authenticated;
 
 -- Parameters are positional below: in SQL functions a column name wins over a
 -- parameter of the same name.
 -- A request, for the service role, its requester and the admins who may approve it.
-create or replace function "better_supabase"."support_request"(request_id uuid)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."support_request" (
+  request_id uuid
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'admin_id', x."admin_id",
@@ -357,18 +414,18 @@ $$;
 
 -- The approved request a start would use, or null; the caller is the admin,
 -- or admin_id for the service role.
-create or replace function "better_supabase"."approved_support_request"(
-  target uuid,
-  tenant uuid default null,
+create or replace function "better_supabase"."approved_support_request" (
+  target    uuid,
+  tenant    uuid    default null,
   read_only boolean default true,
-  admin_id uuid default null
+  admin_id  uuid    default null
 )
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', x."id",
     'admin_id', x."admin_id",
@@ -403,21 +460,21 @@ $$;
 -- Errors carry a code in the hint: IMPERSONATION_FORBIDDEN, IMPERSONATION_SELF,
 -- IMPERSONATION_TARGET_MISSING, IMPERSONATION_TTL, IMPERSONATION_REASON_REQUIRED,
 -- IMPERSONATION_KIND, IMPERSONATION_TENANT_REQUIRED, IMPERSONATION_TARGET_NOT_MEMBER, IMPERSONATION_APPROVAL_REQUIRED.
-create or replace function "better_supabase"."start_support_session"(
-  target uuid,
-  reason text default null,
-  ttl interval default '30 minutes',
-  read_only boolean default true,
-  metadata jsonb default '{}',
-  tenant uuid default null,
-  admin_id uuid default null,
-  kind text default null
+create or replace function "better_supabase"."start_support_session" (
+  target    uuid,
+  reason    text     default null,
+  ttl       interval default '30 minutes',
+  read_only boolean  default true,
+  metadata  jsonb    default '{}',
+  tenant    uuid     default null,
+  admin_id  uuid     default null,
+  kind      text     default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -594,15 +651,15 @@ $$;
 -- Ends a session. The admin who started it ends their own ('admin');
 -- platform staff with the revoke permission end anyone's ('revoked'). Only
 -- the service role chooses ended_by, for example 'expired' from a sweep.
-create or replace function "better_supabase"."end_support_session"(
+create or replace function "better_supabase"."end_support_session" (
   session_id uuid,
-  ended_by text default 'admin'
+  ended_by   text default 'admin'
 )
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   service boolean := coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin');
@@ -666,15 +723,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."end_support_session_internal"(
+create or replace function "better_supabase"."end_support_session_internal" (
   session_id uuid,
-  ended_by text
+  ended_by   text
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   ended jsonb;
 begin
@@ -724,12 +781,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."apply_support_grant_end"(grant_ref text, admin uuid default null)
-returns setof jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."apply_support_grant_end" (
+  grant_ref text,
+  admin     uuid default null
+)
+  returns setof jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   ended_id uuid;
   ended jsonb;
@@ -752,12 +812,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."end_support_sessions_by_grant"(grant_ref text)
-returns setof jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."end_support_sessions_by_grant" (
+  grant_ref text
+)
+  returns setof jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role ends support sessions by grant' using errcode = '42501', hint = 'IMPERSONATION_FORBIDDEN';
@@ -766,16 +828,14 @@ begin
 end;
 $$;
 
-
-
 -- Ends the sessions past their expiry, each with ended_by 'expired', and
 -- returns them. Run it from a cron job as the service role.
 create or replace function "better_supabase"."expire_support_sessions"()
-returns setof jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns setof jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   expired_id uuid;
 begin
@@ -816,16 +876,16 @@ $$;
 -- carry the support cookie; one read serves one admin token for a second.
 -- Called as the admin, it also checks that the admin may still start sessions,
 -- so a revoke or a removed permission applies within that second.
-create or replace function "better_supabase"."active_support_session"(
+create or replace function "better_supabase"."active_support_session" (
   session_id uuid,
-  admin_id uuid default null
+  admin_id   uuid default null
 )
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', s."id",
     'admin_id', s."admin_id",
@@ -852,18 +912,18 @@ as $$
 $$;
 
 -- Sessions, newest first, for platform staff with the view permission.
-create or replace function "better_supabase"."list_support_sessions"(
-  admin_id uuid default null,
-  target uuid default null,
-  active boolean default null,
+create or replace function "better_supabase"."list_support_sessions" (
+  admin_id uuid    default null,
+  target   uuid    default null,
+  active   boolean default null,
   max_rows integer default 50
 )
-returns setof jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns setof jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'id', s."id",
     'admin_id', s."admin_id",
@@ -896,13 +956,15 @@ $$;
 -- value or a list), active (true keeps the sessions still running), sort
 -- (startedAt, expiresAt), direction, facet, count, limit, after,
 -- paged, total, totalCap }.
-create or replace function "better_supabase"."page_support_sessions"(filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_support_sessions" (
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_support_sessions.filters, '{}'::jsonb);
@@ -1203,13 +1265,15 @@ $$;
 
 -- One support session, or a not-found error, for platform staff with the view
 -- permission.
-create or replace function "better_supabase"."get_support_session"(session_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."get_support_session" (
+  session_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."support_sessions"%rowtype;
 begin
@@ -1240,15 +1304,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."support_target_claims"(
-  target uuid,
+create or replace function "better_supabase"."support_target_claims" (
+  target     uuid,
   session_id uuid default null
 )
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   base jsonb;
   claims jsonb;
@@ -1299,71 +1363,158 @@ begin
 end;
 $$;
 
-revoke execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid, text) to authenticated, service_role;
+revoke execute
+  on function
+    "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid,
+    text)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."start_support_session"(uuid, text, interval, boolean, jsonb, uuid, uuid,
+    text)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."end_support_session"(uuid, text) from public, anon;
-grant execute on function "better_supabase"."end_support_session"(uuid, text) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."end_support_session"(uuid, text)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."active_support_session"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."active_support_session"(uuid, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."list_support_sessions"(uuid, uuid, boolean, integer) from public, anon;
-grant execute on function "better_supabase"."list_support_sessions"(uuid, uuid, boolean, integer) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."active_support_session"(uuid, uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."list_support_sessions"(uuid, uuid, boolean, integer)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."list_support_sessions"(uuid, uuid, boolean, integer)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."page_support_sessions"(jsonb) from public, anon;
-grant execute on function "better_supabase"."page_support_sessions"(jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_support_sessions"(jsonb)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."get_support_session"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_support_session"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."request_support_session"(uuid, text, boolean, jsonb, uuid, uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."request_support_session"(uuid, text, boolean, jsonb, uuid, uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_support_session"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function
+    "better_supabase"."request_support_session"(uuid, text, boolean, jsonb, uuid, uuid, uuid)
+  from public, anon;
+
+grant execute
+  on function
+    "better_supabase"."request_support_session"(uuid, text, boolean, jsonb, uuid, uuid, uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."approve_support_request"(uuid, uuid) from public, anon;
-grant execute on function "better_supabase"."approve_support_request"(uuid, uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."approve_support_request"(uuid, uuid)
+  to authenticated, service_role;
+
 revoke execute on function "better_supabase"."support_request"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."support_request"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) from public, anon;
-grant execute on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."support_target_claims"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."approved_support_request"(uuid, uuid, boolean, uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."support_target_claims"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."support_target_claims"(uuid, uuid) to service_role;
-revoke execute on function "better_supabase"."expire_support_sessions"() from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_support_sessions"()
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_support_sessions"() to service_role;
-revoke execute on function "better_supabase"."end_support_sessions_by_grant"(text) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."end_support_sessions_by_grant"(text)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."end_support_sessions_by_grant"(text) to service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."support_sessions" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."support_sessions"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ((select "better_supabase"."is_platform"('impersonation.read')))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."support_sessions" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."support_sessions"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."support_sessions" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."support_sessions"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."support_sessions" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."support_sessions"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_select on "better_supabase"."support_requests" as restrictive
-  for select to public
+
+create policy bsb_tenant_scope_select on "better_supabase"."support_requests"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
     or ("admin_id" = (select auth.uid())
     or (select "better_supabase"."is_platform"('impersonation.read')))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."support_requests" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."support_requests"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."support_requests" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."support_requests"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."support_requests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."support_requests"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- The tenant column every policy above filters on, for tables whose keys
 -- don't start with it.
 create index "support_sessions_tenant_idx" on "better_supabase"."support_sessions" ("tenant_id");
+
 create index "support_requests_tenant_idx" on "better_supabase"."support_requests" ("tenant_id");

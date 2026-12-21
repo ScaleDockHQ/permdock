@@ -1,6 +1,6 @@
 -- better-supabase module: sso
 -- @bsb-block sso@4 managed
--- @bsb-hash sha256:73ce772ecf54f8dc88ecf04274d7a3566f7925d13add782681e649a7f7c25882
+-- @bsb-hash sha256:87ed207e95c229b22b9238890220b24b68cb606017ea28536a7bb1229629aa29
 -- Verified email domains with auto-join and SSO enforcement, SAML providers per organization registered with Supabase Auth, and SCIM 2.0 users and groups that provision memberships and map groups to roles per organization.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -11,36 +11,55 @@ grant usage on schema better_supabase to supabase_auth_admin;
 -- record _better-supabase.<domain> holds its token; one organization holds each
 -- verified domain.
 create table "better_supabase"."sso_domains" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "domain" text not null constraint bsb_sso_domains_domain_check check ((length("domain") <= 253 and "domain" ~ '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$' and "domain" !~ '(^|[.])(?!xn--)[a-z0-9]{2}--')),
-  "verification_token" text not null default replace(gen_random_uuid()::text, '-', ''),
-  "verified_at" timestamptz,
-  "auto_join_role" text constraint bsb_sso_domains_auto_join_role_check check ("auto_join_role" = any (array['admin', 'member']::text[])),
-  "enforce_sso" boolean not null default false,
-  "created_by" uuid references auth.users (id) on delete set null default auth.uid(),
-  "created_at" timestamptz not null default now(),
+  "id"                 uuid        primary key default gen_random_uuid(),
+  "tenant_id"          uuid        not null,
+  "domain"             text        not null constraint bsb_sso_domains_domain_check
+    check
+    ((length("domain") <= 253 and "domain" ~
+    '^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?[.])+([a-z]{2,63}|xn--[a-z0-9]([a-z0-9-]{0,57}[a-z0-9])?)$'
+    and "domain" !~ '(^|[.])(?!xn--)[a-z0-9]{2}--')),
+  "verification_token" text        not null default replace(gen_random_uuid()::text, '-', ''),
+  "verified_at"        timestamptz,
+  "auto_join_role"     text        constraint bsb_sso_domains_auto_join_role_check
+    check ("auto_join_role" = any (array['admin', 'member']::text[])),
+  "enforce_sso"        boolean     not null default false,
+  "created_by"         uuid        references auth.users (id) on delete set null default auth.uid(),
+  "created_at"         timestamptz not null default now(),
   unique ("tenant_id", "domain"),
   constraint bsb_sso_domains_check check (not "enforce_sso" or "verified_at" is not null)
 );
-create unique index "sso_domains_verified_idx" on "better_supabase"."sso_domains" ("domain") where "verified_at" is not null;
-create index "sso_domains_created_by_idx" on "better_supabase"."sso_domains" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."sso_domains" enable row level security;
+
+create unique index "sso_domains_verified_idx" on "better_supabase"."sso_domains" ("domain")
+  where "verified_at" is not null;
+
+create index "sso_domains_created_by_idx" on "better_supabase"."sso_domains" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."sso_domains"
+  enable row level security;
+
 revoke all on "better_supabase"."sso_domains" from public, anon, authenticated;
+
 grant all on "better_supabase"."sso_domains" to service_role;
 
 -- SAML identity providers registered with Supabase Auth for an organization.
 create table "better_supabase"."sso_providers" (
-  "id" uuid primary key,
-  "tenant_id" uuid not null,
-  "type" text not null default 'saml' constraint bsb_sso_providers_type_check check ("type" = 'saml'),
+  "id"           uuid        primary key,
+  "tenant_id"    uuid        not null,
+  "type"         text        not null default 'saml' constraint bsb_sso_providers_type_check
+    check ("type" = 'saml'),
   "metadata_url" text,
-  "domains" text[] not null default '{}',
-  "created_at" timestamptz not null default now()
+  "domains"      text[]      not null default '{}',
+  "created_at"   timestamptz not null default now()
 );
+
 create index "sso_providers_tenant_idx" on "better_supabase"."sso_providers" ("tenant_id");
-alter table "better_supabase"."sso_providers" enable row level security;
+
+alter table "better_supabase"."sso_providers"
+  enable row level security;
+
 revoke all on "better_supabase"."sso_providers" from public, anon, authenticated;
+
 grant all on "better_supabase"."sso_providers" to service_role;
 
 -- SCIM 2.0 users and groups per organization, written by the SCIM handler.
@@ -48,81 +67,127 @@ grant all on "better_supabase"."sso_providers" to service_role;
 -- organization's SAML providers, by externalId (the NameID) or else by email
 -- at a verified domain; groups map to roles.
 create table "better_supabase"."scim_users" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid references auth.users (id) on delete set null,
-  "external_id" text,
-  "user_name" text not null constraint bsb_scim_users_user_name_check check (length("user_name") >= 1 and length("user_name") <= 320),
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "user_id"      uuid        references auth.users (id) on delete set null,
+  "external_id"  text,
+  "user_name"    text        not null constraint bsb_scim_users_user_name_check
+    check (length("user_name") >= 1 and length("user_name") <= 320),
   "display_name" text,
-  "given_name" text,
-  "family_name" text,
-  "email" text,
-  "emails" jsonb not null default '[]'::jsonb constraint bsb_scim_users_emails_check check (jsonb_typeof("emails") = 'array'),
-  "active" boolean not null default true,
-  "version" integer not null default 1,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "given_name"   text,
+  "family_name"  text,
+  "email"        text,
+  "emails"       jsonb       not null default '[]'::jsonb constraint bsb_scim_users_emails_check
+    check (jsonb_typeof("emails") = 'array'),
+  "active"       boolean     not null default true,
+  "version"      integer     not null default 1,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now()
 );
-create unique index scim_users_user_name_idx on "better_supabase"."scim_users" ("tenant_id", lower("user_name"));
-create unique index scim_users_external_id_idx on "better_supabase"."scim_users" ("tenant_id", "external_id") where "external_id" is not null;
-create unique index scim_users_user_idx on "better_supabase"."scim_users" ("tenant_id", "user_id") where "user_id" is not null;
-create index scim_users_email_idx on "better_supabase"."scim_users" ("email") where "user_id" is null;
-create index scim_users_account_idx on "better_supabase"."scim_users" ("user_id") where "user_id" is not null;
-alter table "better_supabase"."scim_users" enable row level security;
+
+create unique index scim_users_user_name_idx
+  on "better_supabase"."scim_users" ("tenant_id", lower("user_name"));
+
+create unique index scim_users_external_id_idx
+  on "better_supabase"."scim_users" ("tenant_id", "external_id")
+  where "external_id" is not null;
+
+create unique index scim_users_user_idx on "better_supabase"."scim_users" ("tenant_id", "user_id")
+  where "user_id" is not null;
+
+create index scim_users_email_idx on "better_supabase"."scim_users" ("email")
+  where "user_id" is null;
+
+create index scim_users_account_idx on "better_supabase"."scim_users" ("user_id")
+  where "user_id" is not null;
+
+alter table "better_supabase"."scim_users"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_users" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_users" to service_role;
 
 create table "better_supabase"."scim_groups" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "display_name" text not null constraint bsb_scim_groups_display_name_check check (length("display_name") >= 1 and length("display_name") <= 256),
-  "external_id" text,
-  "role" text,
-  "version" integer not null default 1,
-  "created_at" timestamptz not null default now(),
-  "updated_at" timestamptz not null default now()
+  "id"           uuid        primary key default gen_random_uuid(),
+  "tenant_id"    uuid        not null,
+  "display_name" text        not null constraint bsb_scim_groups_display_name_check
+    check (length("display_name") >= 1 and length("display_name") <= 256),
+  "external_id"  text,
+  "role"         text,
+  "version"      integer     not null default 1,
+  "created_at"   timestamptz not null default now(),
+  "updated_at"   timestamptz not null default now()
 );
-create unique index scim_groups_display_name_idx on "better_supabase"."scim_groups" ("tenant_id", lower("display_name"));
-create unique index scim_groups_external_id_idx on "better_supabase"."scim_groups" ("tenant_id", "external_id") where "external_id" is not null;
-alter table "better_supabase"."scim_groups" enable row level security;
+
+create unique index scim_groups_display_name_idx
+  on "better_supabase"."scim_groups" ("tenant_id", lower("display_name"));
+
+create unique index scim_groups_external_id_idx
+  on "better_supabase"."scim_groups" ("tenant_id", "external_id")
+  where "external_id" is not null;
+
+alter table "better_supabase"."scim_groups"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_groups" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_groups" to service_role;
 
 create table "better_supabase"."scim_group_members" (
-  "group_id" uuid not null references "better_supabase"."scim_groups" ("id") on delete cascade,
+  "group_id"     uuid not null references "better_supabase"."scim_groups" ("id") on delete cascade,
   "scim_user_id" uuid not null references "better_supabase"."scim_users" ("id") on delete cascade,
   primary key ("group_id", "scim_user_id")
 );
-create index scim_group_members_member_idx on "better_supabase"."scim_group_members" ("scim_user_id");
-alter table "better_supabase"."scim_group_members" enable row level security;
+
+create index scim_group_members_member_idx
+  on "better_supabase"."scim_group_members" ("scim_user_id");
+
+alter table "better_supabase"."scim_group_members"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_group_members" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_group_members" to service_role;
 
 -- Which role a SCIM group grants, chosen by each organization
 -- (update_scim_group_role). Two organizations can map a group with the same
 -- name to different roles.
 create table "better_supabase"."scim_group_roles" (
-  "group_id" uuid primary key references "better_supabase"."scim_groups" ("id") on delete cascade,
-  "tenant_id" uuid not null,
-  "role" text not null constraint bsb_scim_group_roles_role_check check ("role" = any (array['admin', 'member']::text[])),
-  "created_by" uuid references auth.users (id) on delete set null,
+  "group_id"   uuid        primary key references "better_supabase"."scim_groups" ("id")
+    on delete cascade,
+  "tenant_id"  uuid        not null,
+  "role"       text        not null constraint bsb_scim_group_roles_role_check
+    check ("role" = any (array['admin', 'member']::text[])),
+  "created_by" uuid        references auth.users (id) on delete set null,
   "created_at" timestamptz not null default now()
 );
+
 create index "scim_group_roles_tenant_idx" on "better_supabase"."scim_group_roles" ("tenant_id");
-create index "scim_group_roles_created_by_idx" on "better_supabase"."scim_group_roles" ("created_by") where "created_by" is not null;
-alter table "better_supabase"."scim_group_roles" enable row level security;
+
+create index "scim_group_roles_created_by_idx"
+  on "better_supabase"."scim_group_roles" ("created_by")
+  where "created_by" is not null;
+
+alter table "better_supabase"."scim_group_roles"
+  enable row level security;
+
 revoke all on "better_supabase"."scim_group_roles" from public, anon, authenticated;
+
 grant all on "better_supabase"."scim_group_roles" to service_role;
 
 -- The role a SCIM group grants in its organization: the one the organization
 -- mapped it to, else none.
-create or replace function "better_supabase"."scim_group_role"(tenant uuid, group_id uuid)
-returns text
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_group_role" (
+  tenant   uuid,
+  group_id uuid
+)
+  returns text
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select (select r."role"::text from "better_supabase"."scim_group_roles" r
      where r."tenant_id" = scim_group_role.tenant and r."group_id" = scim_group_role.group_id)
 $$;
@@ -132,12 +197,16 @@ $$;
 -- their pending approval requests there (approvals), and with end_sessions
 -- ends every session of the user (sessions). Returns whether a membership
 -- went. Service role only.
-create or replace function "better_supabase"."deprovision_member"(tenant uuid, member uuid, end_sessions boolean default true)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."deprovision_member" (
+  tenant       uuid,
+  member       uuid,
+  end_sessions boolean default true
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_tenant uuid := deprovision_member.tenant;
   v_user uuid := deprovision_member.member;
@@ -166,12 +235,14 @@ $$;
 -- else the highest role of its groups (roleOrder) or defaultRole. An owner's
 -- role never changes; deactivating the only owner raises SCIM_SOLE_OWNER, so
 -- the organization keeps one.
-create or replace function "better_supabase"."scim_sync_member"(scim_user uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_sync_member" (
+  scim_user uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."scim_users";
   v_tenant uuid;
@@ -234,13 +305,15 @@ $$;
 
 -- The organization's SCIM groups with the role each grants, by name. mapped is
 -- true when the organization chose the role itself.
-create or replace function "better_supabase"."list_scim_group_roles"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_scim_group_roles" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_scim_group_roles.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -260,12 +333,16 @@ $$;
 -- Maps a SCIM group to a role in its organization, or to none with a null
 -- role, and brings the membership of everyone in it in line. The caller must
 -- be allowed to assign the role.
-create or replace function "better_supabase"."update_scim_group_role"(tenant uuid, group_id uuid, role text default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_scim_group_role" (
+  tenant   uuid,
+  group_id uuid,
+  role     text default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_group "better_supabase"."scim_groups";
@@ -321,12 +398,15 @@ $$;
 
 -- Claims a domain for the organization (needs the manage permission).
 -- Returns it with the TXT record to publish; adding it again returns it.
-create or replace function "better_supabase"."create_organization_domain"(tenant uuid, domain text)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."create_organization_domain" (
+  tenant uuid,
+  domain text
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."sso_domains";
@@ -358,13 +438,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_organization_domains"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_organization_domains" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_organization_domains.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s domains' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -377,13 +459,16 @@ end;
 $$;
 
 -- An organization's claimed domains as a keyset page, with the record to publish (ADR 1077). filters is { verified, enforceSso, autoJoinRole (each a value or a list), search, sort (domain, verifiedAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_organization_domains"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_organization_domains" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_organization_domains.filters, '{}'::jsonb);
@@ -603,13 +688,15 @@ end;
 $$;
 
 -- One domain with its record, for the service role or a manager.
-create or replace function "better_supabase"."organization_domain"(id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."organization_domain" (
+  id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -622,12 +709,16 @@ end;
 $$;
 
 -- Auto-join role and SSO enforcement for a domain; enforcing needs it verified.
-create or replace function "better_supabase"."update_organization_domain"(id uuid, auto_join_role text default null, enforce_sso boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."update_organization_domain" (
+  id             uuid,
+  auto_join_role text    default null,
+  enforce_sso    boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -666,12 +757,14 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."delete_organization_domain"(id uuid)
-returns boolean
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."delete_organization_domain" (
+  id uuid
+)
+  returns boolean
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -702,12 +795,15 @@ $$;
 
 -- Marks a domain verified once the app has found its TXT record (service
 -- role). `actor`, when set, must hold the manage permission.
-create or replace function "better_supabase"."verify_organization_domain"(id uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."verify_organization_domain" (
+  id    uuid,
+  actor uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_domains";
 begin
@@ -741,13 +837,17 @@ $$;
 
 -- Checks that `actor` may register a provider for these domains: all
 -- verified and owned by the tenant (service role).
-create or replace function "better_supabase"."check_sso_provider"(tenant uuid, domains text[], actor uuid default null)
-returns void
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."check_sso_provider" (
+  tenant  uuid,
+  domains text[],
+  actor   uuid   default null
+)
+  returns void
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role registers SSO providers' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -767,12 +867,18 @@ end;
 $$;
 
 -- Records a provider created in Supabase Auth (service role).
-create or replace function "better_supabase"."register_sso_provider"(tenant uuid, provider uuid, domains text[], metadata_url text default null, actor uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."register_sso_provider" (
+  tenant       uuid,
+  provider     uuid,
+  domains      text[],
+  metadata_url text   default null,
+  actor        uuid   default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 #variable_conflict use_column
 declare
   v_row "better_supabase"."sso_providers";
@@ -802,13 +908,16 @@ $$;
 
 -- One provider (service role), or null; `actor`, when set, must hold the
 -- manage permission in its organization.
-create or replace function "better_supabase"."sso_provider"(provider uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sso_provider" (
+  provider uuid,
+  actor    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_providers";
 begin
@@ -827,12 +936,15 @@ end;
 $$;
 
 -- Forgets a provider (service role). Returns it, or null.
-create or replace function "better_supabase"."unregister_sso_provider"(provider uuid, actor uuid default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."unregister_sso_provider" (
+  provider uuid,
+  actor    uuid default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."sso_providers";
 begin
@@ -860,13 +972,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."list_sso_providers"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."list_sso_providers" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) and not coalesce(better_supabase.can('tenant', list_sso_providers.tenant, 'sso.manage'), false) then
     raise exception 'You may not manage this organization''s SSO' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -879,13 +993,16 @@ end;
 $$;
 
 -- An organization's SSO providers as a keyset page, oldest first (ADR 1077). filters is { type (a value or a list), sort (createdAt), direction, facet, count, limit, after, paged, total, totalCap }.
-create or replace function "better_supabase"."page_sso_providers"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."page_sso_providers" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(page_sso_providers.filters, '{}'::jsonb);
@@ -1041,13 +1158,15 @@ $$;
 
 -- The SSO provider for an email address, for the sign-in page: null unless
 -- its domain is verified and has a provider.
-create or replace function "better_supabase"."sso_domain_for"(email text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sso_domain_for" (
+  email text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'domain', x."domain",
     'organizationId', x."tenant_id"::text,
@@ -1067,13 +1186,15 @@ $$;
 -- entry's provider, or the user's sso:<provider id> identity):
 --   result := better_supabase.sso_access_token_check(event);
 --   if result ? 'error' then return result; end if;
-create or replace function "better_supabase"."sso_access_token_check"(event jsonb)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."sso_access_token_check" (
+  event jsonb
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid := nullif(sso_access_token_check.event ->> 'user_id', '')::uuid;
   v_email text;
@@ -1114,11 +1235,11 @@ $$;
 -- from another identity provider, or with a password, never link or join.
 -- A failure warns instead of aborting the sign-in.
 create or replace function "better_supabase"."sso_on_auth_user"()
-returns trigger
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns trigger
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_scim uuid;
   v_role text;
@@ -1180,13 +1301,15 @@ $$;
 
 -- SCIM storage for the SCIM handler (service role). Rows come back as
 -- jsonb; users carry their groups and groups their members.
-create or replace function "better_supabase"."scim_list_users"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_list_users" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1202,13 +1325,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_get_user"(tenant uuid, id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_get_user" (
+  tenant uuid,
+  id     uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1227,12 +1353,17 @@ $$;
 -- Creates (id null) or replaces a SCIM user. `version`, when set, must
 -- match (If-Match). data: { userName, externalId, displayName, givenName,
 -- familyName, emails, active }.
-create or replace function "better_supabase"."scim_save_user"(tenant uuid, id uuid, data jsonb, version integer default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_save_user" (
+  tenant  uuid,
+  id      uuid,
+  data    jsonb,
+  version integer default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."scim_users";
   v_emails jsonb := coalesce(scim_save_user.data -> 'emails', '[]'::jsonb);
@@ -1324,12 +1455,15 @@ end;
 $$;
 
 -- Deprovisions (deprovision_member) and deletes a SCIM user.
-create or replace function "better_supabase"."scim_delete_user"(tenant uuid, id uuid)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_delete_user" (
+  tenant uuid,
+  id     uuid
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_id uuid;
 begin
@@ -1356,13 +1490,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_list_groups"(tenant uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_list_groups" (
+  tenant uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1378,13 +1514,16 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_get_group"(tenant uuid, id uuid)
-returns jsonb
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_get_group" (
+  tenant uuid,
+  id     uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')) then
     raise exception 'Only the service role serves SCIM' using errcode = '42501', hint = 'SSO_FORBIDDEN';
@@ -1403,12 +1542,17 @@ $$;
 -- Creates (id null) or replaces a group and its members, then syncs the
 -- roles of everyone who joined or left. data: { displayName, externalId,
 -- members: [scim user id] }.
-create or replace function "better_supabase"."scim_save_group"(tenant uuid, id uuid, data jsonb, version integer default null)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_save_group" (
+  tenant  uuid,
+  id      uuid,
+  data    jsonb,
+  version integer default null
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."scim_groups";
   v_name text := scim_save_group.data ->> 'displayName';
@@ -1491,12 +1635,15 @@ begin
 end;
 $$;
 
-create or replace function "better_supabase"."scim_delete_group"(tenant uuid, id uuid)
-returns boolean
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function "better_supabase"."scim_delete_group" (
+  tenant uuid,
+  id     uuid
+)
+  returns boolean
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_members uuid[];
   v_member uuid;
@@ -1525,67 +1672,201 @@ begin
   return true;
 end;
 $$;
-revoke execute on function "better_supabase"."scim_group_role"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_group_role"(uuid, uuid)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."list_scim_group_roles"(uuid) from public, anon;
-grant execute on function "better_supabase"."list_scim_group_roles"(uuid) to authenticated, service_role;
-revoke execute on function "better_supabase"."update_scim_group_role"(uuid, uuid, text) from public, anon;
-grant execute on function "better_supabase"."update_scim_group_role"(uuid, uuid, text) to authenticated, service_role;
-revoke execute on function "better_supabase"."scim_sync_member"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) from public, anon, authenticated;
+
+grant execute
+  on function "better_supabase"."list_scim_group_roles"(uuid)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."update_scim_group_role"(uuid, uuid, text)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."update_scim_group_role"(uuid, uuid, text)
+  to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."scim_sync_member"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."deprovision_member"(uuid, uuid, boolean)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."sso_on_auth_user"() from public, anon, authenticated;
-revoke execute on function "better_supabase"."create_organization_domain"(uuid, text) from public, anon;
+
+revoke execute
+  on function "better_supabase"."create_organization_domain"(uuid, text)
+  from public, anon;
+
 revoke execute on function "better_supabase"."list_organization_domains"(uuid) from public, anon;
+
 revoke execute on function "better_supabase"."organization_domain"(uuid) from public, anon;
-revoke execute on function "better_supabase"."update_organization_domain"(uuid, text, boolean) from public, anon;
+
+revoke execute
+  on function "better_supabase"."update_organization_domain"(uuid, text, boolean)
+  from public, anon;
+
 revoke execute on function "better_supabase"."delete_organization_domain"(uuid) from public, anon;
-revoke execute on function "better_supabase"."verify_organization_domain"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."check_sso_provider"(uuid, text[], uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."sso_provider"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."unregister_sso_provider"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."verify_organization_domain"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."check_sso_provider"(uuid, text[], uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sso_provider"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."unregister_sso_provider"(uuid, uuid)
+  from public, anon, authenticated;
+
 revoke execute on function "better_supabase"."list_sso_providers"(uuid) from public, anon;
-revoke execute on function "better_supabase"."page_organization_domains"(uuid, jsonb) from public, anon;
+
+revoke execute
+  on function "better_supabase"."page_organization_domains"(uuid, jsonb)
+  from public, anon;
+
 revoke execute on function "better_supabase"."page_sso_providers"(uuid, jsonb) from public, anon;
+
 revoke execute on function "better_supabase"."sso_domain_for"(text) from public;
-revoke execute on function "better_supabase"."sso_access_token_check"(jsonb) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_list_users"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_get_user"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_delete_user"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_list_groups"(uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_get_group"(uuid, uuid) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) from public, anon, authenticated;
-revoke execute on function "better_supabase"."scim_delete_group"(uuid, uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."sso_access_token_check"(jsonb)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_list_users"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_get_user"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_delete_user"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_list_groups"(uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_get_group"(uuid, uuid)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer)
+  from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."scim_delete_group"(uuid, uuid)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."scim_group_role"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_sync_member"(uuid) to service_role;
-grant execute on function "better_supabase"."deprovision_member"(uuid, uuid, boolean) to service_role;
-grant execute on function "better_supabase"."create_organization_domain"(uuid, text) to authenticated, service_role;
-grant execute on function "better_supabase"."list_organization_domains"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."organization_domain"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."update_organization_domain"(uuid, text, boolean) to authenticated, service_role;
-grant execute on function "better_supabase"."delete_organization_domain"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."deprovision_member"(uuid, uuid, boolean)
+  to service_role;
+
+grant execute
+  on function "better_supabase"."create_organization_domain"(uuid, text)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_organization_domains"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."organization_domain"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."update_organization_domain"(uuid, text, boolean)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."delete_organization_domain"(uuid)
+  to authenticated, service_role;
+
 grant execute on function "better_supabase"."verify_organization_domain"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."check_sso_provider"(uuid, text[], uuid) to service_role;
-grant execute on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid) to service_role;
+
+grant execute
+  on function "better_supabase"."register_sso_provider"(uuid, uuid, text[], text, uuid)
+  to service_role;
+
 grant execute on function "better_supabase"."sso_provider"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."unregister_sso_provider"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."list_sso_providers"(uuid) to authenticated, service_role;
-grant execute on function "better_supabase"."page_organization_domains"(uuid, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."page_sso_providers"(uuid, jsonb) to authenticated, service_role;
-grant execute on function "better_supabase"."sso_domain_for"(text) to anon, authenticated, service_role;
-grant execute on function "better_supabase"."sso_access_token_check"(jsonb) to service_role, supabase_auth_admin;
+
+grant execute
+  on function "better_supabase"."list_sso_providers"(uuid)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_organization_domains"(uuid, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."page_sso_providers"(uuid, jsonb)
+  to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."sso_domain_for"(text)
+  to anon, authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."sso_access_token_check"(jsonb)
+  to service_role, supabase_auth_admin;
+
 grant execute on function "better_supabase"."scim_list_users"(uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_get_user"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer) to service_role;
+
+grant execute
+  on function "better_supabase"."scim_save_user"(uuid, uuid, jsonb, integer)
+  to service_role;
+
 grant execute on function "better_supabase"."scim_delete_user"(uuid, uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_list_groups"(uuid) to service_role;
+
 grant execute on function "better_supabase"."scim_get_group"(uuid, uuid) to service_role;
-grant execute on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer) to service_role;
+
+grant execute
+  on function "better_supabase"."scim_save_group"(uuid, uuid, jsonb, integer)
+  to service_role;
+
 grant execute on function "better_supabase"."scim_delete_group"(uuid, uuid) to service_role;
 
-create trigger bsb_updated_at before update on "better_supabase"."scim_users"
+create trigger bsb_updated_at
+  before update on "better_supabase"."scim_users"
   for each row
   execute function better_supabase.set_updated_at('updated_at');
-create trigger bsb_updated_at before update on "better_supabase"."scim_groups"
+
+create trigger bsb_updated_at
+  before update on "better_supabase"."scim_groups"
   for each row
   execute function better_supabase.set_updated_at('updated_at');

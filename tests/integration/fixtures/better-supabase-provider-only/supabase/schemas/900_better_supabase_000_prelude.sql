@@ -1,63 +1,79 @@
 -- better-supabase module: prelude
 -- @bsb-block prelude@1 managed
--- @bsb-hash sha256:483167eba5912a0cafca967c2b393dea0ef9a7f0755d4a770cea3991510d3ba7
+-- @bsb-hash sha256:081114cbdcec9464a602b25fc0a0f020af2a50fd5b68a3d6a29d2e425dd33c2a
 -- The schema, the blocks table and the helper functions every block calls, each defined once.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create schema if not exists better_supabase;
+
 grant usage on schema better_supabase to anon, authenticated, service_role;
 
 create table better_supabase.blocks (
-  name text primary key,
-  block text,
-  version integer not null,
-  mode text not null,
+  name         text        primary key,
+  block        text,
+  version      integer     not null,
+  mode         text        not null,
   installed_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at   timestamptz not null default now()
 );
-alter table better_supabase.blocks enable row level security;
+
+alter table better_supabase.blocks
+  enable row level security;
+
 revoke all on better_supabase.blocks from public, anon, authenticated;
+
 grant select on better_supabase.blocks to service_role;
 
 create table better_supabase.declared_defaults (
-  kind text not null,
-  subject text not null,
-  key text not null,
+  kind     text    not null,
+  subject  text    not null,
+  key      text    not null,
   position integer not null default 0,
-  value jsonb not null,
+  value    jsonb   not null,
   primary key (kind, subject, key)
 );
-alter table better_supabase.declared_defaults enable row level security;
+
+alter table better_supabase.declared_defaults
+  enable row level security;
+
 revoke all on better_supabase.declared_defaults from public, anon, authenticated;
+
 grant select on better_supabase.declared_defaults to service_role;
 
 -- The declared rows of one kind and subject, ordered by position and then key,
 -- as a jsonb list; null when the app declared none.
-create or replace function better_supabase.declared_defaults_of(kind text, subject text)
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.declared_defaults_of (
+  kind    text,
+  subject text
+)
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select jsonb_agg(d.value order by d.position, d.key)
   from better_supabase.declared_defaults d
   where d.kind = declared_defaults_of.kind and d.subject = declared_defaults_of.subject
 $$;
+
 revoke execute on function better_supabase.declared_defaults_of(text, text) from public;
-grant execute on function better_supabase.declared_defaults_of(text, text) to authenticated, service_role;
+
+grant execute
+  on function better_supabase.declared_defaults_of(text, text)
+  to authenticated, service_role;
 
 -- The user a service caller acts for, from the x-bsb-actor header. Null for
 -- every other caller, so the header cannot be spoofed with a user's token.
 -- Only service_role may call it; the security definer functions and triggers
 -- that record an actor call it as their owner.
 create or replace function better_supabase.acting_member()
-returns uuid
-language plpgsql
-stable
-set search_path = ''
-as $$
+  returns uuid
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   header text;
 begin
@@ -70,28 +86,34 @@ exception when others then
   return null;
 end;
 $$;
+
 revoke execute on function better_supabase.acting_member() from public, anon, authenticated;
+
 grant execute on function better_supabase.acting_member() to service_role;
 
 create or replace function better_supabase.support_session_live()
-returns boolean
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select true
 $$;
+
 revoke execute on function better_supabase.support_session_live() from public;
-grant execute on function better_supabase.support_session_live() to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.support_session_live()
+  to anon, authenticated, service_role;
 
 create or replace function better_supabase.support_tenant_id()
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when auth.jwt() -> 'act' ->> 'kind' = 'support'
       and (select better_supabase.support_session_live())
@@ -99,16 +121,18 @@ as $$
     else null
   end
 $$;
+
 revoke execute on function better_supabase.support_tenant_id() from public;
+
 grant execute on function better_supabase.support_tenant_id() to anon, authenticated, service_role;
 
 create or replace function better_supabase.support_session_kind()
-returns text
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns text
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when auth.jwt() -> 'act' ->> 'kind' = 'support'
       and (select better_supabase.support_session_live())
@@ -116,46 +140,60 @@ as $$
     else null
   end
 $$;
+
 revoke execute on function better_supabase.support_session_kind() from public;
-grant execute on function better_supabase.support_session_kind() to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.support_session_kind()
+  to anon, authenticated, service_role;
 
 -- True when a support token must not use platform roles: the session has
 -- ended, or it is scoped to one tenant.
 create or replace function better_supabase.support_platform_suppressed()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select auth.jwt() -> 'act' ->> 'kind' = 'support'
     and (
       not (select better_supabase.support_session_live())
       or nullif(auth.jwt() -> 'act' ->> 'tenant_id', '') is not null
     )
 $$;
-revoke execute on function better_supabase.support_platform_suppressed() from public;
-grant execute on function better_supabase.support_platform_suppressed() to anon, authenticated, service_role;
 
-create or replace function better_supabase.support_kind_allows_permission(permission text)
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function better_supabase.support_platform_suppressed() from public;
+
+grant execute
+  on function better_supabase.support_platform_suppressed()
+  to anon, authenticated, service_role;
+
+create or replace function better_supabase.support_kind_allows_permission (
+  permission text
+)
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select true
 $$;
+
 revoke execute on function better_supabase.support_kind_allows_permission(text) from public;
-grant execute on function better_supabase.support_kind_allows_permission(text) to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.support_kind_allows_permission(text)
+  to anon, authenticated, service_role;
 
 create or replace function better_supabase.actor_may_write()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when auth.jwt() is null then true
     when auth.jwt() -> 'act' ->> 'kind' = 'support'
@@ -169,56 +207,74 @@ as $$
     else true
   end
 $$;
+
 revoke execute on function better_supabase.actor_may_write() from public;
+
 grant execute on function better_supabase.actor_may_write() to anon, authenticated, service_role;
 
 create or replace function better_supabase.raise_actor_readonly()
-returns void
-language plpgsql
-volatile
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  volatile
+  set search_path = ''
+  as $$
 begin
   raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
 end;
 $$;
+
 revoke execute on function better_supabase.raise_actor_readonly() from public;
-grant execute on function better_supabase.raise_actor_readonly() to anon, authenticated, service_role;
+
+grant execute
+  on function better_supabase.raise_actor_readonly()
+  to anon, authenticated, service_role;
 
 create or replace function better_supabase.caller_is_principal()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select coalesce(auth.jwt() -> 'act', 'null'::jsonb) = 'null'::jsonb
     and nullif(auth.jwt() ->> 'client_id', '') is null
 $$;
+
 revoke execute on function better_supabase.caller_is_principal() from public;
+
 grant execute on function better_supabase.caller_is_principal() to anon, authenticated, service_role;
 
-create or replace function better_supabase.as_column_type(value text, target anyelement)
-returns anyelement
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+create or replace function better_supabase.as_column_type (
+  value  text,
+  target anyelement
+)
+  returns anyelement
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 begin
   return value;
 end;
 $$;
-revoke execute on function better_supabase.as_column_type(text, anyelement) from public;
-grant execute on function better_supabase.as_column_type(text, anyelement) to anon, authenticated, service_role;
 
-create or replace function better_supabase.try_column_type(value text, target anyelement)
-returns anyelement
-language plpgsql
-stable
-security invoker
-set search_path = ''
-as $$
+revoke execute on function better_supabase.as_column_type(text, anyelement) from public;
+
+grant execute
+  on function better_supabase.as_column_type(text, anyelement)
+  to anon, authenticated, service_role;
+
+create or replace function better_supabase.try_column_type (
+  value  text,
+  target anyelement
+)
+  returns anyelement
+  language plpgsql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
 declare
   result alias for $0;
 begin
@@ -228,31 +284,45 @@ exception when data_exception or check_violation then
   return null;
 end;
 $$;
-revoke execute on function better_supabase.try_column_type(text, anyelement) from public;
-grant execute on function better_supabase.try_column_type(text, anyelement) to anon, authenticated, service_role;
 
-create or replace function better_supabase.value_unsupported(label text)
-returns text
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+revoke execute on function better_supabase.try_column_type(text, anyelement) from public;
+
+grant execute
+  on function better_supabase.try_column_type(text, anyelement)
+  to anon, authenticated, service_role;
+
+create or replace function better_supabase.value_unsupported (
+  label text
+)
+  returns text
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 begin
   raise exception 'the app does not support the value %', label
     using errcode = '22023', hint = 'VALUE_UNSUPPORTED';
 end;
 $$;
-revoke execute on function better_supabase.value_unsupported(text) from public;
-grant execute on function better_supabase.value_unsupported(text) to anon, authenticated, service_role;
 
-create or replace function better_supabase.column_default(relation text, name text, target anyelement)
-returns anyelement
-language plpgsql
-volatile
-security invoker
-set search_path = ''
-as $$
+revoke execute on function better_supabase.value_unsupported(text) from public;
+
+grant execute
+  on function better_supabase.value_unsupported(text)
+  to anon, authenticated, service_role;
+
+create or replace function better_supabase.column_default (
+  relation text,
+  name     text,
+  target   anyelement
+)
+  returns anyelement
+  language plpgsql
+  volatile
+  security invoker
+  set search_path = ''
+  as $$
 declare
   result alias for $0;
   v_default text;
@@ -267,21 +337,26 @@ begin
   return result;
 end;
 $$;
-revoke execute on function better_supabase.column_default(text, text, anyelement) from public, anon, authenticated, service_role;
+
+revoke execute
+  on function better_supabase.column_default(text, text, anyelement)
+  from public, anon, authenticated, service_role;
 
 create or replace function better_supabase.import_run()
-returns uuid
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns uuid
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select case
     when nullif(current_setting('better_supabase.import_run', true), '') is not null and coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin')
     then nullif(current_setting('better_supabase.import_run', true), '')::uuid
   end;
 $$;
+
 revoke execute on function better_supabase.import_run() from public;
+
 grant execute on function better_supabase.import_run() to anon, authenticated, service_role;
 
 -- True while the transaction runs in import mode, for an app trigger or
@@ -289,27 +364,33 @@ grant execute on function better_supabase.import_run() to anon, authenticated, s
 -- better_supabase.importing() then ... end if;`. Only the service role can
 -- begin an import session, so a user session always gets false.
 create or replace function better_supabase.importing()
-returns boolean
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns boolean
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select better_supabase.import_run() is not null;
 $$;
+
 revoke execute on function better_supabase.importing() from public;
+
 grant execute on function better_supabase.importing() to anon, authenticated, service_role;
 
 -- Moves every installed module's rows from record drop to record keep of the
 -- subject table subject_table (schema.table): comments, attachments, tags and
 -- the rest. Each module marks its handler with a comment, so this finds them
 -- without naming them.
-create or replace function better_supabase.merge_subject_refs(subject_table text, keep text, drop text)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.merge_subject_refs (
+  subject_table text,
+  keep          text,
+  drop          text
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_fn regproc;
 begin
@@ -327,56 +408,69 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function better_supabase.merge_subject_refs(text, text, text) from public, anon, authenticated;
 
-create or replace function better_supabase.memo_get(key text)
-returns text
-language sql
-volatile
-set search_path = ''
-as $$
+revoke execute
+  on function better_supabase.merge_subject_refs(text, text, text)
+  from public, anon, authenticated;
+
+create or replace function better_supabase.memo_get (
+  key text
+)
+  returns text
+  language sql
+  volatile
+  set search_path = ''
+  as $$
   select nullif(pg_catalog.current_setting('better_supabase.memo.' || key, true), '')
 $$;
 
-create or replace function better_supabase.memo_set(key text, value text)
-returns text
-language sql
-volatile
-set search_path = ''
-as $$
+create or replace function better_supabase.memo_set (
+  key   text,
+  value text
+)
+  returns text
+  language sql
+  volatile
+  set search_path = ''
+  as $$
   select pg_catalog.set_config('better_supabase.memo.' || key, value, true)
 $$;
 
-create or replace function better_supabase.memo_slot_get(key text)
-returns text
-language sql
-volatile
-set search_path = ''
-as $$
+create or replace function better_supabase.memo_slot_get (
+  key text
+)
+  returns text
+  language sql
+  volatile
+  set search_path = ''
+  as $$
   select case when pg_catalog.split_part(v.slot, pg_catalog.chr(31), 1) = key
     then nullif(pg_catalog.substr(v.slot, pg_catalog.length(key) + 2), '') end
   from (select pg_catalog.current_setting('better_supabase.memo.s' || (pg_catalog.hashtext(key) & 255)::text, true) as slot) v
 $$;
 
-create or replace function better_supabase.memo_slot_set(key text, value text)
-returns text
-language sql
-volatile
-set search_path = ''
-as $$
+create or replace function better_supabase.memo_slot_set (
+  key   text,
+  value text
+)
+  returns text
+  language sql
+  volatile
+  set search_path = ''
+  as $$
   select pg_catalog.set_config('better_supabase.memo.s' || (pg_catalog.hashtext(key) & 255)::text, key || pg_catalog.chr(31) || coalesce(value, ''), true)
 $$;
 
-create or replace function better_supabase.replace_equivalent_triggers(
-  target regclass,
-  module_trigger text,
-  pattern text,
+create or replace function better_supabase.replace_equivalent_triggers (
+  target          regclass,
+  module_trigger  text,
+  pattern         text,
   replace_trigger boolean
 )
-returns void
-language plpgsql
-set search_path = ''
-as $$
+  returns void
+  language plpgsql
+  set search_path = ''
+  as $$
 declare
   found record;
 begin
@@ -398,14 +492,19 @@ begin
   end loop;
 end;
 $$;
-revoke execute on function better_supabase.replace_equivalent_triggers(regclass, text, text, boolean) from public, anon, authenticated;
 
-create or replace function better_supabase.validate_iban(value text)
-returns boolean
-language plpgsql
-immutable
-set search_path = ''
-as $$
+revoke execute
+  on function better_supabase.replace_equivalent_triggers(regclass, text, text, boolean)
+  from public, anon, authenticated;
+
+create or replace function better_supabase.validate_iban (
+  value text
+)
+  returns boolean
+  language plpgsql
+  immutable
+  set search_path = ''
+  as $$
 declare
   compact text;
   moved text;
@@ -432,15 +531,20 @@ begin
   return rest = 1;
 end;
 $$;
+
 revoke execute on function better_supabase.validate_iban(text) from public, anon;
+
 grant execute on function better_supabase.validate_iban(text) to authenticated, service_role;
 
-create or replace function better_supabase.normalize_phone(value text, region text default null)
-returns text
-language sql
-immutable
-set search_path = ''
-as $$
+create or replace function better_supabase.normalize_phone (
+  value  text,
+  region text default null
+)
+  returns text
+  language sql
+  immutable
+  set search_path = ''
+  as $$
   select case
     when compact like '00%' then '+' || regexp_replace(substring(compact from 3), '\D', '', 'g')
     when compact like '+%' then '+' || regexp_replace(substring(compact from 2), '\D', '', 'g')
@@ -461,24 +565,32 @@ as $$
     select regexp_replace(body, '\D', '', 'g') as digits
   ) digits
 $$;
+
 revoke execute on function better_supabase.normalize_phone(text, text) from public, anon;
+
 grant execute on function better_supabase.normalize_phone(text, text) to authenticated, service_role;
 
 create or replace function better_supabase.is_service_role()
-returns boolean
-language sql
-stable
-set search_path = ''
-as $$ select coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') $$;
+  returns boolean
+  language sql
+  stable
+  set search_path = ''
+  as $$ select coalesce(nullif((select auth.jwt()) ->> 'role', ''), session_user::text) in ('service_role', 'postgres', 'supabase_admin') $$;
+
 revoke execute on function better_supabase.is_service_role() from public;
+
 grant execute on function better_supabase.is_service_role() to anon, authenticated, service_role;
 
-create or replace function better_supabase.row_visible(rel regclass, key_column name, key_value anyelement)
-returns boolean
-language plpgsql
-stable
-set search_path = ''
-as $$
+create or replace function better_supabase.row_visible (
+  rel        regclass,
+  key_column name,
+  key_value  anyelement
+)
+  returns boolean
+  language plpgsql
+  stable
+  set search_path = ''
+  as $$
 declare
   v_role name := coalesce(nullif(current_setting('role', true), 'none'), nullif((select auth.jwt()) ->> 'role', ''), session_user);
   v_using text;
@@ -506,4 +618,7 @@ exception when others then
   return false;
 end;
 $$;
-revoke execute on function better_supabase.row_visible(regclass, name, anyelement) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.row_visible(regclass, name, anyelement)
+  from public, anon, authenticated;

@@ -1,45 +1,69 @@
 -- better-supabase module: access-requests
 -- @bsb-block access-requests@1 managed
--- @bsb-hash sha256:e0476ca0b309ff4b041786e13966a2c16773f3e64cf8a72dd0fe073e548d7938
+-- @bsb-hash sha256:b3db75bb6dd5770f66f7a95246422a314759372c85f27c6985730c5d2122b080
 -- Members ask for a role or for access to one record, for a set time if they like. The request goes through approvals; the final approval grants it, and the grant ends early on request or when it expires. Emergency access opens a record at once and waits for a review.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 create table "better_supabase"."access_requests" (
-  "id" uuid primary key default gen_random_uuid(),
-  "tenant_id" uuid not null,
-  "user_id" uuid not null,
-  "role" text not null constraint bsb_access_requests_role_check check (length("role") >= 1 and length("role") <= 200),
+  "id"            uuid        primary key default gen_random_uuid(),
+  "tenant_id"     uuid        not null,
+  "user_id"       uuid        not null,
+  "role"          text        not null constraint bsb_access_requests_role_check
+    check (length("role") >= 1 and length("role") <= 200),
   "previous_role" text,
-  "reason" text constraint bsb_access_requests_reason_check check ("reason" is null or length("reason") <= 2000),
-  "duration" interval constraint bsb_access_requests_duration_check check ("duration" is null or "duration" > interval '0'),
-  "approval_id" uuid references "better_supabase"."approval_requests" ("id") on delete cascade,
-  "granted_at" timestamptz,
-  "expires_at" timestamptz,
-  "ended_at" timestamptz,
-  "created_at" timestamptz not null default now()
+  "reason"        text        constraint bsb_access_requests_reason_check
+    check ("reason" is null or length("reason") <= 2000),
+  "duration"      interval    constraint bsb_access_requests_duration_check
+    check ("duration" is null or "duration" > interval '0'),
+  "approval_id"   uuid        references "better_supabase"."approval_requests" ("id")
+    on delete cascade,
+  "granted_at"    timestamptz,
+  "expires_at"    timestamptz,
+  "ended_at"      timestamptz,
+  "created_at"    timestamptz not null default now()
 );
-create index "access_requests_tenant_idx" on "better_supabase"."access_requests" ("tenant_id", "created_at" desc, "id" desc);
-create index "access_requests_approval_idx" on "better_supabase"."access_requests" ("approval_id") where "approval_id" is not null;
-create index "access_requests_expiry_idx" on "better_supabase"."access_requests" ("expires_at") where "granted_at" is not null and "ended_at" is null;
-alter table "better_supabase"."access_requests" enable row level security;
+
+create index "access_requests_tenant_idx"
+  on "better_supabase"."access_requests" ("tenant_id", "created_at" desc, "id" desc);
+
+create index "access_requests_approval_idx" on "better_supabase"."access_requests" ("approval_id")
+  where "approval_id" is not null;
+
+create index "access_requests_expiry_idx" on "better_supabase"."access_requests" ("expires_at")
+  where "granted_at" is not null and "ended_at" is null;
+
+alter table "better_supabase"."access_requests"
+  enable row level security;
+
 revoke all on "better_supabase"."access_requests" from public, anon, authenticated;
+
 grant select on "better_supabase"."access_requests" to authenticated;
+
 grant all on "better_supabase"."access_requests" to service_role;
+
 create policy bsb_access_requests_read on "better_supabase"."access_requests"
-  for select to authenticated
-  using ("tenant_id" = any(array(select better_supabase.tenant_ids_with('access_requests.read'))) or "user_id" = (select auth.uid()));
+  for select
+  to authenticated
+  using
+    ("tenant_id" = any(array(select better_supabase.tenant_ids_with('access_requests.read'))) or
+    "user_id" = (select auth.uid()));
 
 -- Asks for a role in an organization. Approvers come from options.policy;
 -- the final approval calls grant_access_request.
 
-create or replace function "better_supabase"."request_access"(tenant uuid, role text, reason text default null, duration interval default null)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-set intervalstyle = 'iso_8601'
-as $$
+create or replace function "better_supabase"."request_access" (
+  tenant   uuid,
+  role     text,
+  reason   text     default null,
+  duration interval default null
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  set intervalstyle = 'iso_8601'
+  as $$
 #variable_conflict use_column
 declare
   v_me uuid := auth.uid();
@@ -119,17 +143,25 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'role', v_row."role", 'previousRole', v_row."previous_role", 'reason', v_row."reason", 'duration', v_row."duration"::text, 'status', 'pending', 'approvalId', v_row."approval_id", 'grantedAt', v_row."granted_at", 'expiresAt', v_row."expires_at", 'endedAt', v_row."ended_at", 'createdAt', v_row."created_at");
 end;
 $$;
-revoke execute on function "better_supabase"."request_access"(uuid, text, text, interval) from public, anon;
-grant execute on function "better_supabase"."request_access"(uuid, text, text, interval) to authenticated, service_role;
+
+revoke execute
+  on function "better_supabase"."request_access"(uuid, text, text, interval)
+  from public, anon;
+
+grant execute
+  on function "better_supabase"."request_access"(uuid, text, text, interval)
+  to authenticated, service_role;
 
 -- Grants the role once the approval is final. Approvals calls it; it
 -- isn't granted to anyone.
-create or replace function "better_supabase"."grant_access_request"(request_id uuid)
-returns void
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."grant_access_request" (
+  request_id uuid
+)
+  returns void
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."access_requests"%rowtype;
   v_previous text;
@@ -172,16 +204,21 @@ begin
   end;
 end;
 $$;
-revoke execute on function "better_supabase"."grant_access_request"(uuid) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."grant_access_request"(uuid)
+  from public, anon, authenticated;
 
 -- Ends a granted role early: a manager, or the holder giving it up.
-create or replace function "better_supabase"."end_access"(request_id uuid)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-set intervalstyle = 'iso_8601'
-as $$
+create or replace function "better_supabase"."end_access" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  set intervalstyle = 'iso_8601'
+  as $$
 declare
   v_row "better_supabase"."access_requests"%rowtype;
 begin
@@ -214,16 +251,20 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'role', v_row."role", 'previousRole', v_row."previous_role", 'reason', v_row."reason", 'duration', v_row."duration"::text, 'status', 'ended', 'approvalId', v_row."approval_id", 'grantedAt', v_row."granted_at", 'expiresAt', v_row."expires_at", 'endedAt', v_row."ended_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."end_access"(uuid) from public, anon;
+
 grant execute on function "better_supabase"."end_access"(uuid) to authenticated, service_role;
 
 -- Ends grants past their expiry. Schedule it with pg_cron or the jobs drain.
-create or replace function "better_supabase"."expire_access_grants"(max_grants integer default 200)
-returns integer
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."expire_access_grants" (
+  max_grants integer default 200
+)
+  returns integer
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_row "better_supabase"."access_requests"%rowtype;
   v_count integer := 0;
@@ -249,17 +290,23 @@ begin
   return v_count;
 end;
 $$;
-revoke execute on function "better_supabase"."expire_access_grants"(integer) from public, anon, authenticated;
+
+revoke execute
+  on function "better_supabase"."expire_access_grants"(integer)
+  from public, anon, authenticated;
+
 grant execute on function "better_supabase"."expire_access_grants"(integer) to service_role;
 
-create or replace function "better_supabase"."get_access_request"(request_id uuid)
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-set intervalstyle = 'iso_8601'
-as $$
+create or replace function "better_supabase"."get_access_request" (
+  request_id uuid
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  set intervalstyle = 'iso_8601'
+  as $$
 declare
   v_row "better_supabase"."access_requests"%rowtype;
   v_approval "better_supabase"."approval_requests"%rowtype;
@@ -272,22 +319,29 @@ begin
   return jsonb_build_object('id', v_row."id", 'organizationId', v_row."tenant_id", 'userId', v_row."user_id", 'role', v_row."role", 'previousRole', v_row."previous_role", 'reason', v_row."reason", 'duration', v_row."duration"::text, 'status', case when v_row."ended_at" is not null then 'ended' when v_row."granted_at" is not null then 'granted' else coalesce(v_approval."status", 'pending') end, 'approvalId', v_row."approval_id", 'grantedAt', v_row."granted_at", 'expiresAt', v_row."expires_at", 'endedAt', v_row."ended_at", 'createdAt', v_row."created_at");
 end;
 $$;
+
 revoke execute on function "better_supabase"."get_access_request"(uuid) from public, anon;
-grant execute on function "better_supabase"."get_access_request"(uuid) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."get_access_request"(uuid)
+  to authenticated, service_role;
 
 -- Newest first. Readers of the organization see every request; others see
 -- their own. filters is { status, mine, role, before, sort, direction, facet,
 -- count, limit, after, paged, total, totalCap } (ADR 0749); status and
 -- role take a value or a list, mine takes true, and before is a timestamp that
 -- keeps older requests.
-create or replace function "better_supabase"."list_access_requests"(tenant uuid, filters jsonb default '{}')
-returns jsonb
-language plpgsql
-stable
-security definer
-set search_path = ''
-set intervalstyle = 'iso_8601'
-as $$
+create or replace function "better_supabase"."list_access_requests" (
+  tenant  uuid,
+  filters jsonb default '{}'
+)
+  returns jsonb
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  set intervalstyle = 'iso_8601'
+  as $$
 #variable_conflict use_variable
 declare
   v_filters jsonb := coalesce(list_access_requests.filters, '{}'::jsonb);
@@ -456,28 +510,52 @@ begin
       else jsonb_build_object('total', least(v_total, v_total_cap), 'totalCapped', v_total > v_total_cap) end;
 end;
 $$;
+
 revoke execute on function "better_supabase"."list_access_requests"(uuid, jsonb) from public, anon;
-grant execute on function "better_supabase"."list_access_requests"(uuid, jsonb) to authenticated, service_role;
+
+grant execute
+  on function "better_supabase"."list_access_requests"(uuid, jsonb)
+  to authenticated, service_role;
 
 -- Tenant isolation (ADR 0099): permissive policies combine with or, so one
 -- the app adds would widen the block's. These restrictive policies keep each
 -- table to the caller's organizations and what the block's policies grant.
-create policy bsb_tenant_scope_select on "better_supabase"."access_requests" as restrictive
-  for select to public
+create policy bsb_tenant_scope_select on "better_supabase"."access_requests"
+  as restrictive
+  for select
+  to public
   using (
     "tenant_id" = any(array(select better_supabase.member_organization_ids()))
-    or ("tenant_id" = any(array(select better_supabase.tenant_ids_with('access_requests.read'))) or "user_id" = (select auth.uid()))
+    or
+      ("tenant_id" = any(array(select better_supabase.tenant_ids_with('access_requests.read'))) or
+      "user_id" = (select auth.uid()))
   );
-create policy bsb_tenant_scope_insert on "better_supabase"."access_requests" as restrictive
-  for insert to public
+
+create policy bsb_tenant_scope_insert on "better_supabase"."access_requests"
+  as restrictive
+  for insert
+  to public
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_update on "better_supabase"."access_requests" as restrictive
-  for update to public
+
+create policy bsb_tenant_scope_update on "better_supabase"."access_requests"
+  as restrictive
+  for update
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())))
   with check ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
-create policy bsb_tenant_scope_delete on "better_supabase"."access_requests" as restrictive
-  for delete to public
+
+create policy bsb_tenant_scope_delete on "better_supabase"."access_requests"
+  as restrictive
+  for delete
+  to public
   using ("tenant_id" = any(array(select better_supabase.member_organization_ids())));
 
 -- Row audit for the module's tables (blocks.audit.options.blockTables)
-create constraint trigger bsb_audit after insert or update or delete on better_supabase.access_requests deferrable initially deferred for each row when (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true) is distinct from 'summary') execute function better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"access_request","event_prefix":"access_request"}');
+create constraint trigger bsb_audit
+  after insert or update or delete on better_supabase.access_requests deferrable initially deferred
+  for each row
+  when
+    (better_supabase.import_run() is null or current_setting('better_supabase.import_audit', true)
+    is distinct from 'summary')
+  execute function
+    better_supabase.audit_row_change('{"ignore":[],"redact":[],"target_type":"access_request","event_prefix":"access_request"}');

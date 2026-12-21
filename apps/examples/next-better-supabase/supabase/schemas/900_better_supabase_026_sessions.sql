@@ -1,6 +1,6 @@
 -- better-supabase module: sessions
 -- @bsb-block sessions@1 managed
--- @bsb-hash sha256:3ac3c28f072ae85ab8aceec7d78b2f8df7365e8143881935155c5738b8b217c7
+-- @bsb-hash sha256:dc45936d2293d252994a6dea36f74f53b0d1287b7695e382d0f5109698d82e2a
 -- session_active() for restrictive policies: false once the caller's session was signed out or expired, or the user was banned or deleted, so revoked access tokens stop working before they expire. options.policies writes the policy on every table.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -15,12 +15,12 @@
 -- (each nested statement of a SQL function, too) looks the session up once,
 -- and a token for another session or user in the same transaction reads again.
 create or replace function better_supabase.session_active()
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   claims jsonb := auth.jwt();
   session text := claims ->> 'session_id';
@@ -62,6 +62,7 @@ end;
 $$;
 
 revoke execute on function better_supabase.session_active() from public, anon;
+
 grant execute on function better_supabase.session_active() to authenticated;
 
 -- session_active(), and the session signed in less than max_age ago, for
@@ -69,13 +70,15 @@ grant execute on function better_supabase.session_active() to authenticated;
 -- at AAL2). A refresh keeps the session's sign-in time, so only signing in
 -- again resets it. Tokens without a session pass, as in session_active().
 --   using ((select better_supabase.session_active(interval '12 hours')))
-create or replace function better_supabase.session_active(max_age interval)
-returns boolean
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.session_active (
+  max_age interval
+)
+  returns boolean
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 declare
   session text := auth.jwt() ->> 'session_id';
 begin
@@ -93,17 +96,18 @@ end;
 $$;
 
 revoke execute on function better_supabase.session_active(interval) from public, anon;
+
 grant execute on function better_supabase.session_active(interval) to authenticated;
 
 -- Why session_active() is false: user_banned while the caller's user is banned,
 -- else session_not_found. The bootstrap wrappers return it as end_reason.
 create or replace function better_supabase.session_end_reason()
-returns text
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if exists (
     select 1 from auth.users u
@@ -116,36 +120,45 @@ end;
 $$;
 
 revoke execute on function better_supabase.session_end_reason() from public, anon;
+
 grant execute on function better_supabase.session_end_reason() to authenticated;
 
 -- The last sign-in of many users in one query, for admin lists. auth.users
 -- isn't readable through the Data API, so only the service role calls this.
-create or replace function better_supabase.last_sign_ins(p_users uuid[])
-returns table (user_id uuid, last_sign_in_at timestamptz)
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.last_sign_ins (
+  p_users uuid[]
+)
+  RETURNS TABLE (
+    user_id         uuid,
+    last_sign_in_at timestamptz
+  )
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select u.id, u.last_sign_in_at
   from auth.users u
   where u.id = any(p_users)
 $$;
 
 revoke execute on function better_supabase.last_sign_ins(uuid[]) from public, anon, authenticated;
+
 grant execute on function better_supabase.last_sign_ins(uuid[]) to service_role;
 
 -- Deletes every session and refresh token of a user and returns how many
 -- sessions went. It moves the user's
 -- authorization version, so an open tab hears it on authz:<uid> and signs out. Only the service role calls this, over
 -- SQL or the Data API.
-create or replace function better_supabase.end_sessions(p_user uuid)
-returns int
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.end_sessions (
+  p_user uuid
+)
+  returns int
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   ended int;
 begin
@@ -160,6 +173,7 @@ end;
 $$;
 
 revoke execute on function better_supabase.end_sessions(uuid) from public, anon, authenticated;
+
 grant execute on function better_supabase.end_sessions(uuid) to service_role;
 
 -- Ends one session, such as the one an OpenID Connect back-channel logout or
@@ -167,13 +181,15 @@ grant execute on function better_supabase.end_sessions(uuid) to service_role;
 -- session_active() turns false for its access tokens. It moves the user's
 -- authorization version, so an open tab hears it on authz:<uid> and signs out.
 -- Returns whether it existed. Only the service role calls this.
-create or replace function better_supabase.end_session(p_session uuid)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.end_session (
+  p_session uuid
+)
+  returns boolean
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_user uuid;
 begin
@@ -187,17 +203,18 @@ end;
 $$;
 
 revoke execute on function better_supabase.end_session(uuid) from public, anon, authenticated;
+
 grant execute on function better_supabase.end_session(uuid) to service_role;
 
 -- The caller's own unexpired sessions, most recently active first, with the
 -- one behind the current token marked.
 create or replace function better_supabase.list_my_sessions()
-returns jsonb
-language sql
-stable
-security definer
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security definer
+  set search_path = ''
+  as $$
   select coalesce(jsonb_agg(jsonb_build_object(
     'id', s.id,
     'createdAt', s.created_at,
@@ -213,17 +230,20 @@ as $$
 $$;
 
 revoke execute on function better_supabase.list_my_sessions() from public, anon;
+
 grant execute on function better_supabase.list_my_sessions() to authenticated;
 
 -- Ends one of the caller's sessions: its refresh tokens go with it, and
 -- session_active() turns false for its access tokens.
-create or replace function better_supabase.end_my_session(session uuid)
-returns boolean
-language plpgsql
-volatile
-security definer
-set search_path = ''
-as $$
+create or replace function better_supabase.end_my_session (
+  session uuid
+)
+  returns boolean
+  language plpgsql
+  volatile
+  security definer
+  set search_path = ''
+  as $$
 begin
   if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
@@ -236,18 +256,18 @@ end;
 $$;
 
 revoke execute on function better_supabase.end_my_session(uuid) from public, anon;
-grant execute on function better_supabase.end_my_session(uuid) to authenticated;
 
+grant execute on function better_supabase.end_my_session(uuid) to authenticated;
 
 -- The caller's security page in one call: the sessions from
 -- list_my_sessions(), the count and the current session's id.
 create or replace function better_supabase.sessions_overview()
-returns jsonb
-language sql
-stable
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language sql
+  stable
+  security invoker
+  set search_path = ''
+  as $$
   select jsonb_build_object(
     'count', jsonb_array_length(s.payload),
     'currentId', (select x ->> 'id' from jsonb_array_elements(s.payload) x where (x ->> 'current')::boolean limit 1),
@@ -256,6 +276,7 @@ as $$
 $$;
 
 revoke execute on function better_supabase.sessions_overview() from public, anon;
+
 grant execute on function better_supabase.sessions_overview() to authenticated;
 
 -- Restrictive, so it applies on top of the table's other policies. Wrapped in
@@ -270,12 +291,12 @@ grant execute on function better_supabase.sessions_overview() to authenticated;
 -- they missed.
 -- PermDock keeps the versions in permdock.authz_version_for.
 create or replace function better_supabase.caller_authz_version()
-returns bigint
-language plpgsql
-stable
-security definer
-set search_path = ''
-as $$
+  returns bigint
+  language plpgsql
+  stable
+  security definer
+  set search_path = ''
+  as $$
 begin
   if auth.uid() is null then
     return null;
@@ -285,18 +306,21 @@ end;
 $$;
 
 revoke execute on function better_supabase.caller_authz_version() from public, anon;
+
 grant execute on function better_supabase.caller_authz_version() to authenticated;
 
 -- blocks['sessions'].options.bootstrap: bsb.currentUser({ rpc }) calls these.
 -- Each checks the session and returns the caller's authorization version
 -- (the live one when the database keeps it, and the token's) with the app
 -- function's data, so a cache miss is one query.
-create or replace function better_supabase.bootstrap_app(args jsonb default '{}'::jsonb)
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+create or replace function better_supabase.bootstrap_app (
+  args jsonb default '{}'::jsonb
+)
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 begin
   if not (select better_supabase.session_active()) then
     return jsonb_build_object(
@@ -321,4 +345,5 @@ end;
 $$;
 
 revoke execute on function better_supabase.bootstrap_app(jsonb) from public, anon;
+
 grant execute on function better_supabase.bootstrap_app(jsonb) to authenticated;

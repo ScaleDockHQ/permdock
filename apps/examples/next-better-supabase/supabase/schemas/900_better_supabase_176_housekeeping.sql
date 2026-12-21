@@ -1,21 +1,26 @@
 -- better-supabase module: housekeeping
 -- @bsb-block housekeeping@2 managed
--- @bsb-hash sha256:bdfb5260c5f37fbcee2df244481965288874b92c540573c1ba42a534937c0c74
+-- @bsb-hash sha256:a1cb85bb18a22fd8906f06ac6cb2bedb7dc5e819a8261bb678c235b0f0ca34c7
 -- One dispatcher for the recurring cleanups the installed blocks contribute (purges, expiries), plus its own purge of pg_cron's run log and of revoked refresh tokens and ended sessions in Auth: maintenance() runs each due job and records its outcome, and maintenance_schedule() registers it with pg_cron.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
 
 -- One row per job the dispatcher ran: when, with what result, and how often.
 create table "better_supabase"."maintenance_state" (
-  "job" text primary key,
+  "job"         text        primary key,
   "last_run_at" timestamptz,
-  "last_status" text constraint bsb_maintenance_state_last_status_check check ("last_status" in ('ok', 'error')),
+  "last_status" text        constraint bsb_maintenance_state_last_status_check
+    check ("last_status" in ('ok', 'error')),
   "last_result" jsonb,
-  "last_error" text,
-  "runs" bigint not null default 0
+  "last_error"  text,
+  "runs"        bigint      not null default 0
 );
-alter table "better_supabase"."maintenance_state" enable row level security;
+
+alter table "better_supabase"."maintenance_state"
+  enable row level security;
+
 revoke all on "better_supabase"."maintenance_state" from public, anon, authenticated;
+
 grant all on "better_supabase"."maintenance_state" to service_role;
 
 -- The jobs the installed blocks contribute, with when each last ran and
@@ -35,19 +40,24 @@ from (values
     ('sweep_expired_usage_leases', '"better_supabase"."sweep_expired_usage_leases"', interval '5 minutes')
   ) j (job, fn, every_interval)
 left join "better_supabase"."maintenance_state" s on s."job" = j.job;
+
 revoke all on "better_supabase"."maintenance_jobs" from public, anon, authenticated;
+
 grant select on "better_supabase"."maintenance_jobs" to service_role;
 
 -- Runs every due job (or the one named, whether due or not, when job_name is set;
 -- force_run runs due-or-not jobs) and records each outcome. One failing job never
 -- stops the rest. Returns [{ job, status, result | error }]. Overlapping calls
 -- skip: the second returns an empty list.
-create or replace function "better_supabase"."maintenance"(job_name text default null, force_run boolean default false)
-returns jsonb
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance" (
+  job_name  text    default null,
+  force_run boolean default false
+)
+  returns jsonb
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_job record;
   v_result jsonb;
@@ -83,12 +93,14 @@ $$;
 -- Registers one pg_cron job that calls maintenance(), and returns 'pg_cron',
 -- or returns 'none' when pg_cron isn't installed so the app can call
 -- maintenance() from its own scheduler (a cron route, the queue worker).
-create or replace function "better_supabase"."maintenance_schedule"(cron_schedule text default '*/5 * * * *')
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+create or replace function "better_supabase"."maintenance_schedule" (
+  cron_schedule text default '*/5 * * * *'
+)
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_schedule regprocedure := pg_catalog.to_regprocedure('cron.schedule(text, text, text)');
 begin
@@ -103,11 +115,11 @@ $$;
 -- Which scheduler runs maintenance(): 'pg_cron' when the job is registered,
 -- else 'none'. A 'none' answer with due jobs means nothing is running them.
 create or replace function "better_supabase"."maintenance_scheduler"()
-returns text
-language plpgsql
-security definer
-set search_path = ''
-as $$
+  returns text
+  language plpgsql
+  security definer
+  set search_path = ''
+  as $$
 declare
   v_jobs regclass := pg_catalog.to_regclass('cron.job');
   v_found boolean := false;
@@ -122,15 +134,15 @@ $$;
 -- Deletes up to batch pg_cron run log rows that ended before older_than, and
 -- returns how many. Returns 0 when pg_cron isn't installed. Security invoker:
 -- maintenance(), which is security definer, runs it with the owner's rights.
-create or replace function better_supabase.purge_cron_run_details(
+create or replace function better_supabase.purge_cron_run_details (
   older_than interval default '7 days',
-  batch integer default 10000
+  batch      integer  default 10000
 )
-returns integer
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns integer
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_details regclass := pg_catalog.to_regclass('cron.job_run_details');
   v_purged integer := 0;
@@ -157,17 +169,17 @@ $$;
 -- Security invoker, like purge_cron_run_details. Self-hosted Auth
 -- with GOTRUE_DB_CLEANUP_ENABLED does the first two itself; running both is
 -- harmless.
-create or replace function better_supabase.prune_auth_tables(
+create or replace function better_supabase.prune_auth_tables (
   refresh_tokens_older_than interval default '1 day',
-  sessions_older_than interval default '3 days',
-  audit_log_older_than interval default null,
-  batch integer default 10000
+  sessions_older_than       interval default '3 days',
+  audit_log_older_than      interval default null,
+  batch                     integer  default 10000
 )
-returns jsonb
-language plpgsql
-security invoker
-set search_path = ''
-as $$
+  returns jsonb
+  language plpgsql
+  security invoker
+  set search_path = ''
+  as $$
 declare
   v_batch integer := greatest(prune_auth_tables.batch, 1);
   v_tokens integer := 0;
@@ -219,13 +231,32 @@ begin
 end;
 $$;
 
-revoke execute on function better_supabase.purge_cron_run_details(interval, integer) from public, anon, authenticated;
+revoke execute
+  on function better_supabase.purge_cron_run_details(interval, integer)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.purge_cron_run_details(interval, integer) to service_role;
-revoke execute on function better_supabase.prune_auth_tables(interval, interval, interval, integer) from public, anon, authenticated;
-grant execute on function better_supabase.prune_auth_tables(interval, interval, interval, integer) to service_role;
-revoke execute on function better_supabase.maintenance(text, boolean) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.prune_auth_tables(interval, interval, interval, integer)
+  from public, anon, authenticated;
+
+grant execute
+  on function better_supabase.prune_auth_tables(interval, interval, interval, integer)
+  to service_role;
+
+revoke execute
+  on function better_supabase.maintenance(text, boolean)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.maintenance(text, boolean) to service_role;
-revoke execute on function better_supabase.maintenance_schedule(text) from public, anon, authenticated;
+
+revoke execute
+  on function better_supabase.maintenance_schedule(text)
+  from public, anon, authenticated;
+
 grant execute on function better_supabase.maintenance_schedule(text) to service_role;
+
 revoke execute on function better_supabase.maintenance_scheduler() from public, anon, authenticated;
+
 grant execute on function better_supabase.maintenance_scheduler() to service_role;
