@@ -584,4 +584,132 @@ create function public.note_total() returns numeric language sql stable as $$ se
       }),
     ]);
   });
+
+  it("marks bare member_ids, TypeCast keys and pure AND/OR tenant checks as tenant while keeping unsafe forms row", async () => {
+    const cwd = project();
+    writeFileSync(
+      join(cwd, "supabase/schemas/extended.sql"),
+      `create table public.member_in (id uuid primary key, organization_id uuid not null);
+alter table public.member_in enable row level security;
+create policy member_in_read on public.member_in for select to authenticated
+  using (organization_id in (select permdock.member_organization_ids()));
+
+create table public.member_any (id uuid primary key, organization_id uuid not null);
+alter table public.member_any enable row level security;
+create policy member_any_read on public.member_any for select to authenticated
+  using (organization_id = any(array(select permdock.member_organization_ids())));
+
+create table public.cast_key (id uuid primary key, organization_id uuid not null);
+alter table public.cast_key enable row level security;
+create policy cast_key_read on public.cast_key for select to authenticated
+  using (organization_id = any(array(select permdock.permitted_organization_ids_by_permission('invoice.read'::text))));
+
+create table public.or_by_perm (id uuid primary key, organization_id uuid not null);
+alter table public.or_by_perm enable row level security;
+create policy or_by_perm_read on public.or_by_perm for select to authenticated
+  using (
+    organization_id in (select permdock.permitted_organization_ids_by_permission('invoice.read'))
+    or organization_id = any(array(select permdock.permitted_organization_ids_by_permission('note.read'::text)))
+  );
+
+create table public.and_plan (id uuid primary key, organization_id uuid not null);
+alter table public.and_plan enable row level security;
+create policy and_plan_read on public.and_plan for select to authenticated
+  using (
+    (
+      organization_id in (select permdock.permitted_organization_ids_by_permission('invoice.read'))
+      or organization_id in (select permdock.member_organization_ids())
+    )
+    and organization_id = any(array(select permdock.tenants_with_plan('stable'::text)))
+  );
+
+create table public.or_plan (id uuid primary key, organization_id uuid not null);
+alter table public.or_plan enable row level security;
+create policy or_plan_read on public.or_plan for select to authenticated
+  using (
+    organization_id in (select permdock.permitted_organization_ids_by_permission('invoice.read'))
+    or organization_id = any(array(select permdock.tenants_with_plan('stable'::text)))
+  );
+
+create table public.and_plain (id uuid primary key, organization_id uuid not null);
+alter table public.and_plain enable row level security;
+create policy and_plain_read on public.and_plain for select to authenticated
+  using (
+    organization_id in (select permdock.permitted_organization_ids('invoice.read'::text))
+    and organization_id = any(array(select permdock.permitted_organization_ids('note.read')))
+  );
+
+create table public.neg_two_cols (id uuid primary key, organization_id uuid not null, other_org_id uuid not null);
+alter table public.neg_two_cols enable row level security;
+create policy neg_two_cols_read on public.neg_two_cols for select to authenticated
+  using (
+    organization_id in (select permdock.permitted_organization_ids_by_permission('invoice.read'))
+    and other_org_id in (select permdock.member_organization_ids())
+  );
+
+create table public.neg_extra_pred (id uuid primary key, organization_id uuid not null, hidden boolean not null);
+alter table public.neg_extra_pred enable row level security;
+create policy neg_extra_pred_read on public.neg_extra_pred for select to authenticated
+  using (
+    organization_id in (select permdock.member_organization_ids())
+    and not hidden
+  );
+
+create table public.neg_not (id uuid primary key, organization_id uuid not null);
+alter table public.neg_not enable row level security;
+create policy neg_not_read on public.neg_not for select to authenticated
+  using (not (organization_id in (select permdock.member_organization_ids())));
+`,
+    );
+
+    const byTable = (
+      list: Awaited<ReturnType<typeof tableReads>>,
+      name: string,
+    ) => list.find((item) => item.table === name);
+
+    // Without key reasons: by-permission, member_ids/plans combined with a permission key,
+    // and TypeCast pass; bare member_ids (0 permission keys) stays row to uphold
+    // AuthorizationProvider v1's non-empty permissions contract; plain stays row.
+    const plain = await reads(cwd);
+    expect(byTable(plain, "public.member_in")?.share).toBe("row");
+    expect(byTable(plain, "public.member_in")?.reason).toContain(
+      "without listing a permission key",
+    );
+    expect(byTable(plain, "public.member_any")?.share).toBe("row");
+    expect(byTable(plain, "public.cast_key")).toStrictEqual({
+      table: "public.cast_key",
+      share: "tenant",
+      column: "organization_id",
+      permissions: ["invoice.read"],
+    });
+    expect(byTable(plain, "public.or_by_perm")).toStrictEqual({
+      table: "public.or_by_perm",
+      share: "tenant",
+      column: "organization_id",
+      permissions: ["invoice.read", "note.read"],
+    });
+    expect(byTable(plain, "public.and_plan")).toStrictEqual({
+      table: "public.and_plan",
+      share: "tenant",
+      column: "organization_id",
+      permissions: ["invoice.read"],
+    });
+    expect(byTable(plain, "public.or_plan")?.share).toBe("row");
+    expect(byTable(plain, "public.and_plain")?.share).toBe("row");
+    expect(byTable(plain, "public.neg_two_cols")?.share).toBe("row");
+    expect(byTable(plain, "public.neg_extra_pred")?.share).toBe("row");
+    expect(byTable(plain, "public.neg_not")?.share).toBe("row");
+
+    // Compound plain-helper checks stay row even with unconditional policy
+    // so better-supabase BS428 stays aligned; or_plan and negatives stay row.
+    const configured = await configuredTableReads(cwd, {
+      policy: "./policy.ts",
+      rls: { dialect: "supabase" },
+    });
+    expect(byTable(configured, "public.or_plan")?.share).toBe("row");
+    expect(byTable(configured, "public.and_plain")?.share).toBe("row");
+    expect(byTable(configured, "public.neg_two_cols")?.share).toBe("row");
+    expect(byTable(configured, "public.neg_extra_pred")?.share).toBe("row");
+    expect(byTable(configured, "public.neg_not")?.share).toBe("row");
+  });
 });

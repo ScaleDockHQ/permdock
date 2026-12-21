@@ -25,8 +25,10 @@ import {
   stringValues,
 } from "../sql/ast.ts";
 import { taggedAccessPolicies } from "../sql/bsb-access.ts";
+import { memberIdsHelper } from "../sql/names.ts";
 import { isPlatformSchema } from "../sql/platform.ts";
-import { tenantCheck } from "../sql/tenant-check.ts";
+import { PLANS } from "../sql/shared.ts";
+import { memberTenantCheck, tenantCheck } from "../sql/tenant-check.ts";
 import { keyReason, tryKeyHolders, tryKeyReasons } from "./key-reasons.ts";
 import { droppedPolicy, reportFiles } from "./report.ts";
 import { sharedFunctionsOf } from "./shared-functions.ts";
@@ -137,27 +139,102 @@ function appliesToSelect(policy: ReadPolicy): boolean {
   );
 }
 
+type TenantHelpers = {
+  readonly plain: string;
+  readonly byPermission: string;
+  readonly member: string;
+  readonly plans: string;
+};
+
+type TenantMatch = {
+  readonly column: string;
+  readonly keys: readonly string[];
+  /** True when the expression pins the row to a tenant the caller acts in. */
+  readonly pinned: boolean;
+};
+
 /**
- * A `form` policy, `<column> in (select permitted_<root>_ids('<key>'))`, whose
- * key is swappable: every grant of it is an unconditional allow with no deny,
- * so the plain helper answers what the by-permission helper answers and the
- * rows depend on the caller's memberships alone, which `grantFingerprint`
- * covers. `undefined` without key reasons, next to an `@bsb access` tag, or for
- * any other policy.
+ * Matches a single `form` policy, `<column> in (select
+ * permitted_<root>_ids('<key>'))`, whose key is swappable: every grant of it is
+ * an unconditional allow with no deny, so the plain helper answers what the
+ * by-permission helper answers. Compound `and`/`or` expressions of the plain
+ * helper stay `form` because better-supabase BS428 inspects `idsWith`
+ * (`permitted_<root>_ids_by_permission`) and `memberIds`, not `tenantIdSets`.
  */
 function swappableCheck(
   policy: ReadPolicy,
   plainHelper: string,
   reasons: KeyReasons | undefined,
   hasTag: boolean,
-): { readonly column: string; readonly key: string } | undefined {
+): TenantMatch | undefined {
   if (reasons === undefined || hasTag) {
     return undefined;
   }
   const check = tenantCheck(policy.using, plainHelper);
   return check !== undefined && reasons.swappable.has(check.key)
-    ? check
+    ? { column: check.column, keys: [check.key], pinned: true }
     : undefined;
+}
+
+/**
+ * Matches an unconditional tenant check on one column, or a pure `and`/`or`
+ * tree of them on the same column:
+ *
+ * - `permitted_<root>_ids_by_permission('<key>')` (pins tenant)
+ * - bare `member_<root>_ids()` (pins tenant)
+ * - `tenants_with_plan('<plan>')` (restricts tenant plan; only valid under `and`
+ *   beside a pinning check, never standalone or as an `or` branch)
+ *
+ * Any non-tenant predicate, conditional branch, `not`, or second column returns
+ * `undefined` so the table stays `share: "row"`.
+ */
+function tenantExprCheck(
+  expr: unknown,
+  helpers: TenantHelpers,
+): TenantMatch | undefined {
+  const bool: unknown = isRecord(expr) ? expr["BoolExpr"] : undefined;
+  if (
+    isRecord(bool) &&
+    (bool["boolop"] === "AND_EXPR" || bool["boolop"] === "OR_EXPR") &&
+    Array.isArray(bool["args"]) &&
+    bool["args"].length > 0
+  ) {
+    const isOr = bool["boolop"] === "OR_EXPR";
+    let column: string | undefined;
+    let pinned = isOr;
+    const keys: string[] = [];
+    for (const arg of bool["args"]) {
+      const child = tenantExprCheck(arg, helpers);
+      if (child === undefined) {
+        return undefined;
+      }
+      if (column === undefined) {
+        column = child.column;
+      } else if (column !== child.column) {
+        return undefined;
+      }
+      pinned = isOr ? pinned && child.pinned : pinned || child.pinned;
+      keys.push(...child.keys);
+    }
+    return column === undefined ? undefined : { column, keys, pinned };
+  }
+  const byPermission = tenantCheck(expr, helpers.byPermission);
+  if (byPermission !== undefined) {
+    return {
+      column: byPermission.column,
+      keys: [byPermission.key],
+      pinned: true,
+    };
+  }
+  const member = memberTenantCheck(expr, helpers.member);
+  if (member !== undefined) {
+    return { column: member.column, keys: [], pinned: true };
+  }
+  const plan = tenantCheck(expr, helpers.plans);
+  if (plan !== undefined) {
+    return { column: plan.column, keys: [], pinned: false };
+  }
+  return undefined;
 }
 
 /** The rule a permissive select policy that is not the tenant form breaks. */
@@ -230,7 +307,7 @@ function keysOf(expr: unknown, helper: string): readonly string[] {
 function readOf(
   table: string,
   facts: TableFacts | undefined,
-  helpers: { readonly plain: string; readonly byPermission: string },
+  helpers: TenantHelpers,
   fieldTables: ReadonlySet<string>,
   reasons: KeyReasons | undefined,
 ): TableRead {
@@ -267,10 +344,20 @@ function readOf(
     parts.push(unknownReason("no-select", all));
   }
   for (const policy of permissive) {
-    const check =
-      policy.tagged ??
-      tenantCheck(policy.using, helpers.byPermission) ??
-      swappableCheck(policy, helpers.plain, reasons, hasTag);
+    const exprMatch =
+      policy.tagged === undefined
+        ? tenantExprCheck(policy.using, helpers)
+        : undefined;
+    const check: TenantMatch | undefined =
+      policy.tagged === undefined
+        ? exprMatch?.pinned === true
+          ? exprMatch
+          : swappableCheck(policy, helpers.plain, reasons, hasTag)
+        : {
+            column: policy.tagged.column,
+            keys: [policy.tagged.key],
+            pinned: true,
+          };
     for (const key of policy.tagged === undefined
       ? keysOf(policy.using, helpers.byPermission)
       : [policy.tagged.key]) {
@@ -297,7 +384,9 @@ function readOf(
         parts.push(ruleReason(rule, policy, helpers));
       }
     } else {
-      keys.add(check.key);
+      for (const key of check.keys) {
+        keys.add(key);
+      }
       if (!columns.has(check.column)) {
         columns.set(check.column, policy.name);
       }
@@ -316,6 +405,12 @@ function readOf(
     );
   }
   const permissions = [...keys].toSorted();
+  if (rules.size === 0 && permissions.length === 0) {
+    rules.add("condition");
+    parts.push(
+      'select policies check tenant membership or plan without listing a permission key; share: "tenant" requires at least one permission key',
+    );
+  }
   const listed = permissions.length === 0 ? {} : { permissions };
   if (rules.size > 0) {
     for (const policy of formPolicies) {
@@ -474,9 +569,11 @@ export async function tableReads(input: {
       },
     );
   }
-  const helpers = {
+  const helpers: TenantHelpers = {
     plain: `${input.schema}.permitted_${input.root}_ids`,
     byPermission: `${input.schema}.permitted_${input.root}_ids_by_permission`,
+    member: `${input.schema}.${memberIdsHelper(input.root)}`,
+    plans: `${input.schema}.${PLANS.tenantsWithPlan}`,
   };
   const helperSchema = input.schema.toLowerCase();
   return [...created]
