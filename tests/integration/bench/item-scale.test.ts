@@ -77,6 +77,18 @@ describe("item scale matrix", () => {
       ).toBe(false);
     }
   });
+
+  it("requires a distinct, byte-ordered Storage page in the requested folder", () => {
+    const data = datasets("smoke").find((entry) => entry.layout === "spread");
+    if (!data) throw new Error("Missing spread fixture");
+    const page = request(data, "storageList", 1, 0);
+    const first = { name: `${org(1)}/1.bin` };
+    const second = { name: `${org(1)}/1001.bin` };
+    expect(page.valid([first, second])).toBe(true);
+    expect(page.valid([second, first])).toBe(false);
+    expect(page.valid([first, first])).toBe(false);
+    expect(page.valid([first, { name: `${org(2)}/2.bin` }])).toBe(false);
+  });
 });
 
 async function policies(): Promise<string> {
@@ -181,11 +193,38 @@ async function preflight(pool: Pool, data: Dataset) {
       );
       const plan = explanation.rows[0]["QUERY PLAN"];
       expect(plan[0].Plan).toHaveProperty("Shared Hit Blocks");
+      if (
+        data.layout === "spread" &&
+        data.tier !== "smoke" &&
+        (shape === "storage" || shape === "storageList")
+      ) {
+        // A scan of the 100k-object fixture visits over 1,400 heap blocks.
+        const root = plan[0].Plan;
+        const blocks = root["Shared Hit Blocks"] + root["Shared Read Blocks"];
+        expect(blocks).toBeLessThan(512);
+      }
       plans[shape] = plan;
     }
   });
+  const last = data.tenants - 1;
+  await authenticated(pool, caller(last), async (client) => {
+    const page = request(data, "storageList", last, 0);
+    const reference = await client.query(
+      `select name, owner from storage.objects
+       where bucket_id = 'files' and name collate "C" like $1
+       order by name collate "C" limit 50`,
+      [`${org(last)}/%`],
+    );
+    const result = await client.query(page.sql, page.values);
+    expect(page.valid(result.rows)).toBe(true);
+    expect(result.rows).toStrictEqual(reference.rows);
+  });
   for (const user of [outsider, caller(TENANTS - 1)]) {
     await authenticated(pool, user, async (client) => {
+      const page = request(data, "storageList", 0, 0);
+      const listing = await client.query(page.sql, page.values);
+      if (user === outsider) expect(listing.rows).toStrictEqual([]);
+      else expect(page.valid(listing.rows)).toBe(true);
       for (const shape of ["detail", "storage", "update"] as const) {
         const { sql, values } = request(data, shape, 0, 0);
         const result = await client.query(sql, values);

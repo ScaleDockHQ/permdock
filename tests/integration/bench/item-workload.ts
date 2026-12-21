@@ -76,21 +76,29 @@ export function request(
     case "storage": {
       const name = `${organisation}/${tenant + (sequence % (data.objects / data.tenants)) * data.tenants}.bin`;
       return {
-        sql: "select name, owner from storage.objects where bucket_id = 'files' and name = $1",
+        sql: `select name, owner from storage.objects
+              where bucket_id = 'files' and name collate "C" = $1`,
         values: [name],
         valid: (rows) => rows.length === 1 && rows[0]?.["name"] === name,
       };
     }
     case "storageList":
+      // RLS can keep LIKE out of the index condition. In C order '0'
+      // immediately follows '/', so these bounds cover the entire folder.
       return {
         sql: `select name, owner from storage.objects
-              where bucket_id = 'files' and name collate "C" like $1
+              where bucket_id = 'files'
+                and name collate "C" >= ($1 || '/')
+                and name collate "C" < ($1 || '0')
+                and name collate "C" like ($1 || '/%')
               order by name collate "C" limit 50`,
-        values: [`${organisation}/%`],
+        values: [organisation],
         valid: (rows) =>
           rows.length === Math.min(data.objects / data.tenants, 50) &&
-          rows.every((row) =>
-            String(row["name"]).startsWith(`${organisation}/`),
+          rows.every(
+            (row, i) =>
+              String(row["name"]).startsWith(`${organisation}/`) &&
+              (i === 0 || String(rows[i - 1]?.["name"]) < String(row["name"])),
           ),
       };
     case "customRole":
