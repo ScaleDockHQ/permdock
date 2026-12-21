@@ -105,6 +105,122 @@ export type BudgetsConfig = {
   readonly claims?: number;
 };
 
+/** Route handler metadata discovered alongside an OpenAPI document. */
+export type OpenApiAnnotateRouteInfo = {
+  /** Workspace-relative route file path. */
+  readonly file: string;
+  /** Full source text of the route module. */
+  readonly source: string;
+  /** Source slice of this exported HTTP method's declaration. */
+  readonly declarationSource: string;
+  /** `@permission` tag on this handler, when present. */
+  readonly permission?: string;
+  /** `@permissionCheck` tag on this handler, when present. */
+  readonly check?: "kernel" | "handler";
+  /** `@oauthScopes` tag on this handler, when present. */
+  readonly oauthScopes?: readonly string[];
+};
+
+/** One operation or discovered route handler evaluated by `openapi.annotate`. */
+export type OpenApiAnnotateOperation = {
+  /** `"METHOD /path"` key. */
+  readonly key: string;
+  readonly method: string;
+  readonly path: string;
+  readonly operationId?: string;
+  readonly permission?: string;
+  readonly oauthScopes?: readonly string[];
+  readonly enforcement: "kernel" | "handler";
+  /** True when `path` falls under `openapi.tenantPaths` (or `--tenant-path`). */
+  readonly tenant: boolean;
+  /** True when the operation is present in the OpenAPI document. */
+  readonly inDocument: boolean;
+  /** Discovered route handler matching `method` and `path`, when scanned. */
+  readonly route?: OpenApiAnnotateRouteInfo;
+};
+
+/** One exported `Record<string, OperationEntry>` in `openapi.annotate.exports`. */
+export type OpenApiAnnotateExport = {
+  /** Selects operations or discovered route handlers for this record. */
+  readonly select: (operation: OpenApiAnnotateOperation) => boolean;
+  /**
+   * `"entry"` emits the full `OperationEntry` (permission, operationId,
+   * oauthScopes, enforcement); `"scope"` emits `{}` for method-default OAuth
+   * scope maps. Default `"entry"`.
+   */
+  readonly shape?: "entry" | "scope";
+};
+
+/** Options for `permdock openapi annotate --doc`. */
+export type OpenApiAnnotateConfig = {
+  /**
+   * `"module"` (default) writes `operations = operationPermissions(...)`;
+   * `"entries"` writes named `Record<string, OperationEntry>` exports.
+   */
+  readonly output?: "module" | "entries";
+  /** Default output file when `--out` is omitted. */
+  readonly out?: string;
+  /**
+   * How to handle an OpenAPI operation with no permission, no OAuth scopes and
+   * neither `security: []` nor `x-permdock-enforcement: handler`: `"error"`
+   * (default) fails the run; `"skip"` omits it from permission entries.
+   */
+  readonly onNoPermission?: "error" | "skip";
+  /**
+   * Fail with an error when a permission-bearing operation has no `operationId`
+   * (default `false`, which warns).
+   */
+  readonly requireOperationId?: boolean;
+  /**
+   * Reject `x-permdock-enforcement: handler` on operations outside
+   * `openapi.tenantPaths` when set to `"tenant"`. Default `"any"`.
+   */
+  readonly handlerEnforcementScope?: "any" | "tenant";
+  /**
+   * Globs of App Router route modules to inventory alongside the OpenAPI
+   * document, including unannotated handlers and routes omitted from the public
+   * document.
+   */
+  readonly routes?: readonly string[];
+  /**
+   * Path prefix stripped from discovered route file paths before joining with
+   * the OpenAPI document, such as `"/api"`.
+   */
+  readonly routesBase?: string;
+  /**
+   * Named `Record<string, OperationEntry>` exports emitted when `output:
+   * "entries"`. Exports are independent and may overlap.
+   */
+  readonly exports?: Readonly<Record<string, OpenApiAnnotateExport>>;
+  /**
+   * Specifier for the `permissions` import in the generated module. Defaults to
+   * the relative path from the output file to the configured `permissions`
+   * module.
+   */
+  readonly permissionsImport?: string;
+};
+
+export type OpenApiConfig = {
+  readonly doc?: readonly string[];
+  /**
+   * `"<module>#<export>"` of an `operationPermissions(...)` result (the export
+   * defaults to `operations`); `permdock doctor` checks it against `doc`
+   * (PD091).
+   */
+  readonly operations?: string;
+  /** Path templates whose operations need an entry, such as `/orgs/{orgId}`. */
+  readonly tenantPaths?: readonly string[];
+  /** A prefix the documents' paths carry and the `operations` keys do not. */
+  readonly base?: string;
+  /**
+   * `"kernel"` checks coverage against the operations the kernel enforces and
+   * leaves out those marked `x-permdock-enforcement: handler`.
+   */
+  readonly enforcement?: "kernel";
+  /** Configuration for `permdock openapi annotate --doc`. */
+  readonly annotate?: OpenApiAnnotateConfig;
+};
+
 export type PermDockConfig = {
   readonly permissions?: string;
   readonly policy?: string;
@@ -115,24 +231,7 @@ export type PermDockConfig = {
   readonly operations?: string;
   readonly collect?: CollectConfig;
   readonly catalog?: CatalogConfig;
-  readonly openapi?: {
-    readonly doc?: readonly string[];
-    /**
-     * `"<module>#<export>"` of an `operationPermissions(...)` result (the
-     * export defaults to `operations`); `permdock doctor` checks it against
-     * `doc` (PD091).
-     */
-    readonly operations?: string;
-    /** Path templates whose operations need an entry, such as `/orgs/{orgId}`. */
-    readonly tenantPaths?: readonly string[];
-    /** A prefix the documents' paths carry and the `operations` keys do not. */
-    readonly base?: string;
-    /**
-     * `"kernel"` checks coverage against the operations the kernel enforces and
-     * leaves out those marked `x-permdock-enforcement: handler`.
-     */
-    readonly enforcement?: "kernel";
-  };
+  readonly openapi?: OpenApiConfig;
   readonly rls?: RlsConfig;
   /**
    * Where better-supabase's config lives, when it is not found from

@@ -50,6 +50,7 @@ const OPENAPI = {
   tenantPaths: ARRAY,
   base: STRING,
   enforcement: STRING,
+  annotate: OBJECT,
 } as const satisfies Record<
   keyof NonNullable<PermDockConfig["openapi"]>,
   KeyShape

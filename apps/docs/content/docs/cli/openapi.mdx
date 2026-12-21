@@ -200,6 +200,51 @@ Every key is checked against `--permissions` (or `permissions` in the config). T
 
 `operation-id-missing` and `operation-no-tenant` (an operation without the `--tenant-path` parameter) are warnings. An operation with `security: []` is public and is left out of the map. `x-permdock-enforcement: handler` with no `x-permdock-permissions` marks an operation the handler checks itself: with OAuth scopes it becomes a scope-only entry with `enforcement: "handler"`, without them it is left out with no finding. `--check` exits `1` when the file on disk differs from what the document produces. Without a vocabulary the command exits `2` with `input_required` and `data.missing: ["--permissions"]`.
 
+### Entries output and route inventory
+
+Set `openapi.annotate` in `permdock.config.ts` with `output: "entries"` to emit named `Record<string, OperationEntry>` records instead of a single `operations` module. The default output is unchanged when `openapi.annotate` is omitted or `output` is `"module"`.
+
+```ts title="permdock.config.ts"
+import { defineConfig } from "permdock/cli";
+
+export default defineConfig({
+  permissions: "./src/permdock/permissions.ts",
+  openapi: {
+    tenantPaths: ["/v1/orgs/{orgId}"],
+    annotate: {
+      output: "entries",
+      out: "src/generated/api-operations.ts",
+      onNoPermission: "skip",
+      requireOperationId: true,
+      handlerEnforcementScope: "tenant",
+      routes: ["app/api/v1/**/route.ts"],
+      routesBase: "/api",
+      exports: {
+        tenantEntries: {
+          select: (op) =>
+            op.inDocument && op.permission !== undefined && op.tenant,
+        },
+        scopeEntries: {
+          shape: "scope",
+          select: (op) =>
+            op.route !== undefined &&
+            !(op.inDocument && op.tenant && op.enforcement === "kernel"),
+        },
+      },
+    },
+  },
+});
+```
+
+- `out`: default output path when `--out` is omitted. The `permissions` import specifier is computed relative to this file unless `permissionsImport` overrides it, and is omitted when no exported entry references a permission.
+- `routes` and `routesBase`: scan exported HTTP method handlers in App Router route files (including unannotated handlers and private routes omitted from the public OpenAPI document), strip `routesBase` on a segment boundary and join them to the document by method and path template. Each handler exposes `file`, `source`, `declarationSource` (the handler's own declaration slice) and any `@permission`, `@permissionCheck` or `@oauthScopes` comments.
+- `exports`: independent `Record<string, OperationEntry>` records that may overlap. `shape: "entry"` (default) writes the document's `permission`, `operationId`, `oauthScopes` and `enforcement`; `shape: "scope"` writes `{}` for method-default OAuth scope maps.
+- `onNoPermission`: `"error"` (default) rejects operations with no permission; `"skip"` omits them from permission records while keeping them available to `exports` selectors.
+- `requireOperationId`: fail with `operation-id-missing` when a permission-bearing operation has no `operationId`.
+- `handlerEnforcementScope`: `"tenant"` fails with `operation-handler-not-tenant` when `x-permdock-enforcement: handler` appears outside `openapi.tenantPaths`.
+
+Route syntax errors (`route-parse-error`), duplicate exported handlers (`route-duplicate`) and disagreements between route JSDoc comments and document extensions (`operation-declaration-conflict`) exit `1` and write nothing. `--check` and `--dry-run` work the same way as the default module output.
+
 ## `--check` in CI
 
 ```yaml

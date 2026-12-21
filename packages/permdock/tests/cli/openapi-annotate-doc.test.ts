@@ -324,4 +324,320 @@ describe("openapi annotate --doc", () => {
     expect(result.stdout).toContain("operation-removed-extension");
     expect(result.stdout).toContain("x-permdock-oauthScopes");
   });
+
+  it("emits named entries records with overlapping scope routes, private handlers, mixed methods and relative permissions import", async () => {
+    const dir = workdir({
+      "/v1/orgs/{orgId}/posts": {
+        get: {
+          operationId: "listPosts",
+          "x-permdock-permissions": ["post.list"],
+        },
+        post: {
+          operationId: "createPost",
+          "x-permdock-permissions": ["post.create"],
+          "x-permdock-enforcement": "handler",
+          "x-permdock-oauthScopes": ["posts:write"],
+        },
+      },
+      "/v1/me": {
+        get: { operationId: "getMe", "x-permdock-permissions": ["post.read"] },
+      },
+      "/v1/status": { get: { operationId: "getStatus" } },
+    });
+    mkdirSync(join(dir, "src/permdock"), { recursive: true });
+    cpSync(
+      join(dir, "permissions.ts"),
+      join(dir, "src/permdock/permissions.ts"),
+    );
+    mkdirSync(join(dir, "app/api/v1/orgs/[orgId]/posts"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/me"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/status"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/admin/users"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/mixed"), { recursive: true });
+
+    writeFileSync(
+      join(dir, "app/api/v1/orgs/[orgId]/posts/route.ts"),
+      [
+        "/** @permission post.list */",
+        "export const GET = withApiRoute(async () => new Response());",
+        "/**",
+        " * @permission post.create",
+        " * @permissionCheck handler",
+        " * @oauthScopes posts:write",
+        " */",
+        "export const POST = withApiRoute(async () => new Response());",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/me/route.ts"),
+      "/** @permission post.read */\nexport const GET = withApiRoute(async () => new Response());\n",
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/status/route.ts"),
+      "export const GET = withApiRoute(async () => new Response());\n",
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/admin/users/route.ts"),
+      "/** @permission post.read */\nexport const GET = withApiRoute(async () => new Response());\n",
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/mixed/route.ts"),
+      [
+        'export const GET = withApiRoute(async () => new Response(), { authorization: "public" });',
+        'export const POST = withApiRoute(async () => new Response(), { policy: "user" });',
+      ].join("\n"),
+    );
+
+    writeFileSync(
+      join(dir, "permdock.config.ts"),
+      `export default {
+  permissions: "./src/permdock/permissions.ts",
+  openapi: {
+    tenantPaths: ["/v1/orgs/{orgId}"],
+    annotate: {
+      output: "entries",
+      out: "src/generated/api-operations.ts",
+      onNoPermission: "skip",
+      requireOperationId: true,
+      handlerEnforcementScope: "tenant",
+      routes: ["app/api/v1/**/route.ts"],
+      routesBase: "/api",
+      exports: {
+        identityEntries: {
+          select: (op) => op.inDocument && op.permission !== undefined && !op.tenant,
+        },
+        scopeEntries: {
+          shape: "scope",
+          select: (op) =>
+            op.route !== undefined &&
+            op.route.declarationSource.includes("withApiRoute(") &&
+            !/authorization:\\s*"public"/u.test(op.route.declarationSource) &&
+            !(op.inDocument && op.tenant && op.permission !== undefined && op.enforcement === "kernel"),
+        },
+        tenantEntries: {
+          select: (op) => op.inDocument && op.permission !== undefined && op.tenant,
+        },
+      },
+    },
+  },
+};
+`,
+    );
+
+    const dry = await run(
+      ["openapi", "annotate", "--doc", "openapi.json", "--dry-run"],
+      { cwd: dir },
+    );
+    expect(dry.code).toBe(0);
+    expect(dry.stdout).toContain("would write src/generated/api-operations.ts");
+    expect(() =>
+      readFileSync(join(dir, "src/generated/api-operations.ts")),
+    ).toThrow("ENOENT");
+
+    const stale = await run(
+      ["openapi", "annotate", "--doc", "openapi.json", "--check"],
+      { cwd: dir },
+    );
+    expect(stale.code).toBe(1);
+
+    const written = await run(
+      ["openapi", "annotate", "--doc", "openapi.json", "--json"],
+      { cwd: dir },
+    );
+    expect(written.code).toBe(0);
+    const data = jsonData(written.stdout);
+    expect(data.exports).toStrictEqual({
+      identityEntries: 1,
+      scopeEntries: 5,
+      tenantEntries: 2,
+    });
+
+    const text = readFileSync(
+      join(dir, "src/generated/api-operations.ts"),
+      "utf8",
+    );
+    expect(text).toContain(
+      'import type { OperationEntry } from "permdock/openapi";',
+    );
+    expect(text).toContain(
+      'import { permissions } from "../permdock/permissions.ts";',
+    );
+    expect(text).toContain("export const tenantEntries = {");
+    expect(text).toContain('"GET /v1/orgs/{orgId}/posts": {');
+    expect(text).toContain('"POST /v1/orgs/{orgId}/posts": {');
+    expect(text).toContain('    enforcement: "handler",');
+    expect(text).toContain('    oauthScopes: ["posts:write"],');
+    expect(text).toContain("export const identityEntries = {");
+    expect(text).toContain('"GET /v1/me": {');
+    expect(text).toContain("export const scopeEntries = {");
+    expect(text).toContain('"POST /v1/orgs/{orgId}/posts": {},');
+    expect(text).toContain('"GET /v1/me": {},');
+    expect(text).toContain('"GET /v1/status": {},');
+    expect(text).toContain('"GET /v1/admin/users": {},');
+    expect(text).toContain('"POST /v1/mixed": {},');
+    expect(text).not.toContain('"GET /v1/mixed":');
+    expect(text).not.toContain('"GET /v1/orgs/{orgId}/posts": {}');
+
+    const current = await run(
+      ["openapi", "annotate", "--doc", "openapi.json", "--check"],
+      { cwd: dir },
+    );
+    expect(current.code).toBe(0);
+  });
+
+  it("rejects missing operationIds, non-tenant handler enforcement, parse errors, duplicates and conflicts before writing", async () => {
+    const dir = workdir({
+      "/v1/me": {
+        get: {
+          "x-permdock-permissions": ["post.read"],
+          "x-permdock-enforcement": "handler",
+        },
+      },
+      "/v1/orgs/{orgId}/posts": {
+        get: {
+          operationId: "listPosts",
+          "x-permdock-permissions": ["post.list"],
+        },
+      },
+    });
+    mkdirSync(join(dir, "app/api/v1/orgs/[orgId]/posts"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/(a)/dup"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/(b)/dup"), { recursive: true });
+    mkdirSync(join(dir, "app/api/v1/broken"), { recursive: true });
+
+    writeFileSync(
+      join(dir, "app/api/v1/orgs/[orgId]/posts/route.ts"),
+      "/** @permission post.delete */\nexport const GET = () => new Response();\n",
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/(a)/dup/route.ts"),
+      "export const GET = () => new Response();\n",
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/(b)/dup/route.ts"),
+      "export const GET = () => new Response();\n",
+    );
+    writeFileSync(
+      join(dir, "app/api/v1/broken/route.ts"),
+      "export const GET = (\n",
+    );
+    writeFileSync(
+      join(dir, "permdock.config.ts"),
+      `export default {
+  permissions: "./permissions.ts",
+  openapi: {
+    tenantPaths: ["/v1/orgs/{orgId}"],
+    annotate: {
+      output: "entries",
+      out: "entries.ts",
+      requireOperationId: true,
+      handlerEnforcementScope: "tenant",
+      routes: ["app/api/v1/**/route.ts"],
+      routesBase: "/api",
+      exports: {
+        all: { select: () => true },
+      },
+    },
+  },
+};
+`,
+    );
+
+    const result = await run(["openapi", "annotate", "--doc", "openapi.json"], {
+      cwd: dir,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("error  operation-id-missing");
+    expect(result.stdout).toContain("error  operation-handler-not-tenant");
+    expect(result.stdout).toContain("error  route-parse-error");
+    expect(result.stdout).toContain("error  route-duplicate");
+    expect(result.stdout).toContain("error  operation-declaration-conflict");
+    expect(() => readFileSync(join(dir, "entries.ts"))).toThrow("ENOENT");
+  });
+
+  it("rejects invalid openapi.annotate config values", async () => {
+    const cases: readonly string[] = [
+      `{ output: "entries", exports: {} }`,
+      `{ output: "other" }`,
+      `{ onNoPermission: "warn" }`,
+      `{ handlerEnforcementScope: "global" }`,
+      `{ requireOperationId: "yes" }`,
+      `{ routes: [123] }`,
+      `{ routesBase: 42 }`,
+      `{ permissionsImport: "" }`,
+      `{ output: "entries", exports: { "not-an-id": { select: () => true } } }`,
+      `{ output: "entries", exports: { valid: { select: "nope" } } }`,
+      `{ output: "entries", exports: { valid: { select: () => true, shape: "other" } } }`,
+    ];
+    for (const annotateBody of cases) {
+      const dir = workdir();
+      writeFileSync(
+        join(dir, "permdock.config.ts"),
+        `export default { permissions: "./permissions.ts", openapi: { annotate: ${annotateBody} } };\n`,
+      );
+      const result = await run(
+        ["openapi", "annotate", "--doc", "openapi.json", "--json"],
+        { cwd: dir },
+      );
+      expect(result.code).toBe(2);
+      expect(jsonError(result.stderr)).toMatchObject({
+        reason: "config_invalid",
+      });
+    }
+  });
+
+  it("rejects enforcement and scope conflicts and failing select callbacks before writing", async () => {
+    const dir = workdir({
+      "/v1/posts": {
+        post: {
+          operationId: "createPost",
+          "x-permdock-permissions": ["post.create"],
+          "x-permdock-oauthScopes": ["posts:read"],
+        },
+      },
+    });
+    mkdirSync(join(dir, "app/api/v1/posts"), { recursive: true });
+    writeFileSync(
+      join(dir, "app/api/v1/posts/route.ts"),
+      [
+        "/**",
+        " * @permission post.create",
+        " * @permissionCheck handler",
+        " * @oauthScopes posts:write",
+        " */",
+        "export const POST = () => new Response();",
+      ].join("\n"),
+    );
+    writeFileSync(
+      join(dir, "permdock.config.ts"),
+      `export default {
+  permissions: "./permissions.ts",
+  openapi: {
+    annotate: {
+      output: "entries",
+      out: "entries.ts",
+      routes: ["app/api/v1/**/route.ts"],
+      routesBase: "/api",
+      exports: {
+        broken: {
+          select: () => {
+            throw new Error("boom");
+          },
+        },
+      },
+    },
+  },
+};
+`,
+    );
+    const result = await run(["openapi", "annotate", "--doc", "openapi.json"], {
+      cwd: dir,
+    });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("operation-declaration-conflict");
+    expect(result.stdout).toContain("@permissionCheck 'handler'");
+    expect(result.stdout).toContain("@oauthScopes [posts:write]");
+    expect(result.stdout).toContain("operation-select-error");
+    expect(() => readFileSync(join(dir, "entries.ts"))).toThrow("ENOENT");
+  });
 });
