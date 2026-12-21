@@ -1,5 +1,31 @@
 # permdock
 
+## 0.53.0
+
+### Minor Changes
+
+- [#584](https://github.com/ScaleDockHQ/permdock/pull/584) [`a026f96`](https://github.com/ScaleDockHQ/permdock/commit/a026f96bec9421465a2e55f2e8f35dad58ef6221) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/better-supabase`'s `authorizationHooks.shareKey` now answers for tokens with `memberships_truncated: true` when a live `MembershipSource` loaded the caller's memberships without error, while still failing closed for claims-only truncated tokens, stale `authz_ver` versions, throwing sources and other truncation flags.
+
+  `rls.tokenScopes` adds `clientNames` (the record form of `ClientNames`) so `permdock generate --only rls` compiles policy delegations targeting `{ kind: 'oauth-client', client }` into `permdock_token_delegation_map()` with the same fail-closed ambiguity handling as `clientNameOf`.
+
+- [#581](https://github.com/ScaleDockHQ/permdock/pull/581) [`bffaec7`](https://github.com/ScaleDockHQ/permdock/commit/bffaec7ee31c5b60a5e265db8ba386072c1eef16) Thanks [@martijn00](https://github.com/martijn00)! - `definePermDock` (`permdock/app`, `permdock/supabase`, `permdock/better-supabase`), `permdockFor` (`permdock/better-supabase`) and `versionSources` accept `staleTokens?: "check" | "refused-by-database"` so `write` and `database-write` checks can skip live version reads when `supabase.hook.staleTokens: "refuse"` is registered.
+
+  Generated RLS memo helpers read `request.jwt.claims` once per call, encode memoised sets as native Postgres array literals instead of JSONB, cache `permdock_authz_version_current()` per statement under `rls.memoLifetime: "transaction"`, memoise `permitted_<scope>_ids_by_permission` (both overloads) and `tenants_with_plan` (without casting the indexed tenant column), and use `= any(array(select ...))` in internal helpers.
+
+  `rls.tableReads` unwraps `TypeCast` literals (`'key'::text`) and recognises `AND` and `OR` combinations of unconditional tenant checks on one column.
+
+### Patch Changes
+
+- [#583](https://github.com/ScaleDockHQ/permdock/pull/583) [`fc2a0c4`](https://github.com/ScaleDockHQ/permdock/commit/fc2a0c4e9f0a607effe99d759c98d750f8280dfd) Thanks [@mick340](https://github.com/mick340)! - `permitted_<scope>_ids_by_permission` and its `_for` forms read the grant keys of the asked permission first and look up only those keys for each membership, instead of listing every key of every role the caller holds. With large roles over many tenants, for example with custom roles enabled, a call is several times faster again; the answers are unchanged.
+
+- [#580](https://github.com/ScaleDockHQ/permdock/pull/580) [`7a4b23c`](https://github.com/ScaleDockHQ/permdock/commit/7a4b23c1fd004e06798d243fdfb62a989b8b8d74) Thanks [@martijn00](https://github.com/martijn00)! - `permdock doctor` now follows policy renames in migration loops on repeat runs without failing with `rename.names.has is not a function`.
+
+- [#580](https://github.com/ScaleDockHQ/permdock/pull/580) [`4b9dfb3`](https://github.com/ScaleDockHQ/permdock/commit/4b9dfb3f4fc812fbf9363fa4c17dd1ca28a60e88) Thanks [@martijn00](https://github.com/martijn00)! - Checks of custom roles now look up memberships by owner instead of scanning every membership for each role. The package keeps API documentation in the type declarations without shipping a second copy in JavaScript.
+
+- [#580](https://github.com/ScaleDockHQ/permdock/pull/580) [`6d54d93`](https://github.com/ScaleDockHQ/permdock/commit/6d54d931c2efff830d88c11829cfaad8e2169c3e) Thanks [@martijn00](https://github.com/martijn00)! - `permdock generate` compiles shared conditions once per policy model and loads typed emitters only for projects that use them. The first run after upgrading may rebuild cached outputs because the local cache now reads model properties in their original order.
+
+- [#578](https://github.com/ScaleDockHQ/permdock/pull/578) [`3d27d42`](https://github.com/ScaleDockHQ/permdock/commit/3d27d42679827be00d7e37a3c43c210a4b9f8f00) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/cli` replaces its bundled `fastest-levenshtein` dependency with an inline edit-distance helper for did-you-mean suggestions, leaving the CLI startup path with no third-party package imports.
+
 ## 0.52.0
 
 ### Minor Changes
