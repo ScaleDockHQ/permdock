@@ -458,20 +458,25 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
+  with pdk_a(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant') g(grant_key)
+  ),
+  pdk_d(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
   select m."tenant_id"::uuid, rp.grant_key
   from "public"."members" m
-  cross join lateral "permdock".permdock_role_grant_keys('tenant', m."role"::text) rp(grant_key)
+  cross join lateral (select rpk.grant_key from "permdock".role_permissions rpk where rpk.role = m."role"::text and rpk.scope = 'tenant' and rpk.grant_key = any((select pdk_f.keys from pdk_f)::text[])) rp(grant_key)
   where m."user_id" = (select "permdock".permdock_user_id())
     and (nullif(((select auth.jwt()) ->> 'tenant_id'), '') is null or m."tenant_id"::text = nullif(((select auth.jwt()) ->> 'tenant_id'), ''))
   )
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant') g(grant_key)
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
-  );
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_tenant_ids_by_permission(text) from public, anon;
@@ -580,26 +585,31 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
-  select m."tenant_id"::uuid, rp.grant_key
-  from "public"."members" m
-  cross join lateral "permdock".permdock_role_grant_keys('tenant', m."role"::text) rp(grant_key)
-  where m."user_id" = (select "permdock".permdock_user_id())
-    and (nullif(((select auth.jwt()) ->> 'tenant_id'), '') is null or m."tenant_id"::text = nullif(((select auth.jwt()) ->> 'tenant_id'), ''))
-  )
-  select i.id from pdk_i i where i.grant_key in (
+  with pdk_a(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant') g(grant_key)
     union all
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'conditioned-allow') g(grant_key)
     where p_conditioned
-  )
-  except
-  select i.id from pdk_i i where i.grant_key in (
+  ),
+  pdk_d(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
     except
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'conditioned-deny') g(grant_key)
     where p_conditioned
-  );
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
+  select m."tenant_id"::uuid, rp.grant_key
+  from "public"."members" m
+  cross join lateral (select rpk.grant_key from "permdock".role_permissions rpk where rpk.role = m."role"::text and rpk.scope = 'tenant' and rpk.grant_key = any((select pdk_f.keys from pdk_f)::text[])) rp(grant_key)
+  where m."user_id" = (select "permdock".permdock_user_id())
+    and (nullif(((select auth.jwt()) ->> 'tenant_id'), '') is null or m."tenant_id"::text = nullif(((select auth.jwt()) ->> 'tenant_id'), ''))
+  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
+  except
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_tenant_ids_by_permission(text, boolean) from public, anon;
@@ -618,16 +628,21 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
+  with pdk_a(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
+  ),
+  pdk_d(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'deny') g(grant_key)
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
   select null::uuid, null::text where false -- no team memberships table configured
   )
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'deny') g(grant_key)
-  );
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_team_ids_by_permission(text) from public, anon;
@@ -717,22 +732,27 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
-  select null::uuid, null::text where false -- no team memberships table configured
-  )
-  select i.id from pdk_i i where i.grant_key in (
+  with pdk_a(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
     union all
     select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'conditioned-allow') g(grant_key)
     where p_conditioned
-  )
-  except
-  select i.id from pdk_i i where i.grant_key in (
+  ),
+  pdk_d(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'deny') g(grant_key)
     except
     select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'conditioned-deny') g(grant_key)
     where p_conditioned
-  );
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
+  select null::uuid, null::text where false -- no team memberships table configured
+  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
+  except
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_team_ids_by_permission(text, boolean) from public, anon;
@@ -766,19 +786,24 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
+  with pdk_a(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant') g(grant_key)
+  ),
+  pdk_d(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
   select m."tenant_id"::uuid, rp.grant_key
   from "public"."members" m
-  cross join lateral "permdock".permdock_role_grant_keys('tenant', m."role"::text) rp(grant_key)
+  cross join lateral (select rpk.grant_key from "permdock".role_permissions rpk where rpk.role = m."role"::text and rpk.scope = 'tenant' and rpk.grant_key = any((select pdk_f.keys from pdk_f)::text[])) rp(grant_key)
   where m."user_id" = p_user
   )
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant') g(grant_key)
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
-  );
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_tenant_ids_by_permission_for(uuid, text) from public, anon, authenticated;
@@ -796,25 +821,30 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
-  select m."tenant_id"::uuid, rp.grant_key
-  from "public"."members" m
-  cross join lateral "permdock".permdock_role_grant_keys('tenant', m."role"::text) rp(grant_key)
-  where m."user_id" = p_user
-  )
-  select i.id from pdk_i i where i.grant_key in (
+  with pdk_a(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant') g(grant_key)
     union all
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'conditioned-allow') g(grant_key)
     where p_conditioned
-  )
-  except
-  select i.id from pdk_i i where i.grant_key in (
+  ),
+  pdk_d(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
     except
     select g.grant_key from "permdock".grant_keys(p_permission, 'tenant', 'conditioned-deny') g(grant_key)
     where p_conditioned
-  );
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
+  select m."tenant_id"::uuid, rp.grant_key
+  from "public"."members" m
+  cross join lateral (select rpk.grant_key from "permdock".role_permissions rpk where rpk.role = m."role"::text and rpk.scope = 'tenant' and rpk.grant_key = any((select pdk_f.keys from pdk_f)::text[])) rp(grant_key)
+  where m."user_id" = p_user
+  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
+  except
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_tenant_ids_by_permission_for(uuid, text, boolean) from public, anon, authenticated;
@@ -898,16 +928,21 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
+  with pdk_a(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
+  ),
+  pdk_d(grant_key) as materialized (
+    select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'deny') g(grant_key)
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
   select null::uuid, null::text where p_user is not null and false -- no team memberships table configured
   )
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'deny') g(grant_key)
-  );
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_team_ids_by_permission_for(uuid, text) from public, anon, authenticated;
@@ -925,22 +960,27 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
-  select null::uuid, null::text where p_user is not null and false -- no team memberships table configured
-  )
-  select i.id from pdk_i i where i.grant_key in (
+  with pdk_a(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'team') g(grant_key)
     union all
     select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'conditioned-allow') g(grant_key)
     where p_conditioned
-  )
-  except
-  select i.id from pdk_i i where i.grant_key in (
+  ),
+  pdk_d(grant_key) as materialized (
     select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'deny') g(grant_key)
     except
     select g.grant_key from "permdock".grant_keys(p_permission, 'team', 'conditioned-deny') g(grant_key)
     where p_conditioned
-  );
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
+  select null::uuid, null::text where p_user is not null and false -- no team memberships table configured
+  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
+  except
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "permdock".permitted_team_ids_by_permission_for(uuid, text, boolean) from public, anon, authenticated;

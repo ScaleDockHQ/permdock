@@ -130,7 +130,7 @@ describe("permission-key helpers", () => {
     expect(text).not.toContain(
       "permitted_tenant_ids_for(p_user, g.grant_key) a(id)",
     );
-    expect(text).toContain("with pdk_i(id, grant_key) as materialized (");
+    expect(text).toContain("  pdk_i(id, grant_key) as materialized (");
     expect(text).toContain(
       'revoke execute on function "permdock".permdock_has_permission_for(uuid, text) from public, anon, authenticated;',
     );
@@ -250,6 +250,93 @@ describe("permission-key helpers", () => {
       ),
     ).toContain("  select null::text where false");
     expect(sources).not.toMatch(/\bp_grant\b/u);
+  });
+
+  it("reads the grant keys of a permission before it expands the memberships, with or without custom roles", () => {
+    const fnOf = (text: string, head: string): string => {
+      const start = text.indexOf(
+        `create or replace function "permdock".${head}`,
+      );
+      expect(start).toBeGreaterThan(-1);
+      return text.slice(start, text.indexOf("$$;", start));
+    };
+    const wanted = "(select pdk_f.keys from pdk_f)::text[]";
+    const memberships = {
+      scopes: {
+        tenant: {
+          table: "org_members",
+          user: "user_id",
+          role: "role",
+          columns: { tenant: "org_id" },
+        },
+      },
+    };
+    const custom = {
+      declared: ["admin", "auditor", "clerk", "operator"],
+      assignable: ["admin"],
+    };
+    const variants = {
+      database: { ...base, authorize: "database", memberships },
+      custom: {
+        ...base,
+        authorize: "database",
+        memberships,
+        customRoles: custom,
+      },
+      jwt: { ...base, authorize: "jwt", customRoles: custom },
+      view: {
+        ...base,
+        authorize: "database",
+        memberships,
+        customRoles: custom,
+        seeds: "view",
+      },
+    } satisfies Record<string, RlsSqlContext>;
+    for (const [name, ctx] of Object.entries(variants)) {
+      const text = sql(ctx);
+      const heads = [
+        "permitted_tenant_ids_by_permission(p_permission text)\n",
+        "permitted_tenant_ids_by_permission(p_permission text, p_conditioned boolean)\n",
+        ...(name === "jwt"
+          ? []
+          : [
+              "permitted_tenant_ids_by_permission_for(p_user uuid, p_permission text)\n",
+              "permitted_tenant_ids_by_permission_for(p_user uuid, p_permission text, p_conditioned boolean)\n",
+            ]),
+      ];
+      for (const head of heads) {
+        const fn = fnOf(text, head);
+        expect(fn, `${name} ${head}`).not.toContain("permdock_role_grant_keys");
+        expect(fn, `${name} ${head}`).not.toContain(
+          "jsonb_array_elements_text(coalesce(",
+        );
+        expect(fn.indexOf("pdk_a(grant_key) as materialized (")).toBeLessThan(
+          fn.indexOf("pdk_i(id, grant_key) as materialized ("),
+        );
+        expect(fn.indexOf("pdk_f(keys) as (")).toBeLessThan(
+          fn.indexOf("pdk_i(id, grant_key) as materialized ("),
+        );
+        expect(fn).toContain(
+          ctx.seeds === "view"
+            ? `from pg_catalog.unnest(${wanted}) rpk(grant_key) where jsonb_exists(`
+            : `and rpk.grant_key = any(${wanted})) rp(grant_key)`,
+        );
+        expect(fn).toContain(
+          "select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)\n  except\n  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d)",
+        );
+        if (name === "custom" || name === "view") {
+          expect(fn).toContain(
+            `cross join lateral unnest(pdk_e.keys) k(grant_key)\n      where k.grant_key = any(${wanted})`,
+          );
+        }
+      }
+      expect(
+        fnOf(
+          text,
+          "permitted_tenant_permission_keys(p_id text, p_keys text[])",
+        ),
+      ).not.toContain("pdk_f");
+    }
   });
 
   it("refuses a helper name Postgres would truncate", () => {

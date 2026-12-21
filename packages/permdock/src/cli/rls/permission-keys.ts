@@ -102,22 +102,30 @@ export function checkName(name: string): string {
   return name;
 }
 
+const WANTED_KEYS = "(select pdk_f.keys from pdk_f)::text[]";
+
 /**
- * Allows minus denies over one read of the memberships: `body` yields `(id,
- * grant_key)` per membership, and each key list selects grant keys.
+ * Allows minus denies over one read of the memberships: the allow and deny key
+ * lists are read first, and `body` yields `(id, grant_key)` per membership for
+ * only those keys, read through `WANTED_KEYS`.
  */
 function setIds(body: Body, allow: string, deny: string): Body {
   return {
-    sql: `  with pdk_i(id, grant_key) as materialized (
+    sql: `  with pdk_a(grant_key) as materialized (
+    ${allow}
+  ),
+  pdk_d(grant_key) as materialized (
+    ${deny}
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
 ${body.sql}
   )
-  select i.id from pdk_i i where i.grant_key in (
-    ${allow}
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    ${deny}
-  )`,
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d)`,
     vars: body.vars,
   };
 }
@@ -418,6 +426,7 @@ export function permissionHelpersSql(
     const bodies = grantBodies({
       ...(user === "" ? ctx : forUserContext(ctx)),
       grantSet: true,
+      grantKeys: WANTED_KEYS,
     }).ids(scope);
     const effective =
       user !== "" && !bodies.sql.includes("p_user")

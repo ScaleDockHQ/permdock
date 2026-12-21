@@ -450,7 +450,16 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
+  with pdk_a(grant_key) as materialized (
+    select g.grant_key from "app".grant_keys(p_permission, 'tenant') g(grant_key)
+  ),
+  pdk_d(grant_key) as materialized (
+    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
   select (m ->> 'id')::uuid, rp.grant_key
   from (select coalesce(((select auth.jwt()) -> 'memberships'), (select auth.jwt()) -> 'app_metadata' -> 'memberships') as v) pdk_c
     cross join lateral jsonb_array_elements(
@@ -481,7 +490,7 @@ begin
     cross join lateral jsonb_array_elements_text(
       case jsonb_typeof(m -> 'roles') when 'array' then m -> 'roles' else '[]'::jsonb end
     ) r(role)
-  cross join lateral "app".permdock_role_grant_keys('tenant', r.role) rp(grant_key)
+  cross join lateral (select rpk.grant_key from "app".role_permissions rpk where rpk.role = r.role and rpk.scope = 'tenant' and rpk.grant_key = any((select pdk_f.keys from pdk_f)::text[])) rp(grant_key)
   where coalesce((select "app".permdock_user_id())::text, '') <> ''
     and m ->> 'scope' = 'tenant'
     and m ->> 'id' is not null
@@ -491,13 +500,9 @@ begin
       else true
     end
   )
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "app".grant_keys(p_permission, 'tenant') g(grant_key)
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
-  );
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "app".permitted_tenant_ids_by_permission(text) from public, anon;
@@ -646,7 +651,22 @@ as $$
 #variable_conflict use_column
 begin
   return query
-  with pdk_i(id, grant_key) as materialized (
+  with pdk_a(grant_key) as materialized (
+    select g.grant_key from "app".grant_keys(p_permission, 'tenant') g(grant_key)
+    union all
+    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'conditioned-allow') g(grant_key)
+    where p_conditioned
+  ),
+  pdk_d(grant_key) as materialized (
+    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
+    except
+    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'conditioned-deny') g(grant_key)
+    where p_conditioned
+  ),
+  pdk_f(keys) as (
+    select array(select pdk_a.grant_key from pdk_a union select pdk_d.grant_key from pdk_d)
+  ),
+  pdk_i(id, grant_key) as materialized (
   select (m ->> 'id')::uuid, rp.grant_key
   from (select coalesce(((select auth.jwt()) -> 'memberships'), (select auth.jwt()) -> 'app_metadata' -> 'memberships') as v) pdk_c
     cross join lateral jsonb_array_elements(
@@ -677,7 +697,7 @@ begin
     cross join lateral jsonb_array_elements_text(
       case jsonb_typeof(m -> 'roles') when 'array' then m -> 'roles' else '[]'::jsonb end
     ) r(role)
-  cross join lateral "app".permdock_role_grant_keys('tenant', r.role) rp(grant_key)
+  cross join lateral (select rpk.grant_key from "app".role_permissions rpk where rpk.role = r.role and rpk.scope = 'tenant' and rpk.grant_key = any((select pdk_f.keys from pdk_f)::text[])) rp(grant_key)
   where coalesce((select "app".permdock_user_id())::text, '') <> ''
     and m ->> 'scope' = 'tenant'
     and m ->> 'id' is not null
@@ -687,19 +707,9 @@ begin
       else true
     end
   )
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "app".grant_keys(p_permission, 'tenant') g(grant_key)
-    union all
-    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'conditioned-allow') g(grant_key)
-    where p_conditioned
-  )
+  select i.id from pdk_i i where i.grant_key in (select pdk_a.grant_key from pdk_a)
   except
-  select i.id from pdk_i i where i.grant_key in (
-    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'deny') g(grant_key)
-    except
-    select g.grant_key from "app".grant_keys(p_permission, 'tenant', 'conditioned-deny') g(grant_key)
-    where p_conditioned
-  );
+  select i.id from pdk_i i where i.grant_key in (select pdk_d.grant_key from pdk_d);
 end;
 $$;
 revoke execute on function "app".permitted_tenant_ids_by_permission(text, boolean) from public, anon;

@@ -73,7 +73,8 @@ function roleKeys(ctx: RlsSqlContext, scope: string, role: string): string {
  * every key of the role for each membership row and filtered afterwards, about
  * 0.05 ms per membership. With `rls.seeds: 'view'` both read the jsonb map
  * `permdock_role_keys(scope, role)`, which a hash lookup answers where the
- * view's `values` list is scanned.
+ * view's `values` list is scanned. When `ctx.grantKeys` names the keys a caller
+ * reads, the set form lists only those keys of each role.
  */
 function rpJoin(
   ctx: RlsSqlContext,
@@ -84,6 +85,12 @@ function rpJoin(
 ): string {
   if (!set) {
     return "";
+  }
+  const wanted = ctx.grantKeys;
+  if (wanted !== undefined) {
+    return ctx.seeds === "view"
+      ? `${indent}cross join lateral (select rpk.grant_key from pg_catalog.unnest(${wanted}) rpk(grant_key) where jsonb_exists(${roleKeys(ctx, scope, role)}, rpk.grant_key)) rp(grant_key)\n`
+      : `${indent}cross join lateral (select rpk.grant_key from ${qualified(ctx, "role_permissions")} rpk where rpk.role = ${role} and rpk.scope = ${quoteLiteral(scope)} and rpk.grant_key = any(${wanted})) rp(grant_key)\n`;
   }
   if (ctx.seeds !== "view") {
     return `${indent}cross join lateral ${qualified(ctx, HELPERS.roleGrantKeys)}(${quoteLiteral(scope)}, ${role}) rp(grant_key)\n`;

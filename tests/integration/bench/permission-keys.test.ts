@@ -21,10 +21,12 @@ const USERS = {
   custom: "00000000-0000-4000-8000-0000000000f3",
   auditor: "00000000-0000-4000-8000-0000000000f4",
   multi: "00000000-0000-4000-8000-0000000000f5",
+  heavy: "00000000-0000-4000-8000-0000000000f6",
 } as const;
 
 const REVIEWER = ["area3.read", "area3.update", "area7.delete"];
 const TENANTS = Array.from({ length: 12 }, (_, i) => `org-${String(i)}`);
+const HEAVY = TENANTS.slice(0, 11);
 
 const SETUP = `
 create role authenticated nologin;
@@ -56,7 +58,10 @@ insert into public.organization_members values
   ('acme', '${USERS.mixed}', 'frozen'),
   ('globex', '${USERS.mixed}', 'admin'),
   ('acme', '${USERS.custom}', 'reviewer'),
-  ${TENANTS.map((id) => `('${id}', '${USERS.multi}', 'admin')`).join(",\n  ")};
+  ${TENANTS.map((id) => `('${id}', '${USERS.multi}', 'admin')`).join(",\n  ")},
+  ${HEAVY.map((id) => `('${id}', '${USERS.heavy}', 'admin')`).join(",\n  ")},
+  ('org-0', '${USERS.heavy}', 'frozen'),
+  ('acme', '${USERS.heavy}', 'reviewer');
 `;
 
 const DATABASE_ROWS = `
@@ -87,6 +92,21 @@ const JWT_CLAIMS: Readonly<Record<string, Record<string, unknown>>> = {
     ],
   },
   [USERS.auditor]: { user_role: ["auditor"] },
+  [USERS.heavy]: {
+    memberships: [
+      ...HEAVY.map((id) => ({
+        scope: "tenant",
+        id,
+        roles: id === "org-0" ? ["admin", "frozen"] : ["admin"],
+      })),
+      {
+        scope: "tenant",
+        id: "acme",
+        roles: ["reviewer"],
+        grants: { reviewer: REVIEWER },
+      },
+    ],
+  },
   [USERS.multi]: {
     user_role: ["auditor"],
     memberships: TENANTS.map((id) => ({
@@ -302,6 +322,80 @@ for (const mode of ["database", "jwt"] as const) {
           }
         },
       );
+    });
+
+    it("reads only the requested grant keys per permission across eleven tenants", async () => {
+      if (db === undefined) {
+        throw new Error("PermDock: Postgres was not started");
+      }
+      const admin = db.admin;
+      const leaves = listPermissions(permissions);
+      const frozen = new Set(
+        leaves
+          .filter((leaf) => leaf.action !== "read")
+          .slice(0, 20)
+          .map((leaf) => leaf.key),
+      );
+      const expected = keys.map((key) => [
+        key,
+        [
+          ...HEAVY.filter((id) => id !== "org-0" || !frozen.has(key)),
+          ...(REVIEWER.includes(key) ? ["acme"] : []),
+        ].toSorted(),
+      ]);
+      const claims = JSON.stringify({
+        sub: USERS.heavy,
+        role: "authenticated",
+        ...(mode === "jwt" ? JWT_CLAIMS[USERS.heavy] : {}),
+      });
+      await admin.query("begin");
+      try {
+        await admin.query("set local track_functions = 'all'");
+        await admin.query("set local role authenticated");
+        await admin.query("select set_config('request.jwt.claims', $1, true)", [
+          claims,
+        ]);
+        const answers = await admin.query<{ key: string; ids: string[] }>(
+          "select k.key, array(select i from permdock.permitted_tenant_ids_by_permission(k.key) i order by 1) as ids from unnest($1::text[]) k(key)",
+          [keys],
+        );
+        expect(answers.rows.map((row) => [row.key, row.ids])).toStrictEqual(
+          expected,
+        );
+        const conditioned = await admin.query<{ key: string; ids: string[] }>(
+          "select k.key, array(select i from permdock.permitted_tenant_ids_by_permission(k.key, true) i order by 1) as ids from unnest($1::text[]) k(key)",
+          [keys],
+        );
+        expect(conditioned.rows.map((row) => [row.key, row.ids])).toStrictEqual(
+          expected,
+        );
+        const calls = async (): Promise<number> => {
+          const result = await admin.query<{ n: string }>(
+            "select coalesce(pg_stat_get_xact_function_calls('permdock.permdock_role_grant_keys(text, text)'::regprocedure), 0)::text as n",
+          );
+          return Number(result.rows[0]?.n);
+        };
+        const before = await calls();
+        const times: number[] = [];
+        for (let round = 0; round < 25; round += 1) {
+          const plan = await admin.query<{
+            "QUERY PLAN": [{ "Execution Time": number }];
+          }>(
+            `explain (analyze, format json) select count(*) from unnest($1::text[]) k(key) cross join lateral permdock.permitted_tenant_ids_by_permission(k.key) i`,
+            [keys],
+          );
+          const ms = plan.rows[0]?.["QUERY PLAN"][0]["Execution Time"];
+          if (ms !== undefined) times.push(ms);
+        }
+        const roleKeyCalls = (await calls()) - before;
+        const total = times.reduce((sum, ms) => sum + ms, 0);
+        process.stderr.write(
+          `PERMISSION_MS ${mode}.by_permission_x${String(times.length * keys.length)} total=${total.toFixed(1)} median_round=${median(times).toFixed(3)} role_grant_keys_calls=${String(roleKeyCalls)}\n`,
+        );
+        expect(roleKeyCalls).toBe(0);
+      } finally {
+        await admin.query("rollback");
+      }
     });
 
     it.runIf(mode === "database")(
