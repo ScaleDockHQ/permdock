@@ -7,6 +7,7 @@ import { grantFingerprint } from "../../src/core/grant-fingerprint.ts";
 import { compactMemberships } from "../../src/core/membership-claim.ts";
 import {
   allow,
+  claimsFirst,
   definePermissions,
   definePolicy,
   defineRoles,
@@ -157,6 +158,81 @@ describe("shareKey", () => {
       runtime: { versions: { evict: () => undefined, get: () => 2 } as never },
     });
     expect(stale).toBeNull();
+  });
+
+  it("answers for a membership-free token when a live membership source resolves the subject", async () => {
+    const keys = [doc.read.key];
+    const whole = await keyOf("u1", "editor", keys);
+    const emptyTruncated = {
+      sub: "u1",
+      role: "authenticated",
+      tenant_id: ORG,
+      memberships: [],
+      memberships_truncated: true,
+      authz_ver: 3,
+    };
+
+    const liveHooks = authorizationHooks({
+      policy,
+      options: {
+        memberships: claimsFirst({
+          membershipsFor: () => [
+            { scope: "organization", id: ORG, roles: ["editor"] },
+          ],
+        }),
+      },
+    });
+    const liveShareKey = defined(liveHooks.shareKey);
+    const call = (
+      extra: Record<string, unknown> = {},
+      runtime?: { readonly versions?: unknown },
+    ) =>
+      liveShareKey(undefined, keys, {
+        subject: {
+          type: "user",
+          id: "u1",
+          properties: { claims: { ...emptyTruncated, ...extra } },
+        },
+        context: { tenant: ORG },
+        ...(runtime === undefined
+          ? {}
+          : {
+              // SAFETY: the hook reads `get` when the runtime's version cache has one, which the contract type omits.
+              runtime: runtime as never,
+            }),
+      });
+
+    expect(await call()).toBe(whole);
+    expect(
+      await call({}, { versions: { evict: () => undefined, get: () => 3 } }),
+    ).toBe(whole);
+    // Stale token version and other truncation flags still fail closed.
+    expect(
+      await call({}, { versions: { evict: () => undefined, get: () => 4 } }),
+    ).toBeNull();
+    expect(await call({ permissions_truncated: true })).toBeNull();
+
+    // A throwing membership source fails closed.
+    const failingShareKey = defined(
+      authorizationHooks({
+        policy,
+        options: {
+          memberships: {
+            membershipsFor: () => Promise.reject(new Error("db unavailable")),
+          },
+        },
+      }).shareKey,
+    );
+    expect(
+      await failingShareKey(undefined, keys, {
+        subject: {
+          type: "user",
+          id: "u1",
+          properties: { claims: emptyTruncated },
+        },
+        context: { tenant: ORG },
+      }),
+    ).toBeNull();
   });
 });
 

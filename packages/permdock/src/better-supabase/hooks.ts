@@ -58,9 +58,6 @@ const PERMISSION_CAP_CLAIM = "bsb_permission_cap";
 /** The token's authorization version claim. */
 const AUTHZ_VERSION_CLAIM = "authz_ver";
 
-/** The marker of a token whose `memberships` the size budget cut. */
-const MEMBERSHIPS_TRUNCATED = "memberships_truncated";
-
 type DelegationHook = {
   readonly permissions?: (
     ref: DelegationRef,
@@ -322,8 +319,9 @@ export function authorizationHooks<
         return null;
       }
       if (
-        claims[MEMBERSHIPS_TRUNCATED] === true &&
-        !holdsActiveTenant(claims, tenant, scopeList(policy.scopes))
+        permdock.subject.stale === true ||
+        (permdock.subject.principal?.membershipsTruncated === true &&
+          !holdsActiveTenant(claims, tenant, scopeList(policy.scopes)))
       ) {
         return null;
       }
