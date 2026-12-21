@@ -628,7 +628,7 @@ alter role authenticator set pgrst.db_pre_request = 'permdock.refuse_stale_token
 notify pgrst, 'reload config';
 ```
 
-With it registered, a server can stop reading the version before a write. `claimsFirst(source, { staleTokens: 'refused-by-database' })` gives an instance with intent `write` or `database-write` the token's own `authz_ver` and, for its active tenant, `custom_roles_ver`, so it reads neither version. A token without the claim is read as before, and `read` keeps the version cache. Turn it on only when every write the server admits runs through PostgREST with the caller's token. An email, a webhook or a direct Postgres connection runs before, or outside, the check that refuses the request. `version: false` cannot be combined with it.
+With it registered, a server can stop reading the version before a write. Pass `staleTokens: 'refused-by-database'` (default `'check'`) to `definePermDock` (`permdock/app`, `permdock/supabase`, `permdock/better-supabase`), `permdockFor` (`permdock/better-supabase`) or `claimsFirst`: an instance with intent `write` or `database-write` then takes the token's own `authz_ver` and, for its active tenant, `custom_roles_ver`, so it reads neither version. A token without the claim is read as before, and `read` keeps the version cache. Turn it on only when every write the server admits runs through PostgREST with the caller's token. An email, a webhook or a direct Postgres connection runs before, or outside, the check that refuses the request. `version: false` cannot be combined with it.
 
 ### Version broadcast
 
