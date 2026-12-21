@@ -246,7 +246,7 @@ const permdock = permdockFor({
 
 `permdockFor` wraps `memberships` in `claimsFirst`, which re-reads a token minted before the user's last membership change, so a removed member loses access before the token expires. `admin` is a secret-key client. Create `sources`, `versions` and the resolver once at module scope and pass the same cache to `createOrpc` and `sources`: `bsb.evictSession` evicts it, and a `GET` procedure (intent `read`) answers the version from it within `maxStaleMs` ([version cache](/docs/adapters/better-supabase#version-cache-and-session-snapshots)). The authorizer and `protect` then share one instance per user and version. On Vercel functions, where no Realtime subscription evicts the cache, follow [Vercel functions without subscribeAuthzVersions](/docs/adapters/better-supabase#vercel-functions-without-subscribeauthzversions).
 
-`protect` throws `FORBIDDEN` with PermDock's Problem Details as `data`, the same shape `bsb.unwrap` gives a `DbError`. `@orpc/server` must satisfy better-supabase's peer range (2.0.0-beta.40 or later). `permission` on `bsb.authed()` is decided by PermDock's [`authorizer`](/docs/adapters/better-supabase#authorizer).
+`protect` throws `FORBIDDEN` with PermDock's Problem Details as `data`, the same shape `bsb.unwrap` gives a `DbError`. `@orpc/server` must satisfy better-supabase's peer range (2.0.0-beta.55 or later). `permission` on `bsb.authed()` is decided by PermDock's [`authorizer`](/docs/adapters/better-supabase#authorizer).
 
 ## Request lifecycle
 

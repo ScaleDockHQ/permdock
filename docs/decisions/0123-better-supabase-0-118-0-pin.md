@@ -1,6 +1,6 @@
 # 0123. better-supabase 0.118.0 is the peer floor and catalog pin and skips the release age
 
-- Status: accepted
+- Status: superseded by [0124](./0124-better-supabase-0-121-0-pin-and-aligned-floors.md)
 - Date: 2026-12-19
 - Supersedes: [0122](./0122-better-supabase-0-115-0-pin.md) (the catalog pin)
 - Amends: [0110](./0110-agent-tokens-default-to-no-tools-and-read-only.md) (the peer floor and catalog pin)
