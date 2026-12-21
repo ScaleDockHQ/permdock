@@ -241,6 +241,24 @@ export type PrincipalRelation = RelationIncludes & {
   readonly period?: { readonly startsAt?: string; readonly expiresAt?: string };
 };
 
+/**
+ * A group resource named by an array column: each element is an instance id of
+ * `resource`, and whoever holds `relation` on it holds this relation.
+ */
+export type ArrayRelationGroup = {
+  readonly resource: string;
+  readonly relation: string;
+};
+
+/**
+ * An array column on the row whose elements are holder ids: principal ids by
+ * default, or group instance ids when `group` names a resource and relation.
+ */
+export type ArrayRelation = RelationIncludes & {
+  readonly array: string;
+  readonly group?: ArrayRelationGroup;
+};
+
 /** Held only through the relations it includes. */
 export type ComputedRelation = { readonly includes: readonly string[] };
 
@@ -248,6 +266,7 @@ export type ResourceRelation =
   | FieldRelation
   | EdgeRelation
   | PrincipalRelation
+  | ArrayRelation
   | ComputedRelation;
 
 export type ResourceRelationInput = string | ResourceRelation;
