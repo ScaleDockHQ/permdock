@@ -1,5 +1,17 @@
 # permdock
 
+## 0.54.0
+
+### Minor Changes
+
+- [#590](https://github.com/ScaleDockHQ/permdock/pull/590) [`7dfe1a1`](https://github.com/ScaleDockHQ/permdock/commit/7dfe1a1ee32d5d1f9aa3992d5378c02c3f3a8ab4) Thanks [@martijn00](https://github.com/martijn00)! - Add opt-in array-backed holder relations (`ArrayRelation` and `ArrayRelationGroup`) to `resource()` relations (`{ array: 'user_ids' }` and `{ array: 'team_ids', group: { resource: 'team', relation: 'member' } }`, combinable with `includes`), supported across in-process `RelationSource` evaluation, `where()`, Drizzle, Kysely, Prisma (`resolveRelated`) and PostgreSQL RLS (`permitted_<resource>_ids`). Order generated `permitted_<resource>_rows` helpers topologically across multi-hop `inherit()` chains so parent row helpers are emitted before child row helpers that call them.
+
+- [#585](https://github.com/ScaleDockHQ/permdock/pull/585) [`7413a0e`](https://github.com/ScaleDockHQ/permdock/commit/7413a0e5403d5924bf16c5f28de49f09969d1fe6) Thanks [@martijn00](https://github.com/martijn00)! - `permdock/better-supabase` raises its `better-supabase` peer minimum to `>=0.121.0`, the first published release whose config schema accepts `delegation.clients` alongside `doctor.cwd` and generator API v3.
+
+  `permdock/nest` drops NestJS 11 support and raises its `@nestjs/common`, `@nestjs/core` and `@nestjs/platform-express` peer minimums to `>=12.7.3`. Aligned optional peer minimums also move to `@orpc/server >=2.0.0-beta.55`, `eve >=1.21.0` and `workflow >=5.13.1`, and `permdock/cli` pins `oxc-parser` 0.163.0.
+
+- [#589](https://github.com/ScaleDockHQ/permdock/pull/589) [`68995d3`](https://github.com/ScaleDockHQ/permdock/commit/68995d331b5dfa7b9f00a288325dc4b825471fcb) Thanks [@martijn00](https://github.com/martijn00)! - `permdock openapi annotate --doc` supports an opt-in `openapi.annotate` config with `output: "entries"` to emit named, typed `Record<string, OperationEntry>` records with a relative `permissions` import, route handler inventory (`routes`, `routesBase`), configurable `onNoPermission`, `requireOperationId` and `handlerEnforcementScope` checks, and conflict detection against route JSDoc comments.
+
 ## 0.53.0
 
 ### Minor Changes
