@@ -5,6 +5,8 @@ import type {
   TokenScopesPlan,
 } from "../sql/context.ts";
 
+import { clientNameOf } from "../../core/clients.ts";
+import { byCodePoint } from "../../core/compare.ts";
 import { clientScopeMap, delegatedScopeMap } from "../../core/oauth-scopes.ts";
 import { formerKeys } from "../../core/permission-leaf.ts";
 import { listPermissions } from "../../index.ts";
@@ -24,9 +26,17 @@ const EVERY_CLIENT = "*";
 
 type ClientScopes = Readonly<Record<string, true | readonly string[]>>;
 
+type ClientNameIds = Readonly<
+  Record<string, string | readonly string[] | undefined>
+>;
+
 type TokenScopesSetting =
   | boolean
-  | { readonly delegations?: boolean; readonly clients?: ClientScopes };
+  | {
+      readonly delegations?: boolean;
+      readonly clients?: ClientScopes;
+      readonly clientNames?: ClientNameIds;
+    };
 
 function isClientScopes(value: unknown): value is ClientScopes | undefined {
   if (value === undefined) {
@@ -46,6 +56,23 @@ function isClientScopes(value: unknown): value is ClientScopes | undefined {
   );
 }
 
+function isClientNameIds(value: unknown): value is ClientNameIds | undefined {
+  if (value === undefined) {
+    return true;
+  }
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  return Object.entries(value).every(
+    ([name, ids]) =>
+      name !== "" &&
+      (ids === undefined ||
+        typeof ids === "string" ||
+        (Array.isArray(ids) &&
+          ids.every((id: unknown) => typeof id === "string"))),
+  );
+}
+
 export function isTokenScopesSetting(
   value: unknown,
 ): value is TokenScopesSetting | undefined {
@@ -55,12 +82,17 @@ export function isTokenScopesSetting(
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
-  return Object.entries(value).every(([key, flag]) =>
-    key === "clients"
-      ? isClientScopes(flag)
-      : key === "delegations" &&
-        (flag === undefined || typeof flag === "boolean"),
-  );
+  return Object.entries(value).every(([key, flag]) => {
+    if (key === "clients") {
+      return isClientScopes(flag);
+    }
+    if (key === "clientNames") {
+      return isClientNameIds(flag);
+    }
+    return (
+      key === "delegations" && (flag === undefined || typeof flag === "boolean")
+    );
+  });
 }
 
 /** Whether `rls.tokenScopes` turns the helpers' token narrowing on. */
@@ -71,23 +103,57 @@ export function tokenScopesOn(
 }
 
 /**
+ * Resolves each stable client name to the unambiguous `client_id` values it
+ * maps to, matching `clientNameOf` (unset, empty and ambiguous ids map to
+ * nothing).
+ */
+function clientIdsByName(
+  clientNames: ClientNameIds | undefined,
+): ReadonlyMap<string, readonly string[]> {
+  const out = new Map<string, readonly string[]>();
+  if (clientNames === undefined) {
+    return out;
+  }
+  for (const [name, ids] of Object.entries(clientNames)) {
+    const raw = typeof ids === "string" ? [ids] : (ids ?? []);
+    const unique = [...new Set(raw)].filter(
+      (id) => id !== "" && clientNameOf(clientNames, id) === name,
+    );
+    if (unique.length > 0) {
+      out.set(name, unique.toSorted(byCodePoint));
+    }
+  }
+  return out;
+}
+
+/**
  * Delegations Postgres can decide from the token alone: to `oauth-client`, from
- * `authenticated()` only, without a validity window. Others hand over nothing
- * in SQL, so the token stays capped by its scopes.
+ * `authenticated()` only, without a validity window. A `client` target resolves
+ * through `rls.tokenScopes.clientNames` with the same fail-closed ambiguity
+ * rule as `clientNameOf`. Others hand over nothing in SQL, so the token stays
+ * capped by its scopes.
  */
 function delegatedKeys(
   delegations: readonly PolicyDelegation[] | undefined,
+  clientNames: ClientNameIds | undefined,
 ): DelegatedKeys {
   const all = new Set<string>();
   const clients = new Map<string, Set<string>>();
+  const byName = clientIdsByName(clientNames);
   let everyClient = false;
+  const addForClient = (id: string, permissions: readonly string[]): void => {
+    const target = clients.get(id) ?? new Set();
+    clients.set(id, target);
+    for (const key of permissions) {
+      target.add(key);
+    }
+  };
   for (const delegation of delegations ?? []) {
     const from = Array.isArray(delegation.from)
       ? delegation.from
       : [delegation.from];
     if (
       delegation.to.kind !== "oauth-client" ||
-      delegation.to.client !== undefined ||
       delegation.validity !== undefined ||
       from.length === 0 ||
       !from.every(
@@ -97,22 +163,32 @@ function delegatedKeys(
     ) {
       continue;
     }
+    if (delegation.to.client !== undefined) {
+      const ids = byName.get(delegation.to.client);
+      if (ids === undefined) {
+        continue;
+      }
+      for (const id of ids) {
+        addForClient(id, delegation.permissions);
+      }
+      continue;
+    }
     const id = delegation.to.id;
-    let target = all;
     if (id === undefined) {
       everyClient = true;
+      for (const key of delegation.permissions) {
+        all.add(key);
+      }
     } else {
-      target = clients.get(id) ?? new Set();
-      clients.set(id, target);
-    }
-    for (const key of delegation.permissions) {
-      target.add(key);
+      addForClient(id, delegation.permissions);
     }
   }
   return {
-    ...(everyClient ? { all: [...all].toSorted() } : {}),
+    ...(everyClient ? { all: [...all].toSorted(byCodePoint) } : {}),
     clients: Object.fromEntries(
-      [...clients].map(([id, set]) => [id, [...set].toSorted()]),
+      [...clients.keys()]
+        .toSorted(byCodePoint)
+        .map((id) => [id, [...(clients.get(id) ?? [])].toSorted(byCodePoint)]),
     ),
   };
 }
@@ -142,7 +218,11 @@ export function tokenScopesPlan(
   if (typeof setting !== "object" || setting.delegations !== true) {
     return { scopes, clients };
   }
-  return { scopes, clients, delegated: delegatedKeys(policy.delegations) };
+  return {
+    scopes,
+    clients,
+    delegated: delegatedKeys(policy.delegations, setting.clientNames),
+  };
 }
 
 /**

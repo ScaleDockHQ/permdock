@@ -305,5 +305,61 @@ describe("rls token scopes", () => {
         "rls.tokenScopes must be a boolean or an object, not a string",
       );
     });
+
+    it("compiles named oauth-client delegations via rls.tokenScopes.clientNames and fails closed on unmapped or ambiguous ids", async () => {
+      const NAMED_DELEGATED = `${POLICY}
+  delegations: [
+    { from: authenticated(), to: { kind: 'oauth-client', client: 'cli' }, permissions: [permissions.post.read, permissions.note.read] },
+    { from: authenticated(), to: { kind: 'oauth-client', client: 'mcp' }, permissions: [permissions.post.update] },
+    { from: authenticated(), to: { kind: 'oauth-client', client: 'unset' }, permissions: [permissions.post.delete] },
+  ],`;
+
+      const { code, sql } = await generate(
+        {
+          dialect: "supabase",
+          tokenScopes: {
+            delegations: true,
+            clientNames: {
+              cli: ["cli-prod", "cli-local", "shared-id"],
+              mcp: ["mcp-id", "shared-id"],
+              unset: "",
+            },
+          },
+        },
+        NAMED_DELEGATED,
+      );
+      expect(code).toBe(0);
+      expect(sql).toContain(
+        `'{"clients":{"cli-local":["note.read","post.read"],"cli-prod":["note.read","post.read"],"mcp-id":["post.update"]}}'::jsonb`,
+      );
+      const delegationMap = sql.slice(
+        sql.indexOf("permdock_token_delegation_map()"),
+        sql.indexOf("$$;", sql.indexOf("permdock_token_delegation_map()")),
+      );
+      expect(delegationMap).not.toContain("shared-id");
+      expect(delegationMap).not.toContain("post.delete");
+    });
+
+    it("omits named oauth-client delegations when clientNames is not configured", async () => {
+      const NAMED_ONLY = `${POLICY}
+  delegations: [
+    { from: authenticated(), to: { kind: 'oauth-client', client: 'cli' }, permissions: [permissions.post.read] },
+  ],`;
+      const { code, sql } = await generate(
+        { dialect: "supabase", tokenScopes: { delegations: true } },
+        NAMED_ONLY,
+      );
+      expect(code).toBe(0);
+      expect(sql).toContain(`'{"clients":{}}'::jsonb`);
+    });
+
+    it("refuses invalid rls.tokenScopes.clientNames entries", async () => {
+      const { code, out } = await generate({
+        dialect: "supabase",
+        tokenScopes: { delegations: true, clientNames: { cli: 123 } },
+      });
+      expect(code).not.toBe(0);
+      expect(out).toContain("rls.tokenScopes must be true, false or");
+    });
   });
 });
