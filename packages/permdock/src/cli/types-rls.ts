@@ -625,6 +625,16 @@ export type RlsConfig = {
     | {
         readonly delegations?: boolean;
         readonly clients?: Readonly<Record<string, true | readonly string[]>>;
+        /**
+         * Stable names for OAuth client ids (the record form of `ClientNames`),
+         * so policy delegations targeting `{ kind: 'oauth-client', client }`
+         * compile into `permdock_token_delegation_map()` for the mapped
+         * `client_id` values. An unset or empty entry, or an id claimed by two
+         * names, resolves to nothing.
+         */
+        readonly clientNames?: Readonly<
+          Record<string, string | readonly string[] | undefined>
+        >;
       };
   /**
    * Supabase Realtime: policies on `realtime.messages` for private channels.

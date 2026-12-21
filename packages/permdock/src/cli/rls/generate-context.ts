@@ -723,7 +723,7 @@ export function buildContext(
   if (!isTokenScopesSetting(tokenScopesSetting)) {
     return {
       refusal:
-        "rls.tokenScopes must be true, false or { delegations?: boolean, clients?: { [clientId]: true | string[] } }",
+        "rls.tokenScopes must be true, false or { delegations?: boolean, clients?: { [clientId]: true | string[] }, clientNames?: { [name]: string | string[] | undefined } }",
     };
   }
   const tokenScopes = tokenScopesPlan(tokenScopesSetting, policy);

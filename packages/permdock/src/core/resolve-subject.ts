@@ -437,10 +437,17 @@ function finishSubject(
             ? { ...options, tenant: supportBound }
             : options,
         );
+  const liveMembershipsLoaded =
+    assembled.live &&
+    !extra.auth.some(
+      (event) =>
+        event.source === "memberships" && event.reason === "source-threw",
+    );
   return freezeCopy(
     compact<Subject>({
       principal: compact<Principal>({
         ...assembled.principal,
+        ...(liveMembershipsLoaded ? { membershipsTruncated: undefined } : {}),
         roles,
         memberships,
         plans:
