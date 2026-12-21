@@ -14,6 +14,7 @@ import { getRegistry } from "./permission-registry.ts";
 import { relationId } from "./relations.ts";
 import {
   groupEntries,
+  isArrayRelation,
   isComputedRelation,
   isEdgeRelation,
   isPrincipalRelation,
@@ -313,6 +314,33 @@ export function memoryRelationSource(
             ...(expiresAt === undefined ? {} : { expiresAt }),
           },
         ];
+      }
+      if (isArrayRelation(spec)) {
+        const raw = ownGet(row, spec.array);
+        if (!Array.isArray(raw)) {
+          return [];
+        }
+        const seen = new Set<string>();
+        const holders: RelationHolder[] = [];
+        for (const item of raw) {
+          const holderId = relationId(item);
+          if (holderId === undefined || seen.has(holderId)) {
+            continue;
+          }
+          seen.add(holderId);
+          holders.push(
+            spec.group === undefined
+              ? { principal: { id: holderId } }
+              : {
+                  group: {
+                    resource: spec.group.resource,
+                    id: holderId,
+                    relation: spec.group.relation,
+                  },
+                },
+          );
+        }
+        return holders;
       }
       if (spec.memberOf !== undefined) {
         return [];

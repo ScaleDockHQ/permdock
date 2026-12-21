@@ -232,14 +232,43 @@ ${tail}`;
 
 export function inheritTargets(policy: Policy): readonly string[] {
   const out = new Set<string>();
+  const deps = new Map<string, Set<string>>();
   for (const grant of policy.grants) {
+    const owner = grant.permission.resource;
     for (const item of flattenGrantee(grant.to)) {
-      if (item.kind === "inherit") {
-        out.add(item.resource);
+      if (item.kind !== "inherit") {
+        continue;
+      }
+      out.add(item.resource);
+      if (owner !== undefined && owner !== item.resource) {
+        const list = deps.get(owner) ?? new Set<string>();
+        list.add(item.resource);
+        deps.set(owner, list);
       }
     }
   }
-  return [...out].toSorted();
+  // Emit an inherited resource before any resource whose own row helper calls it.
+  const ordered: string[] = [];
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+  const visit = (name: string): void => {
+    if (visited.has(name) || visiting.has(name)) {
+      return;
+    }
+    visiting.add(name);
+    for (const dep of [...(deps.get(name) ?? [])].toSorted()) {
+      if (out.has(dep)) {
+        visit(dep);
+      }
+    }
+    visiting.delete(name);
+    visited.add(name);
+    ordered.push(name);
+  };
+  for (const name of [...out].toSorted()) {
+    visit(name);
+  }
+  return ordered;
 }
 
 /**

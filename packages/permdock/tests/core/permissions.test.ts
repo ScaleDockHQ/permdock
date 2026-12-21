@@ -149,7 +149,7 @@ describe("permissions", () => {
           },
         }),
       }),
-    ).toThrow(/exactly one of field, edge, principal or includes/u);
+    ).toThrow(/exactly one of field, edge, principal, array or includes/u);
     expect(() =>
       definePermissions({
         folder: resource({

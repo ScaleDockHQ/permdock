@@ -17,6 +17,7 @@ import { compact, sole } from "./compact.ts";
 import { DEFAULT_RELATION_DEPTH, MAX_RELATION_DEPTH } from "./grantee.ts";
 import {
   expandRelation,
+  isArrayRelation,
   isComputedRelation,
   isEdgeRelation,
   isFieldRelation,
@@ -222,7 +223,10 @@ export function isGraphRelation(
   }
   const node = resources?.get(grantee.resource);
   const names = expandRelation(node, grantee.relation);
-  return names.some((name) => isEdgeRelation(node?.relations[name]));
+  return names.some((name) => {
+    const spec = node?.relations[name];
+    return isEdgeRelation(spec) || isArrayRelation(spec);
+  });
 }
 
 function periodConditions(
@@ -308,7 +312,7 @@ export function relationCondition(
     });
   }
   const spec = resource?.relations?.[grantee.relation];
-  if (spec === undefined || isEdgeRelation(spec)) {
+  if (spec === undefined || isEdgeRelation(spec) || isArrayRelation(spec)) {
     return undefined;
   }
   if (spec.includes !== undefined && options.includes !== false) {

@@ -19,6 +19,7 @@ import { flattenGrantee } from "../../core/grantee.ts";
 import {
   expandRelation,
   groupEntries,
+  isArrayRelation,
   isEdgeRelation,
   isFieldRelation,
   isPrincipalRelation,
@@ -124,6 +125,13 @@ export function graphPlan(policy: Policy): GraphPlan {
     entry.relations.add(relation);
     for (const name of expandRelation(node, relation)) {
       const spec = node.relations[name];
+      if (isArrayRelation(spec) && spec.group !== undefined) {
+        const target = policy.resources.get(spec.group.resource);
+        if (target !== undefined && target.name !== node.name) {
+          addRelation(target, spec.group.relation);
+        }
+        continue;
+      }
       if (!isEdgeRelation(spec) || spec.groups === undefined) {
         continue;
       }
@@ -243,6 +251,7 @@ function relationArm(
   if (
     !isEdgeRelation(spec) &&
     !isPrincipalRelation(spec) &&
+    !isArrayRelation(spec) &&
     (!isFieldRelation(spec) || spec.memberOf !== undefined)
   ) {
     throw configError(
@@ -664,7 +673,9 @@ function groupTargets(entry: GraphResource): readonly string[] {
       const spec = entry.node.relations[name];
       const resources = isEdgeRelation(spec)
         ? groupEntries(spec).map((group) => group.resource)
-        : [];
+        : isArrayRelation(spec) && spec.group !== undefined
+          ? [spec.group.resource]
+          : [];
       for (const resource of resources) {
         if (resource !== entry.node.name) {
           out.add(resource);

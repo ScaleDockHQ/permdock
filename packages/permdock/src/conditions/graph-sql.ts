@@ -6,6 +6,7 @@ import { DEFAULT_GROUP_DEPTH } from "../core/relations.ts";
 import {
   expandRelation,
   groupEntries,
+  isArrayRelation,
   isEdgeRelation,
   isFieldRelation,
   isPrincipalRelation,
@@ -391,6 +392,27 @@ function relationArm(
       parts.push(...windowSide(col(t, expiresAt), "expires", instant));
     }
     return parts;
+  }
+  if (isArrayRelation(spec)) {
+    const column = col(t, spec.array);
+    if (spec.group === undefined) {
+      return [
+        text(`select ${id} as id from ${table} ${t} where `),
+        { subject: true },
+        text(` = any(${column})`),
+      ];
+    }
+    const arrayExpr =
+      idTypeOfBuild(build, spec.group.resource) === "text"
+        ? `${column}::text[]`
+        : column;
+    return [
+      text(
+        `select ${id} as id from ${table} ${t} where ${arrayExpr} && array(`,
+      ),
+      ...groupHolders(build, spec.group.resource, spec.group.relation),
+      text(")"),
+    ];
   }
   if (isFieldRelation(spec) && spec.memberOf === undefined) {
     return [

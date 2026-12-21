@@ -1,4 +1,6 @@
 import type {
+  ArrayRelation,
+  ArrayRelationGroup,
   ComputedRelation,
   EdgeGroup,
   EdgeGroupEntry,
@@ -78,6 +80,12 @@ export function isPrincipalRelation(
   return relation !== undefined && "principal" in relation;
 }
 
+export function isArrayRelation(
+  relation: ResourceRelation | undefined,
+): relation is ArrayRelation {
+  return relation !== undefined && "array" in relation;
+}
+
 export function isComputedRelation(
   relation: ResourceRelation | undefined,
 ): relation is ComputedRelation {
@@ -85,7 +93,8 @@ export function isComputedRelation(
     relation !== undefined &&
     !("field" in relation) &&
     !("edge" in relation) &&
-    !("principal" in relation)
+    !("principal" in relation) &&
+    !("array" in relation)
   );
 }
 
@@ -182,13 +191,15 @@ export function normaliseRelation(
   }
   const label = `relation '${relationName}' on '${resourceName}'`;
   const includes = normaliseIncludes(label, spec.includes);
-  const kinds = ["field", "edge", "principal"].filter((kind) => kind in spec);
+  const kinds = ["field", "edge", "principal", "array"].filter(
+    (kind) => kind in spec,
+  );
   if (kinds.length === 0 && includes !== undefined) {
     return { includes };
   }
   if (kinds.length !== 1) {
     throw new Error(
-      `PermDock: ${label} needs exactly one of field, edge, principal or includes`,
+      `PermDock: ${label} needs exactly one of field, edge, principal, array or includes`,
     );
   }
   const withIncludes = includes === undefined ? {} : { includes };
@@ -243,7 +254,21 @@ export function normaliseRelation(
           ...withIncludes,
         };
   }
-  // SAFETY: exactly one kind key is present and edge and principal returned above, so it is field.
+  if (isArrayRelation(spec)) {
+    if (typeof spec.array !== "string") {
+      throw new TypeError(`PermDock: ${label} array must be a column name`);
+    }
+    assertSafeKey(spec.array, "relation array");
+    if (spec.group === undefined) {
+      return { array: spec.array, ...withIncludes };
+    }
+    return {
+      array: spec.array,
+      group: normaliseArrayGroup(label, spec.group),
+      ...withIncludes,
+    };
+  }
+  // SAFETY: exactly one kind key is present and edge, principal and array returned above, so it is field.
   const field = spec as FieldRelation;
   assertSafeKey(field.field, "relation field");
   if (field.memberOf !== undefined && includes !== undefined) {
@@ -300,6 +325,27 @@ function normaliseMatch(label: string, match: EdgeMatch): EdgeMatch {
     out[column] = value;
   }
   return out;
+}
+
+function normaliseArrayGroup(
+  label: string,
+  group: ArrayRelationGroup,
+): ArrayRelationGroup {
+  if (group === null || typeof group !== "object") {
+    throw new TypeError(
+      `PermDock: ${label} group must name a resource and a relation`,
+    );
+  }
+  const resource = "resource" in group ? group.resource : undefined;
+  const relationName = "relation" in group ? group.relation : undefined;
+  if (typeof resource !== "string" || typeof relationName !== "string") {
+    throw new TypeError(
+      `PermDock: ${label} group must name a resource and a relation`,
+    );
+  }
+  assertSafeKey(resource, "group resource");
+  assertSafeKey(relationName, "group relation");
+  return { resource, relation: relationName };
 }
 
 function normaliseGroups(label: string, groups: EdgeGroups): EdgeGroups {
@@ -462,6 +508,25 @@ export function assertGraphTargets(
       }
     }
     for (const [relationName, spec] of Object.entries(node.relations)) {
+      if (isArrayRelation(spec) && spec.group !== undefined) {
+        if (spec.group.resource === node.name) {
+          throw new Error(
+            `PermDock: relation '${relationName}' on '${node.name}' group cannot target its own resource`,
+          );
+        }
+        assertGroupTarget(
+          registry,
+          node,
+          relationName,
+          spec,
+          spec.group.resource,
+          spec.group.relation,
+        );
+        const out = edges.get(node.name) ?? new Set<string>();
+        out.add(spec.group.resource);
+        edges.set(node.name, out);
+        continue;
+      }
       if (!isEdgeRelation(spec) || spec.groups === undefined) {
         continue;
       }

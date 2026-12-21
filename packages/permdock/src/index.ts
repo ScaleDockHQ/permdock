@@ -461,6 +461,8 @@ export type {
   ResourceXTree,
   ResourceNode,
   ResourceOptions,
+  ArrayRelation,
+  ArrayRelationGroup,
   ComputedRelation,
   EdgeGroup,
   EdgeGroups,

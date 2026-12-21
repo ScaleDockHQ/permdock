@@ -6,6 +6,7 @@ import type { PermDockConfig } from "../types.ts";
 import type { RlsFinding } from "./verify-findings.ts";
 
 import {
+  isArrayRelation,
   isEdgeRelation,
   isFieldRelation,
   isPrincipalRelation,
@@ -387,6 +388,10 @@ export async function verifyTree(input: {
       }
       for (const name of entry.relations) {
         const spec = node.relations[name];
+        if (isArrayRelation(spec) && spec.group === undefined) {
+          row[spec.array] = index % 4 === 0 ? [subjects[index % SUBJECTS]] : [];
+          continue;
+        }
         const column = isFieldRelation(spec)
           ? spec.memberOf === undefined
             ? spec.field
