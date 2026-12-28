@@ -146,6 +146,11 @@ export type AiSdkPermDock<V extends PolicyVocabulary = PolicyVocabulary> =
     readonly capabilityMiddleware: (
       context: AiSdkContext,
     ) => LanguageModelMiddleware;
+    /**
+     * The `needsApproval` predicate of the one tool bound to `permission`. The
+     * AI SDK passes the predicate no tool name, so a permission bound to
+     * several tools is denied here; `toolApproval` decides those by tool name.
+     */
     readonly needsApproval: (
       permission: Permission,
     ) => (input: unknown, options?: NeedsApprovalOptions) => Promise<boolean>;
@@ -300,9 +305,14 @@ export function createPermDock<
     stepUp: stepUp !== undefined,
   });
 
-  const byPermission = new Map<string, string>();
+  const byPermission = new Map<string, string[]>();
   for (const [name, binding] of Object.entries(options.operations)) {
-    byPermission.set(binding.permission.key, name);
+    const names = byPermission.get(binding.permission.key);
+    if (names === undefined) {
+      byPermission.set(binding.permission.key, [name]);
+    } else {
+      names.push(name);
+    }
   }
   const runners = operationRunners(options.operations, options.operationTools);
   const discovers = (toolName: string): boolean =>
@@ -434,14 +444,19 @@ export function createPermDock<
       needsOptions: NeedsApprovalOptions = {},
     ): Promise<boolean> => {
       const context = toolContextOf(needsOptions);
-      const toolName = byPermission.get(permission.key);
-      if (toolName === undefined) {
+      // The SDK passes needsApproval no tool name, and the messages of a first
+      // check do not hold the call, so only a single binding names the tool.
+      const [toolName, ...others] = byPermission.get(permission.key) ?? [];
+      if (toolName === undefined || others.length > 0) {
         throw deniedError(
           {
             outcome: "denied",
             decision: null,
             permission,
-            reason: `${permission.key} is not bound to a tool.`,
+            reason:
+              toolName === undefined
+                ? `${permission.key} is not bound to a tool.`
+                : `${permission.key} is bound to the tools ${[toolName, ...others].join(", ")}, and needsApproval is not told which one is called. Use toolApproval, which decides by tool name.`,
           },
           permission,
           await kernel.instance(context),

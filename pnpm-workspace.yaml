@@ -7,7 +7,7 @@ packages:
   - tests/types/*
 
 catalog:
-  "@ai-sdk/react": 4.0.211
+  "@ai-sdk/react": 4.0.217
   "@anthropic-ai/claude-agent-sdk": 0.3.353
   "@modelcontextprotocol/client": 2.6.0
   "@modelcontextprotocol/server": 2.6.0
@@ -24,7 +24,7 @@ catalog:
   "@sveltejs/vite-plugin-svelte": 7.3.3
   "@vitejs/plugin-react": 6.3.1
   "@vitejs/plugin-vue": 6.1.2
-  ai: 7.1.15
+  ai: 7.1.21
   "@changesets/cli": 3.2.0
   "@types/mdast": 4.0.4
   "@sentry/nextjs": 11.28.0
@@ -161,7 +161,8 @@ catalog:
   "@streamdown/code": 2.0.1
   "@streamdown/math": 1.1.0
   streamdown: 2.8.3
-  "@ai-sdk/otel": 1.0.206
+  "@ai-sdk/otel": 1.0.212
+  "@ai-sdk/workflow": 2.0.143
   dotenv-cli: 11.1.0
   portless: 0.19.0
   better-supabase: 0.121.0

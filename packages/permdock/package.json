@@ -408,6 +408,7 @@
     "pgsql-parser": "catalog:"
   },
   "devDependencies": {
+    "@ai-sdk/workflow": "catalog:",
     "@anthropic-ai/claude-agent-sdk": "catalog:",
     "@babel/core": "catalog:",
     "@clack/prompts": "catalog:",

@@ -126,9 +126,12 @@ export function createPermDock<
   const store = options.store;
   const { agent, kernel } = agentRuntime(policy, options, "openai");
 
-  const byPermission = new Map<string, string>();
+  // The SDK passes needsApproval no tool name. A permission bound to several
+  // tools maps to null and always pauses; resolveInterruptions decides by name.
+  const byPermission = new Map<string, string | null>();
   for (const [name, binding] of Object.entries(options.operations)) {
-    byPermission.set(binding.permission.key, name);
+    const { key } = binding.permission;
+    byPermission.set(key, byPermission.has(key) ? null : name);
   }
   const passes = (toolName: string): boolean =>
     options.unmapped === "allow" &&
@@ -142,8 +145,8 @@ export function createPermDock<
       runContext: OpenAiRunContext | undefined,
       input: unknown,
     ): Promise<boolean> => {
-      const toolName = byPermission.get(permission.key);
-      if (toolName === undefined) {
+      const toolName = byPermission.get(permission.key) ?? null;
+      if (toolName === null) {
         return true;
       }
       const context = appContext(runContext);
