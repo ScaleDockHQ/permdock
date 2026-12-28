@@ -1,5 +1,7 @@
+import type { StepStore } from "../approvals/step-store.ts";
 import type { ApprovalStore } from "../approvals/types.ts";
-import type { Decision } from "../core/decision.ts";
+import type { Decision, DenialReason } from "../core/decision.ts";
+import type { DecisionToolCall } from "../core/event-types.ts";
 import type { InstanceOptions } from "../core/instance-options.ts";
 import type { Operation } from "../core/operations.ts";
 import type { PermDock } from "../core/permdock.ts";
@@ -34,6 +36,22 @@ export type ToolMap = Readonly<Record<string, ToolBinding>>;
 export type UntrustedOption<TContext> =
   | boolean
   | ((context: TContext) => boolean | Promise<boolean>);
+
+/** One operation call, as the `fingerprint` option reads it. */
+export type AgentCall<TContext> = {
+  /** The key in `operations`. */
+  readonly operation: string;
+  /** The arguments the model sent. */
+  readonly input: unknown;
+  /** The row the operation's `data` loaded; `undefined` without a loader. */
+  readonly data: unknown;
+  readonly context: TContext;
+};
+
+/** The `fingerprint` option of an agent adapter. */
+export type AgentFingerprint<TContext> = (
+  call: AgentCall<TContext>,
+) => string | undefined | Promise<string | undefined>;
 
 /**
  * The models an agent may call, by model id (`'openai/gpt-5'`), each bound to
@@ -90,6 +108,15 @@ export type AgentAdapterOptions<TContext, TUser = unknown> = InstanceOptions & {
   readonly models?: ModelMap;
   /** Flags operation calls of a run that has read outside content. */
   readonly untrusted?: UntrustedOption<TContext>;
+  /**
+   * Binds an approval to more than the call. Its answer becomes the decision's
+   * `fingerprint`: part of the approval token and recorded on the request, so
+   * an approval given under one answer never resumes a call that answers
+   * another. Read after the row loads, on every operation call. `undefined`
+   * binds nothing more; a throw, or an answer that is not a non-empty string,
+   * denies the call. The operation name is in the token without it.
+   */
+  readonly fingerprint?: AgentFingerprint<TContext>;
   readonly store?: ApprovalStore;
   /**
    * Tools `operations` does not name. `'deny'` (default) denies them. `'allow'`
@@ -139,6 +166,8 @@ export type AgentKernelOptions<TContext, TUser = unknown> = InstanceOptions & {
   readonly tools?: ToolMap;
   /** Flags tool calls of a run that has read outside content. */
   readonly untrusted?: UntrustedOption<TContext>;
+  /** Binds an approval to more than the call; see `AgentAdapterOptions`. */
+  readonly fingerprint?: AgentFingerprint<TContext>;
   readonly store?: ApprovalStore;
   readonly adapter: string;
   /** Reported on validation errors of the loaded row. Defaults to `'tool-args'`. */
@@ -229,8 +258,46 @@ export type ToolVerdict =
       readonly summary: string;
     };
 
+/** One operation of an `OperationCatalog`. */
+export type OperationCatalogEntry = {
+  /** The key in `operations`. */
+  readonly name: string;
+  readonly permission: Permission;
+  /**
+   * `granted`: usable for some row. `approval-required`: every grant that
+   * reaches it asks for an approval. `denied`: never usable by this subject.
+   */
+  readonly outcome: Decision["outcome"];
+  /** Why the operation is not `granted`; absent when it is. */
+  readonly reason?: DenialReason;
+};
+
+/**
+ * Every operation of an adapter with what the subject can do with it, for a
+ * client that shows a fixed tool list.
+ */
+export type OperationCatalog = {
+  /** One entry per operation, in the order of the `operations` map. */
+  readonly operations: readonly OperationCatalogEntry[];
+  /**
+   * Changes when a verdict, the order, the policy, the principal, the tenant,
+   * the actor or the delegation changes; equal otherwise.
+   */
+  readonly fingerprint: string;
+};
+
 export type DecideToolOptions = {
   readonly resumeToken?: string;
+  /**
+   * The runtime's ids of the call, copied to the decision event as `toolCall`
+   * next to the operation name. Never read when deciding.
+   */
+  readonly toolCall?: Pick<DecisionToolCall, "tool" | "toolCallId" | "runId">;
+  /**
+   * The step the call belongs to: its approval is spent once and a repeat of
+   * the same step resumes again. See `resumeDecision`.
+   */
+  readonly step?: { readonly store: StepStore; readonly id: string };
   /**
    * Treat an existing pending record as a re-check of a call that already
    * asked: deny with `approval-pending` instead of asking again. For runtimes

@@ -57,7 +57,8 @@ query({
 - `subject` and `actor` are resolved once per `query` unless they are functions of the call context; `delegation` states what the user handed the agent (the scopes of scoped credentials, or the permissions the host chooses) and has no default: an `actor` with no `delegation` is denied every tool with reason `no-delegation`.
 - `canUseTool` and `permissionRequestHook` are ready to pass to the SDK and take its real shapes: `canUseTool(toolName, input, { signal, mcpServer, agentID, toolUseID })` and the `PermissionRequest` hook input (`hook_event_name`, `session_id`, `agent_id`, `tool_name`, `tool_input`, `mcp_server`). The hook returns `{}` for any other event.
 - `mcpSources` (default `['sdk']`) lists the MCP server sources whose tools are trusted. An `mcp__` tool is denied when the SDK reports no server provenance, when the server's `source` is not listed, or when the tool name does not start with `mcp__<server name>__`; trust keys on the source, never on the name alone.
-- `store` (an `ApprovalStore`), `sink`, `limits`, `memberships`, `customRoles` and `tenant` behave as on every adapter; `context`, `agents`, `untrusted`, `otel`, `wrap` and `deniedText` as on [`permdock/ai-sdk`](/docs/adapters/ai-sdk#api).
+- `store` (an `ApprovalStore`), `sink`, `limits`, `memberships`, `customRoles` and `tenant` behave as on every adapter; `context`, `agents`, `untrusted`, `fingerprint`, `otel`, `wrap` and `deniedText` as on [`permdock/ai-sdk`](/docs/adapters/ai-sdk#api).
+- `operationCatalog(context)` lists every operation in map order with its verdict and a fingerprint, for a fixed tool list, and `forInstance(permdock)` returns this adapter, with `canUseTool` and `permissionRequestHook`, bound to an instance the host already built ([operation catalogue](/docs/concepts/agents#operation-catalogue), [an instance you already hold](/docs/concepts/agents#an-instance-you-already-hold)).
 - `unmapped: 'allow'` lets a tool `operations` does not name through after the MCP provenance check: `canUseTool` allows it and `permissionRequestHook` returns `{}`, so the SDK's own permission rules answer. The default `'deny'` denies it.
 
 ## Request lifecycle
@@ -74,8 +75,8 @@ query({
 | `denied`            | deny, with a message built from denials and alternatives                                                                                                                       |
 | `approval-required` | deny, with a message naming the permission, the resource and `Approval <token> is pending; retry the call once it is approved.`; the pending request is written to the `store` |
 
-6. A reviewer resolves the request through `approvalsHandler`, `resolveApproval` or the PermDock Cloud inbox. When the agent retries the same call, the adapter recomputes the token from permission, resource, principal, actor and input, finds the approved record in the store, consumes it and allows the call once; a replay is denied with `approval-consumed`. `permissionRequestHook` answers the SDK's own prompt with the same decision, so the SDK never asks a human to allow what PermDock denied or has not yet approved.
-7. `on('decision')` fires for every step, including the human's answer, for audit and `permdock/otel`.
+6. A reviewer resolves the request through `approvalsHandler`, `resolveApproval` or the PermDock Cloud inbox. When the agent retries the same call, the adapter recomputes the token from permission, resource, principal, actor, tool name and input, finds the approved record in the store, consumes it and allows the call once; a replay is denied with `approval-consumed`. `permissionRequestHook` answers the SDK's own prompt with the same decision, so the SDK never asks a human to allow what PermDock denied or has not yet approved.
+7. `on('decision')` fires for every step, including the human's answer, for audit and `permdock/otel`. The event's `toolCall` carries the tool name, the SDK's `toolUseID` as `toolCallId` and, from the hook, the `session_id` as `runId` ([decision event](/docs/concepts/wire-formats#decision-event)).
 
 ## What it validates
 

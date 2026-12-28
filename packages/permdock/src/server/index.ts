@@ -51,6 +51,7 @@ export type {
   RunBinding,
   RunContext,
   RunKind,
+  RunPeopleClaim,
   RunPrincipal,
   RunResource,
   RunTicket,

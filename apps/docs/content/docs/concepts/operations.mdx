@@ -50,7 +50,7 @@ It returns a frozen `OperationMap`. Each entry is a frozen `Operation` `{ name, 
 | `tags`        | The application's own classes, distinct non-empty strings                                                                          |
 | `x`           | Plain JSON the application owns; PermDock never reads it                                                                           |
 
-A host reads `meta` to label, confirm or gate an operation. PermDock decides on it in one place: an [approval policy](/docs/adapters/approvals#approval-policies-as-data) may name `risk`, `effects` or `tags`, and then applies to a call of an operation whose meta matches.
+A host reads `meta` to label, confirm or gate an operation. PermDock decides on it in one place: an [approval policy](/docs/adapters/approvals#approval-policies-as-data) may name `risk`, `effects` or `tags`, and then applies to a call of an operation whose meta matches. `risk` is a list of levels or a minimum: `risk: { min: 'high' }` matches `high` and `critical`, and keeps matching a level added above them later.
 
 `defineOperations` throws at definition time for:
 

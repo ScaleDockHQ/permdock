@@ -465,6 +465,30 @@ describe("run-v1.json and support-session-v1.json", () => {
     expect(check({ ...claims, kind: "cron" })).not.toStrictEqual([]);
   });
 
+  it("accept the run claim of an agent run and reject it without an actor", async () => {
+    const check = validator("run-v1.json");
+    const claims = claimsOf(
+      await signRunTicket(
+        {
+          principal: "u_ann",
+          kind: "caller",
+          actor: { id: "agent_1", kind: "agent" },
+          delegation: { scopes: ["doc:read"] },
+          binding: { tools: ["read_doc"] },
+          run: { requestedBy: "u_bob", continuedBy: "u_ann" },
+          expiresIn: 300,
+        },
+        signer,
+      ),
+    );
+    expect(check(claims)).toStrictEqual([]);
+    const { act: _act, ...actorless } = claims;
+    expect(check(actorless)).not.toStrictEqual([]);
+    expect(
+      check({ ...claims, run: { continued_by: "u_ann" } }),
+    ).not.toStrictEqual([]);
+  });
+
   it("accept what signSupportSession signs and reject a nested act", async () => {
     const check = validator("support-session-v1.json");
     const now = Date.now();

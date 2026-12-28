@@ -483,6 +483,94 @@ describe("the run ticket resource claim", () => {
   });
 });
 
+describe("the run ticket of an agent run", () => {
+  const agentRun: RunTicketInput = {
+    principal: "u_ann",
+    kind: "caller",
+    actor: { id: "agent_1", kind: "agent" },
+    delegation: { scopes: [permissions.doc.read.scope] },
+    tenant: "o1",
+    binding: { tools: ["read_doc"] },
+    run: { requestedBy: "u_bob", continuedBy: "u_ann" },
+    expiresIn: 300,
+  };
+
+  it("carries who requested and who continued the run to the actor", async () => {
+    const token = await signRunTicket(agentRun, signer);
+    const claims = claimsOf(token);
+    expect(claims["run"]).toStrictEqual({
+      requested_by: "u_bob",
+      continued_by: "u_ann",
+    });
+    expect(parseRunTicket(claims)).toStrictEqual(claims);
+    const { subject, causes } = await resolve(token);
+    expect(causes).toStrictEqual([]);
+    expect(subject.principal?.id).toBe("u_ann");
+    expect(subject.actor).toStrictEqual({
+      id: "agent_1",
+      kind: "agent",
+      tools: ["read_doc"],
+      run: { requestedBy: "u_bob", continuedBy: "u_ann" },
+    });
+    expect(Object.isFrozen(subject.actor)).toBe(true);
+  });
+
+  it("gives an agent actor the tools of the binding and no other actor kind", async () => {
+    const { run: _run, ...plain } = agentRun;
+    const agent = await resolve(await signRunTicket(plain, signer));
+    expect(agent.subject.actor).toStrictEqual({
+      id: "agent_1",
+      kind: "agent",
+      tools: ["read_doc"],
+    });
+    const { binding: _binding, ...unbound } = plain;
+    const none = await resolve(await signRunTicket(unbound, signer));
+    expect(none.subject.actor).toStrictEqual({ id: "agent_1", kind: "agent" });
+    const assistant = await resolve(
+      await signRunTicket(
+        { ...plain, actor: { id: "agent_1", kind: "assistant" } },
+        signer,
+      ),
+    );
+    expect(assistant.subject.actor).toStrictEqual({
+      id: "agent_1",
+      kind: "assistant",
+    });
+  });
+
+  it("refuses a run whose deciding principal is not the ticket's, or without an actor", async () => {
+    const other = { requestedBy: "u_bob" };
+    expect(() => signRunTicket({ ...agentRun, run: other }, signer)).toThrow(
+      TypeError,
+    );
+    const { actor: _actor, ...actorless } = agentRun;
+    expect(() => signRunTicket(actorless, signer)).toThrow(TypeError);
+    expect(() =>
+      // SAFETY: a JavaScript caller can pass a run of any shape.
+      signRunTicket({ ...agentRun, run: { requestedBy: 7 } as never }, signer),
+    ).toThrow(TypeError);
+
+    const claims = claimsOf(await signRunTicket(agentRun, signer));
+    for (const run of [
+      { requested_by: "u_bob" },
+      { requested_by: "u_ann", continued_by: "u_bob" },
+      { requested_by: "" },
+      { requestedBy: "u_ann" },
+      "u_ann",
+      null,
+    ]) {
+      expect(parseRunTicket({ ...claims, run })).toBeUndefined();
+      const { subject, causes } = await resolve(
+        await rawToken({ ...claims, run }),
+      );
+      expect(subject.principal).toBeNull();
+      expect(causes).toStrictEqual(["invalid-claims"]);
+    }
+    const { act: _act, ...noActor } = claims;
+    expect(parseRunTicket(noActor)).toBeUndefined();
+  });
+});
+
 describe("the RUN_TICKET_CLAIMS list", () => {
   it("lists every claim parseRunTicket keeps and the run-v1 schema names", () => {
     const now = Math.floor(Date.now() / 1000);
@@ -503,6 +591,7 @@ describe("the RUN_TICKET_CLAIMS list", () => {
       trigger: { event: "cron" },
       binding: { connector: "c1", tools: ["t1"] },
       resource: { type: "doc", id: "d1" },
+      run: { requested_by: "u_ann" },
       extra: "dropped",
     };
     const parsed = parseRunTicket(full);

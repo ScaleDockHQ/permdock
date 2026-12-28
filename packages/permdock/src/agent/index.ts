@@ -24,8 +24,12 @@ export type {
 export type { StepUp } from "./step-up.ts";
 export type {
   AgentAdapterOptions,
+  AgentCall,
+  AgentFingerprint,
   DecideToolOptions,
   ModelMap,
+  OperationCatalog,
+  OperationCatalogEntry,
   ToolBinding,
   ToolMap,
   UntrustedOption,

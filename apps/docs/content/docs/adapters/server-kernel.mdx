@@ -220,23 +220,24 @@ const subject = await subjectFromRunTicket(token, {
 });
 ```
 
-| Claim                   | Meaning                                                                                                 |
-| ----------------------- | ------------------------------------------------------------------------------------------------------- |
-| `v`                     | `1`                                                                                                     |
-| `sub`                   | The principal the run acts for                                                                          |
-| `act`                   | RFC 8693 `{ sub, kind?, act? }`: the party running the work and the chain before it                     |
-| `scope`                 | OAuth scopes, space-separated                                                                           |
-| `authorization_details` | RFC 9396 entries; at least one of `scope` and `authorization_details` is present                        |
-| `kind`                  | `automation`, `job` or `caller`                                                                         |
-| `automation`            | `{ id, version }`, present exactly when `kind` is `automation`                                          |
-| `tenant`                | The tenant the principal is loaded in                                                                   |
-| `trigger`               | The event that started the run, as a JSON object; never a grant                                         |
-| `binding`               | `{ connector?, tools? }` the run may reach, for the adapter                                             |
-| `resource`              | `{ type, id }`: the record the run is bound to; `authorization_details` `identifier` carries the grant  |
-| `iss`, `aud`, `jti`     | Set by the `TokenSigner`; `jti` is `input.id` or a fresh UUID                                           |
-| `iat`, `exp`            | `exp` is `iat` plus `expiresIn` seconds, or the `expiresAt` instant; exactly one of the two is required |
+| Claim                   | Meaning                                                                                                                                                                                                                       |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `v`                     | `1`                                                                                                                                                                                                                           |
+| `sub`                   | The principal the run acts for                                                                                                                                                                                                |
+| `act`                   | RFC 8693 `{ sub, kind?, act? }`: the party running the work and the chain before it                                                                                                                                           |
+| `scope`                 | OAuth scopes, space-separated                                                                                                                                                                                                 |
+| `authorization_details` | RFC 9396 entries; at least one of `scope` and `authorization_details` is present                                                                                                                                              |
+| `kind`                  | `automation`, `job` or `caller`                                                                                                                                                                                               |
+| `automation`            | `{ id, version }`, present exactly when `kind` is `automation`                                                                                                                                                                |
+| `tenant`                | The tenant the principal is loaded in                                                                                                                                                                                         |
+| `trigger`               | The event that started the run, as a JSON object; never a grant                                                                                                                                                               |
+| `binding`               | `{ connector?, tools? }` the run may reach, for the adapter                                                                                                                                                                   |
+| `resource`              | `{ type, id }`: the record the run is bound to; `authorization_details` `identifier` carries the grant                                                                                                                        |
+| `run`                   | `{ requested_by, continued_by? }` (`RunPeopleClaim`): who started an agent run and who continued it. Only with `act`, and the one who continued it, else the one who started it, is `sub`; it names people and grants nothing |
+| `iss`, `aud`, `jti`     | Set by the `TokenSigner`; `jti` is `input.id` or a fresh UUID                                                                                                                                                                 |
+| `iat`, `exp`            | `exp` is `iat` plus `expiresIn` seconds, or the `expiresAt` instant; exactly one of the two is required                                                                                                                       |
 
-`subjectFromRunTicket` never throws. It verifies with `typ: vnd.permdock.run+jwt`, re-reads the automation from `automations` and the principal from `principals.principal(sub, { tenant })`, and returns `{ principal, actor, delegation, context: { trigger, run }, expiresAt }`. `principal.runTicket` is the verified ticket; `context.run` is `{ id: jti, kind, automation?, binding?, resource? }`. Without `act` there is no actor, and the actor kind defaults to the ticket `kind`. Every failure is the anonymous subject with one `on('auth')` event, `source: 'run-ticket'`:
+`subjectFromRunTicket` never throws. It verifies with `typ: vnd.permdock.run+jwt`, re-reads the automation from `automations` and the principal from `principals.principal(sub, { tenant })`, and returns `{ principal, actor, delegation, context: { trigger, run }, expiresAt }`. `principal.runTicket` is the verified ticket; `context.run` is `{ id: jti, kind, automation?, binding?, resource? }`. Without `act` there is no actor, and the actor kind defaults to the ticket `kind`. An actor of kind `agent` takes `binding.tools` as its `tools` list, so it calls only the operations the ticket names, and one without the list calls none (`agent-tool-not-delegated`). The `run` claim becomes `actor.run`, `{ requestedBy, continuedBy? }`, which the decision events of the run carry. `signRunTicket` takes it as `run: { requestedBy, continuedBy? }` and throws a `TypeError` for one without an actor or whose person is not the principal; `startRun` from [`permdock/workflow`](/docs/concepts/agents#durable-runs) signs such a ticket for a person and an agent. Every failure is the anonymous subject with one `on('auth')` event, `source: 'run-ticket'`:
 
 | Cause                    | When                                                                                          |
 | ------------------------ | --------------------------------------------------------------------------------------------- |

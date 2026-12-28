@@ -7,7 +7,7 @@ packages:
   - tests/types/*
 
 catalog:
-  "@ai-sdk/react": 4.0.211
+  "@ai-sdk/react": 4.0.217
   "@anthropic-ai/claude-agent-sdk": 0.3.353
   "@modelcontextprotocol/client": 2.6.0
   "@modelcontextprotocol/server": 2.6.0
@@ -24,7 +24,7 @@ catalog:
   "@sveltejs/vite-plugin-svelte": 7.3.3
   "@vitejs/plugin-react": 6.3.1
   "@vitejs/plugin-vue": 6.1.2
-  ai: 7.1.15
+  ai: 7.1.21
   "@changesets/cli": 3.2.0
   "@types/mdast": 4.0.4
   "@sentry/nextjs": 11.28.0
@@ -161,7 +161,8 @@ catalog:
   "@streamdown/code": 2.0.1
   "@streamdown/math": 1.1.0
   streamdown: 2.8.3
-  "@ai-sdk/otel": 1.0.206
+  "@ai-sdk/otel": 1.0.212
+  "@ai-sdk/workflow": 2.0.143
   dotenv-cli: 11.1.0
   portless: 0.19.0
   better-supabase: 0.121.0
@@ -383,11 +384,20 @@ overrides:
   react-native-worklets: "catalog:"
   # Patched releases for exact pins whose parent has no fixed stable release; drop each once the parent ships one.
   "miniflare>sharp": 0.35.5
-  mysql2: 3.24.5
+  # GHSA-f763-mv98-7rv9: mysql2 <=3.24.6, pinned by drizzle-orm's optional peer.
+  mysql2: 3.25.0
   "@prisma/config>deepmerge-ts": 8.0.2
   "@nestjs/platform-fastify>fastify": "catalog:"
   # Patched releases for advisories in transitive dependencies of Nuxt, Solid, Vue, Expo, React Native, Express, shadcn and the Claude Agent SDK; drop each once its parent resolves a fixed version.
   simple-git: 4.0.1
+  # GHSA-6746-99mh-37fc and GHSA-26pv-57r2-4g6r: axios <1.22.0, through @slack/web-api.
+  axios: 1.22.0
+  # GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf: domutils <=4.0.2, through svgo under astro.
+  domutils: 4.1.1
+  # GHSA-mc5p-3gj7-h877: es-toolkit <1.53.1, through @commitlint/cli.
+  es-toolkit: 1.53.1
+  # GHSA-wp8c-jm64-5g84: parse5 7, through babel-preset-solid and streamdown's rehype-raw.
+  parse5: 8.1.1
   seroval: 1.8.2
   proxy-addr: 2.0.8
   source-map-js: 1.2.2

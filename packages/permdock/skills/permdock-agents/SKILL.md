@@ -29,7 +29,7 @@ An agent call has a principal (the user whose grants are evaluated), an actor (t
 3. Delegation only narrows. A policy delegation is a ceiling, a token delegation on the same call must also cover the permission, and a `deny` or an `approval` still applies.
 4. An `agent` actor with a `tools` list calls only those tools: any other is denied with `agent-tool-not-delegated`. An actor with `readOnly: true` is denied every write with `not-delegated`.
 5. One permission per operation. An instance action loads its row through `data` from parsed input; a collection permission (`list`, `create`) on a handler that reads `args.id` is a bug. `meta` labels an operation and never decides.
-6. Tool lists are hints. `allowedOperations`, `capabilityMiddleware`, `guardTools`, MCP list filtering, the A2A extended card, `mayUse` and WebMCP registration hide tools; the server still decides each call.
+6. Tool lists are hints. `allowedOperations`, `operationCatalog`, `capabilityMiddleware`, `guardTools`, MCP list filtering, the A2A extended card, `mayUse` and WebMCP registration hide tools; the server still decides each call.
 7. A trigger never grants. A run reads its principal's rights live on every step through `getPermDock(ticket)`; only the run ticket (`vnd.permdock.run+jwt`) travels between steps.
 8. An unlinked chat author is anonymous. A `ChatAuthor` comes only from a verified platform event and its user id, never an email or display name; an approval button carries the request id, never the token.
 9. A failed Web Bot Auth signature throws `InvalidSignatureError`; it never becomes an anonymous actor.
@@ -64,8 +64,8 @@ An agent call has a principal (the user whose grants are evaluated), an actor (t
 
 5. **Gate destructive operations.** Put `approval: { by }` on each destructive or money-moving grant and pass a `store` to the adapter. Follow the `permdock-approvals` skill (`npx skills add ScaleDockHQ/PermDock --skill permdock-approvals`).
    ✓ A destructive operation returns the runtime's approval outcome instead of running.
-6. **Run automations.** Publish with `decideAutomation(permdock, request)` and store the `Automation` record. Start runs with `start(id, { caller, trigger })` from the `permdock/workflow` factory, call `getPermDock(ticket)` at the top of every step, and wait with `awaitApproval` or `openApproval` plus `resumeApproval`. On the Workflow SDK use `startAutomation`, `workflowSdkWaiter` and `authorizeHook` from `permdock/workflow-sdk`. -> [references/operations-automations-chat.md](references/operations-automations-chat.md#automations-permdockworkflow)
-   ✓ A demoted publisher's next step denies, and a caller without the automation's `run` permission starts nothing.
+6. **Run automations.** Publish with `decideAutomation(permdock, request)` and store the `Automation` record. Start runs with `start(id, { caller, trigger })` from the `permdock/workflow` factory, call `getPermDock(ticket)` at the top of every step, and wait with `awaitApproval` or `openApproval` plus `resumeApproval`. On the Workflow SDK use `startAutomation`, `workflowSdkWaiter` and `authorizeHook` from `permdock/workflow-sdk`. For an agent that runs for a signed-in person in a worker, sign the ticket with `startRun({ subject, actor, delegation })` and decide each tool call with `decideStep(ticket, operation, input, { stepId })`. -> [references/operations-automations-chat.md](references/operations-automations-chat.md#automations-permdockworkflow)
+   ✓ A demoted publisher's next step denies, a caller without the automation's `run` permission starts nothing, and a retried step does not need a second approval.
 7. **Protect chat commands.** Use `createPermDock` from `permdock/chat` with `principals` and `approvals`, wrap each command with `protect(operation, handler)`, and apply buttons with `resolveAction`. On the Chat SDK, build authors with `chatSdkAuthor` and render `approvalCard` with `approvalActions`. -> [references/operations-automations-chat.md](references/operations-automations-chat.md#chat-permdockchat)
    ✓ An unlinked author is denied with `anonymous`, and the requester's own click on an approval card is refused.
 8. **Wire the agent-facing surfaces.** A2A: serve `agentCard()` publicly, `extendedAgentCard(auth)` behind auth, and `protectSkill` on the task endpoint. WebMCP: `registerTools` from a snapshot, with the server re-checking. Web Bot Auth: `webBotAuth: webBotAuthVerifier({ verify: true, keys })` on the HTTP adapter. -> [references/runtimes.md](references/runtimes.md)
@@ -82,7 +82,8 @@ An agent call has a principal (the user whose grants are evaluated), an actor (t
 - [ ] List and search operations whose backend does not filter by subject declare `results` and go through `filterResults`.
 - [ ] A `models` map gates every model the agent may call, when plans or roles price models.
 - [ ] MCP servers set `resource` to their own URL; Claude Agent `mcp__` tools come only from `mcpSources`.
-- [ ] WebMCP, capability filtering and `allowedOperations` are backed by a server-side check on the same permission.
+- [ ] WebMCP, capability filtering, `allowedOperations` and `operationCatalog` are backed by a server-side check on the same permission.
+- [ ] A step id (`stepId`, `permdockStep`) comes from the runner, names one execution and is never a fixed string or model output.
 - [ ] Every automation step calls `getPermDock(ticket)` itself, `version` changes on every edit, and an approval wait resumes through `resumeApproval` or `awaitApproval`, never from the wake-up payload.
 - [ ] Chat authors come from verified platform events through `subjectFromChat` or `chatSdkAuthor`, and approval buttons carry the request id.
 - [ ] Every destructive operation returns `approval-required`, and the `permdock-approvals` Verify list passes.

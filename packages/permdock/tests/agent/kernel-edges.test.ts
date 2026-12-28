@@ -150,12 +150,22 @@ describe("createAgentKernel edge cases", () => {
       subject: () => memberUser,
       tools,
     });
-    const token = await kernel.tokenFor(tools.delete_post, {}, {});
+    const token = await kernel.tokenFor(
+      tools.delete_post,
+      "delete_post",
+      {},
+      {},
+    );
     expect({
       approval: typeof token,
-      missing: await kernel.tokenFor(tools.delete_post, "missing", {}),
-      granted: await kernel.tokenFor(tools.list_posts, {}, {}),
-      thrown: await kernel.tokenFor(tools.explode, {}, {}),
+      missing: await kernel.tokenFor(
+        tools.delete_post,
+        "delete_post",
+        "missing",
+        {},
+      ),
+      granted: await kernel.tokenFor(tools.list_posts, "list_posts", {}, {}),
+      thrown: await kernel.tokenFor(tools.explode, "explode", {}, {}),
     }).toStrictEqual({
       approval: "string",
       missing: undefined,

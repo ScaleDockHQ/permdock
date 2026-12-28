@@ -20,7 +20,7 @@ import {
 } from "./approval-normalize.ts";
 import { compact, isRecord } from "./compact.ts";
 import { authenticated } from "./grantee.ts";
-import { isOperationRisk } from "./operation-risks.ts";
+import { isOperationRisk, OPERATION_RISKS } from "./operation-risks.ts";
 import { isOperationEffect } from "./operations.ts";
 import { findPermission } from "./permission-registry.ts";
 import { isPortableCondition } from "./portable-condition.ts";
@@ -50,10 +50,11 @@ export type ApprovalPolicy = {
    */
   readonly classes?: readonly string[];
   /**
-   * Matches an operation call whose `meta.risk` is one of these; a call that
-   * names no operation never matches.
+   * Matches an operation call whose `meta.risk` is one of these, or with `{ min
+   * }` is that level or a higher one in `OPERATION_RISKS` order; a call that
+   * names no operation, or an operation without a risk, never matches.
    */
-  readonly risk?: readonly OperationRisk[];
+  readonly risk?: readonly OperationRisk[] | { readonly min: OperationRisk };
   /**
    * Matches an operation call whose `meta.effects` includes one of these; a
    * call that names no operation never matches.
@@ -266,6 +267,20 @@ function metaList<T>(
   return new Set(value);
 }
 
+/** `risk` as the set of levels it matches: a list, or `{ min }` and above. */
+function riskSet(
+  value: unknown,
+): ReadonlySet<OperationRisk> | undefined | "invalid" {
+  if (!isRecord(value)) {
+    return metaList(value, isOperationRisk);
+  }
+  const min = Object.hasOwn(value, "min") ? value["min"] : undefined;
+  if (Object.keys(value).length !== 1 || !isOperationRisk(min)) {
+    return "invalid";
+  }
+  return new Set(OPERATION_RISKS.slice(OPERATION_RISKS.indexOf(min)));
+}
+
 /**
  * An entry with no permission, matched on classes, operation meta, or
  * principals.
@@ -334,7 +349,7 @@ function checkOne(policy: Policy, raw: unknown): Checked {
   }
   const name = rawName;
   const classes = metaList(raw["classes"], isTag);
-  const risk = metaList(raw["risk"], isOperationRisk);
+  const risk = riskSet(raw["risk"]);
   const effects = metaList(raw["effects"], isOperationEffect);
   const tags = metaList(raw["tags"], isTag);
   const principals = metaList(raw["principals"], isPrincipalKind);

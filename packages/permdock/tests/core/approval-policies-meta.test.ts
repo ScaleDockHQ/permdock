@@ -60,6 +60,44 @@ describe("ApprovalPolicySource meta matching", () => {
     expect(asked.outcome).toBe("approval-required");
   });
 
+  it("matches a risk minimum and every level above it", async () => {
+    const permdock = await instance([
+      { risk: { min: "medium" }, approval: "human" },
+    ]);
+    const outcomeAt = (risk: "low" | "medium" | "high" | "critical") =>
+      permdock.decide(permissions.expense.read, small, {
+        operation: { name: `read_as_${risk}`, meta: { risk } },
+      }).outcome;
+    expect(outcomeAt("low")).toBe("granted");
+    expect(outcomeAt("medium")).toBe("approval-required");
+    expect(outcomeAt("high")).toBe("approval-required");
+    expect(outcomeAt("critical")).toBe("approval-required");
+    expect(
+      permdock.decide(permissions.expense.read, small, {
+        operation: { name: "read_unrated", meta: {} },
+      }).outcome,
+    ).toBe("granted");
+  });
+
+  it("validates a risk minimum", () => {
+    expect(
+      validateApprovalPolicy(policy, {
+        risk: { min: "high" },
+        approval: "human",
+      }),
+    ).toStrictEqual({ ok: true });
+    for (const risk of [
+      { min: "extreme" },
+      { min: ["high"] },
+      {},
+      { min: "high", max: "critical" },
+    ]) {
+      expect(
+        validateApprovalPolicy(policy, { risk, approval: "human" }),
+      ).toStrictEqual({ ok: false, problem: "invalid" });
+    }
+  });
+
   it("matches any listed effect", async () => {
     const permdock = await instance([
       { effects: ["external", "send"], approval: "human" },

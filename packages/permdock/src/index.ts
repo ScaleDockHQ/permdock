@@ -296,6 +296,7 @@ export type {
   AutomationEvent,
   CredentialEvent,
   DecisionEvent,
+  DecisionToolCall,
   DeliveryChannel,
   DeliveryEvent,
   DeliveryFailureCause,

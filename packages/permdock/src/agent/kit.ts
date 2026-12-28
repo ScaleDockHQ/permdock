@@ -28,6 +28,7 @@ export {
 export { stepUpText } from "./step-up.ts";
 export { isApprovalError } from "../approvals/errors.ts";
 export { resolveApproval } from "../approvals/helpers.ts";
+export { memoryStepStore } from "../approvals/step-store.ts";
 export { withApp } from "../core/app.ts";
 export { approverLeaves } from "../core/approvers.ts";
 export { canonicalJson } from "../core/canonical-json.ts";

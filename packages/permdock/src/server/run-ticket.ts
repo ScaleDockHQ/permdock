@@ -7,6 +7,7 @@ import type {
 import type { PrincipalSource } from "../core/principal-source.ts";
 import type {
   Actor,
+  AgentRun,
   AuthorizationDetail,
   Delegation,
   Principal,
@@ -14,6 +15,7 @@ import type {
 } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
 
+import { agentRunOf } from "../core/agent-run.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { isId } from "../core/ids.ts";
@@ -61,6 +63,16 @@ export type RunAutomation = {
 export type RunResource = { readonly type: string; readonly id: string };
 
 /**
+ * The people behind an agent run, as `AgentRun` on the wire. The run is decided
+ * for `continued_by` when set, else for `requested_by`, and that one is the
+ * ticket's `sub`.
+ */
+export type RunPeopleClaim = {
+  readonly requested_by: string;
+  readonly continued_by?: string;
+};
+
+/**
  * The v1 claims of a `vnd.permdock.run+jwt`. At least one of `scope` and
  * `authorization_details` is present.
  */
@@ -86,6 +98,8 @@ export type RunTicket = {
   readonly trigger?: Readonly<Record<string, unknown>>;
   readonly binding?: RunBinding;
   readonly resource?: RunResource;
+  /** Present only with `act`; it names people and grants nothing. */
+  readonly run?: RunPeopleClaim;
 };
 
 /**
@@ -109,6 +123,7 @@ export const RUN_TICKET_CLAIMS: readonly (keyof RunTicket)[] = Object.freeze([
   "trigger",
   "binding",
   "resource",
+  "run",
 ]);
 
 export type RunTicketInput = {
@@ -131,6 +146,11 @@ export type RunTicketInput = {
    * `authorization_details` `identifier`; this claim grants nothing.
    */
   readonly resource?: RunResource;
+  /**
+   * Who requested and who continued an agent run; needs `actor`, and the one
+   * the run is decided for must be `principal`. Becomes `subject.actor.run`.
+   */
+  readonly run?: AgentRun;
   /** `jti`; a fresh UUID when absent. */
   readonly id?: string;
   /** Lifetime in whole seconds. Exactly one of `expiresIn` and `expiresAt`. */
@@ -342,6 +362,25 @@ function parseBinding(value: unknown): RunBinding | undefined {
   });
 }
 
+function parseRun(value: unknown): RunPeopleClaim | undefined {
+  const record = ownRecord(value);
+  if (record === undefined) {
+    return undefined;
+  }
+  const run = agentRunOf({
+    requestedBy: record["requested_by"],
+    continuedBy: record["continued_by"],
+  });
+  return run === undefined ||
+    !isId(run.requestedBy) ||
+    (run.continuedBy !== undefined && !isId(run.continuedBy))
+    ? undefined
+    : compact<RunPeopleClaim>({
+        requested_by: run.requestedBy,
+        continued_by: run.continuedBy,
+      });
+}
+
 function parseAudience(value: unknown): string | readonly string[] | undefined {
   if (isId(value)) {
     return value;
@@ -402,6 +441,7 @@ function parseBody(
   const trigger = optional(record, "trigger", parseTrigger);
   const binding = optional(record, "binding", parseBinding);
   const resource = optional(record, "resource", parseResource);
+  const run = optional(record, "run", parseRun);
   if (
     !act.ok ||
     !details.ok ||
@@ -409,8 +449,12 @@ function parseBody(
     !trigger.ok ||
     !binding.ok ||
     !resource.ok ||
+    !run.ok ||
     (scope === undefined && details.value === undefined) ||
-    (kind === "automation") !== (automation.value !== undefined)
+    (kind === "automation") !== (automation.value !== undefined) ||
+    (run.value !== undefined &&
+      (act.value === undefined ||
+        (run.value.continued_by ?? run.value.requested_by) !== sub))
   ) {
     return undefined;
   }
@@ -426,6 +470,7 @@ function parseBody(
     trigger: trigger.value,
     binding: binding.value,
     resource: resource.value,
+    run: run.value,
   });
 }
 
@@ -519,11 +564,18 @@ export function signRunTicket(
       trigger: input.trigger,
       binding: input.binding,
       resource: input.resource,
+      run:
+        input.run === undefined
+          ? undefined
+          : {
+              requested_by: ownRecord(input.run)?.["requestedBy"],
+              continued_by: ownRecord(input.run)?.["continuedBy"],
+            },
     }),
   );
   if (body === undefined) {
     invalid(
-      "is invalid: check principal, kind, automation, delegation, trigger, binding and resource",
+      "is invalid: check principal, kind, automation, delegation, trigger, binding, resource and run",
     );
   }
   if (input.id !== undefined && !isId(input.id)) {
@@ -556,7 +608,22 @@ function actorOf(ticket: RunTicket): Actor | undefined {
   if (ticket.act === undefined) {
     return undefined;
   }
-  return { id: ticket.act.sub, kind: ticket.act.kind ?? ticket.kind };
+  const kind = ticket.act.kind ?? ticket.kind;
+  return freezeDeep(
+    compact<Actor>({
+      id: ticket.act.sub,
+      kind,
+      // An agent calls only the tools its actor lists; the binding is that list.
+      tools: kind === "agent" ? ticket.binding?.tools : undefined,
+      run:
+        ticket.run === undefined
+          ? undefined
+          : compact({
+              requestedBy: ticket.run.requested_by,
+              continuedBy: ticket.run.continued_by,
+            }),
+    }),
+  );
 }
 
 function delegationOf(ticket: RunTicket): Delegation {

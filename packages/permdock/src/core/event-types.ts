@@ -232,6 +232,25 @@ export type AccessEvent = {
   readonly x?: AppData;
 };
 
+/**
+ * The ids of the tool call a decision belongs to, as the agent adapter that
+ * decided it knew them. Each is a non-empty string of at most 256 characters;
+ * the runtime's own ids are echoed, never trusted.
+ */
+export type DecisionToolCall = {
+  /** The key in the adapter's `operations`. */
+  readonly operation?: string;
+  /**
+   * The runtime's tool name; differs from `operation` for a call through
+   * `call_operation`.
+   */
+  readonly tool?: string;
+  /** The runtime's id of the tool call. */
+  readonly toolCallId?: string;
+  /** The run, session or workflow run the call was made in. */
+  readonly runId?: string;
+};
+
 export type DecisionEvent = {
   readonly type: "decision";
   /** An RFC 3339 instant. */
@@ -329,6 +348,12 @@ export type DecisionEvent = {
   readonly model?: string;
   /** `true` when the call was decided with `untrusted: true`; absent otherwise. */
   readonly untrusted?: true;
+  /**
+   * The tool call the decision belongs to (`DecideOptions.toolCall`); present
+   * when the caller named at least one id. The approval request of the call
+   * carries the same `token`.
+   */
+  readonly toolCall?: DecisionToolCall;
   /** Set on an approval lifecycle event (`com.permdock.approval.<phase>`). */
   readonly phase?: "requested" | "resolved" | "expired" | "cancelled";
   readonly counts?: {

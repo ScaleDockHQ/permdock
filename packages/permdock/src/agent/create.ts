@@ -3,10 +3,12 @@ import type { PermDock } from "../core/permdock.ts";
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { Principal } from "../core/subject.ts";
+import type { AgentKernel } from "./kernel.ts";
 import type {
   AgentAdapterOptions,
   DecideToolOptions,
   ModelMap,
+  OperationCatalog,
   ToolBinding,
   ToolVerdict,
 } from "./types.ts";
@@ -74,6 +76,15 @@ export type AgentPermDock<
   readonly allowedOperations: (
     context: TContext,
   ) => Promise<ReadonlySet<string>>;
+  /**
+   * Every operation, in the order of the `operations` map, with a listing
+   * verdict and a fingerprint of the whole answer. For a client that shows a
+   * fixed tool list, so the model's prompt stays the same, and checks each call
+   * when it runs. One pass that decides nothing: no row is loaded, no approval
+   * request is opened, no limit is consumed and no decision event is emitted.
+   * Never throws; a subject that cannot be built denies every operation.
+   */
+  readonly operationCatalog: (context: TContext) => Promise<OperationCatalog>;
   /** The approval token a call would park under, without touching the store. */
   readonly tokenFor: (
     name: string,
@@ -105,15 +116,26 @@ export type AgentPermDock<
    * actor as tags.
    */
   readonly gatewayOptions: (context: TContext) => Promise<GatewayOptions>;
+  /**
+   * The same surface bound to `permdock`, for code that already holds the
+   * request's instance: every call decides on it, and the `subject`, `actor`,
+   * `delegation`, `tenant`, `context`, `run` and `agents` options do not run.
+   * The other options (`operations`, `models`, `store`, `untrusted`,
+   * `fingerprint`) apply as before. An instance built from another policy or
+   * from a snapshot denies every call. Nothing is kept between calls: bind once
+   * per request.
+   */
+  readonly forInstance: (permdock: PermDock) => AgentPermDock<TContext, V>;
 };
 
 /**
- * What an adapter builds its runtime hooks on: the public contract and the
- * kernel under it.
+ * What an adapter builds its runtime hooks on: the public contract without
+ * `forInstance`, the kernel under it, and the same pair bound to an instance.
  */
 export type AgentRuntime<TContext, V extends PolicyVocabulary> = {
-  readonly agent: AgentPermDock<TContext, V>;
-  readonly kernel: ReturnType<typeof createAgentKernel<TContext, unknown, V>>;
+  readonly agent: Omit<AgentPermDock<TContext, V>, "forInstance">;
+  readonly kernel: AgentKernel<TContext, V>;
+  readonly forInstance: (permdock: PermDock) => AgentRuntime<TContext, V>;
 };
 
 function modelRow(modelId: string): { readonly id: string } {
@@ -190,6 +212,7 @@ export function agentRuntime<
       run: options.run,
       tenant: options.tenant,
       untrusted: options.untrusted,
+      fingerprint: options.fingerprint,
       store: options.store,
       context: options.context,
       wrap: composeWraps(options.otel, options.wrap),
@@ -201,6 +224,15 @@ export function agentRuntime<
     tools: options.operations,
     adapter,
   });
+  return runtimeOver(kernel, options, adapter);
+}
+
+/** The agent contract over `kernel`, which decides for one adapter. */
+function runtimeOver<TContext, TUser, V extends PolicyVocabulary>(
+  kernel: AgentKernel<TContext, V>,
+  options: AgentPermDockOptions<TContext, TUser>,
+  adapter: string,
+): AgentRuntime<TContext, V> {
   const operations = options.operations;
   const bindingOf = (name: string): ToolBinding | undefined =>
     Object.hasOwn(operations, name) ? operations[name] : undefined;
@@ -291,7 +323,7 @@ export function agentRuntime<
     };
   };
 
-  const agent: AgentPermDock<TContext, V> = Object.freeze({
+  const agent: AgentRuntime<TContext, V>["agent"] = Object.freeze({
     getPermDock: (context: TContext) => kernel.instance(context),
     decideOperation: (
       name: string,
@@ -300,18 +332,24 @@ export function agentRuntime<
       decideOptions?: DecideToolOptions,
     ) => kernel.decideTool(name, input, context, decideOptions),
     allowedOperations: (context: TContext) => kernel.allowedToolNames(context),
+    operationCatalog: (context: TContext) => kernel.operationCatalog(context),
     tokenFor: (name: string, input: unknown, context: TContext) => {
       const binding = bindingOf(name);
       return binding === undefined
         ? Promise.resolve(undefined)
-        : kernel.tokenFor(binding, input, context);
+        : kernel.tokenFor(binding, name, input, context);
     },
     decideModel,
     permittedModels,
     filterResults,
     gatewayOptions,
   });
-  return { agent, kernel };
+  return {
+    agent,
+    kernel,
+    forInstance: (permdock) =>
+      runtimeOver(kernel.forInstance(permdock), options, adapter),
+  };
 }
 
 /**
@@ -329,5 +367,12 @@ export function createPermDock<
   given: AgentPermDockOptions<TContext, TUser>,
 ): AgentPermDock<TContext, V> {
   const options = withApp(policy, given);
-  return agentRuntime(policy, options, "agent").agent;
+  const bind = (
+    runtime: AgentRuntime<TContext, V>,
+  ): AgentPermDock<TContext, V> =>
+    Object.freeze({
+      ...runtime.agent,
+      forInstance: (permdock: PermDock) => bind(runtime.forInstance(permdock)),
+    });
+  return bind(agentRuntime(policy, options, "agent"));
 }

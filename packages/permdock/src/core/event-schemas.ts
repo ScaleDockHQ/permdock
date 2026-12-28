@@ -66,6 +66,7 @@ const decisionActor: JsonSchemaNode = {
   },
   additionalProperties: false,
 };
+const callId: JsonSchemaNode = { type: "string", minLength: 1, maxLength: 256 };
 const risk: JsonSchemaNode = { enum: ["low", "medium", "high", "critical"] };
 const credentialKind: JsonSchemaNode = { enum: ["user", "service", "feed"] };
 const appData: JsonSchemaNode = {
@@ -227,6 +228,16 @@ export const DECISION_EVENT_SCHEMA: JsonSchemaNode = family(
       adapter: text,
       model: id,
       untrusted: { const: true },
+      toolCall: {
+        type: "object",
+        properties: {
+          operation: callId,
+          tool: callId,
+          toolCallId: callId,
+          runId: callId,
+        },
+        additionalProperties: false,
+      },
       phase: { enum: ["requested", "resolved", "expired", "cancelled"] },
       counts: {
         type: "object",

@@ -1,12 +1,14 @@
+import type { StepStore } from "../approvals/step-store.ts";
 import type { ApprovalStore } from "../approvals/types.ts";
 import type { Automation, AutomationSource } from "../core/automation.ts";
-import type { Decision, Denial } from "../core/decision.ts";
+import type { Decision, Denial, DenialReason } from "../core/decision.ts";
 import type { AuthEvent, SinkEvent } from "../core/event-types.ts";
 import type {
   DecisionSink,
   TokenSigner,
   TokenVerifier,
 } from "../core/interfaces.ts";
+import type { Operation } from "../core/operations.ts";
 import type {
   DecideOptions,
   PermDock,
@@ -15,8 +17,14 @@ import type {
 import type { Permission } from "../core/permission-types.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
 import type { PrincipalSource } from "../core/principal-source.ts";
-import type { Principal, Subject } from "../core/subject.ts";
-import type { AuthorizationDetail } from "../core/subject.ts";
+import type {
+  Actor,
+  AgentRun,
+  AuthorizationDetail,
+  Delegation,
+  Principal,
+  Subject,
+} from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
 import type {
   RunAutomation,
@@ -26,15 +34,20 @@ import type {
 } from "../server/run-ticket.ts";
 import type { ApprovalWaiter } from "./waiter.ts";
 
+import { createAgentKernel } from "../agent/kernel.ts";
 import { requestApproval, resumeDecision } from "../approvals/helpers.ts";
+import { memoryStepStore } from "../approvals/step-store.ts";
+import { agentRunOf, runPrincipal } from "../core/agent-run.ts";
 import { withApp } from "../core/app.ts";
 import { parseAutomation } from "../core/automation.ts";
 import { compact } from "../core/compact.ts";
 import { freezeDeep } from "../core/freeze.ts";
 import { isId } from "../core/ids.ts";
+import { ownRecord } from "../core/paths.ts";
 import { getPermDock as getCorePermDock } from "../core/permdock.ts";
 import { findPermission } from "../core/permission-registry.ts";
 import { automationEvent } from "../core/sink.ts";
+import { anonymousSubject } from "../core/subject.ts";
 import { isThenable } from "../core/thenable.ts";
 import { signRunTicket, subjectFromRunTicket } from "../server/run-ticket.ts";
 
@@ -74,13 +87,24 @@ export type WorkflowPermDockOptions = PermDockOptions & {
   readonly verifier: TokenVerifier;
   /** Loads the principal a run acts as, live, on every `getPermDock`. */
   readonly principals: PrincipalSource;
-  /** The live automation records, read by `start` and on every `getPermDock`. */
-  readonly automations: AutomationSource;
   /**
-   * Where `awaitApproval` opens and resumes requests; the same option name as
-   * every other adapter.
+   * The live automation records, read by `start` and on every `getPermDock`.
+   * Absent, `start` denies and a ticket of an automation is refused; `startRun`
+   * does not read it.
+   */
+  readonly automations?: AutomationSource;
+  /**
+   * Where `awaitApproval` and `decideStep` open and resume requests; the same
+   * option name as every other adapter.
    */
   readonly store?: ApprovalStore;
+  /**
+   * Where `decideStep` records which step spent an approval, so a replay of
+   * that step resumes again. Defaults to a `memoryStepStore()` of this adapter;
+   * a run whose steps replay in another process needs a shared store, and
+   * without one such a replay denies.
+   */
+  readonly steps?: StepStore;
   /** Suspends `awaitApproval` until a request is decided. */
   readonly waiter?: ApprovalWaiter;
   /**
@@ -142,6 +166,76 @@ export type StartAutomationResult =
       };
     }
   | { readonly outcome: "denied"; readonly denials: readonly Denial[] };
+
+export type StartRunOptions = {
+  /**
+   * The person the run acts for: a subject with a principal of kind `user` (or
+   * no kind) and no actor or delegation of its own. Only the principal's `id`
+   * and `tenant` reach the ticket; its roles are loaded again on every step.
+   */
+  readonly subject: Subject;
+  /**
+   * The agent that runs the work. An actor of kind `agent` calls only the
+   * operations its `tools` list names, at most 64.
+   */
+  readonly actor: Actor;
+  /**
+   * The run's ceiling. Required: the ticket never carries the person's full
+   * authority.
+   */
+  readonly delegation: Delegation;
+  /**
+   * Who requested the run and who continued it after an intervention. The one
+   * it is decided for must be the subject's principal.
+   */
+  readonly run?: AgentRun;
+  /** Ticket lifetime in whole seconds; the adapter's `expiresIn` when absent. */
+  readonly ttl?: number;
+  /** The run id (`jti`); a fresh UUID when absent. */
+  readonly id?: string;
+  readonly now?: Instant;
+};
+
+export type StartRunResult =
+  | {
+      readonly outcome: "started";
+      readonly ticket: string;
+      readonly run: {
+        readonly id: string;
+        readonly principal: string;
+        readonly actor: { readonly id: string; readonly kind: string };
+        readonly tenant?: string;
+      };
+    }
+  | { readonly outcome: "denied"; readonly denials: readonly Denial[] };
+
+export type DecideStepOptions = {
+  /**
+   * Names one execution of the step: unique to it within the run and the same
+   * on its retries and replays, such as the `stepId` a durable runner gives the
+   * step. It comes from the runner, never from model output.
+   */
+  readonly stepId: string;
+};
+
+/**
+ * What `decideStep` answers, as plain JSON a durable runner can store. `token`
+ * names the approval request to wait for; `detail` is the approval cause of a
+ * denial with reason `approval`.
+ */
+export type StepVerdict =
+  | { readonly outcome: "granted" }
+  | {
+      readonly outcome: "approval-required";
+      readonly token: string;
+      /** When the request expires; absent without a `store`. */
+      readonly expiresAt?: string;
+    }
+  | {
+      readonly outcome: "denied";
+      readonly reason: DenialReason;
+      readonly detail?: string;
+    };
 
 export type AwaitApprovalOptions = DecideOptions & {
   /**
@@ -206,9 +300,59 @@ export type WorkflowPermDock<V extends PolicyVocabulary = PolicyVocabulary> = {
     data?: unknown,
     options?: AwaitApprovalOptions,
   ) => Promise<Decision>;
+  /**
+   * Starts a run of an agent on behalf of a person and returns its run ticket.
+   * The ticket names the person, the agent, the delegation, the tenant and an
+   * expiry under the signature; it carries no role and no grant. Denied with
+   * reason `validation` for input a ticket cannot carry; never throws.
+   */
+  readonly startRun: (options: StartRunOptions) => Promise<StartRunResult>;
+  /**
+   * Decides one operation call of a run inside a step: rebuilds the run from
+   * its ticket with the person's rights as of now, loads the row, decides and,
+   * with a `store`, opens or resumes the approval request. An approval is spent
+   * once per `stepId`: a retry or replay of the same step is granted again, and
+   * any other step or run on that approval is denied. Limits count every call.
+   * Never throws.
+   */
+  readonly decideStep: <TInput>(
+    ticket: string,
+    operation: Operation<TInput>,
+    input: NoInfer<TInput>,
+    options: DecideStepOptions,
+  ) => Promise<StepVerdict>;
 };
 
 const DEFAULT_TTL = 86_400;
+
+function deniedStep(reason: DenialReason, detail?: unknown): StepVerdict {
+  return Object.freeze(
+    compact<StepVerdict>({
+      outcome: "denied",
+      reason,
+      detail: typeof detail === "string" ? detail : undefined,
+    }),
+  );
+}
+
+function deniedRun(cause: string): StartRunResult {
+  return freezeDeep({
+    outcome: "denied" as const,
+    denials: [{ role: null, reason: "validation" as const, detail: { cause } }],
+  });
+}
+
+/**
+ * The `tools` list of an actor as a ticket carries it; `null` when it is no
+ * list.
+ */
+function toolsOf(actor: Actor): readonly string[] | null | undefined {
+  const tools = Object.hasOwn(actor, "tools") ? actor["tools"] : undefined;
+  if (tools === undefined) {
+    return undefined;
+  }
+  return Array.isArray(tools) && tools.every(isId) ? [...tools] : null;
+}
 
 function deniedStart(
   reason: Denial["reason"],
@@ -284,6 +428,7 @@ export function createPermDock<
     principals,
     automations,
     store: approvals,
+    steps = memoryStepStore(),
     waiter,
     runs,
     audience,
@@ -293,6 +438,15 @@ export function createPermDock<
     systemAutomations = false,
     ...permdockOptions
   } = options;
+  // `decideStep` decides on the run's instance, so no subject option runs.
+  const kernel = createAgentKernel<object, TUser, V>(
+    policy,
+    compact({
+      adapter: "workflow",
+      subject: () => anonymousSubject(),
+      store: approvals,
+    }),
+  );
 
   const instanceFor = (subject: Subject): Promise<PermDock<V>> =>
     getCorePermDock(policy, subject, permdockOptions);
@@ -328,7 +482,10 @@ export function createPermDock<
     let current: Automation | undefined;
     const tracked: AutomationSource = {
       async automation(id, readOptions) {
-        current = await readAutomation(automations, id, readOptions?.tenant);
+        current =
+          automations === undefined
+            ? undefined
+            : await readAutomation(automations, id, readOptions?.tenant);
         return current ?? null;
       },
     };
@@ -406,11 +563,10 @@ export function createPermDock<
     id: string,
     startOptions: AutomationOptions = {},
   ): Promise<StartAutomationResult> => {
-    const automation = await readAutomation(
-      automations,
-      id,
-      startOptions.tenant,
-    );
+    const automation =
+      automations === undefined
+        ? undefined
+        : await readAutomation(automations, id, startOptions.tenant);
     if (automation === undefined) {
       return deniedStart("validation", { cause: "automation-unavailable" });
     }
@@ -597,11 +753,153 @@ export function createPermDock<
     );
   };
 
+  const startRun = async (input: StartRunOptions): Promise<StartRunResult> => {
+    try {
+      const fields = ownRecord(input) ?? {};
+      const subject = ownRecord(fields["subject"]);
+      const principal = ownRecord(subject?.["principal"]);
+      const principalId = principal?.["id"];
+      if (!isId(principalId)) {
+        return deniedRun("principal-missing");
+      }
+      const kind = principal?.["kind"];
+      if (kind !== undefined && kind !== "user") {
+        return deniedRun("principal-not-user");
+      }
+      if (
+        subject?.["actor"] !== undefined ||
+        subject?.["delegation"] !== undefined
+      ) {
+        return deniedRun("subject-already-delegated");
+      }
+      const actor = ownRecord(fields["actor"]);
+      const actorId = actor?.["id"];
+      const actorKind = actor?.["kind"];
+      if (
+        actor === undefined ||
+        !isId(actorId) ||
+        !isId(actorKind) ||
+        actorKind === "automation"
+      ) {
+        return deniedRun("actor-invalid");
+      }
+      const tools = toolsOf({ ...actor, id: actorId, kind: actorKind });
+      if (tools === null) {
+        return deniedRun("actor-invalid");
+      }
+      const run =
+        fields["run"] === undefined ? undefined : agentRunOf(fields["run"]);
+      if (
+        fields["run"] !== undefined &&
+        (run === undefined || runPrincipal(run) !== principalId)
+      ) {
+        return deniedRun("run-invalid");
+      }
+      const tenant = principal?.["tenant"];
+      const runId = input.id ?? globalThis.crypto.randomUUID();
+      const signed = await signRunTicket(
+        compact({
+          principal: principalId,
+          kind: "caller" as const,
+          actor: compact({ id: actorId, kind: actorKind, act: actor["act"] }),
+          delegation: input.delegation,
+          tenant: isId(tenant) ? tenant : undefined,
+          binding: tools === undefined ? undefined : { tools },
+          run,
+          id: runId,
+          expiresIn: input.ttl ?? expiresIn,
+        }),
+        signer,
+        compact({ audience, now: input.now }),
+      );
+      return freezeDeep({
+        outcome: "started" as const,
+        ticket: signed,
+        run: compact({
+          id: runId,
+          principal: principalId,
+          actor: { id: actorId, kind: actorKind },
+          tenant: isId(tenant) ? tenant : undefined,
+        }),
+      });
+    } catch {
+      return deniedRun("ticket-invalid");
+    }
+  };
+
+  const decideStep = async <TInput>(
+    ticket: string,
+    operation: Operation<TInput>,
+    input: NoInfer<TInput>,
+    stepOptions: DecideStepOptions,
+  ): Promise<StepVerdict> => {
+    try {
+      const stepId = ownRecord(stepOptions)?.["stepId"];
+      const named = ownRecord(operation);
+      const key = ownRecord(named?.["permission"])?.["key"];
+      const permission =
+        typeof key === "string"
+          ? findPermission(policy.permissions, key)
+          : undefined;
+      if (
+        !isId(stepId) ||
+        named === undefined ||
+        !isId(named["name"]) ||
+        permission === undefined ||
+        permission.key !== key
+      ) {
+        return deniedStep("validation");
+      }
+      const run = await getPermDock(ticket);
+      const { principal } = run.subject;
+      if (principal === null) {
+        return deniedStep("anonymous");
+      }
+      // SAFETY: getPermDock builds the subject of a verified ticket with `runTicket` on its principal.
+      const runId = (principal as RunPrincipal).runTicket.jti;
+      const verdict = await kernel.forInstance(run).evaluate(
+        // The policy's own leaf decides, whatever object the operation carries.
+        { ...operation, permission },
+        named["name"],
+        input,
+        {},
+        {
+          toolCall: { toolCallId: stepId, runId },
+          step: { store: steps, id: JSON.stringify([runId, stepId]) },
+        },
+      );
+      if (verdict.outcome === "granted") {
+        return Object.freeze({ outcome: "granted" });
+      }
+      if (verdict.outcome === "denied") {
+        const denial = verdict.decision?.denials[0];
+        return deniedStep(denial?.reason ?? "closure-error", denial?.detail);
+      }
+      let expiresAt: string | undefined;
+      try {
+        expiresAt = (await approvals?.get(verdict.token))?.expiresAt;
+      } catch {
+        expiresAt = undefined;
+      }
+      return Object.freeze(
+        compact<StepVerdict>({
+          outcome: "approval-required",
+          token: verdict.token,
+          expiresAt,
+        }),
+      );
+    } catch {
+      return deniedStep("closure-error");
+    }
+  };
+
   return Object.freeze({
     start,
     getPermDock,
     awaitApproval,
     openApproval,
     resumeApproval,
+    startRun,
+    decideStep,
   });
 }

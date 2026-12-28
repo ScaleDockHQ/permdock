@@ -79,14 +79,21 @@ async function tokenFor(
   row: typeof p1,
   actor?: typeof agent,
   args?: unknown,
+  operation?: string,
 ): Promise<string> {
   const permdock = getPermDockSync(
     policy,
     user,
     actor === undefined ? {} : { actor, delegation },
   );
-  return pending(permdock.decide(leaf, row, args === undefined ? {} : { args }))
-    .token;
+  return pending(
+    permdock.decide(leaf, row, {
+      ...(args === undefined ? {} : { args }),
+      ...(operation === undefined
+        ? {}
+        : { operation: { name: operation, meta: {} } }),
+    }),
+  ).token;
 }
 
 let cwd = "";
@@ -179,7 +186,74 @@ describe("11 service role and approvals", () => {
         result.decision?.outcome === "approval-required"
           ? result.decision.token
           : undefined,
-      ).toBe(await tokenFor(bob, permissions.post.delete, p1, undefined, args));
+      ).toBe(
+        await tokenFor(
+          bob,
+          permissions.post.delete,
+          p1,
+          undefined,
+          args,
+          "delete_post",
+        ),
+      );
+    });
+
+    it("keeps the subject of a bound instance against the context and the arguments", async () => {
+      const ran: string[] = [];
+      const kernel = createAgentKernel(policy, {
+        adapter: "test",
+        subject: () => {
+          ran.push("subject");
+          return alice;
+        },
+        actor: () => {
+          ran.push("actor");
+          return { id: "root", kind: "user" };
+        },
+        tools: {
+          delete_post: {
+            permission: permissions.post.delete,
+            data: (args: unknown) => {
+              const { id, authorId } = Post.parse(args);
+              return { id, authorId };
+            },
+          },
+        },
+      });
+      const claimed = {
+        subject: { principal: { id: "alice", roles: ["admin"] } },
+        actor: { id: "root", kind: "user" },
+        user: alice,
+      };
+      const bound = kernel.forInstance(getPermDockSync(policy, bob));
+      const result = await bound.decideTool(
+        "delete_post",
+        { ...p1, ...claimed },
+        claimed,
+      );
+      const permdock = await bound.instance(claimed);
+      expect(permdock.subject.principal?.id).toBe("bob");
+      expect(permdock.subject.actor).toBeUndefined();
+      expect(result.decision?.outcome).toBe("approval-required");
+      expect(ran).toStrictEqual([]);
+
+      const foreign = kernel.forInstance(
+        // SAFETY: a caller without types can pass an instance of another policy.
+        getPermDockSync(
+          definePolicy(permissions, {
+            roles: [role("admin", [allow(permissions.post.delete)])],
+            subject: (user: typeof alice) => ({
+              id: user.id,
+              roles: ["admin"],
+            }),
+          }),
+          alice,
+        ) as never,
+      );
+      const refused = await foreign.decideTool("delete_post", p1, {});
+      expect(refused.outcome).toBe("denied");
+      expect((await foreign.instance({})).subject.principal).toBeNull();
+      expect(ran).toStrictEqual([]);
     });
 
     it("binds the approval token to permission, resource id, subject and actor", async () => {

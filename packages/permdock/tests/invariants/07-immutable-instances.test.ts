@@ -2,6 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
+import { createPermDock } from "../../src/agent/index.ts";
 import { getPermDockSync } from "../../src/index.ts";
 import {
   adminUser,
@@ -9,6 +10,7 @@ import {
   otherPost,
   permissions,
   policy,
+  postTools,
 } from "../fixtures/quick-start.ts";
 
 const src = path.join(import.meta.dirname, "../../src");
@@ -84,6 +86,28 @@ describe("invariant 7: immutable, request-scoped instances", () => {
     admin.can(permissions.post.publish, otherPost, { trusted: true });
     expect(onMember).not.toHaveBeenCalled();
     expect(onAdmin).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps two adapters bound to two instances apart", async () => {
+    const adapter = createPermDock(policy, {
+      subject: () => null,
+      operations: postTools(),
+    });
+    const member = adapter.forInstance(getPermDockSync(policy, memberUser));
+    const admin = adapter.forInstance(getPermDockSync(policy, adminUser));
+    const publish = async (bound: typeof adapter) => {
+      const verdict = await bound.decideOperation(
+        "publish_post",
+        { id: "p1" },
+        {},
+      );
+      return verdict.outcome;
+    };
+    expect(Object.isFrozen(member)).toBe(true);
+    expect(await publish(member)).toBe("denied");
+    expect(await publish(admin)).toBe("granted");
+    expect(await publish(member)).toBe("denied");
+    expect(await publish(adapter)).toBe("denied");
   });
 
   it("does not let a caller mutate the user it was built from", async () => {

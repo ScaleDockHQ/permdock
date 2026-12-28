@@ -202,8 +202,14 @@ function attributesOf(
           event.counts.denied +
           event.counts.approvalRequired,
     "permdock.filter.kept": event.counts?.granted,
-    [GEN_AI_TOOL_NAME]: parent?.attributes?.[GEN_AI_TOOL_NAME],
-    [GEN_AI_TOOL_CALL_ID]: parent?.attributes?.[GEN_AI_TOOL_CALL_ID],
+    "permdock.operation": event.toolCall?.operation,
+    "permdock.run.id": event.toolCall?.runId,
+    [GEN_AI_TOOL_NAME]:
+      event.toolCall?.tool ??
+      event.toolCall?.operation ??
+      parent?.attributes?.[GEN_AI_TOOL_NAME],
+    [GEN_AI_TOOL_CALL_ID]:
+      event.toolCall?.toolCallId ?? parent?.attributes?.[GEN_AI_TOOL_CALL_ID],
     ...extra,
   });
   let redacted = attributes;

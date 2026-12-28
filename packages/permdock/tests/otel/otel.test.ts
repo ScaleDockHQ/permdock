@@ -221,6 +221,41 @@ describe("permdock/otel", () => {
     expect(spans[0]?.attributes["gen_ai.tool.call.id"]).toBe("call-1");
   });
 
+  it("sets the GenAI tool attributes from the decision's toolCall, ahead of the parent span", async () => {
+    const bare = fakeApi();
+    const permdock = getPermDockSync(policy, memberUser);
+    instrument(permdock, { api: bare.api });
+    permdock.decide(permissions.post.read, ownPost, {
+      toolCall: { operation: "read_post", toolCallId: "call-7", runId: "r-1" },
+    });
+    permdock.decide(permissions.post.read, ownPost, {
+      toolCall: { operation: "read_post", tool: "call_operation" },
+    });
+    expect(
+      bare.spans.map((span) => [
+        span.attributes["gen_ai.tool.name"],
+        span.attributes["gen_ai.tool.call.id"],
+        span.attributes["permdock.operation"],
+        span.attributes["permdock.run.id"],
+      ]),
+    ).toStrictEqual([
+      ["read_post", "call-7", "read_post", "r-1"],
+      ["call_operation", undefined, "read_post", undefined],
+    ]);
+
+    const nested = fakeApi({
+      "gen_ai.tool.name": "parent_tool",
+      "gen_ai.tool.call.id": "call-1",
+    });
+    const under = getPermDockSync(policy, memberUser);
+    instrument(under, { api: nested.api });
+    under.decide(permissions.post.read, ownPost, {
+      toolCall: { operation: "read_post" },
+    });
+    expect(nested.spans[0]?.attributes["gen_ai.tool.name"]).toBe("read_post");
+    expect(nested.spans[0]?.attributes["gen_ai.tool.call.id"]).toBe("call-1");
+  });
+
   it("sets the user, agent and model semantic conventions with arrays as arrays", async () => {
     const { api, spans } = fakeApi({ "gen_ai.request.model": "gpt-5" });
     const permdock = getPermDockSync(policy, memberUser, {

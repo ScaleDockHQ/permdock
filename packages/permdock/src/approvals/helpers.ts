@@ -8,6 +8,7 @@ import type { ApproverDirectory } from "./directory.ts";
 import type { ApprovalsHandlerOptions } from "./handler.ts";
 import type { PaymentEvidence } from "./payment-evidence.ts";
 import type { ApproverRelationsOptions } from "./relations.ts";
+import type { StepStore } from "./step-store.ts";
 import type {
   ApprovalApprovers,
   ApprovalCancelMeta,
@@ -305,6 +306,45 @@ export async function consumeApproval(
   return { ok: true, request: consumed };
 }
 
+/**
+ * Consumes `request` for `step`, or answers it again when that step already
+ * spent it. The step claims the request before it consumes it, so no other step
+ * resumes on the same approval, and a request spent outside its claim stays
+ * spent.
+ */
+async function consumeInStep(
+  store: ApprovalStore,
+  request: ApprovalRequest,
+  step: NonNullable<ResumeInput["step"]>,
+  how: {
+    readonly spent: boolean;
+    readonly now: Instant | undefined;
+    readonly fingerprint: string | undefined;
+  },
+): Promise<ApprovalInspectResult> {
+  const claim = await step.store.claim(request.id, step.id);
+  if (claim.step !== step.id || typeof claim.spent !== "boolean") {
+    return { ok: false, cause: "approval-consumed" };
+  }
+  if (claim.spent) {
+    return { ok: true, request };
+  }
+  if (how.spent) {
+    return { ok: false, cause: "approval-consumed" };
+  }
+  const consumed = await consumeApproval(store, request.token, how.now, {
+    fingerprint: how.fingerprint,
+  });
+  if (consumed.ok) {
+    try {
+      await step.store.settle(request.id);
+    } catch {
+      // The approval is spent by this call; without the record a replay denies.
+    }
+  }
+  return consumed;
+}
+
 /** The longest delay `setTimeout` keeps; a longer one fires at once. */
 const MAX_TIMEOUT = 2_147_483_647;
 
@@ -443,6 +483,14 @@ type ResumeInput = {
    * `DEFAULT_APPROVAL_TIMEOUT`.
    */
   readonly timeout?: number;
+  /**
+   * The step the call belongs to. The approval is spent once, by this step: a
+   * repeat under the same `id` resumes again without a second approval, and any
+   * other call on that approval denies with `approval-consumed`. `id` must be
+   * unique to one execution of the step and the same on its replays; it comes
+   * from the application's run state, never from model output.
+   */
+  readonly step?: { readonly store: StepStore; readonly id: string };
 };
 
 async function resumeWith(input: ResumeInput): Promise<Decision> {
@@ -485,8 +533,18 @@ async function resumeWith(input: ResumeInput): Promise<Decision> {
   let inspected: ApprovalInspectResult;
   try {
     inspected = await inspectApproval(store, token, input.now);
-    if (inspected.ok) {
-      const { request } = inspected;
+    const step = input.consume === false ? undefined : input.step;
+    // Only a step may look at a spent request: it may be the one that spent it.
+    const spent =
+      step !== undefined &&
+      !inspected.ok &&
+      inspected.cause === "approval-consumed";
+    const request = inspected.ok
+      ? inspected.request
+      : spent
+        ? await store.get(token)
+        : null;
+    if (request !== null) {
       if (
         request.permission !== input.permission.key ||
         (request.resource.id !== undefined &&
@@ -501,7 +559,13 @@ async function resumeWith(input: ResumeInput): Promise<Decision> {
       ) {
         return approvalDenied("approval-fingerprint-mismatch");
       }
-      if (input.consume !== false) {
+      if (step !== undefined) {
+        inspected = await consumeInStep(store, request, step, {
+          spent,
+          now: input.now,
+          fingerprint: decision.fingerprint,
+        });
+      } else if (input.consume !== false) {
         inspected = await consumeApproval(store, token, input.now, {
           fingerprint: decision.fingerprint,
         });

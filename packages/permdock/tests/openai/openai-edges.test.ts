@@ -125,4 +125,25 @@ describe("permdock/openai edge cases", () => {
       await needsApproval(permissions.post.update)(undefined, {}),
     ]).toStrictEqual([true, true, true, false]);
   });
+
+  it.each([
+    ["first", { mine: ownPost, other: null }],
+    ["last", { other: null, mine: ownPost }],
+  ])(
+    "pauses a permission bound to several tools, with the allowed tool registered %s",
+    async (_position, rows) => {
+      const { needsApproval } = createPermDock(policy, {
+        subject: () => memberUser,
+        operations: Object.fromEntries(
+          Object.entries(rows).map(([name, row]) => [
+            name,
+            { permission: permissions.post.update, data: () => row },
+          ]),
+        ),
+      });
+      await expect(
+        needsApproval(permissions.post.update)(undefined, {}),
+      ).resolves.toBe(true);
+    },
+  );
 });
