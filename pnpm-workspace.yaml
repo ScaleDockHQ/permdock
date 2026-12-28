@@ -390,8 +390,8 @@ overrides:
   "@nestjs/platform-fastify>fastify": "catalog:"
   # Patched releases for advisories in transitive dependencies of Nuxt, Solid, Vue, Expo, React Native, Express, shadcn and the Claude Agent SDK; drop each once its parent resolves a fixed version.
   simple-git: 4.0.1
-  # GHSA-6746-99mh-37fc: axios <1.21.0, through @slack/web-api.
-  axios: 1.21.0
+  # GHSA-6746-99mh-37fc and GHSA-26pv-57r2-4g6r: axios <1.22.0, through @slack/web-api.
+  axios: 1.22.0
   # GHSA-67qx-9g9r-35qr and GHSA-42h4-gpjh-8xhf: domutils <=4.0.2, through svgo under astro.
   domutils: 4.1.1
   # GHSA-mc5p-3gj7-h877: es-toolkit <1.53.1, through @commitlint/cli.
