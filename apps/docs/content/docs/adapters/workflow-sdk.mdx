@@ -85,6 +85,41 @@ The approver handler calls `waiter.wake(token)` after `resolveApproval`. Waking 
 
 With `sleep` and an `expiresAt`, `wait` also ends when the request expires. Without them, only a wake ends the wait.
 
+## Run an agent for a person
+
+A workflow that runs an agent for a signed-in person takes the ticket from `startRun` and decides each tool call with `decideStep` inside a step ([durable runs](/docs/concepts/agents#durable-runs)). The Workflow SDK gives every step a `stepId` that stays the same when the step is retried, which is the id `decideStep` needs:
+
+```ts
+import { getStepMetadata } from "workflow";
+
+async function sendInvoice(ticket: string, invoiceId: string) {
+  "use step";
+  const verdict = await workflow.decideStep(
+    ticket,
+    operations.send_invoice,
+    { id: invoiceId },
+    { stepId: getStepMetadata().stepId },
+  );
+  if (verdict.outcome === "granted") await invoices.send(invoiceId);
+  return verdict;
+}
+
+export async function chase(ticket: string, invoiceId: string) {
+  "use workflow";
+  let verdict = await sendInvoice(ticket, invoiceId);
+  if (verdict.outcome === "approval-required") {
+    await waiter.wait(verdict.token);
+    verdict = await sendInvoice(ticket, invoiceId);
+  }
+  return verdict;
+}
+```
+
+- The verdict is plain JSON, so the Workflow SDK stores it as the step's result.
+- A step that sent the invoice and failed before its result was stored is retried under the same `stepId`: `decideStep` grants it again without a second approval. The second `sendInvoice` call is another step with another id; it is the one that spends the approval, because the first only asked.
+- Steps run in any worker, so pass a shared [`StepStore`](/docs/concepts/extension-interfaces#stepstore) as `steps`. With the default in-process store, a retry in another worker is denied with `approval-consumed`.
+- Make the side effect itself idempotent as well, for example with the `stepId` as the idempotency key of the send: PermDock answers whether the step may run, not whether it already did.
+
 ## Resume a hook for a caller
 
 `authorizeHook(resumeHook, caller, permission, row, token, payload)` resumes any other hook only when `caller.decide(permission, row)` is granted. A denied caller gets the denial and the run stays parked. If the hook is gone or `resumeHook` throws, the caller gets a `validation` denial with `cause: 'hook-unavailable'`.

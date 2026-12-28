@@ -1,4 +1,4 @@
-import type { AgentPermDock } from "../agent/create.ts";
+import type { AgentPermDock, AgentRuntime } from "../agent/create.ts";
 import type { AgentAdapterOptions, ToolVerdict } from "../agent/types.ts";
 import type { PermDock } from "../core/permdock.ts";
 import type { Policy, PolicyVocabulary } from "../core/policy-types.ts";
@@ -67,7 +67,9 @@ export type PermissionRequestHookOutput =
   | Record<string, never>;
 
 export type ClaudeAgentPermDock<V extends PolicyVocabulary = PolicyVocabulary> =
-  AgentPermDock<ClaudeAgentContext, V> & {
+  Omit<AgentPermDock<ClaudeAgentContext, V>, "forInstance"> & {
+    /** This adapter bound to `permdock`; see `AgentPermDock.forInstance`. */
+    readonly forInstance: (permdock: PermDock) => ClaudeAgentPermDock<V>;
     /** A `CanUseTool`: pass it as the query's `canUseTool` option. */
     readonly canUseTool: (
       toolName: string,
@@ -132,69 +134,96 @@ export function createPermDock<
 ): ClaudeAgentPermDock<V> {
   const options = withApp(policy, given);
   const sources = options.mcpSources ?? ["sdk"];
-  const { agent, kernel } = agentRuntime(policy, options, "claude-agent");
+  const runtime = agentRuntime(policy, options, "claude-agent");
 
-  /**
-   * `null`: an unmapped tool under `unmapped: 'allow'`, which PermDock does not
-   * decide.
-   */
-  const decide = async (
-    context: ClaudeAgentContext,
-    input: unknown,
-  ): Promise<PermissionResult | null> => {
-    const untrusted = untrustedServer(context, sources);
-    if (untrusted !== undefined) {
-      return { behavior: "deny", message: untrusted };
-    }
-    if (
-      options.unmapped === "allow" &&
-      !Object.hasOwn(options.operations, context.toolName)
-    ) {
-      return null;
-    }
-    const verdict = await kernel.decideTool(context.toolName, input, context);
-    return toResult(verdict, input);
-  };
-
-  const canUseTool = async (
-    toolName: string,
-    input: Record<string, unknown>,
-    sdkOptions: CanUseToolOptions = {},
-  ): Promise<PermissionResult> =>
-    (await decide(
-      compact<ClaudeAgentContext>({
-        toolName,
-        mcpServer: sdkOptions.mcpServer,
-        agentId: sdkOptions.agentID,
-      }),
-      input,
-    )) ?? { behavior: "allow", updatedInput: input };
-
-  const permissionRequestHook = async (
-    input: PermissionRequestHookInput,
-  ): Promise<PermissionRequestHookOutput> => {
-    if (
-      input.hook_event_name !== "PermissionRequest" ||
-      typeof input.tool_name !== "string"
-    ) {
-      return {};
-    }
-    const decision = await decide(
-      compact<ClaudeAgentContext>({
-        toolName: input.tool_name,
-        mcpServer: input.mcp_server,
-        sessionId: input.session_id,
-        agentId: input.agent_id,
-      }),
-      input.tool_input,
-    );
-    if (decision === null) {
-      return {};
-    }
-    return {
-      hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+  const bind = ({
+    agent,
+    kernel,
+    forInstance,
+  }: AgentRuntime<ClaudeAgentContext, V>): ClaudeAgentPermDock<V> => {
+    /**
+     * `null`: an unmapped tool under `unmapped: 'allow'`, which PermDock does
+     * not decide.
+     */
+    const decide = async (
+      context: ClaudeAgentContext,
+      input: unknown,
+      toolUseId: unknown,
+    ): Promise<PermissionResult | null> => {
+      const untrusted = untrustedServer(context, sources);
+      if (untrusted !== undefined) {
+        return { behavior: "deny", message: untrusted };
+      }
+      if (
+        options.unmapped === "allow" &&
+        !Object.hasOwn(options.operations, context.toolName)
+      ) {
+        return null;
+      }
+      const verdict = await kernel.decideTool(
+        context.toolName,
+        input,
+        context,
+        {
+          toolCall: compact({
+            toolCallId: typeof toolUseId === "string" ? toolUseId : undefined,
+            runId: context.sessionId,
+          }),
+        },
+      );
+      return toResult(verdict, input);
     };
+
+    const canUseTool = async (
+      toolName: string,
+      input: Record<string, unknown>,
+      sdkOptions: CanUseToolOptions = {},
+    ): Promise<PermissionResult> =>
+      (await decide(
+        compact<ClaudeAgentContext>({
+          toolName,
+          mcpServer: sdkOptions.mcpServer,
+          agentId: sdkOptions.agentID,
+        }),
+        input,
+        sdkOptions.toolUseID,
+      )) ?? { behavior: "allow", updatedInput: input };
+
+    const permissionRequestHook = async (
+      input: PermissionRequestHookInput,
+      toolUseID?: string,
+    ): Promise<PermissionRequestHookOutput> => {
+      if (
+        input.hook_event_name !== "PermissionRequest" ||
+        typeof input.tool_name !== "string"
+      ) {
+        return {};
+      }
+      const decision = await decide(
+        compact<ClaudeAgentContext>({
+          toolName: input.tool_name,
+          mcpServer: input.mcp_server,
+          sessionId: input.session_id,
+          agentId: input.agent_id,
+        }),
+        input.tool_input,
+        toolUseID,
+      );
+      if (decision === null) {
+        return {};
+      }
+      return {
+        hookSpecificOutput: { hookEventName: "PermissionRequest", decision },
+      };
+    };
+
+    return Object.freeze({
+      ...agent,
+      canUseTool,
+      permissionRequestHook,
+      forInstance: (permdock: PermDock) => bind(forInstance(permdock)),
+    });
   };
 
-  return Object.freeze({ ...agent, canUseTool, permissionRequestHook });
+  return bind(runtime);
 }

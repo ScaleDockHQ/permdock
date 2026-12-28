@@ -27,7 +27,7 @@ metadata:
 
 1. The requester never approves by default. The actor is always refused. The principal is refused unless the grant sets `mode: "confirm"`, and `requireDistinctApprover` on the handler refuses it even then. A delegate is held to the same rule, and so is the delegator. One hop, and `until` is required.
 2. The approver comes from authentication on the approval surface, never from the request body, a tool argument or a link.
-3. One approval resumes one call. The token binds permission, resource, subject and actor, the resume re-runs `decide`, and `consume` spends the approval once.
+3. One approval resumes one call. The token binds permission, resource, subject, actor and the operation name, the resume re-runs `decide`, and `consume` spends the approval once. A retried step resumes again only under the same step id in a `StepStore`; `resolveApprovals` answers several requests and keeps one record per call.
 4. `can` returns `false` for `approval-required`. Only `decide`, `assert` and the adapters see the third outcome.
 5. Quorum, ttl and escalation live on the grant, not in the store. A grant's `ttl` can shorten the store's window, never extend it.
 6. A `relation()` or `manager()` approver is matched only through facts the approvals handler reads from the app's `RelationSource` at verdict time, never from a request body. `approval.excludes: [relation(...)]` removes the people a row names (the bill's preparer) from the eligible set, read the same way; no source or a failed read refuses everyone.

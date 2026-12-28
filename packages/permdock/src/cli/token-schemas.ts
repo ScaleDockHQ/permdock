@@ -58,7 +58,15 @@ export const RUN_TICKET_SCHEMA: Readonly<Record<string, unknown>> = {
       required: ["type", "id"],
       properties: { type: ID, id: ID },
     },
+    run: {
+      description:
+        "The people behind an agent run; present only with act. The run is decided for continued_by when set, else for requested_by, and that one equals sub.",
+      type: "object",
+      required: ["requested_by"],
+      properties: { requested_by: ID, continued_by: ID },
+    },
   },
+  dependentRequired: { run: ["act"] },
   anyOf: [
     { required: ["scope"], properties: { scope: true } },
     {

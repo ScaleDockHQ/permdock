@@ -59,6 +59,7 @@ export function allowedDecision(
             state.options.args,
           ),
           fingerprint: state.options.fingerprint,
+          operation: state.options.operation?.name,
         });
   const matched = compact<MatchedGrant>({
     ...matchedOf(allow.grant, permission.key, allow.breakGlass),

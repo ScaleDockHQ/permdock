@@ -7,6 +7,7 @@ import type {
   ApprovalStore,
   IdempotencyStore,
   IdempotentResponse,
+  StepStore,
 } from "../../approvals/index.ts";
 import type { ApprovalPolicySource, Policy, Subject } from "../../index.ts";
 
@@ -632,5 +633,63 @@ export function testIdempotencyStore(store: IdempotencyStore): void {
     const replaced = { ...response, status: 201 };
     await store.set(key, replaced, later);
     expect(await store.get(key)).toStrictEqual(replaced);
+  });
+}
+
+/**
+ * Checks a `StepStore`: the first step to claim an approval holds it, also
+ * under two concurrent claims; `settle` marks that claim spent and creates
+ * none; approvals never share a claim.
+ */
+export function testStepStore(store: StepStore): void {
+  it("answers the first step that claimed an approval", async () => {
+    const approval = `apr-${crypto.randomUUID()}`;
+    expect(await store.claim(approval, "a")).toStrictEqual({
+      step: "a",
+      spent: false,
+    });
+    expect(await store.claim(approval, "b")).toStrictEqual({
+      step: "a",
+      spent: false,
+    });
+  });
+
+  it("gives two concurrent claims of one approval one holder", async () => {
+    const approval = `apr-${crypto.randomUUID()}`;
+    const claims = await Promise.all([
+      store.claim(approval, "a"),
+      store.claim(approval, "b"),
+    ]);
+    expect(claims[0]).toStrictEqual(claims[1]);
+    expect(["a", "b"]).toContain(claims[0].step);
+    expect(claims[0].spent).toBe(false);
+  });
+
+  it("marks a claim spent and keeps its holder", async () => {
+    const approval = `apr-${crypto.randomUUID()}`;
+    await store.claim(approval, "a");
+    await store.settle(approval);
+    expect(await store.claim(approval, "a")).toStrictEqual({
+      step: "a",
+      spent: true,
+    });
+    expect(await store.claim(approval, "b")).toStrictEqual({
+      step: "a",
+      spent: true,
+    });
+  });
+
+  it("settles nothing for an approval nobody claimed, and keeps approvals apart", async () => {
+    const approval = `apr-${crypto.randomUUID()}`;
+    await store.settle(approval);
+    expect(await store.claim(approval, "a")).toStrictEqual({
+      step: "a",
+      spent: false,
+    });
+    await store.settle(approval);
+    expect(await store.claim(`${approval}-other`, "b")).toStrictEqual({
+      step: "b",
+      spent: false,
+    });
   });
 }

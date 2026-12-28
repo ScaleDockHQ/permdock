@@ -52,6 +52,28 @@ export function emitSafe(
   }
 }
 
+const TOOL_CALL_IDS = ["operation", "tool", "toolCallId", "runId"] as const;
+
+/**
+ * `DecideOptions.toolCall` as the event carries it: its own ids that are
+ * non-empty strings of at most 256 characters, or `undefined` for none.
+ */
+function toolCallOf(value: unknown): DecisionEvent["toolCall"] {
+  if (value === null || typeof value !== "object") {
+    return undefined;
+  }
+  const ids: Record<string, string> = {};
+  for (const key of TOOL_CALL_IDS) {
+    const id: unknown = Object.hasOwn(value, key)
+      ? Reflect.get(value, key)
+      : undefined;
+    if (typeof id === "string" && id !== "" && id.length <= 256) {
+      ids[key] = id;
+    }
+  }
+  return Object.keys(ids).length === 0 ? undefined : ids;
+}
+
 export function emptyListeners(): ListenerMap {
   return {
     decision: new Set(),
@@ -295,6 +317,7 @@ export function finish(
       adapter: options.adapter,
       model: options.model === "" ? undefined : options.model,
       untrusted: options.untrusted === true ? true : undefined,
+      toolCall: toolCallOf(options.toolCall),
       counts,
       x:
         options.x === undefined ? undefined : readAppData(undefined, options.x),

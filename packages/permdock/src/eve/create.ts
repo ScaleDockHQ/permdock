@@ -1,4 +1,4 @@
-import type { AgentPermDock } from "../agent/create.ts";
+import type { AgentPermDock, AgentRuntime } from "../agent/create.ts";
 import type {
   AgentAdapterOptions,
   ToolBinding,
@@ -156,24 +156,32 @@ export type EveApprovalPair = {
   readonly response: (ctx: EveResponseContext) => Promise<EveResponseResult>;
 };
 
-export type EvePermDock<V extends PolicyVocabulary = PolicyVocabulary> =
-  AgentPermDock<EveContext, V> & {
-    readonly approval: EveApprovalPair;
-    readonly approvalFor: (
-      permission: Permission,
-      data?: (input: unknown) => unknown,
-    ) => EveApprovalPair;
-    /**
-     * Gates an eve channel's subscriptions on `permission`: `onSubscribe`
-     * throws unless the subscriber is granted, and `onEvent` drops a delivery
-     * once the grant is gone. eve captures `auth` when the session subscribes.
-     */
-    readonly subscriptionFor: (
-      permission: Permission,
-      options: EveSubscriptionOptions,
-    ) => EveSubscriptionPair;
-    readonly getPermDock: (ctx: EveContext) => Promise<PermDock<V>>;
-  };
+export type EvePermDock<V extends PolicyVocabulary = PolicyVocabulary> = Omit<
+  AgentPermDock<EveContext, V>,
+  "forInstance"
+> & {
+  /**
+   * This adapter bound to `permdock`; see `AgentPermDock.forInstance`. A
+   * responder is still mapped by `subject`, and a `subscriptionFor` pair of the
+   * bound adapter checks that one instance for as long as it is used.
+   */
+  readonly forInstance: (permdock: PermDock) => EvePermDock<V>;
+  readonly approval: EveApprovalPair;
+  readonly approvalFor: (
+    permission: Permission,
+    data?: (input: unknown) => unknown,
+  ) => EveApprovalPair;
+  /**
+   * Gates an eve channel's subscriptions on `permission`: `onSubscribe` throws
+   * unless the subscriber is granted, and `onEvent` drops a delivery once the
+   * grant is gone. eve captures `auth` when the session subscribes.
+   */
+  readonly subscriptionFor: (
+    permission: Permission,
+    options: EveSubscriptionOptions,
+  ) => EveSubscriptionPair;
+  readonly getPermDock: (ctx: EveContext) => Promise<PermDock<V>>;
+};
 
 const TOKENS_PER_PROCESS = 1000;
 
@@ -249,7 +257,7 @@ export function createPermDock<
   const store = options.store;
   const tokensByCall = boundedMap<string, string>(TOKENS_PER_PROCESS);
   // SAFETY: without options.subject, TUser is the { id, roles } user subjectFromEve builds, or null.
-  const { agent, kernel } = agentRuntime(
+  const runtime = agentRuntime(
     policy,
     {
       ...options,
@@ -262,13 +270,14 @@ export function createPermDock<
   );
 
   // The responder is mapped by the same `subject` as an initiator, so the
-  // approver carries the memberships and tenant the grant's `by` checks.
+  // approver carries the memberships and tenant the grant's `by` checks. It is
+  // another person than the caller, so it never comes from a bound instance.
   const approverOf = async (
     responder: EvePrincipal,
     sessionId: string,
   ): Promise<Principal | null> => {
     try {
-      const permdock = await kernel.instance({
+      const permdock = await runtime.kernel.instance({
         session: {
           id: sessionId,
           auth: { initiator: responder, current: responder },
@@ -280,170 +289,202 @@ export function createPermDock<
     }
   };
 
-  const pairFor = (
-    bindingFor: (toolName: string) => ToolBinding | undefined,
-  ): EveApprovalPair => {
-    // eve re-runs `request` after a human answers and runs the tool on
-    // anything but a denial, so a pending record for the same token is a
-    // re-check that nobody approved.
-    const request = async (
-      ctx: EveApprovalContext,
-    ): Promise<EveRequestResult> => {
-      const binding = bindingFor(ctx.toolName);
-      if (binding === undefined && options.unmapped === "allow") {
-        return "not-applicable";
-      }
-      const verdict =
-        binding === undefined
-          ? await kernel.decideTool(ctx.toolName, ctx.toolInput, ctx)
-          : await kernel.evaluate(binding, ctx.toolName, ctx.toolInput, ctx, {
-              denyPending: true,
-            });
-      if (verdict.outcome === "approval-required" && ctx.callId !== undefined) {
-        tokensByCall.set(callKey(ctx.session?.id, ctx.callId), verdict.token);
-      }
-      return mapVerdict(verdict);
+  const bind = ({
+    agent,
+    kernel,
+    forInstance,
+  }: AgentRuntime<EveContext, V>): EvePermDock<V> => {
+    const pairFor = (
+      bindingFor: (toolName: string) => ToolBinding | undefined,
+    ): EveApprovalPair => {
+      // eve re-runs `request` after a human answers and runs the tool on
+      // anything but a denial, so a pending record for the same token is a
+      // re-check that nobody approved.
+      const request = async (
+        ctx: EveApprovalContext,
+      ): Promise<EveRequestResult> => {
+        const binding = bindingFor(ctx.toolName);
+        if (binding === undefined && options.unmapped === "allow") {
+          return "not-applicable";
+        }
+        const toolCall = compact({
+          toolCallId: ctx.callId,
+          runId: ctx.session?.id,
+        });
+        const verdict =
+          binding === undefined
+            ? await kernel.decideTool(ctx.toolName, ctx.toolInput, ctx, {
+                toolCall,
+              })
+            : await kernel.evaluate(binding, ctx.toolName, ctx.toolInput, ctx, {
+                denyPending: true,
+                toolCall,
+              });
+        if (
+          verdict.outcome === "approval-required" &&
+          ctx.callId !== undefined
+        ) {
+          tokensByCall.set(callKey(ctx.session?.id, ctx.callId), verdict.token);
+        }
+        return mapVerdict(verdict);
+      };
+
+      const tokenOf = (
+        ctx: EveResponseContext,
+      ): Promise<string | undefined> => {
+        const cached = tokensByCall.get(
+          callKey(ctx.session.id, ctx.request.callId),
+        );
+        if (cached !== undefined) {
+          return Promise.resolve(cached);
+        }
+        const binding = bindingFor(ctx.request.toolName);
+        if (binding === undefined) {
+          return Promise.resolve(undefined);
+        }
+        const initiator = ctx.session.initiator ?? null;
+        return kernel.tokenFor(
+          binding,
+          ctx.request.toolName,
+          ctx.request.toolInput,
+          {
+            session: {
+              id: ctx.session.id,
+              auth: { initiator, current: ctx.request.principal },
+            },
+            callId: ctx.request.callId,
+          },
+        );
+      };
+
+      const response = async (
+        ctx: EveResponseContext,
+      ): Promise<EveResponseResult> => {
+        const token = await tokenOf(ctx);
+        if (token === undefined || store === undefined) {
+          return { status: "rejected", reason: "approval-not-found" };
+        }
+        let current: ApprovalRequest | null;
+        try {
+          current = await store.get(token);
+        } catch {
+          current = null;
+        }
+        if (current === null) {
+          return { status: "rejected", reason: "approval-not-found" };
+        }
+        const responder = ctx.response.principal;
+        if (current.subject.actor?.id === responder.principalId) {
+          return {
+            status: "rejected",
+            reason: "approver is the actor of this request",
+          };
+        }
+        if (!mayApprove(options.approvers, responder, current)) {
+          return { status: "rejected", reason: "approver is not eligible" };
+        }
+        const approver = await approverOf(responder, ctx.session.id);
+        if (approver === null) {
+          return { status: "rejected", reason: "approver is not eligible" };
+        }
+        try {
+          await resolveApproval(store, token, {
+            status:
+              ctx.response.decision === "approve" ? "approved" : "rejected",
+            by: { principal: approver, context: {} },
+          });
+          return { status: "allowed" };
+        } catch (error) {
+          if (isApprovalError(error)) {
+            return { status: "rejected", reason: error.message };
+          }
+          return { status: "rejected", reason: "approval-not-found" };
+        }
+      };
+
+      return { request, response };
     };
 
-    const tokenOf = (ctx: EveResponseContext): Promise<string | undefined> => {
-      const cached = tokensByCall.get(
-        callKey(ctx.session.id, ctx.request.callId),
-      );
-      if (cached !== undefined) {
-        return Promise.resolve(cached);
-      }
-      const binding = bindingFor(ctx.request.toolName);
-      if (binding === undefined) {
-        return Promise.resolve(undefined);
-      }
-      const initiator = ctx.session.initiator ?? null;
-      return kernel.tokenFor(binding, ctx.request.toolInput, {
-        session: {
-          id: ctx.session.id,
-          auth: { initiator, current: ctx.request.principal },
+    const approval = pairFor((toolName) =>
+      Object.hasOwn(options.operations, toolName)
+        ? options.operations[toolName]
+        : undefined,
+    );
+
+    const approvalFor = (
+      permission: Permission,
+      data?: (input: unknown) => unknown,
+    ): EveApprovalPair => {
+      const binding: ToolBinding = compact({ permission, data });
+      return pairFor(() => binding);
+    };
+
+    const subscriptionFor = (
+      permission: Permission,
+      subscriptionOptions: EveSubscriptionOptions,
+    ): EveSubscriptionPair => {
+      const { data } = subscriptionOptions;
+      // SAFETY: the binding receives the subscription input, a JSON object.
+      const load = (input: unknown): unknown =>
+        data?.(input as Readonly<Record<string, unknown>>);
+      const binding: ToolBinding = compact({
+        permission,
+        data: data === undefined ? undefined : load,
+      });
+      // Subscribing has no approval path: anything but a grant denies.
+      const verdictFor = (
+        subscriber: EveSubscriber,
+        input: Readonly<Record<string, unknown>>,
+      ): Promise<ToolVerdict> => {
+        if (subscriber.auth === null) {
+          return Promise.resolve<ToolVerdict>({
+            outcome: "denied",
+            decision: null,
+            permission,
+            reason:
+              "Denied: the subscribing session has no authenticated caller.",
+          });
+        }
+        return kernel.evaluate(
+          binding,
+          SUBSCRIBE_TOOL,
+          input,
+          {
+            session: {
+              id: subscriber.sessionId,
+              auth: { initiator: subscriber.auth, current: subscriber.auth },
+            },
+          },
+          { denyPending: true },
+        );
+      };
+      return Object.freeze({
+        onSubscribe: async (context) => {
+          const verdict = await verdictFor(context, context.subscription.input);
+          if (verdict.outcome === "granted") {
+            return;
+          }
+          throw new Error(
+            verdict.outcome === "denied" ? verdict.reason : verdict.summary,
+          );
         },
-        callId: ctx.request.callId,
+        onEvent: async (context) => {
+          const verdict = await verdictFor(context, context.subscription.input);
+          return verdict.outcome === "granted"
+            ? subscriptionOptions.onEvent(context)
+            : null;
+        },
       });
     };
 
-    const response = async (
-      ctx: EveResponseContext,
-    ): Promise<EveResponseResult> => {
-      const token = await tokenOf(ctx);
-      if (token === undefined || store === undefined) {
-        return { status: "rejected", reason: "approval-not-found" };
-      }
-      let current: ApprovalRequest | null;
-      try {
-        current = await store.get(token);
-      } catch {
-        current = null;
-      }
-      if (current === null) {
-        return { status: "rejected", reason: "approval-not-found" };
-      }
-      const responder = ctx.response.principal;
-      if (current.subject.actor?.id === responder.principalId) {
-        return {
-          status: "rejected",
-          reason: "approver is the actor of this request",
-        };
-      }
-      if (!mayApprove(options.approvers, responder, current)) {
-        return { status: "rejected", reason: "approver is not eligible" };
-      }
-      const approver = await approverOf(responder, ctx.session.id);
-      if (approver === null) {
-        return { status: "rejected", reason: "approver is not eligible" };
-      }
-      try {
-        await resolveApproval(store, token, {
-          status: ctx.response.decision === "approve" ? "approved" : "rejected",
-          by: { principal: approver, context: {} },
-        });
-        return { status: "allowed" };
-      } catch (error) {
-        if (isApprovalError(error)) {
-          return { status: "rejected", reason: error.message };
-        }
-        return { status: "rejected", reason: "approval-not-found" };
-      }
-    };
-
-    return { request, response };
-  };
-
-  const approval = pairFor((toolName) =>
-    Object.hasOwn(options.operations, toolName)
-      ? options.operations[toolName]
-      : undefined,
-  );
-
-  const approvalFor = (
-    permission: Permission,
-    data?: (input: unknown) => unknown,
-  ): EveApprovalPair => {
-    const binding: ToolBinding = compact({ permission, data });
-    return pairFor(() => binding);
-  };
-
-  const subscriptionFor = (
-    permission: Permission,
-    subscriptionOptions: EveSubscriptionOptions,
-  ): EveSubscriptionPair => {
-    const { data } = subscriptionOptions;
-    // SAFETY: the binding receives the subscription input, a JSON object.
-    const load = (input: unknown): unknown =>
-      data?.(input as Readonly<Record<string, unknown>>);
-    const binding: ToolBinding = compact({
-      permission,
-      data: data === undefined ? undefined : load,
-    });
-    // Subscribing has no approval path: anything but a grant denies.
-    const verdictFor = (
-      subscriber: EveSubscriber,
-      input: Readonly<Record<string, unknown>>,
-    ): Promise<ToolVerdict> => {
-      if (subscriber.auth === null) {
-        return Promise.resolve<ToolVerdict>({
-          outcome: "denied",
-          decision: null,
-          permission,
-          reason:
-            "Denied: the subscribing session has no authenticated caller.",
-        });
-      }
-      return kernel.evaluate(
-        binding,
-        SUBSCRIBE_TOOL,
-        input,
-        {
-          session: {
-            id: subscriber.sessionId,
-            auth: { initiator: subscriber.auth, current: subscriber.auth },
-          },
-        },
-        { denyPending: true },
-      );
-    };
     return Object.freeze({
-      onSubscribe: async (context) => {
-        const verdict = await verdictFor(context, context.subscription.input);
-        if (verdict.outcome === "granted") {
-          return;
-        }
-        throw new Error(
-          verdict.outcome === "denied" ? verdict.reason : verdict.summary,
-        );
-      },
-      onEvent: async (context) => {
-        const verdict = await verdictFor(context, context.subscription.input);
-        return verdict.outcome === "granted"
-          ? subscriptionOptions.onEvent(context)
-          : null;
-      },
+      ...agent,
+      approval,
+      approvalFor,
+      subscriptionFor,
+      forInstance: (permdock: PermDock) => bind(forInstance(permdock)),
     });
   };
 
-  return Object.freeze({ ...agent, approval, approvalFor, subscriptionFor });
+  return bind(runtime);
 }

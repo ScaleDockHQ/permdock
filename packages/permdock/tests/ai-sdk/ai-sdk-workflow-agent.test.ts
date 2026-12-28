@@ -409,37 +409,86 @@ describe("permdock/ai-sdk toolApproval on a WorkflowAgent", () => {
     );
   });
 
-  // The limit `adapters/ai-sdk.mdx` states: for a tool without needsApproval,
-  // the agent asks toolApproval twice on resume, and an approval is single use.
-  it("does not run an approved call of a tool without needsApproval", async () => {
+  /**
+   * A tool without needsApproval: on resume the agent asks toolApproval twice
+   * for the one call. `step` is the `permdockStep` of each `generate()`.
+   */
+  async function resumeTwice(steps: {
+    readonly resumed?: string;
+    readonly again?: string;
+  }) {
     const { store, toolApproval } = permdock();
     const answers: unknown[] = [];
     const counted: typeof toolApproval = async (call) => {
       const answer = await toolApproval(call);
-      answers.push(answer);
+      answers.push(typeof answer === "string" ? answer : answer.type);
       return answer;
     };
     const execute = vi.fn<() => string>(() => "deleted");
     const tools = { delete_post: tool({ inputSchema: input, execute }) };
-    const options = {
-      tools,
-      toolApproval: counted,
-      runtimeContext: { user: memberUser },
-    };
-    const first = await new WorkflowAgent({
-      ...options,
-      model: callsTool("delete_post", { id: "p1" }),
-    }).generate({ prompt: "delete p1" });
-    await approveInStore(store);
-
-    await new WorkflowAgent({ ...options, model: replies() }).generate({
-      messages: approve(first.finalStep.response.messages),
+    const agent = (model: MockLanguageModelV4, step?: string) =>
+      new WorkflowAgent({
+        tools,
+        toolApproval: counted,
+        model,
+        runtimeContext: {
+          user: memberUser,
+          ...(step === undefined ? {} : { permdockStep: step }),
+        },
+      });
+    const first = await agent(callsTool("delete_post", { id: "p1" })).generate({
+      prompt: "delete p1",
     });
-    expect(answers).toMatchObject([
-      { type: "user-approval" },
+    await approveInStore(store);
+    const messages = approve(first.finalStep.response.messages);
+    await agent(replies(), steps.resumed).generate({ messages });
+    const ran = execute.mock.calls.length;
+    await agent(replies(), steps.again).generate({ messages });
+    return { answers, ran, ranAfterSecond: execute.mock.calls.length, store };
+  }
+
+  // The limit `adapters/ai-sdk.mdx` states: without a step id an approval is
+  // spent by the first of the two questions, so the call does not run.
+  it("does not run an approved call of a tool without needsApproval, without a step id", async () => {
+    const { answers, ran, ranAfterSecond } = await resumeTwice({});
+    expect(answers.slice(0, 3)).toStrictEqual([
+      "user-approval",
       "approved",
-      { type: "denied" },
+      "denied",
     ]);
-    expect(execute).not.toHaveBeenCalled();
+    expect([ran, ranAfterSecond]).toStrictEqual([0, 0]);
+  });
+
+  it("runs it once under a step id, and refuses a second generate() with the same messages", async () => {
+    const { answers, ran, ranAfterSecond, store } = await resumeTwice({
+      resumed: "generate-2",
+      again: "generate-3",
+    });
+    expect(answers.slice(0, 3)).toStrictEqual([
+      "user-approval",
+      "approved",
+      "approved",
+    ]);
+    expect(answers.slice(3)).not.toContain("approved");
+    expect([ran, ranAfterSecond]).toStrictEqual([1, 1]);
+    const { items } = await store.list({ status: "approved" });
+    expect(items.map((item) => typeof item.consumedAt)).toStrictEqual([
+      "string",
+    ]);
+  });
+
+  it("refuses a second generate() without a step id after one that had one", async () => {
+    const { ran, ranAfterSecond } = await resumeTwice({
+      resumed: "generate-2",
+    });
+    expect([ran, ranAfterSecond]).toStrictEqual([1, 1]);
+  });
+
+  it("treats a generate() under the same step id as a replay of that step", async () => {
+    const { ran, ranAfterSecond } = await resumeTwice({
+      resumed: "generate-2",
+      again: "generate-2",
+    });
+    expect([ran, ranAfterSecond]).toStrictEqual([1, 2]);
   });
 });

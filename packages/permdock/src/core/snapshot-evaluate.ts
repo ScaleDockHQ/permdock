@@ -554,6 +554,7 @@ export function evaluateSnapshot(
         source: `snapshot:${snapshot.issuedAt}`,
         payload: tokenPayload(resourceId, next ?? current, options.args),
         fingerprint: options.fingerprint,
+        operation: options.operation?.name,
       });
   const grant = matchedOf(matched);
   if (requiresApproval(matched.approval)) {

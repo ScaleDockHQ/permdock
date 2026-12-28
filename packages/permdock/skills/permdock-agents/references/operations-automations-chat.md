@@ -81,17 +81,21 @@ const agent = createPermDock(policy, {
 });
 ```
 
-| Member                                           | What it does                                                                                                                |
-| ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
-| `decideOperation(name, input, ctx)`              | Loads the row through `data`, validates, decides and resumes an approval; never throws                                      |
-| `allowedOperations(ctx)`                         | Names the subject could be granted for some row: a listing hint for the tool list, never a decision                         |
-| `decideModel(id, ctx)`                           | The decision for one model; a model `models` does not name is denied                                                        |
-| `permittedModels(ctx)`                           | Granted model ids in declaration order                                                                                      |
-| `filterResults(name, rows, ctx)`                 | Keeps the rows the subject may see by the operation's `results`; rows unchanged without `results`; none for an unknown name |
-| `gatewayOptions(ctx)`                            | `providerOptions.gateway` for the Vercel AI Gateway: principal id as `user`, `tenant:<id>` and `actor:<kind>` as `tags`     |
-| `getPermDock(ctx)`, `tokenFor(name, input, ctx)` | The instance for a context, and the approval token a call would park under                                                  |
+| Member                                           | What it does                                                                                                                                                                   |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `decideOperation(name, input, ctx)`              | Loads the row through `data`, validates, decides and resumes an approval; never throws                                                                                         |
+| `allowedOperations(ctx)`                         | Names the subject could be granted for some row: a listing hint for the tool list, never a decision                                                                            |
+| `operationCatalog(ctx)`                          | Every operation in map order with `outcome` (`granted`, `denied`, `approval-required`), `reason?` and one `fingerprint` over the list; a listing, never a decision             |
+| `forInstance(permdock)`                          | The same adapter bound to an instance the request already built; `subject`, `actor`, `delegation` and `tenant` do not run, and an instance of another policy denies every call |
+| `decideModel(id, ctx)`                           | The decision for one model; a model `models` does not name is denied                                                                                                           |
+| `permittedModels(ctx)`                           | Granted model ids in declaration order                                                                                                                                         |
+| `filterResults(name, rows, ctx)`                 | Keeps the rows the subject may see by the operation's `results`; rows unchanged without `results`; none for an unknown name                                                    |
+| `gatewayOptions(ctx)`                            | `providerOptions.gateway` for the Vercel AI Gateway: principal id as `user`, `tenant:<id>` and `actor:<kind>` as `tags`                                                        |
+| `getPermDock(ctx)`, `tokenFor(name, input, ctx)` | The instance for a context, and the approval token a call would park under                                                                                                     |
 
 An operation `operations` does not name is denied unless `unmapped: 'allow'`. `gatewayOptions` carries identifiers only, never a decision. Use `filterResults` on search and list tools whose backend does not filter by subject.
+
+To keep a provider's prompt cache warm, send the model every tool on every turn and read `operationCatalog(ctx)` for what to show as available; `decideOperation` still decides each call, and a `granted` entry can be denied for the row the model picks. It opens no approval request, counts no limit and writes no decision event. When an operation's input does not name everything a reviewer approves (a recipient list loaded later, a computed total), pass `fingerprint: ({ operation, input, data, context }) => string` so the approval is bound to that value; a changed value asks again.
 
 Agent records and runs:
 
@@ -159,6 +163,29 @@ run.can(permissions.invoice.send, invoice);
 - `awaitApproval(ticket, permission, row)` decides, parks on the `waiter` while `approval-required`, then decides again with the token against the publisher's rights as of then.
 - `openApproval(ticket, permission, row)` and `resumeApproval(ticket, permission, token, row)` are the two halves, for runners that wait outside the call. A request still pending denies with reason `approval`.
 - `pollingApprovalWaiter({ store, interval })` polls every `interval` milliseconds (5,000 by default).
+
+An agent that runs for a signed-in person in a worker uses the same factory without `automations`:
+
+```ts
+const started = await workflow.startRun({
+  subject: permdock.subject, // the signed-in person; never from the job payload
+  actor: { id: "inbox-triage", kind: "agent", tools: ["send_invoice"] },
+  delegation: { scopes: [permissions.invoice.send.scope] },
+  ttl: 3600,
+});
+// pass started.ticket as the job payload; in each step:
+const verdict = await workflow.decideStep(
+  ticket,
+  operations.send_invoice,
+  { id },
+  { stepId }, // from the runner: the same on a retry, another for another step
+);
+```
+
+- `startRun` never throws; invalid input is `{ outcome: 'denied', denials }`. The ticket names the person, the agent, the delegation and the agent's `tools`, and carries no grant.
+- `decideStep` never throws and answers plain JSON: `granted`, `approval-required` with `token`, or `denied` with `reason`. It reads the person's rights live, so a demotion denies the next step.
+- An approval is spent once per `stepId`: a retry of the step that spent it is granted again, and another step or run is denied. Pass a shared `steps` store (`StepStore`) when steps run in more than one process. Never take `stepId` from model output, and never reuse one id for every step.
+- Limits count every `decideStep` call. Keep `ttl` short and pass `runs` to end a cancelled run before its ticket expires.
 
 For Trigger.dev, Inngest, Temporal, Vercel Queues and pgmq: call `start` where the trigger arrives, pass the ticket as the payload, call `getPermDock(ticket)` at the top of each step, `openApproval` before the wait and `resumeApproval` after it. A wake-up carries no verdict ([automations](https://permdock.com/docs/concepts/automations)).
 

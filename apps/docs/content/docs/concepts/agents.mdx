@@ -29,6 +29,71 @@ const agent = createPermDock(policy, {
 
 A denied `OperationVerdict` may carry `stepUp` (`StepUp`): `{ kind: 'authentication', acrValues, maxAge }` when a fresh sign-in would lift it, or `{ kind: 'activation', role, scope, id, within }` when activating an eligible role would. Only an adapter with step-ups on sets it, today `permdock/ai-sdk` with its `stepUp` option ([AI SDK adapter](/docs/adapters/ai-sdk)). It is a hint for the user and never a grant.
 
+The approval token of an operation call covers the operation's name next to the permission, the row, the subject and the actor. Two operations on one permission therefore get two approval requests, and an approval given for `delete_post` never resumes `archive_post` on the same row ([the replay-safe token](/docs/security/approvals#the-replay-safe-token)).
+
+`fingerprint` is an optional function of the call that returns the call's [operation fingerprint](/docs/security/approvals#operation-fingerprints), for an operation whose approval must cover more than its arguments, such as the version of the document it sends:
+
+```ts
+const agent = createPermDock(policy, {
+  subject: (ctx: Ctx) => ctx.user,
+  operations,
+  fingerprint: ({ operation, data }) =>
+    operation === "send_contract" ? contractDigest(data) : undefined,
+  store,
+});
+```
+
+- It receives `{ operation, input, data, context }`: the operation name, the call's input, the row the `data` resolver loaded and the run's context. `undefined` leaves the call without a fingerprint.
+- The fingerprint is recorded on the approval request and compared on resume. A call that resumes under another fingerprint is denied with `approval-fingerprint-mismatch`.
+- A throw, a rejection and an answer that is neither a non-empty string nor `undefined` deny the call.
+
+## Operation catalogue
+
+`operationCatalog(ctx)` answers every operation of the map, in map order, with the verdict the subject has for it now. A client that shows the model a fixed tool list keeps that list, and with it the provider's prompt cache, across users and turns; the catalogue tells it which entries to grey out or to explain.
+
+```ts
+const { operations, fingerprint } = await agent.operationCatalog(ctx);
+// operations: [
+//   { name: "delete_post", permission, outcome: "approval-required", reason: "approval" },
+//   { name: "list_posts", permission, outcome: "granted" },
+//   { name: "publish_post", permission, outcome: "denied", reason: "no-grant" },
+// ]
+// fingerprint: "sha-256:…"
+```
+
+| `outcome`           | `reason`                   | Meaning                                                                                 |
+| ------------------- | -------------------------- | --------------------------------------------------------------------------------------- |
+| `granted`           | none                       | Some grant reaches the operation, for some row, without an approval                     |
+| `approval-required` | `approval`                 | Every grant that reaches it asks for an approval, by the grant or by an approval policy |
+| `denied`            | `no-grant`                 | No grant reaches it for any row                                                         |
+| `denied`            | `not-delegated`            | A grant reaches it and the run's delegation does not cover it                           |
+| `denied`            | `agent-tool-not-delegated` | The `agent` actor's `tools` list does not name it                                       |
+| `denied`            | `approval`                 | The approval policies could not be read                                                 |
+| `denied`            | `closure-error`            | The subject could not be built; every operation then reads this way                     |
+
+- The catalogue is a listing, not a decision. It loads no row, opens no approval request, counts no usage limit and writes no decision event. `decideOperation` still decides every call when the tool executes, and a `granted` entry can be denied for the row the model picks.
+- A grant with a condition counts as reaching the operation, because the catalogue has no row to test it on. An approval policy with a `where` or a `check` is read as not matching for the same reason, so the entry may say `granted` where one call later asks for an approval.
+- `fingerprint` is a digest of the policy version, the principal, the tenant, the actor, the delegation and the ordered verdicts. It is equal for two calls that would list the same, so a client caches its rendering of the list under it and rebuilds only when it changes.
+- The result is frozen plain data. `permission` is the permission reference the operation is bound to, so a caller never compares key strings.
+
+## An instance you already hold
+
+`forInstance(permdock)` returns the same adapter bound to one `PermDock` instance. Use it where the request already built its instance, in a route handler or a server action, and the agent must act as exactly that subject:
+
+```ts
+const permdock = await getPermDock(request); // the request's own instance
+const bound = agent.forInstance(permdock);
+
+await bound.decideOperation("send_invoice", input, ctx);
+await bound.operationCatalog(ctx);
+```
+
+- Every call on the bound adapter decides on that instance. The `subject`, `actor`, `delegation`, `tenant`, `context`, `run` and `agents` options do not run, so the instance's subject, actor and delegation are the only ones in play. `operations`, `models`, `store`, `untrusted` and `fingerprint` apply as before, and `untrusted` and `fingerprint` still read `ctx`.
+- The instance must come from the policy the adapter was created with, through `getPermDock`, `getPermDockSync` or an instance derived from one. An instance of another policy, an instance from `fromSnapshot` and a value that is no instance are replaced by an instance without a subject, which denies every operation, lists none and permits no model.
+- The runtime adapters return their own surface: `permdock/ai-sdk` answers `toolApproval` and `capabilityMiddleware` bound to the instance, `permdock/openai` its `needsApproval`, `permdock/claude-agent` its `canUseTool` and `permdock/eve` its `approval` pair.
+- The result is frozen and holds nothing between calls beyond the instance it was given. Bind once per request and drop it with the request; an instance is a snapshot of the subject at the time it was built.
+- An agent record from `agents` is not applied, because that option does not run. Build the instance under the delegation the agent may have.
+
 ## Agent identity
 
 `agents` takes an `AgentSource`: the application's own record of its agents. The adapter looks the run's actor up by id on every instance it builds and applies the record before any decision.
@@ -104,6 +169,52 @@ const agent = createPermDock(policy, {
 - The ids come from the application's run state, written when the run started and when a person answered. They are never tool arguments and never model output.
 - An approval token is bound to the principal that asked. After a hand-over the call is decided again under the responder, who may hold the permission outright or need an approval of their own.
 - The [memory partition](#memory-partition) covers the principal, so a continued run reads a different partition. Copy only what the responder may see.
+
+## Durable runs
+
+An agent run that outlives its request, in a queue worker or a durable workflow, cannot keep a `PermDock` instance: the instance is a snapshot of the person's rights when it was built. `permdock/workflow` gives such a run a signed run ticket and decides each step from it.
+
+```ts
+import { createPermDock } from "permdock/workflow";
+
+const workflow = createPermDock(policy, {
+  signer,
+  verifier,
+  principals, // loads the person live, on every step
+  store, // an ApprovalStore
+  steps, // a StepStore the workers share
+});
+
+// In the request that starts the run:
+const started = await workflow.startRun({
+  subject: permdock.subject, // the signed-in person
+  actor: { id: "inbox-triage", kind: "agent", tools: ["send_invoice"] },
+  delegation: { scopes: [permissions.invoice.send.scope] },
+  run: { requestedBy: permdock.subject.principal.id },
+  ttl: 3600,
+});
+if (started.outcome !== "started") return started.denials;
+await queue.send({ ticket: started.ticket, invoiceId });
+
+// In each step of the worker:
+const verdict = await workflow.decideStep(
+  ticket,
+  operations.send_invoice,
+  { id: invoiceId },
+  { stepId },
+);
+if (verdict.outcome === "granted") await invoices.send(invoiceId);
+```
+
+- `startRun` signs a `vnd.permdock.run+jwt` of kind `caller` that names the person (`sub`), the agent (`act`), the delegation (`scope` or `authorization_details`), the tenant, the agent's `tools` and an expiry. It carries no role, no membership and no grant. `ttl` is in seconds and defaults to the adapter's `expiresIn` (24 hours).
+- It is for a person and an agent: the principal is of kind `user` or has no kind, the subject has no actor or delegation of its own, and the actor is not an `automation`, which `start` is for. Input a ticket cannot carry is denied with reason `validation` and a `detail.cause` (`principal-missing`, `principal-not-user`, `subject-already-delegated`, `actor-invalid`, `run-invalid`, `ticket-invalid`); `startRun` never throws.
+- `decideStep(ticket, operation, input, { stepId })` rebuilds the run with `getPermDock(ticket)`, so the person's roles are read from `principals` as they are now and the delegation stays the ceiling. It then loads the row through the operation's `data` resolver, decides, and with a `store` opens or resumes the approval request. A person who was demoted or removed since the run started is denied at the next step.
+- The verdict is plain JSON a runner can keep as a step result: `{ outcome: 'granted' }`, `{ outcome: 'approval-required', token, expiresAt? }` or `{ outcome: 'denied', reason, detail? }`. `decideStep` never throws; a failure of the loader or the policy is `denied` with `closure-error`, and a ticket that does not verify, is expired or names a run the `runs` ledger ended is `denied` with `anonymous`.
+- An approval is spent once per step. `stepId` names one execution of the step and is the same on its retries and replays, such as `getStepMetadata().stepId` in the Workflow SDK. The step that spent the approval is granted again under the same id; another step, another run of the same person and agent, and a worker that does not share the `steps` store are denied with `approval-consumed` ([StepStore](/docs/concepts/extension-interfaces#stepstore)).
+- A usage limit counts every `decideStep` call, including a retry of the same step. Idempotency covers the approval only.
+- The operation is passed as a reference from `defineOperations`, never as a name. The policy's own permission decides, whatever object the operation carries, and an `agent` actor calls only the operations its `tools` list names, at most 64 on a ticket.
+- `run` becomes `subject.actor.run` on every decision event of the run, and the event's `toolCall` carries the operation name, the `stepId` as `toolCallId` and the run id as `runId`.
+- The ticket is a bearer credential for the length of its `ttl`. Keep it in the job payload, not in a URL or a log; pass `audience`, keep `ttl` short and give the adapter a `runs` ledger so a cancelled run stops before its ticket expires ([threat model](/docs/security/threat-model)).
 
 ## Hidden fields
 
@@ -217,3 +328,7 @@ export async function linearToken(permdock: PermDock) {
 ## Why
 
 Every agent runtime asks the same three questions: may this call run, may this model answer, and may this person see these rows. Answering them once, in one entry, keeps the four adapters from drifting apart on fail-closed defaults, approval resumption and validation. The model gate is a permission rather than an allow-list option, so the plans and roles that already price features also price models. The results filter reads the operation's own `results` permission, so the rule for what a person may see lives in the policy and not in each tool. Gateway attribution sends the principal and tenant, never the delegation or the decision, because the gateway is a billing and observability system and is never on the decision path. A run continues under the person who answered it, not under the person who asked, because the answer is that person's decision and their grants are the ones they are accountable for; recording both ids keeps the hand-over visible in the audit trail. The template still applies after a hand-over, so an agent never does more than it was built for, whoever holds the run. Hidden fields are marked rather than dropped because a model that sees no field tends to report the value as missing, which is a wrong answer, while a model that sees a marker can say the value was withheld.
+
+The catalogue exists because a tool list that changes per user or per turn invalidates the provider's prompt cache, and `allowedOperations` answers a set with no order and no reason. It reads the instance and decides nothing, so it can run on every turn without opening approval requests, spending limits or filling the decision log with calls nobody made; the price is that it cannot see a row, which is why it answers towards `granted` for conditions and leaves the decision to the call. The operation name is part of the approval token because a person approves an action, not a permission: two operations on one permission can differ in what they send and to whom. `forInstance` takes an instance instead of a subject so that the agent cannot act as anyone the request did not already authenticate, and it refuses an instance of another policy because the operations map is only meaningful against the policy it was written for.
+
+A durable run gets a ticket and not a snapshot because a snapshot freezes the person's rights at the start of a run that may wait a day for an approval. The ticket names who and through what, under a signature, and every step reads the rights again. The step id makes an approval idempotent for one step without making it reusable: a runner that retries a step must not need a second approval for an action a person approved once, and a second step or a second run must not ride on the first one's approval.

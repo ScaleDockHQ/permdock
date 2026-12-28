@@ -100,7 +100,9 @@ export function readTokenPayload(
  * unchanged. `payload` is set when `resourceId` is `*` (a collection action or
  * a row without an id), so an approval covers the arguments it was given and no
  * others. `fingerprint` is the caller's `approvalFingerprint` of the exact
- * operation, bound only when given.
+ * operation, bound only when given. `operation` is the name of the operation
+ * the call decides, so two operations on one permission, row and arguments
+ * never share a token; an empty name binds nothing.
  */
 export function decisionToken(input: {
   readonly key: string;
@@ -111,6 +113,7 @@ export function decisionToken(input: {
   readonly version?: string | null | undefined;
   readonly payload?: string | undefined;
   readonly fingerprint?: string | undefined;
+  readonly operation?: string | undefined;
 }): string {
   const payload = canonicalJson({
     key: input.key,
@@ -126,6 +129,9 @@ export function decisionToken(input: {
     ...(input.fingerprint === undefined
       ? {}
       : { fingerprint: input.fingerprint }),
+    ...(input.operation === undefined || input.operation === ""
+      ? {}
+      : { operation: input.operation }),
   });
   return sha256Digest(payload);
 }

@@ -8,8 +8,12 @@ export type { HiddenField, MarkedRow } from "../agent/hidden-fields.ts";
 export type {
   AwaitApprovalOptions,
   AutomationOptions,
+  DecideStepOptions,
   RunSource,
   StartAutomationResult,
+  StartRunOptions,
+  StartRunResult,
+  StepVerdict,
   WorkflowPermDock,
   WorkflowPermDockOptions,
 } from "./create.ts";

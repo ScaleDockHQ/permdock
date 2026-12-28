@@ -12,7 +12,11 @@ import type {
 } from "./check.ts";
 import type { PermissionCheck } from "./checks.ts";
 import type { Decision, ExplainedDecision } from "./decision.ts";
-import type { AuthEvent, DecisionEvent } from "./event-types.ts";
+import type {
+  AuthEvent,
+  DecisionEvent,
+  DecisionToolCall,
+} from "./event-types.ts";
 import type {
   GrantedPermissionSets,
   GrantedPermissionSetsOptions,
@@ -155,9 +159,16 @@ export type DecideOptions = {
   /**
    * The operation the call decides, for `ApprovalPolicySource` entries that
    * match on `meta.risk` and `meta.effects`. Surfaces that decide an operation
-   * (agent tools, workflow steps, `protect(operation)`) pass it.
+   * (agent tools, workflow steps, `protect(operation)`) pass it. An
+   * `approval-required` token binds its `name`, so an approval for one
+   * operation never resumes another on the same permission, row and arguments.
    */
   readonly operation?: Pick<Operation, "name" | "meta">;
+  /**
+   * The ids of the tool call the decision belongs to, copied to the decision
+   * event as `toolCall`. Agent adapters pass them. Never read when deciding.
+   */
+  readonly toolCall?: DecisionToolCall;
   /**
    * The arguments of the call being decided, such as a tool call's input. An
    * `approval-required` token binds their digest, so an approval covers this

@@ -183,6 +183,41 @@ function grantsReach(
   permission: Permission,
   snapshot: ExpandedSnapshot,
 ): boolean {
+  return reachingAllows(permdock, permission, snapshot).length > 0;
+}
+
+/**
+ * What a listing reads about `permission` without a row: the allows that reach
+ * it (none under an unconditional deny) and whether the delegation leaves it
+ * within reach. A failure reads as no allow.
+ */
+export function reachOf(
+  permdock: PermDock,
+): (permission: Permission) => {
+  readonly allows: readonly SnapshotGrant[];
+  readonly delegated: boolean;
+} {
+  const read = readView(permdock);
+  let view: ExpandedSnapshot | undefined;
+  return (permission) => {
+    try {
+      view ??= read();
+      return {
+        allows: reachingAllows(permdock, permission, view),
+        delegated: withinDelegation(permdock, permission, view.delegated),
+      };
+    } catch {
+      return { allows: [], delegated: false };
+    }
+  };
+}
+
+/** The allows of `permission` for some row; none under an unconditional deny. */
+function reachingAllows(
+  permdock: PermDock,
+  permission: Permission,
+  snapshot: ExpandedSnapshot,
+): readonly SnapshotGrant[] {
   const tenant = permdock.subject.principal?.tenant;
   const scopes = scopeList(snapshot.scopes);
   const grants = grantsOf(snapshot, permission.key).filter((grant) => {
@@ -198,9 +233,9 @@ function grantsReach(
     );
   });
   if (grants.some(blocksEveryRow)) {
-    return false;
+    return [];
   }
-  return grants.some((grant) => grant.effect === "allow");
+  return grants.filter((grant) => grant.effect === "allow");
 }
 
 function isConditioned(grant: SnapshotGrant): boolean {

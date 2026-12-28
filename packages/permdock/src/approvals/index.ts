@@ -96,6 +96,17 @@ export {
   summarizeSubject,
   vouchApproval,
 } from "./helpers.ts";
+export { resolveApprovals } from "./resolve-approvals.ts";
+export type {
+  ApprovalResolution,
+  ApprovalResolveFailureCause,
+} from "./resolve-approvals.ts";
+export { memoryStepStore } from "./step-store.ts";
+export type {
+  MemoryStepStoreOptions,
+  StepClaim,
+  StepStore,
+} from "./step-store.ts";
 export {
   approvalPageSize,
   decodeApprovalCursor,

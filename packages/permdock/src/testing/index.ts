@@ -109,6 +109,7 @@ export {
   testApprovalPolicySource,
   testApprovalStore,
   testIdempotencyStore,
+  testStepStore,
 } from "./conformance/approvals.ts";
 export { testWhereCompiler } from "./conformance/where.ts";
 export { testPeriodIsolation } from "./period-isolation.ts";

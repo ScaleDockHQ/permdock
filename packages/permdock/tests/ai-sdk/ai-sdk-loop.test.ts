@@ -245,6 +245,51 @@ describe("permdock/ai-sdk inside generateText", () => {
     expect(execute).toHaveBeenCalledTimes(1);
   });
 
+  it.each([
+    ["without a step id", undefined, undefined],
+    ["under another step id", "generate-2", "generate-3"],
+  ])(
+    "refuses a second generate() with the same messages %s",
+    async (_name, resumed, replayed) => {
+      const store = memoryApprovalStore();
+      const { toolApproval } = createPermDock(policy, {
+        subject: () => memberUser,
+        operations: bindings(),
+        store,
+      });
+      const execute = vi.fn<() => string>(() => "deleted");
+      const tools = { delete_post: tool({ inputSchema: input, execute }) };
+      const first = await generateText({
+        model: callsTool("delete_post", { id: "p1" }),
+        prompt: "delete p1",
+        tools,
+        toolApproval,
+      });
+      const { items } = await store.list({ status: "pending" });
+      await store.resolve(defined(items[0]).token, {
+        status: "approved",
+        by: { principal: { id: "u2", roles: ["admin"] }, context: {} },
+      });
+      const messages = approve(
+        first.finalStep.response.messages,
+        defined(approvalRequestOf(first.finalStep.response.messages))
+          .approvalId,
+      );
+      const resume = (step: string | undefined) =>
+        generateText({
+          model: replies(),
+          messages,
+          tools,
+          toolApproval,
+          runtimeContext: step === undefined ? {} : { permdockStep: step },
+        });
+      await resume(resumed);
+      expect(execute).toHaveBeenCalledTimes(1);
+      await resume(replayed);
+      expect(execute).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("hides tools from the model through wrapLanguageModel", async () => {
     const { capabilityMiddleware } = createPermDock(policy, {
       subject: (context) => context["user"],

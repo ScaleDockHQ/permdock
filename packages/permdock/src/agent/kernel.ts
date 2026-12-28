@@ -13,10 +13,13 @@ import type {
 import type { Boundary } from "../core/validation.ts";
 import type { AgentRecord } from "./agent-source.ts";
 import type {
+  AgentCall,
   AgentKernelOptions,
   CheckOptions,
   CheckResult,
   DecideToolOptions,
+  OperationCatalog,
+  OperationCatalogEntry,
   ToolBinding,
   ToolVerdict,
   UntrustedOption,
@@ -27,14 +30,21 @@ import { actorFrom, tenantScope } from "../core/adapter-context.ts";
 import { agentRunOf, runPrincipal } from "../core/agent-run.ts";
 import { withApp } from "../core/app.ts";
 import { resolveOrNull } from "../core/build-instance.ts";
+import { canonicalJson } from "../core/canonical-json.ts";
 import { compact } from "../core/compact.ts";
 import { actorMayCallTool } from "../core/delegation.ts";
+import { freezeDeep } from "../core/freeze.ts";
+import { decideInternalsOf } from "../core/internals.ts";
+import { listingVerdictsOf } from "../core/listing-verdict.ts";
+import { getPermDockSync } from "../core/permdock.ts";
 import {
   buildReportingInstance,
   requestContext,
 } from "../core/request-context.ts";
 import { resourceRef } from "../core/resource-ref.ts";
-import { isSubject } from "../core/subject.ts";
+import { sha256Digest } from "../core/sha256.ts";
+import { anonymousSubject, isSubject } from "../core/subject.ts";
+import { toWireDelegation } from "../core/wire-delegation.ts";
 import {
   agentDelegation,
   loadAgent,
@@ -75,6 +85,30 @@ async function untrustedFrom<TContext>(
   } catch {
     return true;
   }
+}
+
+/**
+ * The adapter's `fingerprint` option for one call: a non-empty string, or
+ * `undefined` for none. Anything else throws, which the caller turns into a
+ * denial.
+ */
+async function fingerprintFrom<TContext>(
+  option: AgentKernelOptions<TContext>["fingerprint"],
+  call: AgentCall<TContext>,
+): Promise<string | undefined> {
+  if (option === undefined) {
+    return undefined;
+  }
+  const answer: unknown = await option(call);
+  if (answer === undefined) {
+    return undefined;
+  }
+  if (typeof answer !== "string" || answer === "") {
+    throw new TypeError(
+      "PermDock: the fingerprint option must answer a non-empty string or undefined",
+    );
+  }
+  return answer;
 }
 
 /** `actor` carrying `run`; an actor's own `run` is never kept. */
@@ -148,14 +182,10 @@ function runDecide(
   )(permission, data, how);
 }
 
-export function createAgentKernel<
+export type AgentKernel<
   TContext,
-  TUser = unknown,
   V extends PolicyVocabulary = PolicyVocabulary,
->(
-  policy: Policy<TUser, Principal, V>,
-  given: AgentKernelOptions<TContext, TUser>,
-): {
+> = {
   /**
    * One instance per context object while a call is in flight; later calls
    * re-read the subject.
@@ -185,12 +215,18 @@ export function createAgentKernel<
     context: TContext,
     checkOptions?: CheckOptions,
   ) => Promise<CheckResult<V>>;
-  /** The approval token a call would park under, without touching the store. */
+  /**
+   * The approval token a call of `toolName` would park under, without touching
+   * the store.
+   */
   readonly tokenFor: (
     binding: ToolBinding,
+    toolName: string,
     args: unknown,
     context: TContext,
   ) => Promise<string | undefined>;
+  /** Every tool in map order with its listing verdict; see `AgentPermDock`. */
+  readonly operationCatalog: (context: TContext) => Promise<OperationCatalog>;
   /**
    * With `eligible`, also the tools an activation of an eligible role would
    * open; a listing hint.
@@ -209,7 +245,41 @@ export function createAgentKernel<
    * without `agents`, for another actor kind and for an agent that is denied.
    */
   readonly agentOf: (permdock: PermDock<V>) => AgentRecord | undefined;
-} {
+  /**
+   * The kernel bound to `permdock`: every call decides on that instance and the
+   * `subject`, `actor`, `delegation`, `tenant`, `context`, `run` and `agents`
+   * options do not run. An instance that was not built from this kernel's
+   * policy is replaced by one without a subject, which denies.
+   */
+  readonly forInstance: (permdock: PermDock) => AgentKernel<TContext, V>;
+};
+
+/**
+ * Whether `permdock` was built from `policy`, or from `policy` with hosted
+ * grants merged in, which keeps the policy's own maps.
+ */
+function builtFrom(policy: Policy, permdock: PermDock): boolean {
+  // A caller without types can pass anything.
+  if (typeof permdock !== "object" || permdock === null) {
+    return false;
+  }
+  const own = decideInternalsOf(permdock)?.policy;
+  return (
+    own !== undefined &&
+    (own === policy ||
+      (own.rolesByName === policy.rolesByName &&
+        own.resources === policy.resources))
+  );
+}
+
+export function createAgentKernel<
+  TContext,
+  TUser = unknown,
+  V extends PolicyVocabulary = PolicyVocabulary,
+>(
+  policy: Policy<TUser, Principal, V>,
+  given: AgentKernelOptions<TContext, TUser>,
+): AgentKernel<TContext, V> {
   const options = withApp(policy, given);
   const cache = new WeakMap<object, Promise<PermDock<V>>>();
   const reporters = new WeakMap<PermDock<V>, Report>();
@@ -221,7 +291,7 @@ export function createAgentKernel<
     }
   };
 
-  const instance = (context: TContext): Promise<PermDock<V>> => {
+  const fromContext = (context: TContext): Promise<PermDock<V>> => {
     if (typeof context === "object" && context !== null) {
       const hit = cache.get(context);
       if (hit !== undefined) {
@@ -336,310 +406,406 @@ export function createAgentKernel<
   const boundary = options.boundary ?? "tool-args";
   const tools = options.tools ?? {};
 
-  const run = async (
-    binding: ToolBinding,
-    args: unknown,
-    context: TContext,
-    how: {
-      readonly resume: boolean;
-      readonly call: "adapter" | "simulate";
-      readonly decideOptions: CheckOptions;
-      readonly tool?: string;
-    },
-  ): Promise<CheckResult<V>> => {
-    const onError = (error: unknown): void => {
+  const over = (
+    instance: (context: TContext) => Promise<PermDock<V>>,
+  ): Omit<AgentKernel<TContext, V>, "forInstance"> => {
+    const run = async (
+      binding: ToolBinding,
+      args: unknown,
+      context: TContext,
+      how: {
+        readonly resume: boolean;
+        readonly call: "adapter" | "simulate";
+        readonly decideOptions: CheckOptions;
+        readonly tool?: string;
+      },
+    ): Promise<CheckResult<V>> => {
+      const onError = (error: unknown): void => {
+        try {
+          how.decideOptions.onError?.(error);
+        } catch {
+          // A failing sink must not turn a failure into a throw (invariant 1).
+        }
+      };
+      let permdock: PermDock<V> | undefined;
       try {
-        how.decideOptions.onError?.(error);
-      } catch {
-        // A failing sink must not turn a failure into a throw (invariant 1).
+        permdock = await instance(context);
+        if (
+          how.tool !== undefined &&
+          !actorMayCallTool(permdock.subject.actor, how.tool)
+        ) {
+          const refused: Decision = {
+            outcome: "denied",
+            denials: [{ role: null, reason: "agent-tool-not-delegated" }],
+            alternatives: [],
+          };
+          return {
+            ok: true,
+            permdock,
+            data: undefined,
+            raw: refused,
+            decision: refused,
+          };
+        }
+        let data: unknown;
+        if (binding.data !== undefined) {
+          try {
+            data = await binding.data(args);
+          } catch (error) {
+            onError(error);
+            return { ok: false, failure: "load-failed", permdock };
+          }
+          if (
+            binding.permission.kind === "instance" &&
+            (data === null || data === undefined)
+          ) {
+            return { ok: false, failure: "no-data", permdock };
+          }
+        }
+        const untrusted = await untrustedFrom(options.untrusted, context);
+        const name = how.tool ?? binding.name ?? "";
+        const fingerprint = await fingerprintFrom(options.fingerprint, {
+          operation: name,
+          input: args,
+          data,
+          context,
+        });
+        const raw = runDecide(
+          permdock,
+          binding.permission,
+          data,
+          compact({
+            adapter: options.adapter,
+            boundary,
+            call: how.call,
+            args,
+            untrusted: untrusted ? true : undefined,
+            fingerprint,
+            // The name is part of the approval token; an empty meta matches no
+            // approval policy, the same as none.
+            operation: { name, meta: binding.meta ?? {} },
+            toolCall: compact({
+              ...how.decideOptions.toolCall,
+              operation: how.tool,
+              tool: how.decideOptions.toolCall?.tool ?? how.tool,
+            }),
+          }),
+        );
+        const decision = how.resume
+          ? await resumeDecision({
+              decision: raw,
+              permission: binding.permission,
+              subject: permdock.subject,
+              store: options.store,
+              resource: resourceRef(binding.permission, data),
+              adapter: options.adapter,
+              token:
+                how.decideOptions.resumeToken ??
+                (await storedApprovalToken(options.store, raw, {
+                  denyPending: how.decideOptions.denyPending === true,
+                })),
+              ...(how.decideOptions.step === undefined
+                ? {}
+                : { step: how.decideOptions.step }),
+            })
+          : raw;
+        return { ok: true, permdock, data, raw, decision };
+      } catch (error) {
+        onError(error);
+        return compact<CheckResult<V>>({
+          ok: false,
+          failure: "failed",
+          permdock,
+        });
       }
     };
-    let permdock: PermDock<V> | undefined;
-    try {
-      permdock = await instance(context);
-      if (
-        how.tool !== undefined &&
-        !actorMayCallTool(permdock.subject.actor, how.tool)
-      ) {
-        const refused: Decision = {
-          outcome: "denied",
-          denials: [{ role: null, reason: "agent-tool-not-delegated" }],
+
+    const check = (
+      binding: ToolBinding,
+      args: unknown,
+      context: TContext,
+      checkOptions: CheckOptions = {},
+    ): Promise<CheckResult<V>> =>
+      run(
+        binding,
+        args,
+        context,
+        compact({
+          resume: checkOptions.simulate !== true,
+          call: checkOptions.simulate === true ? "simulate" : "adapter",
+          decideOptions: checkOptions,
+          tool: checkOptions.tool,
+        }),
+      );
+
+    const verdictOf = (
+      checked: CheckResult<V>,
+      binding: ToolBinding,
+      toolName: string,
+    ): ToolVerdict => {
+      if (!checked.ok) {
+        if (checked.failure !== "no-data" || checked.permdock === undefined) {
+          return {
+            outcome: "denied",
+            decision: null,
+            permission: binding.permission,
+            reason: thrownReason(toolName),
+          };
+        }
+        const decision = {
+          outcome: "denied" as const,
+          denials: [{ role: null, reason: "validation" as const }],
           alternatives: [],
         };
         return {
-          ok: true,
-          permdock,
-          data: undefined,
-          raw: refused,
-          decision: refused,
-        };
-      }
-      let data: unknown;
-      if (binding.data !== undefined) {
-        try {
-          data = await binding.data(args);
-        } catch (error) {
-          onError(error);
-          return { ok: false, failure: "load-failed", permdock };
-        }
-        if (
-          binding.permission.kind === "instance" &&
-          (data === null || data === undefined)
-        ) {
-          return { ok: false, failure: "no-data", permdock };
-        }
-      }
-      const untrusted = await untrustedFrom(options.untrusted, context);
-      const raw = runDecide(
-        permdock,
-        binding.permission,
-        data,
-        compact({
-          adapter: options.adapter,
-          boundary,
-          call: how.call,
-          args,
-          untrusted: untrusted ? true : undefined,
-          operation:
-            binding.meta === undefined
-              ? undefined
-              : { name: binding.name ?? "", meta: binding.meta },
-        }),
-      );
-      const decision = how.resume
-        ? await resumeDecision({
-            decision: raw,
-            permission: binding.permission,
-            subject: permdock.subject,
-            store: options.store,
-            resource: resourceRef(binding.permission, data),
-            adapter: options.adapter,
-            token:
-              how.decideOptions.resumeToken ??
-              (await storedApprovalToken(options.store, raw, {
-                denyPending: how.decideOptions.denyPending === true,
-              })),
-          })
-        : raw;
-      return { ok: true, permdock, data, raw, decision };
-    } catch (error) {
-      onError(error);
-      return compact<CheckResult<V>>({
-        ok: false,
-        failure: "failed",
-        permdock,
-      });
-    }
-  };
-
-  const check = (
-    binding: ToolBinding,
-    args: unknown,
-    context: TContext,
-    checkOptions: CheckOptions = {},
-  ): Promise<CheckResult<V>> =>
-    run(
-      binding,
-      args,
-      context,
-      compact({
-        resume: checkOptions.simulate !== true,
-        call: checkOptions.simulate === true ? "simulate" : "adapter",
-        decideOptions: checkOptions,
-        tool: checkOptions.tool,
-      }),
-    );
-
-  const verdictOf = (
-    checked: CheckResult<V>,
-    binding: ToolBinding,
-    toolName: string,
-  ): ToolVerdict => {
-    if (!checked.ok) {
-      if (checked.failure !== "no-data" || checked.permdock === undefined) {
-        return {
           outcome: "denied",
-          decision: null,
+          decision,
           permission: binding.permission,
-          reason: thrownReason(toolName),
+          reason: modelReason(
+            decision,
+            binding.permission,
+            checked.permdock.subject.principal?.id,
+          ),
         };
       }
-      const decision = {
-        outcome: "denied" as const,
-        denials: [{ role: null, reason: "validation" as const }],
-        alternatives: [],
-      };
-      return {
+      const { permdock, decision, data } = checked;
+      if (decision.outcome === "granted") {
+        return {
+          outcome: "granted",
+          decision,
+          permission: binding.permission,
+          data,
+        };
+      }
+      if (decision.outcome === "approval-required") {
+        return {
+          outcome: "approval-required",
+          decision,
+          permission: binding.permission,
+          data,
+          token: decision.token,
+          summary: modelReason(
+            decision,
+            binding.permission,
+            permdock.subject.principal?.id,
+          ),
+        };
+      }
+      return compact<ToolVerdict>({
         outcome: "denied",
         decision,
         permission: binding.permission,
         reason: modelReason(
           decision,
           binding.permission,
-          checked.permdock.subject.principal?.id,
-        ),
-      };
-    }
-    const { permdock, decision, data } = checked;
-    if (decision.outcome === "granted") {
-      return {
-        outcome: "granted",
-        decision,
-        permission: binding.permission,
-        data,
-      };
-    }
-    if (decision.outcome === "approval-required") {
-      return {
-        outcome: "approval-required",
-        decision,
-        permission: binding.permission,
-        data,
-        token: decision.token,
-        summary: modelReason(
-          decision,
-          binding.permission,
           permdock.subject.principal?.id,
         ),
-      };
-    }
-    return compact<ToolVerdict>({
-      outcome: "denied",
-      decision,
-      permission: binding.permission,
-      reason: modelReason(
-        decision,
-        binding.permission,
-        permdock.subject.principal?.id,
-      ),
-      stepUp:
-        options.stepUp === true
-          ? stepUpFor(permdock, binding.permission, data, decision)
-          : undefined,
-    });
-  };
-
-  const evaluate = async (
-    binding: ToolBinding,
-    toolName: string,
-    args: unknown,
-    context: TContext,
-    decideOptions: DecideToolOptions = {},
-  ): Promise<ToolVerdict> => {
-    const checked = await check(binding, args, context, {
-      ...decideOptions,
-      tool: toolName,
-    });
-    return relabel(verdictOf(checked, binding, toolName), checked.permdock);
-  };
-
-  const relabel = (
-    verdict: ToolVerdict,
-    permdock: PermDock<V> | undefined,
-  ): ToolVerdict => {
-    const hook = options.deniedText;
-    if (hook === undefined || verdict.outcome === "granted") {
-      return verdict;
-    }
-    const onError = (error: unknown): void => {
-      report(permdock, error);
+        stepUp:
+          options.stepUp === true
+            ? stepUpFor(permdock, binding.permission, data, decision)
+            : undefined,
+      });
     };
-    if (verdict.outcome === "denied") {
+
+    const evaluate = async (
+      binding: ToolBinding,
+      toolName: string,
+      args: unknown,
+      context: TContext,
+      decideOptions: DecideToolOptions = {},
+    ): Promise<ToolVerdict> => {
+      const checked = await check(binding, args, context, {
+        ...decideOptions,
+        tool: toolName,
+      });
+      return relabel(verdictOf(checked, binding, toolName), checked.permdock);
+    };
+
+    const relabel = (
+      verdict: ToolVerdict,
+      permdock: PermDock<V> | undefined,
+    ): ToolVerdict => {
+      const hook = options.deniedText;
+      if (hook === undefined || verdict.outcome === "granted") {
+        return verdict;
+      }
+      const onError = (error: unknown): void => {
+        report(permdock, error);
+      };
+      if (verdict.outcome === "denied") {
+        return {
+          ...verdict,
+          reason: refusalText(
+            hook,
+            {
+              decision: verdict.decision,
+              permission: verdict.permission,
+              text: verdict.reason,
+            },
+            onError,
+          ),
+        };
+      }
       return {
         ...verdict,
-        reason: refusalText(
+        summary: refusalText(
           hook,
           {
             decision: verdict.decision,
             permission: verdict.permission,
-            text: verdict.reason,
+            text: verdict.summary,
           },
           onError,
         ),
       };
-    }
+    };
+
+    const tokenFor = async (
+      binding: ToolBinding,
+      toolName: string,
+      args: unknown,
+      context: TContext,
+    ): Promise<string | undefined> => {
+      const checked = await run(binding, args, context, {
+        resume: false,
+        call: "adapter",
+        decideOptions: {},
+        tool: toolName,
+      });
+      return checked.ok && checked.raw.outcome === "approval-required"
+        ? checked.raw.token
+        : undefined;
+    };
+
+    const decideTool = (
+      toolName: string,
+      args: unknown,
+      context: TContext,
+      decideOptions: DecideToolOptions = {},
+    ): Promise<ToolVerdict> => {
+      const binding = Object.hasOwn(tools, toolName)
+        ? tools[toolName]
+        : undefined;
+      if (binding === undefined) {
+        return Promise.resolve(
+          relabel(
+            {
+              outcome: "denied",
+              decision: null,
+              permission: undefined,
+              reason: unmappedReason(toolName),
+            },
+            undefined,
+          ),
+        );
+      }
+      return evaluate(binding, toolName, args, context, decideOptions);
+    };
+
+    const allowedToolNames = async (
+      context: TContext,
+      listOptions: { readonly eligible?: boolean } = {},
+    ): Promise<ReadonlySet<string>> => {
+      const permdock = await instance(context);
+      const preview =
+        listOptions.eligible === true ? eligiblePreview(permdock) : undefined;
+      const allowed = new Set<string>();
+      for (const [name, binding] of Object.entries(tools)) {
+        if (
+          actorMayCallTool(permdock.subject.actor, name) &&
+          (permdock.mayUse(binding.permission) ||
+            preview?.mayUse(binding.permission) === true)
+        ) {
+          allowed.add(name);
+        }
+      }
+      return allowed;
+    };
+
+    const operationCatalog = async (
+      context: TContext,
+    ): Promise<OperationCatalog> => {
+      const bindings = Object.entries(tools);
+      let subject: Subject | undefined;
+      let verdicts: readonly Omit<
+        OperationCatalogEntry,
+        "name" | "permission"
+      >[];
+      try {
+        const permdock = await instance(context);
+        const untrusted = await untrustedFrom(options.untrusted, context);
+        const listed = listingVerdictsOf(permdock);
+        const { actor } = permdock.subject;
+        subject = permdock.subject;
+        verdicts = bindings.map(([name, binding]) =>
+          actorMayCallTool(actor, name)
+            ? listed(binding.permission, {
+                operation: binding.meta ?? {},
+                untrusted,
+              })
+            : { outcome: "denied", reason: "agent-tool-not-delegated" },
+        );
+      } catch {
+        subject = undefined;
+        verdicts = bindings.map(() => ({
+          outcome: "denied",
+          reason: "closure-error",
+        }));
+      }
+      const operations = bindings.map(([name, binding], index) =>
+        compact<OperationCatalogEntry>({
+          name,
+          permission: binding.permission,
+          outcome: verdicts[index]?.outcome ?? "denied",
+          reason: verdicts[index]?.reason,
+        }),
+      );
+      const actor = subject?.actor;
+      return freezeDeep({
+        operations,
+        fingerprint: sha256Digest(
+          canonicalJson({
+            policy: policy.fingerprint,
+            principal: subject?.principal?.id ?? null,
+            tenant: subject?.principal?.tenant ?? null,
+            actor:
+              actor === undefined ? null : { id: actor.id, kind: actor.kind },
+            delegation: toWireDelegation(subject?.delegation) ?? null,
+            operations: operations.map((entry) => [
+              entry.name,
+              entry.permission.key,
+              entry.outcome,
+              entry.reason ?? null,
+            ]),
+          }),
+        ),
+      });
+    };
+
     return {
-      ...verdict,
-      summary: refusalText(
-        hook,
-        {
-          decision: verdict.decision,
-          permission: verdict.permission,
-          text: verdict.summary,
-        },
-        onError,
-      ),
+      instance,
+      decideTool,
+      evaluate,
+      check,
+      tokenFor,
+      operationCatalog,
+      allowedToolNames,
+      report,
+      agentOf: (permdock) => agentRecords.get(permdock),
     };
   };
 
-  const tokenFor = async (
-    binding: ToolBinding,
-    args: unknown,
-    context: TContext,
-  ): Promise<string | undefined> => {
-    const checked = await run(binding, args, context, {
-      resume: false,
-      call: "adapter",
-      decideOptions: {},
-    });
-    return checked.ok && checked.raw.outcome === "approval-required"
-      ? checked.raw.token
-      : undefined;
+  // The parameter takes any vocabulary so the type stays covariant in `V`;
+  // `builtFrom` is the check that the instance belongs to this policy.
+  const forInstance = (permdock: PermDock): AgentKernel<TContext, V> => {
+    // SAFETY: both branches are instances of this kernel's policy, which carries V.
+    const bound = Promise.resolve(
+      (builtFrom(policy, permdock)
+        ? permdock
+        : getPermDockSync(policy, anonymousSubject())) as PermDock<V>,
+    );
+    return { ...over(() => bound), forInstance };
   };
 
-  const decideTool = (
-    toolName: string,
-    args: unknown,
-    context: TContext,
-    decideOptions: DecideToolOptions = {},
-  ): Promise<ToolVerdict> => {
-    const binding = Object.hasOwn(tools, toolName)
-      ? tools[toolName]
-      : undefined;
-    if (binding === undefined) {
-      return Promise.resolve(
-        relabel(
-          {
-            outcome: "denied",
-            decision: null,
-            permission: undefined,
-            reason: unmappedReason(toolName),
-          },
-          undefined,
-        ),
-      );
-    }
-    return evaluate(binding, toolName, args, context, decideOptions);
-  };
-
-  const allowedToolNames = async (
-    context: TContext,
-    listOptions: { readonly eligible?: boolean } = {},
-  ): Promise<ReadonlySet<string>> => {
-    const permdock = await instance(context);
-    const preview =
-      listOptions.eligible === true ? eligiblePreview(permdock) : undefined;
-    const allowed = new Set<string>();
-    for (const [name, binding] of Object.entries(tools)) {
-      if (
-        actorMayCallTool(permdock.subject.actor, name) &&
-        (permdock.mayUse(binding.permission) ||
-          preview?.mayUse(binding.permission) === true)
-      ) {
-        allowed.add(name);
-      }
-    }
-    return allowed;
-  };
-
-  return {
-    instance,
-    decideTool,
-    evaluate,
-    check,
-    tokenFor,
-    allowedToolNames,
-    report,
-    agentOf: (permdock) => agentRecords.get(permdock),
-  };
+  return { ...over(fromContext), forInstance };
 }

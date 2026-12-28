@@ -60,7 +60,7 @@ const permdock = await getPermDock(policy, user, {
 ```
 
 - Every adapter's `createPermDock` takes `approvalPolicies` (HTTP, MCP, A2A, AuthZEN, terminal and the agent adapters), so an entry also turns an agent call into `user-approval` or an MCP call into `approval-required`.
-- An entry may name `risk`, `effects` or `tags`, next to `permission` or in place of it (`{ risk: ["high", "critical"], approval: { by: "finance" } }`). It matches only a call that names an operation: an agent adapter call, or an MCP tool registered with `operation`. An entry without `permission` takes no `where`.
+- An entry may name `risk`, `effects` or `tags`, next to `permission` or in place of it (`{ risk: ["high", "critical"], approval: { by: "finance" } }`, or `risk: { min: "high" }` for that level and above). It matches only a call that names an operation: an agent adapter call, or an MCP tool registered with `operation`. An entry without `permission` takes no `where`.
 - Entries are read once per instance and combine with the grant's own approval as stages (`sequential` if any part is, else `all`); the shortest `ttl` wins.
 - A throw or an invalid entry denies with detail `approval-policy-unavailable`. An unknown permission applies to nothing.
 - `where` reads the row, so it works only on instance permissions; on a collection permission the entry does not load. Use `check` (the proposed row) there. Validate entries where they are saved with `validateApprovalPolicy(policy, entry)` (`{ ok: false, problem }` names `unknown-permission`, `invalid`, `where-on-collection` or `stale-on-without-version`).
@@ -72,11 +72,15 @@ const permdock = await getPermDock(policy, user, {
 2. The runtime surfaces the ask (table below). A person answers through `approvalsHandler`, the runtime's own UI or the Cloud inbox.
 3. The original call is retried with the token. The adapter re-runs `decide`, recomputes the token, compares it, and calls `store.consume`. Only then does the tool or route run.
 
-The token is `sha-256:<base64url>`, a digest of the RFC 8785 JSON of the permission key, the resource id (or a digest of the data when there is no id), the principal, the tenant, the actor and the matched grant's conditions. Under `staleOn: 'resource-change'` it also binds the row's `version`. Treat it as opaque: compare it, never parse it.
+The token is `sha-256:<base64url>`, a digest of the RFC 8785 JSON of the permission key, the resource id (or a digest of the data when there is no id), the principal, the tenant, the actor and the matched grant's conditions. A call that names an operation (every agent adapter call) also binds the operation's name, so two tools on one permission have two tokens. Under `staleOn: 'resource-change'` it also binds the row's `version`. Treat it as opaque: compare it, never parse it.
 
 A `DecisionSink` receives the request's lifecycle as CloudEvents `com.permdock.approval.requested`, `com.permdock.approval.resolved`, `com.permdock.approval.expired` and `com.permdock.approval.cancelled` ([wire formats](https://permdock.com/docs/concepts/wire-formats)). An event never approves; a consumer that acts on `resolved` still resumes through the store.
 
 A gate in your own code resumes the same way with `resumeDecision` from `permdock/approvals`, passing `token: carried ?? (await storedApprovalToken(store, decision))`: `storedApprovalToken` finds an approved or rejected request for the recomputed token, so the caller need not carry it. Do not reimplement it.
+
+A step a durable runner may run twice (a retry, a replay) passes `step: { store, id }` to `resumeDecision`: the approval is claimed for `id` in a `StepStore` (`memoryStepStore()` in one process, your own `claim` and `settle` across processes, checked with `testStepStore`) before it is consumed, and only the same `id` resumes it again. `decideStep` from `permdock/workflow` and `runtimeContext.permdockStep` on `permdock/ai-sdk` do this for you. The id names one execution and comes from the runner, never from the model.
+
+An approver who answers a list in one action calls `resolveApprovals(store, tokens, verdict)`: each token is resolved alone, so every request keeps its own record, approver checks and single use, and the result has one `{ token, ok, request }` or `{ token, ok: false, cause }` per token. It never throws. Never record one approval for several calls.
 
 Over HTTP, the client retries the same request with the `PermDock-Approval: <token>` header. In React, `approvalHeaders(token)` builds that header and `useApproval(decision)` requests and polls an approval from the UI.
 
