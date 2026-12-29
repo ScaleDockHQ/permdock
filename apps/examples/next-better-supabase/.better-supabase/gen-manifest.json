@@ -268,7 +268,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_020_impersonation.sql",
-      "hash": "sha256:fc99bb451790149c2356bd028f202810ef9ba28aa00a53c477cf9cc5edf842e2",
+      "hash": "sha256:b33075195e6d14d6981d2a0cb6a3701412f77efcd9e7e9fe3335d5e7d992b318",
       "task": "sql"
     },
     {
@@ -283,7 +283,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_028_api_keys.sql",
-      "hash": "sha256:3b31c4a51822c2575b638f6abe0b22de397e7e43c9120dad3684a201d8b1b583",
+      "hash": "sha256:1be774b13433850453acb01e89c4d4db33d008a4d2ad67e2e4cd8b0b693ede5f",
       "task": "sql"
     },
     {
@@ -313,7 +313,7 @@
     },
     {
       "path": "supabase/schemas/900_better_supabase_068_relations.sql",
-      "hash": "sha256:75343df9273219edad367f357ab080df802b00fe2bd79992fe135a7c51771a74",
+      "hash": "sha256:ff2517bf60f0a9a51c56b45ee7771428419cd9a4af17e05c81081916078dbc4c",
       "task": "sql"
     },
     {
