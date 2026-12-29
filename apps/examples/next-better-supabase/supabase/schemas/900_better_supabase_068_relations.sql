@@ -1,6 +1,6 @@
 -- better-supabase module: relations
 -- @bsb-block relations@1 managed
--- @bsb-hash sha256:c45b28bbdeb999cd2dfad26b8bf5cb4a235d7bbf31add860e32b64054a315c58
+-- @bsb-hash sha256:48a09b8a66be75100672b4c37573da951009829d373f3c2a1d740b16af6f57e2
 -- Typed links between subjects (blocks, parent, relates, or your own kinds), with inverse names, cycle checks, one-target kinds, walks and rollups.
 -- Managed by `better-supabase add`; re-running it rewrites this file unless it was edited by hand.
 -- Change it through `blocks` in better-supabase.config.ts and the module's SQL hooks.
@@ -87,15 +87,6 @@ begin
   if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
-    raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
-  end if;
-  if link.data is not null and jsonb_typeof(link.data) <> 'object' then
-    raise exception 'data must be an object' using errcode = '22023', hint = 'RELATION_INVALID';
-  end if;
-  if link.source_type = link.target_type and link.source_id = link.target_id then
-    raise exception 'a record can''t link to itself' using errcode = '22023', hint = 'RELATION_SELF';
-  end if;
 
   select k.canonical, k.inverted, k.acyclic, k.single, k.both_ways
     into v_kind, v_inverted, v_acyclic, v_single, v_symmetric
@@ -113,6 +104,15 @@ begin
   if v_symmetric and (v_source_type, v_source_id) > (v_target_type, v_target_id) then
     select v_target_type, v_target_id, v_source_type, v_source_id
       into v_source_type, v_source_id, v_target_type, v_target_id;
+  end if;
+  if not (v_service or coalesce(better_supabase.can('tenant', link.tenant, 'relations.manage'), false)) then
+    raise exception 'not allowed to link records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
+  end if;
+  if link.data is not null and jsonb_typeof(link.data) <> 'object' then
+    raise exception 'data must be an object' using errcode = '22023', hint = 'RELATION_INVALID';
+  end if;
+  if link.source_type = link.target_type and link.source_id = link.target_id then
+    raise exception 'a record can''t link to itself' using errcode = '22023', hint = 'RELATION_SELF';
   end if;
   if not (true)
      or not (true) then
@@ -220,9 +220,6 @@ begin
   if not (permdock.permdock_actor_may_write() and (select better_supabase.support_session_live())) then
     raise exception 'This session is read-only' using errcode = '42501', hint = 'ACTOR_READ_ONLY';
   end if;
-  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
-    raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
-  end if;
 
   select k.canonical, k.inverted, k.acyclic, k.single, k.both_ways
     into v_kind, v_inverted, v_acyclic, v_single, v_symmetric
@@ -240,6 +237,9 @@ begin
   if v_symmetric and (v_source_type, v_source_id) > (v_target_type, v_target_id) then
     select v_target_type, v_target_id, v_source_type, v_source_id
       into v_source_type, v_source_id, v_target_type, v_target_id;
+  end if;
+  if not (v_service or coalesce(better_supabase.can('tenant', unlink.tenant, 'relations.manage'), false)) then
+    raise exception 'not allowed to unlink records' using errcode = '42501', hint = 'RELATION_FORBIDDEN';
   end if;
   if not (true)
      or not (true) then

@@ -160,15 +160,23 @@ function floorRoot(): string {
 }
 
 /**
- * better-supabase's own JSON Schema of `better-supabase.config.*`
- * (`better-supabase/schemas/config-v1.json`) from the installed package `name`,
- * compiled. The schema is rendered from the valibot schema the better-supabase
- * CLI validates the config with, so a key it does not list fails here as it
- * fails there.
+ * better-supabase's own JSON Schema of `better-supabase.config.*` from the
+ * installed package `name`, compiled: `better-supabase/schemas/config.json`, or
+ * `config-v1.json` before 0.128.0. The schema is rendered from the valibot
+ * schema the better-supabase CLI validates the config with, so a key it does
+ * not list fails here as it fails there.
  */
 function configValidator(name: string) {
+  const schemas = path.join(
+    path.dirname(require.resolve(`${name}/package.json`)),
+    "schemas",
+  );
+  const current = path.join(schemas, "config.json");
   const schema: unknown = JSON.parse(
-    readFileSync(require.resolve(`${name}/schemas/config-v1.json`), "utf8"),
+    readFileSync(
+      existsSync(current) ? current : path.join(schemas, "config-v1.json"),
+      "utf8",
+    ),
   );
   const ajv = new Ajv2020({ allErrors: true, strict: false });
   // SAFETY: the file is a JSON Schema object; ajv rejects anything else when it compiles it.

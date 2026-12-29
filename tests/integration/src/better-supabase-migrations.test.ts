@@ -35,6 +35,9 @@ describe("better-supabase example forward migrations", () => {
           "900_better_supabase_003_audit.sql",
           "900_better_supabase_004_memberships.sql",
           "900_better_supabase_019_permissions.sql",
+          "900_better_supabase_020_impersonation.sql",
+          "900_better_supabase_028_api_keys.sql",
+          "900_better_supabase_068_relations.sql",
           "900_better_supabase_077_approvals.sql",
           "permdock/functions/custom_access_token_hook.sql",
         ]) {

@@ -92,7 +92,7 @@ The digest is the first 16 hex characters of a SHA-256 of the reasons, the worki
 ## Why
 
 - **JSON by default for agents.** An agent parses text by guessing; one document with a stable `reason` per failure lets it branch without matching prose. `--format text` stays one flag away for an agent that shows the output to a person.
-- **better-supabase's contract 3.** An agent that runs both CLIs reads one format: the same documents, reasons, exit codes and `--yes --effects-digest` confirmation ([decision 0068](https://github.com/ScaleDockHQ/PermDock/blob/main/docs/decisions/0068-cli-contract-3.md)). `userActionRequired` tells "ask the person" from "fix the code" without a separate exit code.
+- **better-supabase's contract 3.** An agent that runs both CLIs reads one format: the same documents, reasons, exit codes and `--yes --effects-digest` confirmation ([decision 0068](https://github.com/ScaleDockHQ/PermDock/blob/main/docs/decisions/0068-cli-contract-3.md)). better-supabase 0.128.0 moved its error fields under `error` and its codes to `error.code`; PermDock's `--json` output keeps contract 3. `userActionRequired` tells "ask the person" from "fix the code" without a separate exit code.
 - **A digest, not `--yes` alone.** `--yes` answers prompts, and an agent adds it to every command it runs. The digest binds the confirmation to one command line in one directory, so the agent has to show the person that line first.
 - **Detection follows `@vercel/detect-agent`.** Agents set their own variables, and one shared list means `permdock`, the Vercel CLI and better-supabase switch to agent mode for the same agents. The list is copied rather than depended on so the CLI's startup loads no extra package.
 

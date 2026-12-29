@@ -1,5 +1,5 @@
 import { Ajv2020 } from "ajv/dist/2020.js";
-import { CliError as BetterSupabaseError } from "better-supabase/cli";
+import { CliError as BetterSupabaseError } from "better-supabase-floor/cli";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
@@ -9,7 +9,9 @@ import { run } from "../../src/cli/core/run.ts";
 
 // The contract both CLIs share (decisions 0037 and 0068): PermDock prints
 // better-supabase's CLI contract 3 documents, and every reason it raises is
-// one of better-supabase's, with the same exit code.
+// one of better-supabase's, with the same exit code. better-supabase 0.128.0
+// replaced contract 3's error document, so the test reads the peer floor, which
+// still ships it (decision 0125).
 const require = createRequire(import.meta.url);
 
 function readSchema(path: string): Record<string, unknown> {
@@ -19,7 +21,7 @@ function readSchema(path: string): Record<string, unknown> {
 }
 
 const upstreamSchema = readSchema(
-  require.resolve("better-supabase/schemas/cli-result-v2.json"),
+  require.resolve("better-supabase-floor/schemas/cli-result-v2.json"),
 );
 // SAFETY: the v2 schema keeps the error document under $defs.error, its codes in `reason`.
 const upstreamReasons = new Set(
