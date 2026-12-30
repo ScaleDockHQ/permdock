@@ -3,19 +3,19 @@
   "files": [
     {
       "path": "src/permdock/bundle.ts",
-      "hash": "71bfd9d1e031f8f7fca47a43de4e69f3fc079bffa2e8209363ae64f3345fde3a",
+      "hash": "63c401568e1a30c7bfe36aa6b12a45fedca2e923a9c4f6428c9e8d7c75f3cdf0",
       "plugin": "gen",
       "task": "bundle"
     },
     {
       "path": "src/permdock/client.ts",
-      "hash": "2d33152a1e904ff04efaeeb04cda78c3eaf19ed493c4fa6a6872dbdd3145823c",
+      "hash": "9815c18e5d9e8d60d1735416c759e2ff87d678c77ee08a3b12e42486022052f2",
       "plugin": "gen",
       "task": "client"
     },
     {
       "path": "src/permdock/types.ts",
-      "hash": "3ee1078a4469b862696b4e75fbaaf35607c5c4ad05829c52f322176692ad42ac",
+      "hash": "5f027a6f50c5a5398573853e9b54310041e0e4f7f6ab1560e524286a28deb2c9",
       "plugin": "gen",
       "task": "types"
     }
