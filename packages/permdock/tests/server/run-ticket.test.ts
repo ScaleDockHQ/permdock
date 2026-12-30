@@ -377,6 +377,12 @@ describe("RunTicket", () => {
       { ...claims, act: { kind: "automation" } },
       { ...claims, act: { sub: "a", act: { sub: "" } } },
       { ...claims, binding: { tools: ["a", "a"] } },
+      {
+        ...claims,
+        binding: {
+          tools: Array.from({ length: 257 }, (_, index) => `tool_${index}`),
+        },
+      },
       { ...claims, binding: { connector: 1 } },
       { ...claims, binding: "slack" },
       { ...claims, trigger: [1] },
@@ -396,6 +402,11 @@ describe("RunTicket", () => {
     expect(parseRunTicket({ ...claims, aud: [AUDIENCE] })?.aud).toStrictEqual([
       AUDIENCE,
     ]);
+    const maxTools = Array.from({ length: 256 }, (_, index) => `tool_${index}`);
+    expect(
+      parseRunTicket({ ...claims, binding: { tools: maxTools } })?.binding
+        ?.tools,
+    ).toStrictEqual(maxTools);
     const token = await rawToken({ ...claims, kind: "job" });
     expect((await resolve(token)).causes).toStrictEqual(["invalid-claims"]);
   });

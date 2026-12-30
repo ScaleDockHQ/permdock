@@ -219,7 +219,7 @@ const RUN_KINDS: readonly RunKind[] = ["automation", "job", "caller"];
 const MAX_ACT_DEPTH = 8;
 const MAX_JSON_DEPTH = 16;
 const MAX_JSON_ENTRIES = 256;
-const MAX_TOOLS = 64;
+const MAX_TOOLS = 256;
 
 function isRunKind(value: unknown): value is RunKind {
   return RUN_KINDS.some((kind) => kind === value);

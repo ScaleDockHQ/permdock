@@ -176,7 +176,7 @@ export type StartRunOptions = {
   readonly subject: Subject;
   /**
    * The agent that runs the work. An actor of kind `agent` calls only the
-   * operations its `tools` list names, at most 64.
+   * operations its `tools` list names, at most 256.
    */
   readonly actor: Actor;
   /**
