@@ -4,7 +4,7 @@
 - Date: 2026-12-21
 - Supersedes: [0123](./0123-better-supabase-0-118-0-pin.md) (the peer floor, catalog pin and release-age exclude)
 - Amends: [0110](./0110-agent-tokens-default-to-no-tools-and-read-only.md) (the peer floor and catalog pin), [0031](./0031-tests-outside-root-vitest-projects.md) (retires `tests/nest-11`)
-- Amended by: [0125](./0125-better-supabase-0-129-0-pin.md) (the catalog pin is 0.129.0, 2026-12-29)
+- Amended by: [0125](./0125-better-supabase-0-129-0-pin.md) (the catalog pin is 0.129.0, 2026-12-29), [0126](./0126-better-supabase-0-131-0-pin-and-floor.md) (the peer floor and catalog pin are 0.131.0, 2026-12-30)
 
 ## Context
 

@@ -2,6 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-29
+- Amended by: [0126](./0126-better-supabase-0-131-0-pin-and-floor.md) (the catalog pin, peer floor, release-age exclude and contract test package, 2026-12-30)
 - Amends: [0124](./0124-better-supabase-0-121-0-pin-and-aligned-floors.md) (the catalog pin and release-age exclude), [0068](./0068-cli-contract-3.md) (the package the contract test reads)
 
 ## Context
