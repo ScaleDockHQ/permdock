@@ -1,5 +1,13 @@
 # permdock
 
+## 0.56.0
+
+### Minor Changes
+
+- [#610](https://github.com/ScaleDockHQ/permdock/pull/610) [`3d7b14a`](https://github.com/ScaleDockHQ/permdock/commit/3d7b14add92641f8be21beee128c56498a6db5c3) Thanks [@martijn00](https://github.com/martijn00)! - Breaking: `permdock/better-supabase` raises its `better-supabase` peer minimum from `>=0.121.0` to `>=0.131.0`. Upgrade `better-supabase` to 0.131.0 or later, run `better-supabase upgrade`, then generate and apply a migration. better-supabase 0.128.0 changed the error format its own CLI prints; `permdock --json` keeps its format, so a script that reads both CLIs has to handle each.
+
+- [#608](https://github.com/ScaleDockHQ/permdock/pull/608) [`00d3235`](https://github.com/ScaleDockHQ/permdock/commit/00d3235bcffcfc502e72676feb1517ac49e4839d) Thanks [@martijn00](https://github.com/martijn00)! - Raise the run-ticket `binding.tools` limit from 64 to 256 in `signRunTicket`, `parseRunTicket`, `startRun` (`permdock/workflow`) and `schemas/run-v1.json`, so agent runs with provider-side deferred tool catalogues can list every permitted tool under an `agent` actor.
+
 ## 0.55.0
 
 ### Minor Changes
