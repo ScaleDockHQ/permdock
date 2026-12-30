@@ -118,7 +118,7 @@
             "minLength": 1,
             "maxLength": 256
           },
-          "maxItems": 64
+          "maxItems": 256
         }
       }
     },

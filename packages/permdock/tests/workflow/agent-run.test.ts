@@ -185,6 +185,16 @@ describe("permdock/workflow: startRun", () => {
     expect(
       await workflow.startRun({
         subject: userSubject("u_1", ["owner"]),
+        actor: {
+          ...agent,
+          tools: Array.from({ length: 256 }, (_, index) => `tool_${index}`),
+        },
+        delegation,
+      }),
+    ).toMatchObject({ outcome: "started" });
+    expect(
+      await workflow.startRun({
+        subject: userSubject("u_1", ["owner"]),
         actor: agent,
         delegation,
         ttl: 0,
@@ -225,7 +235,7 @@ describe("permdock/workflow: startRun", () => {
       {
         actor: {
           ...agent,
-          tools: Array.from({ length: 65 }, (_, index) => `tool_${index}`),
+          tools: Array.from({ length: 257 }, (_, index) => `tool_${index}`),
         },
       },
     ],

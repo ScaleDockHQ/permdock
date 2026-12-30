@@ -50,7 +50,7 @@ export const RUN_TICKET_SCHEMA: Readonly<Record<string, unknown>> = {
       type: "object",
       properties: {
         connector: ID,
-        tools: { type: "array", items: ID, maxItems: 64 },
+        tools: { type: "array", items: ID, maxItems: 256 },
       },
     },
     resource: {
