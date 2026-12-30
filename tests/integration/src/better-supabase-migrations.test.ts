@@ -36,6 +36,7 @@ describe("better-supabase example forward migrations", () => {
           "900_better_supabase_004_memberships.sql",
           "900_better_supabase_019_permissions.sql",
           "900_better_supabase_020_impersonation.sql",
+          "900_better_supabase_021_organizations.sql",
           "900_better_supabase_028_api_keys.sql",
           "900_better_supabase_068_relations.sql",
           "900_better_supabase_077_approvals.sql",
@@ -53,7 +54,7 @@ describe("better-supabase example forward migrations", () => {
           // migrations created and replace policies, triggers and constraints.
           const sql = source
             .replaceAll(
-              /^create policy ("[^"]+"|\w+) on ((?:"[^"]+"|\w+)\.(?:"[^"]+"|\w+))/gmu,
+              /^create policy ("[^"]+"|\w+)\s+on ((?:"[^"]+"|\w+)\.(?:"[^"]+"|\w+))/gmu,
               "drop policy if exists $1 on $2;\ncreate policy $1 on $2",
             )
             .replaceAll(

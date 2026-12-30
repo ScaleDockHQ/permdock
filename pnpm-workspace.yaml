@@ -165,7 +165,7 @@ catalog:
   "@ai-sdk/workflow": 2.0.143
   dotenv-cli: 11.1.0
   portless: 0.19.0
-  better-supabase: 0.129.0
+  better-supabase: 0.131.0
   better-result: 3.0.1
   "@supabase/postgrest-typegen": 0.11.0
   supabase: 3.7.0
@@ -217,9 +217,9 @@ catalogs:
     typescript: 6.0.3
   peers:
     "@anthropic-ai/claude-agent-sdk": ">=0.2"
-    # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor is the first
-    # published release that accepts delegation.clients, doctor.cwd and the v3 generator plugin (decisions 0094, 0110, 0124); `better-supabase-floor` aliases it.
-    better-supabase: ">=0.121.0"
+    # Every peer range is a floor with no upper bound (decision 0045). The better-supabase floor moves
+    # with the catalog pin (decision 0126); `better-supabase-floor` aliases it.
+    better-supabase: ">=0.131.0"
     chat: ">=4.45.0"
     "@modelcontextprotocol/server": ">=2"
     "@napi-rs/keyring": ">=1"
@@ -275,9 +275,9 @@ minimumReleaseAge: 1440
 # Drops excludes the lockfile no longer resolves.
 minimumReleaseAgeExcludePrune: true
 minimumReleaseAgeExclude:
-  # Published 2026-12-29 09:57 UTC and taken before its release age (decision 0125): a ScaleDock
-  # release with provenance, moved to on the day it ships. Drop after 2026-12-30 09:58 UTC.
-  - better-supabase@0.129.0
+  # Published 2026-12-30 12:24 UTC and taken before its release age (decision 0126): a ScaleDock
+  # release with provenance, moved to on the day it ships. Drop after 2026-12-31 12:25 UTC.
+  - better-supabase@0.131.0
 # Transitive dependencies resolve only from the registry, never from git or tarball URLs.
 blockExoticSubdeps: true
 nodeLinker: isolated

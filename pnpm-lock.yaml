@@ -487,8 +487,8 @@ catalogs:
       specifier: 3.0.1
       version: 3.0.1
     better-supabase:
-      specifier: 0.129.0
-      version: 0.129.0
+      specifier: 0.131.0
+      version: 0.131.0
     botid:
       specifier: 1.5.16
       version: 1.5.16
@@ -1817,7 +1817,7 @@ importers:
         version: 3.15.4(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.129.0(0631e56b9c96932761b898b7a34fa613)
+        version: 0.131.0(0631e56b9c96932761b898b7a34fa613)
       class-variance-authority:
         specifier: 'catalog:'
         version: 0.7.1
@@ -2903,10 +2903,13 @@ importers:
         version: 1.0.0
       better-supabase:
         specifier: 'catalog:'
-        version: 0.129.0(7e1774081e76e7c896db4e10ae96e73c)
-      better-supabase-floor:
+        version: 0.131.0(7e1774081e76e7c896db4e10ae96e73c)
+      better-supabase-contract-3:
         specifier: npm:better-supabase@0.121.0
         version: better-supabase@0.121.0(7e1774081e76e7c896db4e10ae96e73c)
+      better-supabase-floor:
+        specifier: npm:better-supabase@0.131.0
+        version: better-supabase@0.131.0(7e1774081e76e7c896db4e10ae96e73c)
       chat:
         specifier: 'catalog:'
         version: 4.49.0(@opentelemetry/api@1.10.0)(ai@7.1.21(zod@4.6.7))(supports-color@11.0.0)(workflow@5.13.1(@nestjs/common@12.7.3(reflect-metadata@0.2.2)(rxjs@7.8.2)(supports-color@11.0.0))(@nestjs/core@12.7.3)(@nestjs/platform-express@12.7.3)(@opentelemetry/api@1.10.0)(@swc/helpers@0.5.24)(next@16.5.3(@babel/core@7.29.13(supports-color@11.0.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1))(supports-color@11.0.0)(typescript@7.1.2)(ws@8.23.1))(zod@4.6.7)
@@ -3230,7 +3233,7 @@ importers:
         version: 7.1.21(zod@4.6.7)
       better-supabase:
         specifier: 'catalog:'
-        version: 0.129.0(e260b2865d81a85f527430ba7d7098e5)
+        version: 0.131.0(e260b2865d81a85f527430ba7d7098e5)
       drizzle-orm:
         specifier: 'catalog:'
         version: 1.0.0-rc.6(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.10)(@opentelemetry/api@1.10.0)(@sinclair/typebox@0.34.52)(@types/pg@8.23.1)(arktype@3.0.4)(mysql2@3.25.0(@types/node@26.6.12))(pg@8.23.1)(postgres@3.4.7)(valibot@1.6.0(typescript@7.1.2))(zod@4.6.7)
@@ -10180,8 +10183,8 @@ packages:
       zod:
         optional: true
 
-  better-supabase@0.129.0:
-    resolution: {integrity: sha512-AlWRzdY1m0WVvoH8TmA9BXkhhYc6SJ4CVzl+Gq16SiAX8h1cXCXm9Odh+47UgM8XbwlRNi8QOEK2Ra5VdUiQCQ==}
+  better-supabase@0.131.0:
+    resolution: {integrity: sha512-dbCkbGeYn8j/rT2ItSavmS4BPOdWC343aPsigxVGQwUf3q1ERtaj4T3TNQRiSXooV2OsUJvjmePWrZzsetl+7Q==}
     engines: {node: '>=24'}
     hasBin: true
     peerDependencies:
@@ -23212,7 +23215,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.129.0(0631e56b9c96932761b898b7a34fa613):
+  better-supabase@0.131.0(0631e56b9c96932761b898b7a34fa613):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.1.2)
@@ -23274,7 +23277,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.129.0(7e1774081e76e7c896db4e10ae96e73c):
+  better-supabase@0.131.0(7e1774081e76e7c896db4e10ae96e73c):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.1.2)
@@ -23334,7 +23337,7 @@ snapshots:
       - pg-native
       - supports-color
 
-  better-supabase@0.129.0(e260b2865d81a85f527430ba7d7098e5):
+  better-supabase@0.131.0(e260b2865d81a85f527430ba7d7098e5):
     dependencies:
       '@standard-schema/spec': 1.1.0
       '@supabase/middleware': 1.0.0(typescript@7.1.2)

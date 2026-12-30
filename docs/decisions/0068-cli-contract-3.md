@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-11-11
 - Amends: the exit codes, missing input, envelope and consent of 0037
-- Amended by: [0111](./0111-cli-commands-v2.md) (`--help --json` prints `cli-commands-v2`, 2026-12-15), [0125](./0125-better-supabase-0-129-0-pin.md) (the contract test reads the peer floor, 2026-12-29)
+- Amended by: [0111](./0111-cli-commands-v2.md) (`--help --json` prints `cli-commands-v2`, 2026-12-15), [0125](./0125-better-supabase-0-129-0-pin.md) (the contract test reads the peer floor, 2026-12-29), [0126](./0126-better-supabase-0-131-0-pin-and-floor.md) (the contract test reads its own alias, 2026-12-30)
 
 ## Context
 
