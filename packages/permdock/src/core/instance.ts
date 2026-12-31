@@ -44,7 +44,7 @@ import { compact, isReadonlyArray, isRecord } from "./compact.ts";
 import { indexCustomRoles } from "./custom-roles.ts";
 import { decideForTarget, deniedFor } from "./decide-for.ts";
 import { evaluate } from "./evaluate/index.ts";
-import { emitSafe, emptyListeners, finish } from "./events.ts";
+import { emitSafe, emptyListeners, finish, isDecisionHeard } from "./events.ts";
 import { withExpandedView } from "./expanded-view.ts";
 import { fieldClassesOf, revealingLeaves } from "./field-classes.ts";
 import { pickVisible } from "./fields.ts";
@@ -245,6 +245,8 @@ export function buildInstance(
     options?: DecideOptions,
   ): Decision => {
     const env = envFor(options?.call !== "simulate", options?.call === "can");
+    const startedAt =
+      env.emit && isDecisionHeard(env) ? performance.now() : undefined;
     try {
       const decision = evaluate(
         policy,
@@ -276,6 +278,7 @@ export function buildInstance(
         decision,
         options ?? {},
         env,
+        startedAt === undefined ? undefined : performance.now() - startedAt,
       );
       return decision;
     }
@@ -342,6 +345,7 @@ export function buildInstance(
         (listeners.decision.size === 0 &&
           listeners.denied.size === 0 &&
           listeners.approval.size === 0));
+    const startedAt = !unheard && env.emit ? performance.now() : undefined;
     try {
       return (
         evaluate(
@@ -369,6 +373,7 @@ export function buildInstance(
         decision,
         { ...options, call },
         env,
+        startedAt === undefined ? undefined : performance.now() - startedAt,
       );
       return false;
     }
@@ -524,6 +529,9 @@ export function buildInstance(
         keyReader === undefined
           ? undefined
           : new Map<string, Decision["outcome"]>();
+      const filterStartedAt = isDecisionHeard(quiet)
+        ? performance.now()
+        : undefined;
       for (const row of rows) {
         let outcome: Decision["outcome"];
         const cacheKey = keyReader?.keyOf(row);
@@ -587,6 +595,9 @@ export function buildInstance(
         trusted,
         undefined,
         { granted, denied, approvalRequired },
+        filterStartedAt === undefined
+          ? undefined
+          : performance.now() - filterStartedAt,
       );
       return allowed;
     },

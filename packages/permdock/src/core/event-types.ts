@@ -255,6 +255,8 @@ export type DecisionEvent = {
   readonly type: "decision";
   /** An RFC 3339 instant. */
   readonly at: string;
+  /** Evaluation duration in milliseconds. */
+  readonly durationMs?: number;
   readonly outcome: "granted" | "denied" | "approval-required";
   readonly permission: string;
   readonly scope: string;

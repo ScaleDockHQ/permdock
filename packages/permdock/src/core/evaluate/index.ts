@@ -14,6 +14,7 @@ import type {
 import { APPROVAL_POLICY_UNAVAILABLE } from "../approval-state.ts";
 import { contactAllows } from "../contact.ts";
 import { purposesOf } from "../elevated.ts";
+import { isDecisionHeard } from "../events.ts";
 import { isDelegatedPermission } from "../grant-conditions.ts";
 import { getResource } from "../permission-registry.ts";
 import { declaredRoleNames } from "../policy.ts";
@@ -123,6 +124,8 @@ export function evaluate(
   options: DecideOptions,
   env: EvalEnv,
 ): Decision {
+  const startedAt =
+    env.emit && isDecisionHeard(env) ? performance.now() : undefined;
   const scopes = scopeList(policy.scopes);
   const call: EvaluationCall = {
     policy,
@@ -138,6 +141,7 @@ export function evaluate(
     options,
     env,
     now: epochSeconds(options.now),
+    startedAt,
     resource: getResource(policy.permissions, permission.resource),
     tracer:
       options.explain === true

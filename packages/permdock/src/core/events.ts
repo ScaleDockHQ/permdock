@@ -192,6 +192,19 @@ function readId(data: unknown, field: string): string | undefined {
   }
 }
 
+export function isDecisionHeard(env: EvalEnv): boolean {
+  return (
+    env.sink !== undefined ||
+    env.listeners.decision.size > 0 ||
+    env.listeners.denied.size > 0 ||
+    env.listeners.approval.size > 0
+  );
+}
+
+function roundDurationMs(ms: number): number {
+  return Math.max(0, Math.round(ms * 1000) / 1000);
+}
+
 export function finish(
   policy: Policy,
   subject: Subject,
@@ -207,6 +220,7 @@ export function finish(
     readonly denied: number;
     readonly approvalRequired: number;
   },
+  durationMs?: number,
 ): void {
   const heard =
     env.sink !== undefined ||
@@ -224,6 +238,8 @@ export function finish(
     compact<DecisionEvent>({
       type: "decision" as const,
       at: isoNow(),
+      durationMs:
+        durationMs === undefined ? undefined : roundDurationMs(durationMs),
       outcome: decision.outcome,
       permission: permission.key,
       scope: permission.scope,

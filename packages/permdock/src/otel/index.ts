@@ -1,4 +1,4 @@
-export { instrument, withOtel } from "./instrument.ts";
+export { instrument, withOtel, type OtelWorkflowLike } from "./instrument.ts";
 export {
   GENAI_SEMCONV_PIN,
   GEN_AI_TOOL_CALL_ID,

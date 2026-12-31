@@ -3,10 +3,20 @@ import path from "node:path";
 
 import type { PermDock } from "../../src/core/permdock.ts";
 
+import { createAgentKernel } from "../../src/agent/kernel.ts";
 import { fromSnapshot } from "../../src/core/from-snapshot.ts";
 import { mayUseOf } from "../../src/core/may-use.ts";
+import { defineOperations } from "../../src/core/operations.ts";
 import { getPermDockSync } from "../../src/core/permdock.ts";
 import { snapshotFor } from "../../src/core/snapshot-for.ts";
+import { anonymousSubject } from "../../src/core/subject.ts";
+import { joseTokenSigner } from "../../src/jwt/signer.ts";
+import { joseTokenVerifier } from "../../src/jwt/verifier.ts";
+import {
+  signRunTicket,
+  subjectFromRunTicket,
+} from "../../src/server/run-ticket.ts";
+import { createPermDock as createWorkflowPermDock } from "../../src/workflow/index.ts";
 import { compareCell } from "./runtime-gate.ts";
 import {
   CUSTOM_ROLE_TIERS,
@@ -51,6 +61,30 @@ function measure(work: () => unknown, minRuns = MIN_RUNS): Timing {
   ) {
     const at = performance.now();
     work();
+    samples.push(performance.now() - at);
+  }
+  samples.sort((a, b) => a - b);
+  const median = samples[Math.floor(samples.length / 2)] ?? 0;
+  return { medianMs: Math.round(median * 1000) / 1000, runs: samples.length };
+}
+
+async function measureAsync(
+  work: () => Promise<unknown>,
+  minRuns = MIN_RUNS,
+): Promise<Timing> {
+  const first = performance.now();
+  await work();
+  if (performance.now() - first > SLOW_MS) {
+    return { medianMs: Math.round(performance.now() - first), runs: 1 };
+  }
+  const samples: number[] = [];
+  const started = performance.now();
+  while (
+    samples.length < minRuns ||
+    (performance.now() - started < BUDGET_MS && samples.length < 200)
+  ) {
+    const at = performance.now();
+    await work();
     samples.push(performance.now() - at);
   }
   samples.sort((a, b) => a - b);
@@ -117,6 +151,49 @@ const tools = toolPermissions();
 const workspaceIds = Array.from({ length: 1000 }, (_, index) =>
   tenantId(index),
 );
+const BENCH_JWK = {
+  crv: "Ed25519",
+  d: "qco_Uh5slpzay2a-eC3woOxpC4DlS6aEzLtBRjrdtd4",
+  x: "79ab4WR6Eb9LkefWpmh5ZlvjXg7wqVGNMwIEHQqduIQ",
+  kty: "OKP",
+  kid: "2026-09",
+  alg: "Ed25519",
+};
+const { d: _benchD, ...BENCH_PUBLIC_JWK } = BENCH_JWK;
+const BENCH_ISSUER = "https://app.example.com";
+const BENCH_AUDIENCE = "https://runs.example.com";
+
+const benchSigner = joseTokenSigner({
+  key: BENCH_JWK,
+  alg: "Ed25519",
+  kid: "2026-09",
+  issuer: BENCH_ISSUER,
+  audience: BENCH_AUDIENCE,
+});
+const benchVerifier = joseTokenVerifier({
+  jwks: { keys: [BENCH_PUBLIC_JWK] },
+  algorithms: ["Ed25519"],
+});
+
+const benchRow = { id: "i0", orgId: tenantId(0), ownerId: "u-scale" };
+const benchOperations = defineOperations(permissions, {
+  read_item: { permission: permissions.item.read, data: () => benchRow },
+  update_item: { permission: permissions.item.update, data: () => benchRow },
+  ...Object.fromEntries(
+    tools
+      .slice(0, 20)
+      .map((permission, index) => [
+        `invoke_tool_${String(index)}`,
+        { permission },
+      ]),
+  ),
+});
+const benchAgentKernel = createAgentKernel<object>(policy, {
+  adapter: "bench",
+  subject: () => anonymousSubject(),
+  tools: benchOperations,
+});
+
 /** Tenants a `tenant()` loop walks, as a page of rows from several tenants does. */
 const LOOP_TENANTS = 12;
 
@@ -188,6 +265,59 @@ async function measureCell(
     1,
   );
   row["snapshotBytes"] = JSON.stringify(snapshot).length;
+
+  const principalRecord = {
+    id: user.id,
+    tenant,
+    memberships: user.memberships,
+  };
+  const principals = {
+    principal: (id: string) => (id === user.id ? principalRecord : null),
+  };
+  const ticketInput = {
+    kind: "caller" as const,
+    principal: user.id,
+    tenant,
+    actor: { id: "agent_bench", kind: "agent" },
+    delegation: {
+      scopes: [permissions.item.read.scope, permissions.item.update.scope],
+    },
+    binding: { tools: ["read_item", "update_item"] },
+    expiresIn: 3600,
+  };
+  row["signRunTicket"] = await measureAsync(() =>
+    signRunTicket(ticketInput, benchSigner),
+  );
+  const ticket = await signRunTicket(ticketInput, benchSigner);
+  row["verifyRunTicket"] = await measureAsync(() =>
+    subjectFromRunTicket(ticket, {
+      verifier: benchVerifier,
+      principals,
+      issuer: BENCH_ISSUER,
+      audience: BENCH_AUDIENCE,
+    }),
+  );
+  const workflow = createWorkflowPermDock(policy, {
+    signer: benchSigner,
+    verifier: benchVerifier,
+    principals,
+    customRoles: source,
+    issuer: BENCH_ISSUER,
+    audience: BENCH_AUDIENCE,
+  });
+  row["decideStep"] = await measureAsync(() =>
+    workflow.decideStep(
+      ticket,
+      benchOperations.read_item,
+      { id: "i0" },
+      { stepId: "step_bench" },
+    ),
+  );
+  row["forInstance"] = measure(() => benchAgentKernel.forInstance(instance));
+  const boundKernel = benchAgentKernel.forInstance(instance);
+  row["operationCatalog"] = await measureAsync(() =>
+    boundKernel.operationCatalog({}),
+  );
   return row;
 }
 

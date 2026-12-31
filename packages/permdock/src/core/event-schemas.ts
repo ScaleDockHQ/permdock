@@ -112,6 +112,11 @@ export const DECISION_EVENT_SCHEMA: JsonSchemaNode = family(
       x: appData,
       type: { const: "decision" },
       at: instant,
+      durationMs: {
+        type: "number",
+        minimum: 0,
+        description: "Evaluation duration in milliseconds.",
+      },
       outcome: { enum: ["granted", "denied", "approval-required"] },
       permission: id,
       scope: text,
