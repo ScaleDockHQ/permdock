@@ -1,7 +1,7 @@
 {
   "node": "v26.13.1",
   "platform": "darwin-arm64",
-  "recordedAt": "2026-12-07T23:18:47.360Z",
+  "recordedAt": "2026-12-31T00:44:51.529Z",
   "quick": false,
   "toolCount": 300,
   "filterRows": 100000,
@@ -12,51 +12,134 @@
   "cells": {
     "m1-r1-c0": {
       "instanceBuild": {
-        "medianMs": 0.007,
+        "medianMs": 0.01,
         "runs": 200
       },
       "can": {
-        "medianMs": 0.008,
+        "medianMs": 0.02,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 283.891
+        "totalMs": 394.248
       },
       "where": {
-        "medianMs": 0.014,
+        "medianMs": 0.01,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 1.385
+        "totalMs": 1.623
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 13.611
+        "totalMs": 19.077
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 4.623
+        "totalMs": 7.056
       },
       "snapshotCan": {
-        "medianMs": 0.001,
+        "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.069,
+        "medianMs": 0.095,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 0.546,
+        "medianMs": 0.619,
+        "runs": 192
+      },
+      "snapshotBytes": 2109,
+      "signRunTicket": {
+        "medianMs": 0.128,
         "runs": 200
       },
-      "snapshotBytes": 2109
+      "verifyRunTicket": {
+        "medianMs": 0.113,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.143,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.144,
+        "runs": 200
+      }
     },
     "m1-r1-c50": {
       "instanceBuild": {
-        "medianMs": 0.266,
+        "medianMs": 0.269,
         "runs": 200
+      },
+      "can": {
+        "medianMs": 0.004,
+        "runs": 200
+      },
+      "filter100k": {
+        "measured": 100000,
+        "totalMs": 331.621
+      },
+      "where": {
+        "medianMs": 0.003,
+        "runs": 200
+      },
+      "mayUse300": {
+        "measured": 300,
+        "totalMs": 1.03
+      },
+      "decideIds1000": {
+        "measured": 1000,
+        "totalMs": 10.015
+      },
+      "tenantLoop1000": {
+        "measured": 1000,
+        "totalMs": 4.507
+      },
+      "snapshotCan": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "filterIds": {
+        "medianMs": 0.062,
+        "runs": 200
+      },
+      "snapshotFor": {
+        "medianMs": 1.012,
+        "runs": 141
+      },
+      "snapshotBytes": 1527,
+      "signRunTicket": {
+        "medianMs": 0.135,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.092,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.532,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.202,
+        "runs": 200
+      }
+    },
+    "m1-r1-c500": {
+      "instanceBuild": {
+        "medianMs": 2.963,
+        "runs": 46
       },
       "can": {
         "medianMs": 0.003,
@@ -64,84 +147,124 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 210.337
+        "totalMs": 324.601
       },
       "where": {
-        "medianMs": 0.007,
+        "medianMs": 0.003,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.763
+        "totalMs": 1.245
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 10.211
+        "totalMs": 7.893
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 2.709
+        "totalMs": 3.788
       },
       "snapshotCan": {
         "medianMs": 0,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.059,
+        "medianMs": 0.07,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 0.841,
-        "runs": 171
+        "medianMs": 1.012,
+        "runs": 147
       },
-      "snapshotBytes": 1527
-    },
-    "m1-r1-c500": {
-      "instanceBuild": {
-        "medianMs": 2.5,
-        "runs": 60
-      },
-      "can": {
-        "medianMs": 0.002,
+      "snapshotBytes": 1527,
+      "signRunTicket": {
+        "medianMs": 0.073,
         "runs": 200
       },
-      "filter100k": {
-        "measured": 100000,
-        "totalMs": 201.31
-      },
-      "where": {
-        "medianMs": 0.007,
+      "verifyRunTicket": {
+        "medianMs": 0.07,
         "runs": 200
       },
-      "mayUse300": {
-        "measured": 300,
-        "totalMs": 0.741
+      "decideStep": {
+        "medianMs": 3.25,
+        "runs": 47
       },
-      "decideIds1000": {
-        "measured": 1000,
-        "totalMs": 9.807
-      },
-      "tenantLoop1000": {
-        "measured": 1000,
-        "totalMs": 2.651
-      },
-      "snapshotCan": {
+      "forInstance": {
         "medianMs": 0,
         "runs": 200
       },
-      "filterIds": {
-        "medianMs": 0.058,
-        "runs": 200
-      },
-      "snapshotFor": {
-        "medianMs": 3.681,
-        "runs": 41
-      },
-      "snapshotBytes": 1527
+      "operationCatalog": {
+        "medianMs": 0.754,
+        "runs": 188
+      }
     },
     "m1-r5-c0": {
       "instanceBuild": {
         "medianMs": 0.005,
+        "runs": 200
+      },
+      "can": {
+        "medianMs": 0.009,
+        "runs": 200
+      },
+      "filter100k": {
+        "measured": 100000,
+        "totalMs": 617.863
+      },
+      "where": {
+        "medianMs": 0.012,
+        "runs": 200
+      },
+      "mayUse300": {
+        "measured": 300,
+        "totalMs": 0.616
+      },
+      "decideIds1000": {
+        "measured": 1000,
+        "totalMs": 11.585
+      },
+      "tenantLoop1000": {
+        "measured": 1000,
+        "totalMs": 7.485
+      },
+      "snapshotCan": {
+        "medianMs": 0.003,
+        "runs": 200
+      },
+      "filterIds": {
+        "medianMs": 0.074,
+        "runs": 200
+      },
+      "snapshotFor": {
+        "medianMs": 1.057,
+        "runs": 136
+      },
+      "snapshotBytes": 8321,
+      "signRunTicket": {
+        "medianMs": 0.125,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.092,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.265,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.282,
+        "runs": 200
+      }
+    },
+    "m1-r5-c50": {
+      "instanceBuild": {
+        "medianMs": 0.274,
         "runs": 200
       },
       "can": {
@@ -150,256 +273,313 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 459.63
+        "totalMs": 485.214
       },
       "where": {
-        "medianMs": 0.012,
+        "medianMs": 0.008,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.351
+        "totalMs": 0.392
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 10.218
+        "totalMs": 8.247
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 4.929
+        "totalMs": 5.788
       },
       "snapshotCan": {
-        "medianMs": 0.003,
+        "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
+        "medianMs": 0.054,
+        "runs": 200
+      },
+      "snapshotFor": {
+        "medianMs": 1.296,
+        "runs": 104
+      },
+      "snapshotBytes": 7844,
+      "signRunTicket": {
         "medianMs": 0.063,
         "runs": 200
       },
-      "snapshotFor": {
-        "medianMs": 0.697,
-        "runs": 200
-      },
-      "snapshotBytes": 8321
-    },
-    "m1-r5-c50": {
-      "instanceBuild": {
-        "medianMs": 0.255,
-        "runs": 200
-      },
-      "can": {
-        "medianMs": 0.005,
-        "runs": 200
-      },
-      "filter100k": {
-        "measured": 100000,
-        "totalMs": 404.298
-      },
-      "where": {
-        "medianMs": 0.01,
-        "runs": 200
-      },
-      "mayUse300": {
-        "measured": 300,
-        "totalMs": 0.344
-      },
-      "decideIds1000": {
-        "measured": 1000,
-        "totalMs": 9.661
-      },
-      "tenantLoop1000": {
-        "measured": 1000,
-        "totalMs": 4.433
-      },
-      "snapshotCan": {
-        "medianMs": 0.002,
-        "runs": 200
-      },
-      "filterIds": {
-        "medianMs": 0.061,
-        "runs": 200
-      },
-      "snapshotFor": {
-        "medianMs": 1.292,
-        "runs": 114
-      },
-      "snapshotBytes": 7844
-    },
-    "m1-r5-c500": {
-      "instanceBuild": {
-        "medianMs": 2.497,
-        "runs": 60
-      },
-      "can": {
-        "medianMs": 0.005,
-        "runs": 200
-      },
-      "filter100k": {
-        "measured": 100000,
-        "totalMs": 408.121
-      },
-      "where": {
-        "medianMs": 0.01,
-        "runs": 200
-      },
-      "mayUse300": {
-        "measured": 300,
-        "totalMs": 0.712
-      },
-      "decideIds1000": {
-        "measured": 1000,
-        "totalMs": 9.044
-      },
-      "tenantLoop1000": {
-        "measured": 1000,
-        "totalMs": 4.592
-      },
-      "snapshotCan": {
-        "medianMs": 0.002,
-        "runs": 200
-      },
-      "filterIds": {
+      "verifyRunTicket": {
         "medianMs": 0.062,
         "runs": 200
       },
-      "snapshotFor": {
-        "medianMs": 6.383,
-        "runs": 24
+      "decideStep": {
+        "medianMs": 0.289,
+        "runs": 200
       },
-      "snapshotBytes": 8463
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.217,
+        "runs": 200
+      }
     },
-    "m1-r20-c0": {
+    "m1-r5-c500": {
       "instanceBuild": {
+        "medianMs": 2.378,
+        "runs": 54
+      },
+      "can": {
         "medianMs": 0.005,
         "runs": 200
       },
-      "can": {
-        "medianMs": 0.014,
-        "runs": 200
-      },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1124.099
+        "totalMs": 451.333
       },
       "where": {
-        "medianMs": 0.018,
+        "medianMs": 0.006,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.491
+        "totalMs": 0.753
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 14.838
+        "totalMs": 7.544
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 10.379
+        "totalMs": 5.01
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.069,
+        "medianMs": 0.054,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 1.405,
-        "runs": 105
+        "medianMs": 3.255,
+        "runs": 46
       },
-      "snapshotBytes": 32557
+      "snapshotBytes": 8463,
+      "signRunTicket": {
+        "medianMs": 0.076,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.078,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 2.791,
+        "runs": 50
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.922,
+        "runs": 157
+      }
+    },
+    "m1-r20-c0": {
+      "instanceBuild": {
+        "medianMs": 0.008,
+        "runs": 200
+      },
+      "can": {
+        "medianMs": 0.013,
+        "runs": 200
+      },
+      "filter100k": {
+        "measured": 100000,
+        "totalMs": 1273.27
+      },
+      "where": {
+        "medianMs": 0.02,
+        "runs": 200
+      },
+      "mayUse300": {
+        "measured": 300,
+        "totalMs": 0.493
+      },
+      "decideIds1000": {
+        "measured": 1000,
+        "totalMs": 18.108
+      },
+      "tenantLoop1000": {
+        "measured": 1000,
+        "totalMs": 11.748
+      },
+      "snapshotCan": {
+        "medianMs": 0.009,
+        "runs": 200
+      },
+      "filterIds": {
+        "medianMs": 0.091,
+        "runs": 200
+      },
+      "snapshotFor": {
+        "medianMs": 2.233,
+        "runs": 68
+      },
+      "snapshotBytes": 32557,
+      "signRunTicket": {
+        "medianMs": 0.067,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.071,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.108,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.463,
+        "runs": 200
+      }
     },
     "m1-r20-c50": {
       "instanceBuild": {
-        "medianMs": 0.247,
+        "medianMs": 0.198,
         "runs": 200
       },
       "can": {
-        "medianMs": 0.013,
+        "medianMs": 0.012,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1065.375
+        "totalMs": 1215.72
       },
       "where": {
-        "medianMs": 0.018,
+        "medianMs": 0.022,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.482
+        "totalMs": 0.75
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 14.421
+        "totalMs": 17.14
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 10.053
+        "totalMs": 11.73
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.009,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.068,
+        "medianMs": 0.104,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 2.431,
-        "runs": 59
+        "medianMs": 3.595,
+        "runs": 38
       },
-      "snapshotBytes": 32282
+      "snapshotBytes": 32282,
+      "signRunTicket": {
+        "medianMs": 0.086,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.222,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.402,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.574,
+        "runs": 200
+      }
     },
     "m1-r20-c500": {
       "instanceBuild": {
-        "medianMs": 2.608,
-        "runs": 46
+        "medianMs": 2.455,
+        "runs": 59
       },
       "can": {
-        "medianMs": 0.019,
+        "medianMs": 0.012,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1141.72
+        "totalMs": 1276.774
       },
       "where": {
-        "medianMs": 0.018,
+        "medianMs": 0.023,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.845
+        "totalMs": 1.214
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 14.472
+        "totalMs": 15.971
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 10.107
+        "totalMs": 11.599
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.009,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.068,
+        "medianMs": 0.09,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 8.096,
-        "runs": 19
+        "medianMs": 6.513,
+        "runs": 23
       },
-      "snapshotBytes": 35382
+      "snapshotBytes": 35382,
+      "signRunTicket": {
+        "medianMs": 0.098,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.074,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 2.817,
+        "runs": 51
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.945,
+        "runs": 149
+      }
     },
     "m12-r1-c0": {
       "instanceBuild": {
-        "medianMs": 0.013,
+        "medianMs": 0.011,
         "runs": 200
       },
       "can": {
@@ -408,42 +588,62 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 279.234
+        "totalMs": 364.354
       },
       "where": {
-        "medianMs": 0.013,
+        "medianMs": 0.009,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.325
+        "totalMs": 0.39
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 6.083
+        "totalMs": 11.413
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 3.543
+        "totalMs": 5.382
       },
       "snapshotCan": {
         "medianMs": 0.001,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.072,
+        "medianMs": 0.064,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 0.61,
+        "medianMs": 0.62,
         "runs": 200
       },
-      "snapshotBytes": 2241
+      "snapshotBytes": 2241,
+      "signRunTicket": {
+        "medianMs": 0.087,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.1,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.166,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.135,
+        "runs": 200
+      }
     },
     "m12-r1-c50": {
       "instanceBuild": {
-        "medianMs": 2.993,
-        "runs": 50
+        "medianMs": 2.592,
+        "runs": 54
       },
       "can": {
         "medianMs": 0.002,
@@ -451,80 +651,120 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 196.659
+        "totalMs": 303.773
       },
       "where": {
-        "medianMs": 0.01,
+        "medianMs": 0.005,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.972
+        "totalMs": 1.212
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 9.82
+        "totalMs": 7.703
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 2.51
+        "totalMs": 4.538
       },
       "snapshotCan": {
         "medianMs": 0,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.062,
+        "medianMs": 0.076,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 4.494,
-        "runs": 32
+        "medianMs": 1.215,
+        "runs": 115
       },
-      "snapshotBytes": 2037
+      "snapshotBytes": 2037,
+      "signRunTicket": {
+        "medianMs": 0.096,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.071,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 3.341,
+        "runs": 46
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.95,
+        "runs": 155
+      }
     },
     "m12-r1-c500": {
       "instanceBuild": {
-        "medianMs": 35.156,
-        "runs": 5
+        "medianMs": 37.947,
+        "runs": 4
       },
       "can": {
-        "medianMs": 0.002,
+        "medianMs": 0.003,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 207.319
+        "totalMs": 287.969
       },
       "where": {
-        "medianMs": 0.01,
+        "medianMs": 0.005,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 6.429
+        "totalMs": 8.726
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 9.978
+        "totalMs": 5.539
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 2.863
+        "totalMs": 3.177
       },
       "snapshotCan": {
         "medianMs": 0,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.063,
+        "medianMs": 0.067,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 46.399,
-        "runs": 4
+        "medianMs": 1.851,
+        "runs": 77
       },
-      "snapshotBytes": 2037
+      "snapshotBytes": 2037,
+      "signRunTicket": {
+        "medianMs": 0.07,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.09,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 31.64,
+        "runs": 5
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 8.14,
+        "runs": 19
+      }
     },
     "m12-r5-c0": {
       "instanceBuild": {
@@ -537,84 +777,124 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 580.451
+        "totalMs": 576.979
       },
       "where": {
-        "medianMs": 0.022,
+        "medianMs": 0.017,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.54
+        "totalMs": 0.655
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 9.48
+        "totalMs": 9.47
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 8.371
+        "totalMs": 5.83
       },
       "snapshotCan": {
         "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.123,
+        "medianMs": 0.077,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 1.197,
-        "runs": 120
+        "medianMs": 0.833,
+        "runs": 167
       },
-      "snapshotBytes": 8453
+      "snapshotBytes": 8453,
+      "signRunTicket": {
+        "medianMs": 0.064,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.067,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.105,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.279,
+        "runs": 200
+      }
     },
     "m12-r5-c50": {
       "instanceBuild": {
-        "medianMs": 4.042,
-        "runs": 38
+        "medianMs": 2.762,
+        "runs": 49
       },
       "can": {
-        "medianMs": 0.007,
+        "medianMs": 0.006,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 560.182
+        "totalMs": 489.295
       },
       "where": {
-        "medianMs": 0.018,
+        "medianMs": 0.017,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 1.041
+        "totalMs": 1.386
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 7.613
+        "totalMs": 9.495
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 5.376
+        "totalMs": 5.615
       },
       "snapshotCan": {
         "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.08,
+        "medianMs": 0.082,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 4.966,
-        "runs": 31
+        "medianMs": 1.666,
+        "runs": 88
       },
-      "snapshotBytes": 8574
+      "snapshotBytes": 8574,
+      "signRunTicket": {
+        "medianMs": 0.061,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.063,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 2.916,
+        "runs": 50
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.931,
+        "runs": 149
+      }
     },
     "m12-r5-c500": {
       "instanceBuild": {
-        "medianMs": 35.276,
+        "medianMs": 30.329,
         "runs": 5
       },
       "can": {
@@ -623,41 +903,61 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 484.476
+        "totalMs": 507.507
       },
       "where": {
-        "medianMs": 0.018,
+        "medianMs": 0.016,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 6.482
+        "totalMs": 7.01
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 7.891
+        "totalMs": 9.674
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 5.301
+        "totalMs": 5.069
       },
       "snapshotCan": {
         "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.081,
+        "medianMs": 0.079,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 45.209,
-        "runs": 4
+        "medianMs": 4.429,
+        "runs": 34
       },
-      "snapshotBytes": 9193
+      "snapshotBytes": 9193,
+      "signRunTicket": {
+        "medianMs": 0.063,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.07,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 34.041,
+        "runs": 5
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 7.978,
+        "runs": 19
+      }
     },
     "m12-r20-c0": {
       "instanceBuild": {
-        "medianMs": 0.023,
+        "medianMs": 0.017,
         "runs": 200
       },
       "can": {
@@ -666,42 +966,62 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1529.337
+        "totalMs": 1111.219
       },
       "where": {
-        "medianMs": 0.045,
+        "medianMs": 0.046,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.817
+        "totalMs": 0.765
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 15.274
+        "totalMs": 13.313
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 15.951
+        "totalMs": 10.159
       },
       "snapshotCan": {
         "medianMs": 0.008,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.15,
+        "medianMs": 0.126,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 1.928,
-        "runs": 76
+        "medianMs": 2.965,
+        "runs": 50
       },
-      "snapshotBytes": 32689
+      "snapshotBytes": 32689,
+      "signRunTicket": {
+        "medianMs": 0.08,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.087,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.138,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.824,
+        "runs": 179
+      }
     },
     "m12-r20-c50": {
       "instanceBuild": {
-        "medianMs": 3.101,
-        "runs": 48
+        "medianMs": 2.894,
+        "runs": 51
       },
       "can": {
         "medianMs": 0.013,
@@ -709,128 +1029,188 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1615.628
+        "totalMs": 1319.522
       },
       "where": {
-        "medianMs": 0.04,
+        "medianMs": 0.043,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 1.638
+        "totalMs": 1.482
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 20.334
+        "totalMs": 15.345
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 17.155
+        "totalMs": 11.612
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.01,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.154,
+        "medianMs": 0.145,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 6.803,
-        "runs": 22
+        "medianMs": 4.714,
+        "runs": 32
       },
-      "snapshotBytes": 33947
+      "snapshotBytes": 33947,
+      "signRunTicket": {
+        "medianMs": 0.189,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.164,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 3.52,
+        "runs": 42
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 2.155,
+        "runs": 66
+      }
     },
     "m12-r20-c500": {
       "instanceBuild": {
-        "medianMs": 41.412,
+        "medianMs": 51.957,
         "runs": 4
       },
       "can": {
-        "medianMs": 0.014,
+        "medianMs": 0.013,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1385.317
+        "totalMs": 1483.894
       },
       "where": {
-        "medianMs": 0.037,
+        "medianMs": 0.056,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 6.159
+        "totalMs": 11.508
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 14.027
+        "totalMs": 17.107
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 13.671
+        "totalMs": 12.386
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.01,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.138,
+        "medianMs": 0.152,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 51.471,
-        "runs": 3
+        "medianMs": 8.602,
+        "runs": 18
       },
-      "snapshotBytes": 37047
+      "snapshotBytes": 37047,
+      "signRunTicket": {
+        "medianMs": 0.082,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.098,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 35.539,
+        "runs": 5
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 11.568,
+        "runs": 14
+      }
     },
     "m150-r1-c0": {
       "instanceBuild": {
-        "medianMs": 0.1,
+        "medianMs": 0.087,
         "runs": 200
       },
       "can": {
-        "medianMs": 0.003,
+        "medianMs": 0.004,
         "runs": 200
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 477.868
+        "totalMs": 418.378
       },
       "where": {
-        "medianMs": 0.076,
+        "medianMs": 0.075,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 0.878
+        "totalMs": 0.781
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 6.506
+        "totalMs": 10.977
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 3.631
+        "totalMs": 5.473
       },
       "snapshotCan": {
         "medianMs": 0.001,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.188,
+        "medianMs": 0.201,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 1.872,
-        "runs": 81
+        "medianMs": 1.603,
+        "runs": 91
       },
-      "snapshotBytes": 3897
+      "snapshotBytes": 3897,
+      "signRunTicket": {
+        "medianMs": 0.091,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.103,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.339,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.549,
+        "runs": 200
+      }
     },
     "m150-r1-c50": {
       "instanceBuild": {
-        "medianMs": 44.401,
-        "runs": 4
+        "medianMs": 46.75,
+        "runs": 3
       },
       "can": {
         "medianMs": 0.002,
@@ -838,88 +1218,65 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 200.209
+        "totalMs": 310.264
       },
       "where": {
-        "medianMs": 0.049,
+        "medianMs": 0.032,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 9.924
+        "totalMs": 15.811
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 9.859
+        "totalMs": 8.654
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 2.693
+        "totalMs": 3.324
       },
       "snapshotCan": {
         "medianMs": 0,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.128,
+        "medianMs": 0.146,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 58.955,
-        "runs": 3
+        "medianMs": 7.602,
+        "runs": 20
       },
-      "snapshotBytes": 5141
+      "snapshotBytes": 5141,
+      "signRunTicket": {
+        "medianMs": 0.081,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.097,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 42.859,
+        "runs": 4
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 15.694,
+        "runs": 10
+      }
     },
     "m150-r1-c500": {
       "skipped": "memberships × custom roles over 20000: one probe of this size ran longer than 100 minutes without finishing"
     },
     "m150-r5-c0": {
       "instanceBuild": {
-        "medianMs": 0.116,
+        "medianMs": 0.115,
         "runs": 200
-      },
-      "can": {
-        "medianMs": 0.006,
-        "runs": 200
-      },
-      "filter100k": {
-        "measured": 100000,
-        "totalMs": 2269.669
-      },
-      "where": {
-        "medianMs": 0.139,
-        "runs": 200
-      },
-      "mayUse300": {
-        "measured": 300,
-        "totalMs": 2.985
-      },
-      "decideIds1000": {
-        "measured": 1000,
-        "totalMs": 10.901
-      },
-      "tenantLoop1000": {
-        "measured": 1000,
-        "totalMs": 8.21
-      },
-      "snapshotCan": {
-        "medianMs": 0.003,
-        "runs": 200
-      },
-      "filterIds": {
-        "medianMs": 0.426,
-        "runs": 200
-      },
-      "snapshotFor": {
-        "medianMs": 4.706,
-        "runs": 33
-      },
-      "snapshotBytes": 10109
-    },
-    "m150-r5-c50": {
-      "instanceBuild": {
-        "medianMs": 67.238,
-        "runs": 3
       },
       "can": {
         "medianMs": 0.007,
@@ -927,133 +1284,256 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1695.594
+        "totalMs": 571.583
       },
       "where": {
-        "medianMs": 0.105,
+        "medianMs": 0.126,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 9.534
+        "totalMs": 1.648
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 7.813
+        "totalMs": 10.956
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 5.274
+        "totalMs": 6.4
       },
       "snapshotCan": {
         "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.322,
+        "medianMs": 0.333,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 58.012,
-        "runs": 3
+        "medianMs": 3.297,
+        "runs": 45
       },
-      "snapshotBytes": 12438
+      "snapshotBytes": 10109,
+      "signRunTicket": {
+        "medianMs": 0.076,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.087,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.407,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 1.702,
+        "runs": 86
+      }
+    },
+    "m150-r5-c50": {
+      "instanceBuild": {
+        "medianMs": 48.739,
+        "runs": 4
+      },
+      "can": {
+        "medianMs": 0.005,
+        "runs": 200
+      },
+      "filter100k": {
+        "measured": 100000,
+        "totalMs": 573.404
+      },
+      "where": {
+        "medianMs": 0.132,
+        "runs": 200
+      },
+      "mayUse300": {
+        "measured": 300,
+        "totalMs": 16.857
+      },
+      "decideIds1000": {
+        "measured": 1000,
+        "totalMs": 10.98
+      },
+      "tenantLoop1000": {
+        "measured": 1000,
+        "totalMs": 7.099
+      },
+      "snapshotCan": {
+        "medianMs": 0.002,
+        "runs": 200
+      },
+      "filterIds": {
+        "medianMs": 0.313,
+        "runs": 200
+      },
+      "snapshotFor": {
+        "medianMs": 10.026,
+        "runs": 15
+      },
+      "snapshotBytes": 12438,
+      "signRunTicket": {
+        "medianMs": 0.07,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.084,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 44.33,
+        "runs": 4
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 16.455,
+        "runs": 9
+      }
     },
     "m150-r5-c500": {
       "skipped": "memberships × custom roles over 20000: one probe of this size ran longer than 100 minutes without finishing"
     },
     "m150-r20-c0": {
       "instanceBuild": {
-        "medianMs": 0.2,
+        "medianMs": 0.14,
         "runs": 200
       },
       "can": {
-        "medianMs": 0.014,
+        "medianMs": 0.016,
         "runs": 200
       },
       "filter100k": {
-        "measured": 90000,
-        "totalMs": 5286.774
+        "measured": 100000,
+        "totalMs": 1328.038
       },
       "where": {
-        "medianMs": 0.315,
+        "medianMs": 0.465,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 3.821
+        "totalMs": 5.256
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 16.055
+        "totalMs": 18.73
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 15.814
+        "totalMs": 13.184
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.011,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 1.184,
-        "runs": 123
+        "medianMs": 0.956,
+        "runs": 154
       },
       "snapshotFor": {
-        "medianMs": 7.624,
-        "runs": 20
+        "medianMs": 12.688,
+        "runs": 12
       },
-      "snapshotBytes": 34345
+      "snapshotBytes": 34345,
+      "signRunTicket": {
+        "medianMs": 0.096,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.11,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.501,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 5.876,
+        "runs": 25
+      }
     },
     "m150-r20-c50": {
       "instanceBuild": {
-        "medianMs": 45.17,
-        "runs": 4
+        "medianMs": 44.612,
+        "runs": 3
       },
       "can": {
-        "medianMs": 0.014,
+        "medianMs": 0.013,
         "runs": 200
       },
       "filter100k": {
-        "measured": 80000,
-        "totalMs": 5259.34
+        "measured": 100000,
+        "totalMs": 1240.434
       },
       "where": {
-        "medianMs": 0.292,
+        "medianMs": 0.44,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 15.659
+        "totalMs": 23.826
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 20.198
+        "totalMs": 18.569
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 14.271
+        "totalMs": 12.353
       },
       "snapshotCan": {
         "medianMs": 0.008,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 1.03,
-        "runs": 144
+        "medianMs": 0.79,
+        "runs": 184
       },
       "snapshotFor": {
-        "medianMs": 65.259,
-        "runs": 3
+        "medianMs": 16.027,
+        "runs": 9
       },
-      "snapshotBytes": 41041
+      "snapshotBytes": 41041,
+      "signRunTicket": {
+        "medianMs": 0.162,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.107,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 45.286,
+        "runs": 4
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 16.978,
+        "runs": 9
+      }
     },
     "m150-r20-c500": {
       "skipped": "memberships × custom roles over 20000: one probe of this size ran longer than 100 minutes without finishing"
     },
     "m500-r1-c0": {
       "instanceBuild": {
-        "medianMs": 0.305,
+        "medianMs": 0.217,
         "runs": 200
       },
       "can": {
@@ -1062,37 +1542,57 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 1002.087
+        "totalMs": 314.048
       },
       "where": {
-        "medianMs": 0.226,
+        "medianMs": 0.19,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 2.608
+        "totalMs": 1.161
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 6.749
+        "totalMs": 8.032
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 3.966
+        "totalMs": 4.536
       },
       "snapshotCan": {
         "medianMs": 0.001,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 0.473,
+        "medianMs": 0.386,
         "runs": 200
       },
       "snapshotFor": {
-        "medianMs": 5.223,
-        "runs": 29
+        "medianMs": 2.46,
+        "runs": 60
       },
-      "snapshotBytes": 8097
+      "snapshotBytes": 8097,
+      "signRunTicket": {
+        "medianMs": 0.054,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.058,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.355,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 0.909,
+        "runs": 155
+      }
     },
     "m500-r1-c50": {
       "skipped": "memberships × custom roles over 20000: one probe of this size ran longer than 100 minutes without finishing"
@@ -1102,7 +1602,7 @@
     },
     "m500-r5-c0": {
       "instanceBuild": {
-        "medianMs": 0.374,
+        "medianMs": 0.231,
         "runs": 200
       },
       "can": {
@@ -1111,37 +1611,57 @@
       },
       "filter100k": {
         "measured": 100000,
-        "totalMs": 4664.787
+        "totalMs": 533.992
       },
       "where": {
-        "medianMs": 0.374,
+        "medianMs": 0.362,
         "runs": 200
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 4.393
+        "totalMs": 4.087
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 8.678
+        "totalMs": 9.523
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 6.649
+        "totalMs": 7.165
       },
       "snapshotCan": {
         "medianMs": 0.002,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 1.203,
-        "runs": 120
+        "medianMs": 0.761,
+        "runs": 179
       },
       "snapshotFor": {
-        "medianMs": 10.32,
-        "runs": 15
+        "medianMs": 8.996,
+        "runs": 17
       },
-      "snapshotBytes": 14309
+      "snapshotBytes": 14309,
+      "signRunTicket": {
+        "medianMs": 0.062,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.069,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.449,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 3.596,
+        "runs": 41
+      }
     },
     "m500-r5-c50": {
       "skipped": "memberships × custom roles over 20000: one probe of this size ran longer than 100 minutes without finishing"
@@ -1151,46 +1671,66 @@
     },
     "m500-r20-c0": {
       "instanceBuild": {
-        "medianMs": 0.684,
+        "medianMs": 0.343,
         "runs": 200
       },
       "can": {
-        "medianMs": 0.014,
+        "medianMs": 0.013,
         "runs": 200
       },
       "filter100k": {
-        "measured": 30000,
-        "totalMs": 5798.516
+        "measured": 100000,
+        "totalMs": 1084.4
       },
       "where": {
-        "medianMs": 0.99,
-        "runs": 147
+        "medianMs": 1.155,
+        "runs": 125
       },
       "mayUse300": {
         "measured": 300,
-        "totalMs": 12.138
+        "totalMs": 16.395
       },
       "decideIds1000": {
         "measured": 1000,
-        "totalMs": 16.673
+        "totalMs": 15.774
       },
       "tenantLoop1000": {
         "measured": 1000,
-        "totalMs": 14.956
+        "totalMs": 10.133
       },
       "snapshotCan": {
-        "medianMs": 0.008,
+        "medianMs": 0.009,
         "runs": 200
       },
       "filterIds": {
-        "medianMs": 3.776,
-        "runs": 40
+        "medianMs": 2.162,
+        "runs": 67
       },
       "snapshotFor": {
-        "medianMs": 25.387,
-        "runs": 6
+        "medianMs": 28.732,
+        "runs": 5
       },
-      "snapshotBytes": 38545
+      "snapshotBytes": 38545,
+      "signRunTicket": {
+        "medianMs": 0.055,
+        "runs": 200
+      },
+      "verifyRunTicket": {
+        "medianMs": 0.058,
+        "runs": 200
+      },
+      "decideStep": {
+        "medianMs": 0.686,
+        "runs": 200
+      },
+      "forInstance": {
+        "medianMs": 0,
+        "runs": 200
+      },
+      "operationCatalog": {
+        "medianMs": 14.598,
+        "runs": 11
+      }
     },
     "m500-r20-c50": {
       "skipped": "memberships × custom roles over 20000: one probe of this size ran longer than 100 minutes without finishing"

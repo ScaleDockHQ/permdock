@@ -70,6 +70,11 @@ export type EvaluationCall = {
   readonly options: DecideOptions;
   readonly env: EvalEnv;
   readonly now: number;
+  /**
+   * High-resolution start timestamp when a decision listener or sink is
+   * attached.
+   */
+  readonly startedAt: number | undefined;
   readonly resource: ResourceNode | undefined;
   readonly tracer: Tracer | undefined;
   /** `evaluate` itself, which alternatives and inherited verdicts call again. */

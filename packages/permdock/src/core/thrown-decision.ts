@@ -50,6 +50,7 @@ export function finishThrown(
   decision: Decision,
   options: DecideOptions,
   env: EvalEnv,
+  durationMs?: number,
 ): void {
   // SAFETY: finish reads only key, scope and resource, each text or absent here.
   const readable = {
@@ -67,6 +68,9 @@ export function finishThrown(
       options,
       env,
       options.trusted === true,
+      undefined,
+      undefined,
+      durationMs,
     );
   } catch {
     // An event that cannot be built is dropped; the denial stands.

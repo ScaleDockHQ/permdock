@@ -20,6 +20,11 @@ const PER_CALL = [
   "snapshotFor",
   "snapshotCan",
   "filterIds",
+  "signRunTicket",
+  "verifyRunTicket",
+  "decideStep",
+  "forInstance",
+  "operationCatalog",
 ] as const;
 const CAPPED = [
   "filter100k",

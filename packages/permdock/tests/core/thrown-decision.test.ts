@@ -67,11 +67,11 @@ function heard() {
 /** The event without its clock, to compare two events field by field. */
 function shape(
   event: DecisionEvent | undefined,
-): Omit<DecisionEvent, "at"> | undefined {
+): Omit<DecisionEvent, "at" | "durationMs"> | undefined {
   if (event === undefined) {
     return undefined;
   }
-  const { at: _at, ...rest } = event;
+  const { at: _at, durationMs: _durationMs, ...rest } = event;
   return rest;
 }
 

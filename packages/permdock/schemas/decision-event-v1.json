@@ -28,6 +28,11 @@
       "format": "date-time",
       "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})$"
     },
+    "durationMs": {
+      "type": "number",
+      "minimum": 0,
+      "description": "Evaluation duration in milliseconds."
+    },
     "outcome": {
       "enum": ["granted", "denied", "approval-required"]
     },

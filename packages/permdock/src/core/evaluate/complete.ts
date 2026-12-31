@@ -41,6 +41,10 @@ export function complete(
     env,
     call.options.trusted === true,
     membership,
+    undefined,
+    call.startedAt === undefined
+      ? undefined
+      : performance.now() - call.startedAt,
   );
   return final;
 }

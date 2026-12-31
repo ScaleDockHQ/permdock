@@ -26,6 +26,8 @@ import type {
   Subject,
 } from "../core/subject.ts";
 import type { Instant } from "../core/time.ts";
+import type { PermDockWrap } from "../core/wrap.ts";
+import type { OtelWrap } from "../otel/types.ts";
 import type {
   RunAutomation,
   RunBinding,
@@ -49,6 +51,7 @@ import { findPermission } from "../core/permission-registry.ts";
 import { automationEvent } from "../core/sink.ts";
 import { anonymousSubject } from "../core/subject.ts";
 import { isThenable } from "../core/thenable.ts";
+import { composeWraps } from "../core/wrap.ts";
 import { signRunTicket, subjectFromRunTicket } from "../server/run-ticket.ts";
 
 function writeQuietly(sink: DecisionSink, event: SinkEvent): void {
@@ -117,6 +120,13 @@ export type WorkflowPermDockOptions = PermDockOptions & {
   /** Run ticket lifetime in seconds. Defaults to 86400; a run past it denies. */
   readonly expiresIn?: number;
   readonly onAuth?: (event: AuthEvent) => void;
+  /** `(permdock) => withOtel(permdock, options)` from `permdock/otel`. */
+  readonly otel?: OtelWrap;
+  /**
+   * Wraps each instance after `otel`; build it with `wrapPermDock` to cover
+   * derived instances.
+   */
+  readonly wrap?: PermDockWrap;
   /**
    * Accept `mode: 'system'` automation records, which run as a `kind:
    * 'service'` principal holding the record's `roles` with no live publisher
@@ -435,9 +445,12 @@ export function createPermDock<
     issuer,
     expiresIn = DEFAULT_TTL,
     onAuth,
+    otel,
+    wrap,
     systemAutomations = false,
     ...permdockOptions
   } = options;
+  const instanceWrap = composeWraps(otel, wrap);
   // `decideStep` decides on the run's instance, so no subject option runs.
   const kernel = createAgentKernel<object, TUser, V>(
     policy,
@@ -448,8 +461,10 @@ export function createPermDock<
     }),
   );
 
-  const instanceFor = (subject: Subject): Promise<PermDock<V>> =>
-    getCorePermDock(policy, subject, permdockOptions);
+  const instanceFor = async (subject: Subject): Promise<PermDock<V>> => {
+    const instance = await getCorePermDock(policy, subject, permdockOptions);
+    return instanceWrap === undefined ? instance : instanceWrap(instance);
+  };
 
   const publisherCanAssign = async (
     automation: Automation,

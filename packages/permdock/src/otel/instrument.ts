@@ -312,21 +312,21 @@ function listen(
     const start = startedAt();
     // SAFETY: the instance emits a DecisionEvent as the payload of every 'decision' event.
     const event = payload as DecisionEvent;
+    let timing: Timing | undefined;
+    if (start !== undefined) {
+      timing = { start, end };
+    } else if (event.durationMs !== undefined) {
+      timing = { start: end - event.durationMs, end };
+    }
     safeCall(() => {
-      recordSignals(
-        event,
-        options,
-        api,
-        start === undefined ? undefined : { start, end },
-      );
+      recordSignals(event, options, api, timing);
     }, options.logger);
   });
 }
 
 /**
- * Listens on one instance. Spans carry no duration and no histogram is
- * recorded, because a listener only sees a decision after it is made; use
- * `withOtel` for timings and for `tenant()` / `team()` derived instances.
+ * Listens on one instance. Uses `DecisionEvent.durationMs` when present; use
+ * `withOtel` to also cover `tenant()` and `team()` derived instances.
  */
 export function instrument(
   permdock: PermDock,
@@ -374,12 +374,116 @@ function instrumented<V extends PolicyVocabulary>(
 }
 
 /**
- * Returns an instrumented instance: timed spans and histogram, derived
- * instances included.
+ * Structural shape of a workflow PermDock whose `getPermDock(ticket)` is
+ * traced.
+ */
+export type OtelWorkflowLike<V extends PolicyVocabulary = PolicyVocabulary> = {
+  readonly getPermDock: (ticket: string) => Promise<PermDock<V>>;
+};
+
+function isWorkflowLike<V extends PolicyVocabulary>(
+  value: PermDock<V> | OtelWorkflowLike<V>,
+): value is OtelWorkflowLike<V> {
+  return (
+    "getPermDock" in value &&
+    typeof Reflect.get(value, "getPermDock") === "function"
+  );
+}
+
+function instrumentedWorkflow<
+  V extends PolicyVocabulary,
+  TWorkflow extends OtelWorkflowLike<V>,
+>(
+  workflow: TWorkflow,
+  options: OtelOptions,
+  api: OtelApi | undefined,
+): TWorkflow {
+  const name = options.tracer ?? "permdock";
+
+  const getPermDock = async (ticket: string): Promise<PermDock<V>> => {
+    const start = now();
+    let instance: PermDock<V>;
+    let failed = false;
+    try {
+      instance = await workflow.getPermDock(ticket);
+    } catch (error) {
+      failed = true;
+      const end = now();
+      if (api !== undefined) {
+        safeCall(() => {
+          const span = api.trace
+            .getTracer(name)
+            .startSpan("permdock.workflow.get_permdock", { startTime: start });
+          span.setAttributes?.({ "permdock.workflow.authenticated": false });
+          span.recordException?.(error);
+          span.setStatus?.({ code: SPAN_STATUS_ERROR });
+          span.end?.(end);
+          api.metrics
+            ?.getMeter(name)
+            .createHistogram("permdock.workflow.get_permdock.duration", {
+              unit: "s",
+            })
+            .record((end - start) / 1000, {
+              "permdock.workflow.authenticated": false,
+            });
+        }, options.logger);
+      }
+      throw error;
+    }
+
+    const end = now();
+    const authenticated = instance.subject.principal !== null;
+    if (api !== undefined && !failed) {
+      safeCall(() => {
+        const span = api.trace
+          .getTracer(name)
+          .startSpan("permdock.workflow.get_permdock", { startTime: start });
+        span.setAttributes?.(
+          compact<Record<string, unknown>>({
+            "permdock.workflow.authenticated": authenticated,
+            "permdock.subject.id": instance.subject.principal?.id,
+          }),
+        );
+        span.end?.(end);
+        api.metrics
+          ?.getMeter(name)
+          .createHistogram("permdock.workflow.get_permdock.duration", {
+            unit: "s",
+          })
+          .record((end - start) / 1000, {
+            "permdock.workflow.authenticated": authenticated,
+          });
+      }, options.logger);
+    }
+
+    return instrumented(instance, options, api);
+  };
+
+  return Object.freeze({ ...workflow, getPermDock });
+}
+
+/**
+ * Returns an instrumented instance or workflow adapter: timed spans and
+ * histograms, derived instances and `getPermDock(ticket)` included.
  */
 export function withOtel<V extends PolicyVocabulary = PolicyVocabulary>(
   permdock: PermDock<V>,
+  options?: OtelOptions,
+): PermDock<V>;
+export function withOtel<
+  V extends PolicyVocabulary = PolicyVocabulary,
+  TWorkflow extends OtelWorkflowLike<V> = OtelWorkflowLike<V>,
+>(workflow: TWorkflow, options?: OtelOptions): TWorkflow;
+export function withOtel<
+  V extends PolicyVocabulary = PolicyVocabulary,
+  TWorkflow extends OtelWorkflowLike<V> = OtelWorkflowLike<V>,
+>(
+  target: PermDock<V> | TWorkflow,
   options: OtelOptions = {},
-): PermDock<V> {
-  return instrumented(permdock, options, resolveApi(options.api));
+): PermDock<V> | TWorkflow {
+  const api = resolveApi(options.api);
+  if (isWorkflowLike(target)) {
+    return instrumentedWorkflow(target, options, api);
+  }
+  return instrumented(target, options, api);
 }
