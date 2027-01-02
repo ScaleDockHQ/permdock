@@ -378,6 +378,10 @@ Don't let the block write the claims. `better-supabase add memberships` stops wh
 
 With the provider set, the entitlements module reads membership through `member_<scope>_ids` and its `_for` form, so an expired membership or a suspended organization loses its features in the same token that loses the membership ([claims other packages own](/docs/adapters/supabase-hook#claims-other-packages-own)).
 
+#### Join through a link
+
+better-supabase 0.131.0 has no join-link block, so the link table and its two functions belong to the app. [Join links](/docs/concepts/ownership#join-links) shows them. `assignmentGuard: "external"` does not cover the accepting function: PermDock's assignment trigger and better-supabase's insert guard both trust a `security definer` function, whatever role it inserts, so that function calls `permdock_can_assign_any_for` with the link's creator.
+
 ### SSO role order
 
 The SSO block's `roleOrder` lists the roles an identity-provider group may map to, highest first, without the owner role. `roleOrderFromCatalog` derives it from the catalog's `assigns`: a role that assigns another comes before it, and roles `assigns` does not order keep catalog order. Roles that assign each other stay together at the first one's place. `scope` keeps the roles declared on that scope, and `owner` leaves that role out.

@@ -14,6 +14,54 @@ export type Database = {
   }
   public: {
     Tables: {
+      world_join_links: {
+        Row: {
+          created_at: string
+          created_by: string
+          expires_at: string
+          id: string
+          max_uses: number
+          revoked_at: string | null
+          role: string
+          token_hash: string
+          uses: number
+          world_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          max_uses?: number
+          revoked_at?: string | null
+          role: string
+          token_hash: string
+          uses?: number
+          world_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          expires_at?: string
+          id?: string
+          max_uses?: number
+          revoked_at?: string | null
+          role?: string
+          token_hash?: string
+          uses?: number
+          world_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "world_join_links_world_id_fkey"
+            columns: ["world_id"]
+            isOneToOne: false
+            referencedRelation: "worlds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       world_members: {
         Row: {
           joined_at: string
@@ -68,6 +116,11 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      accept_join_link: { Args: { p_token: string }; Returns: string }
+      create_join_link: {
+        Args: { p_max_uses?: number; p_role: string; p_world: string }
+        Returns: string
+      }
       create_world: { Args: { p_name: string }; Returns: string }
       take_seat: {
         Args: { p_map: string; p_world: string }

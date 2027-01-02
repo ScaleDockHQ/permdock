@@ -229,7 +229,7 @@
       }
     },
     "assignments": {
-      "tables": ["public.world_members"]
+      "tables": ["public.world_members", "public.world_join_links"]
     },
     "tableReads": [
       {
@@ -237,6 +237,12 @@
         "share": "row",
         "rules": ["unknown"],
         "reason": "row level security is on and no permissive select policy applies to authenticated or public, so the table is not read through PostgREST by a signed-in role; inspect does not read grants, so a table grant is not checked"
+      },
+      {
+        "table": "public.world_join_links",
+        "share": "tenant",
+        "column": "world_id",
+        "permissions": ["world.invite"]
       },
       {
         "table": "public.world_members",

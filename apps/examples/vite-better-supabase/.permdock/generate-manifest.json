@@ -9,7 +9,7 @@
     },
     {
       "path": "supabase/schemas/permdock/helpers.sql",
-      "hash": "7014cb98c3876c3b2a0a1c471b12c68376bea45ac61207eed9d09c1eb5b833ec",
+      "hash": "87a14ebdffce894d73eb96f565afd9f1829a4f61108e6e8a3ded8998730744d5",
       "plugin": "rls",
       "task": "sql"
     },

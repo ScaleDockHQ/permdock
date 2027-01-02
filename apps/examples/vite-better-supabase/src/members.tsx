@@ -2,6 +2,7 @@ import { Protected } from "permdock/react";
 import { useEffect, useState } from "react";
 
 import { ActionForm, field } from "./action-form.tsx";
+import { InvitePlayer } from "./join-links.tsx";
 import { permissions } from "./permissions.ts";
 import { bsb } from "./supabase/client.ts";
 
@@ -60,6 +61,9 @@ export function Members(props: { readonly worldId: string }) {
           </li>
         ))}
       </ul>
+      <Protected permission={permissions.world.invite} data={{ id: worldId }}>
+        <InvitePlayer worldId={worldId} />
+      </Protected>
     </section>
   );
 }

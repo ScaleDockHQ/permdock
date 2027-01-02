@@ -158,3 +158,47 @@ test("a role change and a removal reach an open tab", async ({ page }) => {
   expect(removed.data).toHaveLength(1);
   await expect(row).toHaveCount(0);
 });
+
+test("a join link lets one person in, as a player", async ({
+  page,
+  browser,
+}) => {
+  const owner = await person("owner");
+  const guest = await person("guest");
+  const late = await person("late");
+  const id = await world(owner, "Lagoon");
+
+  await signIn(page, owner);
+  const row = page.getByRole("listitem", { name: "Lagoon" });
+  await row.getByRole("button", { name: "Open" }).click();
+  await page.getByRole("button", { name: "Invite a player" }).click();
+  const link = await page.getByLabel("Join link").textContent();
+  expect(link).toMatch(/#join=[0-9a-f]{64}$/u);
+
+  const open = async (who: typeof guest) => {
+    const context = await browser.newContext();
+    const tab = await context.newPage();
+    await signIn(tab, who, link ?? "");
+    await tab.getByRole("button", { name: "Join this world" }).click();
+    return tab;
+  };
+  const guestTab = await open(guest);
+  const joined = guestTab.getByRole("listitem", { name: "Lagoon" });
+  await expect(joined).toHaveAttribute("aria-current", "true");
+  await expect(joined.getByRole("button", { name: "Rename" })).toHaveCount(0);
+  expect(new URL(guestTab.url()).hash).toBe("");
+
+  const lateTab = await open(late);
+  await expect(lateTab.getByRole("alert")).toHaveText(
+    "This link does not work.",
+  );
+  const stored = await admin
+    .from("world_members")
+    .select("user_id, role")
+    .eq("world_id", id)
+    .order("role");
+  expect(stored.data).toEqual([
+    { user_id: owner.id, role: "owner" },
+    { user_id: guest.id, role: "player" },
+  ]);
+});

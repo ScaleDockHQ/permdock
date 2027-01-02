@@ -7,6 +7,7 @@ import meta from "./generated.meta.js";
 import { type Database, type Functions, type Models } from "./generated.ts";
 
 const tableGetters = {
+  world_join_links: () => import("./tables/world-join-links.ts").then((mod) => mod.world_join_linksTable),
   world_members: () => import("./tables/world-members.ts").then((mod) => mod.world_membersTable),
   worlds: () => import("./tables/worlds.ts").then((mod) => mod.worldsTable),
 };

@@ -4,6 +4,22 @@
 /* eslint-disable */
 
 export default {
+  "accept_join_link": {
+    "name": "accept_join_link",
+    "schema": "public",
+    "args": [{"name":"p_token","type":"text"}],
+    "returns": "uuid",
+    "returnsSet": false,
+    "volatility": "volatile"
+  },
+  "create_join_link": {
+    "name": "create_join_link",
+    "schema": "public",
+    "args": [{"name":"p_max_uses","type":"int4"},{"name":"p_role","type":"text"},{"name":"p_world","type":"uuid"}],
+    "returns": "text",
+    "returnsSet": false,
+    "volatility": "volatile"
+  },
   "create_world": {
     "name": "create_world",
     "schema": "public",

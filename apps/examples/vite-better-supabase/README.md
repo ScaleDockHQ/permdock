@@ -33,6 +33,14 @@ A world keeps at least one owner (`min: 1`). `create_world()` lets a user own th
 - `src/worlds.tsx`: `PermDockProvider` with `endpoint={false}` and `supabaseRealtimeRefresh`, which reads the memberships again when one changes.
 - `supabase/service/realtime/authz.sql`: the policy for that Realtime topic. A migration applies it, because the declarative sync covers `public`, `permdock` and `app` only.
 
+## Join links
+
+An owner or helper makes a link, and whoever opens it and chooses "Join this world" becomes a player.
+
+- `world_join_links` keeps the SHA-256 hash of the token, and no client can read it. The token travels in the URL fragment, which a browser sends to no server.
+- `create_join_link()` runs as the caller. Its insert needs `world.invite`, and the trigger of `rls.assignments` refuses a role the caller may not hand out.
+- `accept_join_link()` is `security definer`. It refuses `owner` and asks `permdock_can_assign_any_for` whether the link's creator may still hand out the role. An unknown, revoked, expired, full or refused link gets the same error.
+
 ## Realtime topic
 
 `src/topics.ts` defines `world:{worldId}:{map}:down`. `scripts/topics.ts` writes its policies with `topicPolicy`: a member who holds `world.play` joins, and one who holds `world.update` sends. Both also need a live seat on the map, which `take_seat()` gives for a minute and the app's own restrictive policies in `supabase/service/realtime/world_down_seat.sql` check.

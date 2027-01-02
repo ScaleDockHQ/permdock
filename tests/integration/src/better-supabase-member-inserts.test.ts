@@ -205,6 +205,49 @@ describe("client membership inserts under assignmentGuard external", () => {
     );
   });
 
+  it("trusts a definer function with any role, so the function must ask itself", async () => {
+    // What a join or invitation-accept function does, without and with the re-check.
+    await lite?.exec(`
+      create function public.seat_unchecked(p_organization uuid, p_role text) returns void
+      language sql security definer set search_path = '' as $$
+        insert into public.organization_memberships (organization_id, user_id, role)
+        values (p_organization, auth.uid(), p_role)
+      $$;
+      create function public.seat_for(p_organization uuid, p_role text, p_creator uuid) returns void
+      language plpgsql security definer set search_path = '' as $$
+      begin
+        if not permdock.permdock_can_assign_any_for(
+          p_creator, p_role, p_organization, 'organization', p_organization::text
+        ) then
+          raise exception 'this link does not work' using errcode = '22023';
+        end if;
+        perform public.seat_unchecked(p_organization, p_role);
+      end
+      $$;
+    `);
+    const unchecked = (role: string): string =>
+      `select public.seat_unchecked('${ACME}', '${role}')`;
+    const checked = (role: string, creator: string): string =>
+      `select public.seat_for('${ACME}', '${role}', '${creator}')`;
+    await expect(as(NEWCOMER, unchecked("owner"))).resolves.toBeUndefined();
+    await expect(
+      as(NEWCOMER, checked("member", ADMIN)),
+    ).resolves.toBeUndefined();
+    await expect(as(NEWCOMER, checked("admin", ADMIN))).rejects.toThrow(
+      /this link does not work/u,
+    );
+    await expect(as(NEWCOMER, checked("member", MEMBER))).rejects.toThrow(
+      /this link does not work/u,
+    );
+    // No client role may ask about another user.
+    await expect(
+      as(
+        NEWCOMER,
+        `select permdock.permdock_can_assign_any_for('${OWNER}', 'member', '${ACME}', 'organization', '${ACME}')`,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
+  });
+
   it("refuses an insert without the key, or into another organization", async () => {
     await expect(as(MEMBER, seat(ACME, "member"))).rejects.toThrow(
       /You may not add members to this organization/u,

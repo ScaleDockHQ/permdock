@@ -13,6 +13,9 @@ export type Database = EnrichDatabase<
   SupabaseDatabase,
   {
     public: {
+      world_join_links: {
+        role: "owner" | "helper" | "player";
+      };
       world_members: {
         role: "owner" | "helper" | "player";
       };
@@ -20,9 +23,59 @@ export type Database = EnrichDatabase<
   }
 >;
 
+export const world_join_linksRoleValues = ["owner", "helper", "player"] as const;
+export type WorldJoinLinksRole = (typeof world_join_linksRoleValues)[number];
 export const world_membersRoleValues = ["owner", "helper", "player"] as const;
 export type WorldMembersRole = (typeof world_membersRoleValues)[number];
 export type Models = {
+  world_join_links: {
+    Row: {
+      id: string;
+      world_id: string;
+      role: "owner" | "helper" | "player";
+      token_hash: string;
+      max_uses: number;
+      uses: number;
+      expires_at: string;
+      revoked_at: string | null;
+      created_at: string;
+      created_by: string;
+    };
+    Insert: {
+      id?: string;
+      world_id: string;
+      role: "owner" | "helper" | "player";
+      token_hash: string;
+      max_uses?: number;
+      uses?: number;
+      expires_at?: string;
+      revoked_at?: string | null;
+      created_at?: string;
+      created_by?: string;
+    };
+    Update: {
+      id?: string;
+      world_id?: string;
+      role?: "owner" | "helper" | "player";
+      token_hash?: string;
+      max_uses?: number;
+      uses?: number;
+      expires_at?: string;
+      revoked_at?: string | null;
+      created_at?: string;
+      created_by?: string;
+    };
+    Relations: {
+      world: { table: "worlds"; kind: "one"; nullable: false };
+    };
+    PrimaryKey: "id";
+    UniqueKeys: {
+      world_join_links_token_hash_key: readonly ["token_hash"];
+    };
+    Checks: "world_join_links_check" | "world_join_links_max_uses_check" | "world_join_links_role_check" | "world_join_links_token_hash_check";
+    ForeignKeys: "world_join_links_created_by_fkey" | "world_join_links_world_id_fkey";
+    Flags: Record<never, never>;
+  };
   world_members: {
     Row: {
       world_id: string;
@@ -68,6 +121,7 @@ export type Models = {
       created_at?: string;
     };
     Relations: {
+      world_join_links: { table: "world_join_links"; kind: "many"; nullable: true };
       world_members: { table: "world_members"; kind: "many"; nullable: true };
     };
     PrimaryKey: "id";
@@ -79,6 +133,20 @@ export type Models = {
 };
 
 export type Functions = {
+  accept_join_link: {
+    Args: {
+      p_token: string | null;
+    };
+    Returns: string | null;
+  };
+  create_join_link: {
+    Args: {
+      p_max_uses?: number | null | undefined;
+      p_role: string | null;
+      p_world: string | null;
+    };
+    Returns: string | null;
+  };
   create_world: {
     Args: {
       p_name: string | null;

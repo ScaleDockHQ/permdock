@@ -28,7 +28,16 @@ export default defineConfig({
         },
       },
     },
-    assignments: true,
+    assignments: {
+      tables: [
+        {
+          table: "world_join_links",
+          scope: "world",
+          id: "world_id",
+          role: "role",
+        },
+      ],
+    },
   },
   supabase: { hook: {} },
 });

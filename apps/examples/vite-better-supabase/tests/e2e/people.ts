@@ -113,8 +113,12 @@ export async function realtimeReady(): Promise<void> {
   await probe.client.removeAllChannels();
 }
 
-export async function signIn(page: Page, who: Person): Promise<void> {
-  await page.goto("/");
+export async function signIn(
+  page: Page,
+  who: Person,
+  url = "/",
+): Promise<void> {
+  await page.goto(url);
   await page.getByLabel("Email").fill(who.email);
   await page.getByLabel("Password").fill(who.password);
   await page.getByRole("button", { name: "Sign in" }).click();

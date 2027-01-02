@@ -12,6 +12,7 @@ import { supabaseRealtimeRefresh } from "permdock/supabase/client";
 import { useEffect, useMemo, useState } from "react";
 
 import { ActionForm, field } from "./action-form.tsx";
+import { JoinOnArrival } from "./join-links.tsx";
 import { Members } from "./members.tsx";
 import { permissions } from "./permissions.ts";
 import { worldsSnapshot } from "./snapshot.ts";
@@ -173,6 +174,7 @@ export default function Worlds(props: { readonly userId: string }) {
         These buttons follow a snapshot the browser built, so they only hide
         what would fail. Row security in the database decides every request.
       </p>
+      <JoinOnArrival />
       <WorldList />
       <ActionForm action={signOut} label="Sign out" />
     </PermDockProvider>

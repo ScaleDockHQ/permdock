@@ -3,12 +3,12 @@
   "entries": [
     {
       "path": "src/supabase/database.types.ts",
-      "hash": "sha256:4274a21c3e2cba17233a3d88c53f5bc1fe685cc09fa43808f8d3488e8ca402a1",
+      "hash": "sha256:073d45c764ba7d300ee6bb2d3416662b7e00569c95a8c7d2cfb7bc2e0b719166",
       "task": "types"
     },
     {
       "path": "src/supabase/generated-schema.ts",
-      "hash": "sha256:71cb3267b23bf0c72a78401a847b1339c1fc5e7d738c2d6ffbe716660acc5df1",
+      "hash": "sha256:040cb434bd6a0f10c988bce89eb6d8f9d6ef4c3a18c395d7d72188d154ca1d3c",
       "task": "types"
     },
     {
@@ -18,7 +18,7 @@
     },
     {
       "path": "src/supabase/generated.functions.js",
-      "hash": "sha256:fec865191c19a2e2a711e54d6cae7e6a50384a7ca3087b386f4224700f1ddf83",
+      "hash": "sha256:b201cfcad7b2d33f541384d6e92fc766314eca87e4dc18836ac71ee4f45c8ee7",
       "task": "types"
     },
     {
@@ -33,7 +33,12 @@
     },
     {
       "path": "src/supabase/generated.ts",
-      "hash": "sha256:d65d5db3bfeb167b9ef53742c32ee185b6b14f67ae8c745bac09c079f467a175",
+      "hash": "sha256:c1c90ee525b5335ae285a4fb22e5fd5bb47754821a0e954b221e04ebd3972682",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/world-join-links.ts",
+      "hash": "sha256:9038e9aaaa319710b03b5b49ed531a6a052fe8156b20c37598a580f138b8d1c4",
       "task": "types"
     },
     {
@@ -43,7 +48,7 @@
     },
     {
       "path": "src/supabase/tables/worlds.ts",
-      "hash": "sha256:3819f1328b5c59c21061a67e368ca7cccaac8d0b8fa46169eaa11f2ec9c58b40",
+      "hash": "sha256:ddc1767108ed1d5cfc479122a5c933bf0e4be521754b4741eb13017ae0295236",
       "task": "types"
     }
   ]
