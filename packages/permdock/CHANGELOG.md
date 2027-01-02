@@ -1,5 +1,13 @@
 # permdock
 
+## 0.57.0
+
+### Minor Changes
+
+- [#613](https://github.com/ScaleDockHQ/permdock/pull/613) [`2deee13`](https://github.com/ScaleDockHQ/permdock/commit/2deee1394d2ed27453bc68f4f739253a8f132eb8) Thanks [@martijn00](https://github.com/martijn00)! - Record optional `durationMs` on `DecisionEvent` (and `decision-event-v1.json`) when a listener or sink is attached, add `otel` and `wrap` options on `permdock/workflow`, and extend `withOtel` to trace workflow `getPermDock(ticket)`.
+
+- [#617](https://github.com/ScaleDockHQ/permdock/pull/617) [`21331af`](https://github.com/ScaleDockHQ/permdock/commit/21331af2071c0bf414262d73d064f84ea72eef13) Thanks [@martijn00](https://github.com/martijn00)! - Export `localSnapshot`, `buildLocalSnapshot` and `parseLocalSnapshotManifest` from `permdock/react`, so an app with no server builds its snapshot from rows it reads under row security. `localSnapshot({ tenants: "all" })` lists every tenant the user belongs to, and `useTenant().switchTo` then needs no new read.
+
 ## 0.56.0
 
 ### Minor Changes
