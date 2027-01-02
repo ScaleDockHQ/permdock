@@ -28,6 +28,141 @@ export type WorldJoinLinksRole = (typeof world_join_linksRoleValues)[number];
 export const world_membersRoleValues = ["owner", "helper", "player"] as const;
 export type WorldMembersRole = (typeof world_membersRoleValues)[number];
 export type Models = {
+  class_pupils: {
+    Row: {
+      class_id: string;
+      user_id: string;
+    };
+    Insert: {
+      class_id: string;
+      user_id: string;
+    };
+    Update: {
+      class_id?: string;
+      user_id?: string;
+    };
+    Relations: {
+      class: { table: "classes"; kind: "one"; nullable: false };
+    };
+    PrimaryKey: "class_id" | "user_id";
+    UniqueKeys: Record<never, never>;
+    Checks: never;
+    ForeignKeys: "class_pupils_class_id_fkey" | "class_pupils_user_id_fkey";
+    Flags: Record<never, never>;
+  };
+  class_teachers: {
+    Row: {
+      class_id: string;
+      user_id: string;
+      role: string;
+    };
+    Insert: {
+      class_id: string;
+      user_id: string;
+      role?: string;
+    };
+    Update: {
+      class_id?: string;
+      user_id?: string;
+      role?: string;
+    };
+    Relations: {
+      class: { table: "classes"; kind: "one"; nullable: false };
+    };
+    PrimaryKey: "class_id" | "user_id";
+    UniqueKeys: Record<never, never>;
+    Checks: "class_teachers_role_check";
+    ForeignKeys: "class_teachers_class_id_fkey" | "class_teachers_user_id_fkey";
+    Flags: Record<never, never>;
+  };
+  classes: {
+    Row: {
+      id: string;
+      name: string;
+    };
+    Insert: {
+      id?: string;
+      name: string;
+    };
+    Update: {
+      id?: string;
+      name?: string;
+    };
+    Relations: {
+      class_pupils: { table: "class_pupils"; kind: "many"; nullable: true };
+      class_teachers: { table: "class_teachers"; kind: "many"; nullable: true };
+      lessons: { table: "lessons"; kind: "many"; nullable: true };
+    };
+    PrimaryKey: "id";
+    UniqueKeys: Record<never, never>;
+    Checks: "classes_name_check";
+    ForeignKeys: never;
+    Flags: Record<never, never>;
+  };
+  lessons: {
+    Row: {
+      id: string;
+      class_id: string;
+      title: string;
+      missions: string[];
+      is_open: boolean;
+    };
+    Insert: {
+      id?: string;
+      class_id: string;
+      title: string;
+      missions: string[];
+      is_open?: boolean;
+    };
+    Update: {
+      id?: string;
+      class_id?: string;
+      title?: string;
+      missions?: string[];
+      is_open?: boolean;
+    };
+    Relations: {
+      class: { table: "classes"; kind: "one"; nullable: false };
+    };
+    PrimaryKey: "id";
+    UniqueKeys: Record<never, never>;
+    Checks: "lessons_missions_check" | "lessons_title_check";
+    ForeignKeys: "lessons_class_id_fkey";
+    Flags: Record<never, never>;
+  };
+  mission_results: {
+    Row: {
+      id: string;
+      world_id: string;
+      mission: string;
+      finished_at: string;
+      user_id: string;
+    };
+    Insert: {
+      id?: string;
+      world_id: string;
+      mission: string;
+      finished_at?: string;
+      user_id?: string;
+    };
+    Update: {
+      id?: string;
+      world_id?: string;
+      mission?: string;
+      finished_at?: string;
+      user_id?: string;
+    };
+    Relations: {
+      world: { table: "worlds"; kind: "one"; nullable: false };
+    };
+    PrimaryKey: "id";
+    UniqueKeys: {
+      mission_results_world_id_user_id_mission_key: readonly ["world_id", "user_id", "mission"];
+    };
+    Checks: "mission_results_mission_check";
+    ForeignKeys: "mission_results_user_id_fkey" | "mission_results_world_id_fkey";
+    Flags: Record<never, never>;
+  };
   world_join_links: {
     Row: {
       id: string;
@@ -121,6 +256,7 @@ export type Models = {
       created_at?: string;
     };
     Relations: {
+      mission_results: { table: "mission_results"; kind: "many"; nullable: true };
       world_join_links: { table: "world_join_links"; kind: "many"; nullable: true };
       world_members: { table: "world_members"; kind: "many"; nullable: true };
     };

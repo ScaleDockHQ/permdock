@@ -41,6 +41,12 @@ An owner or helper makes a link, and whoever opens it and chooses "Join this wor
 - `create_join_link()` runs as the caller. Its insert needs `world.invite`, and the trigger of `rls.assignments` refuses a role the caller may not hand out.
 - `accept_join_link()` is `security definer`. It refuses `owner` and asks `permdock_can_assign_any_for` whether the link's creator may still hand out the role. An unknown, revoked, expired, full or refused link gets the same error.
 
+## Classes
+
+A class stands beside the worlds, and the pages have no screen for it. The `teacher` role sits on `permissions.class`, read from `class_teachers`. A pupil holds no role: `class_pupils` links them to the class, and `app.my_pupil_ids()` lets the teacher read their `mission_results` in every world. While a lesson is open, the restrictive policy `mission_results_in_open_lesson` refuses a pupil's other missions.
+
+No client writes `class_pupils`, because a teacher who could add any user id could read that user's progress. See [A group beside the tenant](https://permdock.com/docs/concepts/tenancy#a-group-beside-the-tenant).
+
 ## Realtime topic
 
 `src/topics.ts` defines `world:{worldId}:{map}:down`. `scripts/topics.ts` writes its policies with `topicPolicy`: a member who holds `world.play` joins, and one who holds `world.update` sends. Both also need a live seat on the map, which `take_seat()` gives for a minute and the app's own restrictive policies in `supabase/service/realtime/world_down_seat.sql` check.
@@ -53,8 +59,8 @@ Measured with `pnpm build` on 2 January 2027, gzip:
 
 | File          | Size     | Holds                                          | Loaded        |
 | ------------- | -------- | ---------------------------------------------- | ------------- |
-| `index-*.js`  | 165.6 kB | React, supabase-js, better-supabase, zod       | at once       |
-| `worlds-*.js` | 37.3 kB  | PermDock, the browser manifest and these pages | after sign-in |
+| `index-*.js`  | 165.7 kB | React, supabase-js, better-supabase, zod       | at once       |
+| `worlds-*.js` | 38.0 kB  | PermDock, the browser manifest and these pages | after sign-in |
 
 `permdock/react` with `localSnapshot` alone is 30,986 bytes (`tests/bundle/src/consumers.json`).
 

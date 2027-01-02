@@ -14,6 +14,139 @@ export type Database = {
   }
   public: {
     Tables: {
+      class_pupils: {
+        Row: {
+          class_id: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          user_id: string
+        }
+        Update: {
+          class_id?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_pupils_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      class_teachers: {
+        Row: {
+          class_id: string
+          role: string
+          user_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          role?: string
+          user_id: string
+        }
+        Update: {
+          class_id?: string
+          role?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "class_teachers_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      classes: {
+        Row: {
+          id: string
+          name: string
+        }
+        ComputedFields: never
+        Insert: {
+          id?: string
+          name: string
+        }
+        Update: {
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      lessons: {
+        Row: {
+          class_id: string
+          id: string
+          is_open: boolean
+          missions: string[]
+          title: string
+        }
+        ComputedFields: never
+        Insert: {
+          class_id: string
+          id?: string
+          is_open?: boolean
+          missions: string[]
+          title: string
+        }
+        Update: {
+          class_id?: string
+          id?: string
+          is_open?: boolean
+          missions?: string[]
+          title?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lessons_class_id_fkey"
+            columns: ["class_id"]
+            isOneToOne: false
+            referencedRelation: "classes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      mission_results: {
+        Row: {
+          finished_at: string
+          id: string
+          mission: string
+          user_id: string
+          world_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          finished_at?: string
+          id?: string
+          mission: string
+          user_id?: string
+          world_id: string
+        }
+        Update: {
+          finished_at?: string
+          id?: string
+          mission?: string
+          user_id?: string
+          world_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "mission_results_world_id_fkey"
+            columns: ["world_id"]
+            isOneToOne: false
+            referencedRelation: "worlds"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       world_join_links: {
         Row: {
           created_at: string

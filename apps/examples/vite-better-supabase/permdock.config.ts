@@ -14,7 +14,12 @@ export default defineConfig({
     authorize: "database",
     seeds: "view",
     scopeTypes: { world: "uuid" },
-    tables: { world: "worlds" },
+    tables: {
+      world: "worlds",
+      class: "classes",
+      lesson: "lessons",
+      progress: "mission_results",
+    },
     actions: { play: "select" },
     // One session works in several worlds, so no token claim narrows the helpers.
     tenants: "all",
@@ -25,6 +30,14 @@ export default defineConfig({
           user: "user_id",
           role: "role",
           columns: { world: "world_id" },
+        },
+      },
+      resource: {
+        class: {
+          table: "class_teachers",
+          id: "class_id",
+          user: "user_id",
+          role: "role",
         },
       },
     },

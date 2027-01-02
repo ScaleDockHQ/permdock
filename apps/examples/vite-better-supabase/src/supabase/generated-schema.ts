@@ -7,6 +7,11 @@ import meta from "./generated.meta.js";
 import { type Database, type Functions, type Models } from "./generated.ts";
 
 const tableGetters = {
+  class_pupils: () => import("./tables/class-pupils.ts").then((mod) => mod.class_pupilsTable),
+  class_teachers: () => import("./tables/class-teachers.ts").then((mod) => mod.class_teachersTable),
+  classes: () => import("./tables/classes.ts").then((mod) => mod.classesTable),
+  lessons: () => import("./tables/lessons.ts").then((mod) => mod.lessonsTable),
+  mission_results: () => import("./tables/mission-results.ts").then((mod) => mod.mission_resultsTable),
   world_join_links: () => import("./tables/world-join-links.ts").then((mod) => mod.world_join_linksTable),
   world_members: () => import("./tables/world-members.ts").then((mod) => mod.world_membersTable),
   worlds: () => import("./tables/worlds.ts").then((mod) => mod.worldsTable),

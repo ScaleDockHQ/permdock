@@ -1,9 +1,9 @@
 {
   "$schema": "https://permdock.com/schemas/catalog-v2.json",
   "version": 2,
-  "generatedAt": "2027-01-02T12:23:48.844Z",
+  "generatedAt": "2027-01-02T12:26:11.856Z",
   "generator": "permdock@0.56.0",
-  "fingerprint": "sha-256:Uz1enuqh35Szg_pWN114rXDEdm2YCC89LxNzLjcB_dY",
+  "fingerprint": "sha-256:LTBIGSHHudIIK8WFqw8XK0uGvZqQ4sQN-cYACnqMEd0",
   "resources": {
     "world": {
       "id": "id",
@@ -15,9 +15,100 @@
           "memberOf": "world"
         }
       }
+    },
+    "class": {
+      "id": "id",
+      "schema": null,
+      "definedIn": "src/permissions.ts"
+    },
+    "lesson": {
+      "id": "id",
+      "schema": null,
+      "definedIn": "src/permissions.ts",
+      "parent": {
+        "field": "class_id",
+        "resource": "class"
+      }
+    },
+    "progress": {
+      "id": "id",
+      "schema": null,
+      "definedIn": "src/permissions.ts",
+      "relations": {
+        "world": {
+          "field": "world_id",
+          "memberOf": "world"
+        }
+      }
     }
   },
   "permissions": [
+    {
+      "key": "class.read",
+      "scope": "class:read",
+      "resource": "class",
+      "action": "read",
+      "arity": "instance",
+      "meta": {},
+      "usages": [
+        {
+          "file": "src/policy.ts",
+          "line": 41,
+          "call": "allow"
+        }
+      ],
+      "rowConditions": false
+    },
+    {
+      "key": "lesson.create",
+      "scope": "lesson:create",
+      "resource": "lesson",
+      "action": "create",
+      "arity": "instance",
+      "meta": {},
+      "usages": [],
+      "rowConditions": false
+    },
+    {
+      "key": "lesson.read",
+      "scope": "lesson:read",
+      "resource": "lesson",
+      "action": "read",
+      "arity": "instance",
+      "meta": {},
+      "usages": [],
+      "rowConditions": true
+    },
+    {
+      "key": "lesson.update",
+      "scope": "lesson:update",
+      "resource": "lesson",
+      "action": "update",
+      "arity": "instance",
+      "meta": {},
+      "usages": [],
+      "rowConditions": false
+    },
+    {
+      "key": "progress.create",
+      "scope": "progress:create",
+      "resource": "progress",
+      "action": "create",
+      "arity": "instance",
+      "meta": {},
+      "usages": [],
+      "rowConditions": true
+    },
+    {
+      "key": "progress.read",
+      "scope": "progress:read",
+      "resource": "progress",
+      "action": "read",
+      "arity": "instance",
+      "meta": {},
+      "usages": [],
+      "rowConditions": true
+    },
     {
       "key": "world.delete",
       "scope": "world:delete",
@@ -110,9 +201,188 @@
       "key": "player",
       "on": "world",
       "assignable": true
+    },
+    {
+      "key": "teacher",
+      "on": "resource",
+      "assignable": true
     }
   ],
   "grants": [
+    {
+      "permission": "class.read",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.create",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.read",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "scope": "global",
+      "where": {
+        "op": "sqlFunction",
+        "name": "app.my_class_ids",
+        "args": [],
+        "set": {
+          "column": "class_id"
+        },
+        "twin": {
+          "op": "in",
+          "field": "class_id",
+          "value": []
+        }
+      }
+    },
+    {
+      "permission": "lesson.update",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world",
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      }
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world",
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      }
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "player",
+      "to": {
+        "kind": "role",
+        "role": "player",
+        "scope": "world"
+      },
+      "scope": "world",
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      }
+    },
+    {
+      "permission": "progress.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "scope": "global",
+      "where": {
+        "op": "sqlFunction",
+        "name": "app.my_pupil_ids",
+        "args": [],
+        "set": {
+          "column": "user_id"
+        },
+        "twin": {
+          "op": "in",
+          "field": "user_id",
+          "value": []
+        }
+      }
+    },
+    {
+      "permission": "progress.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "scope": "global",
+      "where": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      }
+    },
     {
       "permission": "world.delete",
       "effect": "allow",

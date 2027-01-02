@@ -5,7 +5,8 @@
       "name": "world",
       "key": "world_id",
       "resources": [
-        "world"
+        "world",
+        "progress"
       ],
       "fields": {
         "world": "id"
@@ -16,10 +17,12 @@
   "roles": [
     "helper",
     "owner",
-    "player"
+    "player",
+    "teacher"
   ],
   "rank": [
     "owner",
+    "teacher",
     "helper",
     "player"
   ],
@@ -80,6 +83,24 @@
       "scope": "world"
     },
     {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      },
+      "scope": "world"
+    },
+    {
       "permission": "world.play",
       "effect": "allow",
       "role": "helper",
@@ -124,6 +145,24 @@
       "scope": "world"
     },
     {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      },
+      "scope": "world"
+    },
+    {
       "permission": "world.play",
       "effect": "allow",
       "role": "player",
@@ -133,6 +172,141 @@
         "scope": "world"
       },
       "scope": "world"
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "player",
+      "to": {
+        "kind": "role",
+        "role": "player",
+        "scope": "world"
+      },
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "class.read",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.read",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.create",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.update",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "progress.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "where": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      }
+    },
+    {
+      "permission": "progress.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "where": {
+        "op": "sqlFunction",
+        "name": "app.my_pupil_ids",
+        "args": [],
+        "set": {
+          "column": "user_id"
+        },
+        "twin": {
+          "op": "in",
+          "field": "user_id",
+          "value": []
+        }
+      }
+    },
+    {
+      "permission": "lesson.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "where": {
+        "op": "sqlFunction",
+        "name": "app.my_class_ids",
+        "args": [],
+        "set": {
+          "column": "class_id"
+        },
+        "twin": {
+          "op": "in",
+          "field": "class_id",
+          "value": []
+        }
+      }
     }
   ],
   "custom": {
@@ -267,6 +441,64 @@
               "scope": "world"
             }
           ]
+        },
+        "progress.create": {
+          "all": [
+            {
+              "permission": "progress.create",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "check": {
+                "op": "eq",
+                "field": "user_id",
+                "value": {
+                  "ref": "principal.id"
+                }
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "progress.create",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "check": {
+                "op": "eq",
+                "field": "user_id",
+                "value": {
+                  "ref": "principal.id"
+                }
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "progress.create",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "check": {
+                "op": "eq",
+                "field": "user_id",
+                "value": {
+                  "ref": "principal.id"
+                }
+              },
+              "scope": "world"
+            }
+          ]
         }
       },
       "includes": {
@@ -312,6 +544,24 @@
               "kind": "role",
               "role": "\u0000custom",
               "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "progress.create",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "check": {
+              "op": "eq",
+              "field": "user_id",
+              "value": {
+                "ref": "principal.id"
+              }
             },
             "scope": "world"
           }
@@ -371,6 +621,24 @@
               "scope": "world"
             },
             "scope": "world"
+          },
+          {
+            "permission": "progress.create",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "check": {
+              "op": "eq",
+              "field": "user_id",
+              "value": {
+                "ref": "principal.id"
+              }
+            },
+            "scope": "world"
           }
         ],
         "player": [
@@ -384,6 +652,24 @@
               "scope": "world"
             },
             "scope": "world"
+          },
+          {
+            "permission": "progress.create",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "check": {
+              "op": "eq",
+              "field": "user_id",
+              "value": {
+                "ref": "principal.id"
+              }
+            },
+            "scope": "world"
           }
         ]
       }
@@ -395,6 +681,7 @@
         "name": "owner",
         "on": "world",
         "allows": [
+          "progress.create",
           "world.delete",
           "world.invite",
           "world.kick",
@@ -403,9 +690,20 @@
         ]
       },
       {
+        "name": "teacher",
+        "on": "world",
+        "allows": [
+          "class.read",
+          "lesson.create",
+          "lesson.read",
+          "lesson.update"
+        ]
+      },
+      {
         "name": "helper",
         "on": "world",
         "allows": [
+          "progress.create",
           "world.invite",
           "world.kick",
           "world.play",
@@ -416,6 +714,7 @@
         "name": "player",
         "on": "world",
         "allows": [
+          "progress.create",
           "world.play"
         ]
       }
@@ -432,7 +731,8 @@
         "helper",
         "player"
       ],
-      "player": []
+      "player": [],
+      "teacher": []
     },
     "permissions": [
       {
@@ -472,6 +772,14 @@
         "scope": "world:delete",
         "resource": "world",
         "action": "delete",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "progress.create",
+        "scope": "progress:create",
+        "resource": "progress",
+        "action": "create",
         "meta": {},
         "kind": "instance"
       }

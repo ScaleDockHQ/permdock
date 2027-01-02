@@ -144,6 +144,44 @@ An `editor` membership on folder `f_1` matches `document.update` for a document 
 
 A share link is a principal holding exactly one such membership, `{ on, roles, via: 'link' }`, from a signed capability ([link capabilities](/docs/concepts/capabilities)).
 
+### A group beside the tenant
+
+A policy has one root scope. A group that is no tenant and lies in none, such as a school class whose pupils play in their own worlds, is a resource with its own role:
+
+```ts
+role(
+  "teacher",
+  [allow(permissions.class.read), allow(permissions.lesson.create)],
+  { on: permissions.class },
+);
+```
+
+`rls.memberships.resource.class` names the table that holds the teachers. A pupil holds no role: a row in `class_pupils` links them to the class. The pupil's results carry no class, so no membership on the row answers for the teacher. A [set-returning `sqlFunction`](/docs/concepts/conditions) does:
+
+```ts
+allow(permissions.progress.read, {
+  to: authenticated(),
+  where: sqlFunction("app.my_pupil_ids", {
+    args: [],
+    set: { column: "user_id" },
+    twin: { user_id: { in: [] } },
+  }),
+});
+```
+
+The function joins `class_teachers` to `class_pupils` for the caller. The empty `twin` makes every check outside the database answer no; the query still returns the rows, because Postgres runs the function.
+
+| Rule                                               | Where it belongs                                                                       |
+| -------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| A teacher writes lessons for their own class       | PermDock: a role on the class                                                          |
+| A pupil reads their own progress                   | PermDock: `where: { user_id: principal.id }`                                           |
+| A teacher reads the progress of their pupils       | PermDock: a grant with `sqlFunction`; the app owns the function                        |
+| Who is a pupil, and how a child joins a class      | The app. Whoever can add a user id to the class lets the teacher read that user's rows |
+| During a lesson a pupil hands in only its missions | The app: a restrictive policy, because it takes access away for a time and gives none  |
+| Whether a mission was really finished              | The app: a game rule                                                                   |
+
+`apps/examples/vite-better-supabase` has the tables and policies, and `tests/integration/src/better-supabase-classes.test.ts` runs them on `supabase/postgres`.
+
 ### Grants over several references
 
 `allow` and `deny` accept an array of references so a role does not repeat a condition per action:

@@ -239,6 +239,36 @@
         "reason": "row level security is on and no permissive select policy applies to authenticated or public, so the table is not read through PostgREST by a signed-in role; inspect does not read grants, so a table grant is not checked"
       },
       {
+        "table": "public.class_pupils",
+        "share": "row",
+        "rules": ["owner"],
+        "reason": "policy class_pupils_read in supabase/schemas/public/tables/classes.sql is an owner rule: it calls auth.uid() and reads column user_id, class_id, t.class_id, t.user_id, so a row is read by the user it names, not by a tenant grant"
+      },
+      {
+        "table": "public.class_teachers",
+        "share": "row",
+        "rules": ["owner"],
+        "reason": "policy class_teachers_read in supabase/schemas/public/tables/classes.sql is an owner rule: it calls auth.uid() and reads column user_id, so a row is read by the user it names, not by a tenant grant"
+      },
+      {
+        "table": "public.classes",
+        "share": "row",
+        "rules": ["owner"],
+        "reason": "policy classes_select in supabase/schemas/public/policies/permdock.sql is an owner rule: it calls permdock.permdock_user_id() and reads column id, m.class_id, m.user_id, m.role, so a row is read by the user it names, not by a tenant grant"
+      },
+      {
+        "table": "public.lessons",
+        "share": "row",
+        "rules": ["owner"],
+        "reason": "policy lessons_select in supabase/schemas/public/policies/permdock.sql is an owner rule: it calls permdock.permdock_user_id(), app.my_class_ids() and reads column class_id, m.class_id, m.user_id, m.role, so a row is read by the user it names, not by a tenant grant"
+      },
+      {
+        "table": "public.mission_results",
+        "share": "row",
+        "rules": ["owner"],
+        "reason": "policy mission_results_select in supabase/schemas/public/policies/permdock.sql is an owner rule: it calls permdock.permdock_user_id(), app.my_pupil_ids() and reads column user_id, so a row is read by the user it names, not by a tenant grant"
+      },
+      {
         "table": "public.world_join_links",
         "share": "tenant",
         "column": "world_id",
@@ -314,6 +344,15 @@
     "resources": {
       "world": {
         "table": "worlds"
+      },
+      "class": {
+        "table": "classes"
+      },
+      "lesson": {
+        "table": "lessons"
+      },
+      "progress": {
+        "table": "mission_results"
       }
     }
   },

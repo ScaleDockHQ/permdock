@@ -17,6 +17,11 @@ export default defineConfig({
     expose: {
       worlds: ["select", "update", "delete"],
       world_members: ["select", "update", "delete"],
+      classes: ["select"],
+      class_teachers: ["select"],
+      class_pupils: ["select"],
+      lessons: ["select", "insert", "update"],
+      mission_results: ["select", "insert"],
     },
   },
   blocks: [],

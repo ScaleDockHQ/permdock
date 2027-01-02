@@ -1,15 +1,10 @@
-import { readdirSync, readFileSync } from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import type { SupabasePostgres } from "./support/supabase-postgres.ts";
 
+import { asUser, startBrowserWorlds } from "./support/browser-worlds.ts";
 import { withoutContainers } from "./support/postgres-17.ts";
-import { startSupabasePostgres } from "./support/supabase-postgres.ts";
 
-const MIGRATIONS = new URL(
-  "../../../apps/examples/vite-better-supabase/supabase/migrations/",
-  import.meta.url,
-);
 const WORLD = "00000000-0000-4000-8000-0000000000b1";
 const OTHER_WORLD = "00000000-0000-4000-8000-0000000000b2";
 const PEOPLE = {
@@ -20,27 +15,6 @@ const PEOPLE = {
 type Who = keyof typeof PEOPLE;
 
 const TOPIC = `world:${WORLD}:harbour:down`;
-
-/** What the Realtime service's migrations add, owned by `supabase_admin`. */
-const REALTIME = `
-create table realtime.messages (
-  id uuid primary key default gen_random_uuid(),
-  topic text not null,
-  extension text not null,
-  payload jsonb,
-  event text,
-  private boolean default false
-);
-create function realtime.topic() returns text language sql stable as $$
-  select nullif(current_setting('realtime.topic', true), '')::text
-$$;
-create function realtime.send(payload jsonb, event text, topic text, private boolean default true)
-returns void language sql as $$ select $$;
-alter table realtime.messages enable row level security;
-grant usage on schema realtime to authenticated, postgres;
-grant select, insert on realtime.messages to authenticated;
-insert into realtime.messages (topic, extension) values ('any', 'broadcast');
-`;
 
 let db: SupabasePostgres | undefined;
 
@@ -61,7 +35,7 @@ async function may(
   topic: string,
   seated: boolean,
 ): Promise<boolean> {
-  const { owner, tester } = started();
+  const { owner } = started();
   await owner.query("delete from app.world_seats");
   if (seated) {
     await owner.query(
@@ -70,43 +44,27 @@ async function may(
       [WORLD, PEOPLE[who]],
     );
   }
-  await tester.query("begin");
   try {
-    await tester.query("set local role authenticated");
-    await tester.query(
-      "select set_config('request.jwt.claims', $1, true), set_config('realtime.topic', $2, true)",
-      [JSON.stringify({ sub: PEOPLE[who], role: "authenticated" }), topic],
+    const rows = await asUser(
+      started(),
+      PEOPLE[who],
+      what === "join"
+        ? "select 1 from realtime.messages"
+        : `insert into realtime.messages (topic, extension) values ('${topic}', 'broadcast') returning 1`,
+      topic,
     );
-    if (what === "join") {
-      const { rows } = await tester.query("select 1 from realtime.messages");
-      return rows.length > 0;
-    }
-    await tester.query(
-      "insert into realtime.messages (topic, extension) values ($1, 'broadcast')",
-      [topic],
-    );
-    return true;
+    return rows.length > 0;
   } catch (error) {
     if (error instanceof Error && "code" in error && error.code === "42501") {
       return false;
     }
     throw error;
-  } finally {
-    await tester.query("rollback");
   }
 }
 
 describe.skipIf(withoutContainers())("better-supabase topics", () => {
   beforeAll(async () => {
-    db = await startSupabasePostgres();
-    await db.superuser.query(REALTIME);
-    for (const file of readdirSync(MIGRATIONS).toSorted()) {
-      await db.owner.query(readFileSync(new URL(file, MIGRATIONS), "utf8"));
-    }
-    await db.superuser.query(
-      "insert into auth.users (id, email) select id::uuid, id || '@example.test' from unnest($1::text[]) as t(id)",
-      [Object.values(PEOPLE)],
-    );
+    db = await startBrowserWorlds(Object.values(PEOPLE));
     await db.owner.query(`
       insert into public.worlds (id, name) values ('${WORLD}', 'Harbour'), ('${OTHER_WORLD}', 'Island');
       insert into public.world_members (world_id, user_id, role) values
@@ -152,18 +110,12 @@ describe.skipIf(withoutContainers())("better-supabase topics", () => {
   });
 
   it("refuses a seat in a world the caller is no member of", async () => {
-    const { tester } = started();
-    await tester.query("begin");
-    try {
-      await tester.query("set local role authenticated");
-      await tester.query("select set_config('request.jwt.claims', $1, true)", [
-        JSON.stringify({ sub: PEOPLE.outsider, role: "authenticated" }),
-      ]);
-      await expect(
-        tester.query("select public.take_seat($1, 'harbour')", [WORLD]),
-      ).rejects.toMatchObject({ code: "42501" });
-    } finally {
-      await tester.query("rollback");
-    }
+    await expect(
+      asUser(
+        started(),
+        PEOPLE.outsider,
+        `select public.take_seat('${WORLD}', 'harbour')`,
+      ),
+    ).rejects.toMatchObject({ code: "42501" });
   });
 });

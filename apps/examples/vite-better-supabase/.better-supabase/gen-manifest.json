@@ -3,12 +3,12 @@
   "entries": [
     {
       "path": "src/supabase/database.types.ts",
-      "hash": "sha256:073d45c764ba7d300ee6bb2d3416662b7e00569c95a8c7d2cfb7bc2e0b719166",
+      "hash": "sha256:00a8c8200e26f38fd3c5c8afa1b1690db26e16ea6a52f83ccc64c63c1d89599d",
       "task": "types"
     },
     {
       "path": "src/supabase/generated-schema.ts",
-      "hash": "sha256:040cb434bd6a0f10c988bce89eb6d8f9d6ef4c3a18c395d7d72188d154ca1d3c",
+      "hash": "sha256:bd2609dc3206727846b1b4f4735d6d88c9762ba84ee2601327372e637cf009b5",
       "task": "types"
     },
     {
@@ -33,7 +33,32 @@
     },
     {
       "path": "src/supabase/generated.ts",
-      "hash": "sha256:c1c90ee525b5335ae285a4fb22e5fd5bb47754821a0e954b221e04ebd3972682",
+      "hash": "sha256:62accaa79125186405d2e7c082074db6c372bdf308367e4a21fc47e8355916f0",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/class-pupils.ts",
+      "hash": "sha256:3f5add66e445066023528faf9fd89e781ac2edc4031eb495bab6a1c4b1c21d86",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/class-teachers.ts",
+      "hash": "sha256:265c181a23a56decfb64057ad5ac8cb3dcd9c11dbac479ddd152a7f482c3b5fa",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/classes.ts",
+      "hash": "sha256:8ca1f2c6ffe11de8a0448a06ee63100228e1dd8cd9bd35759112973226716af5",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/lessons.ts",
+      "hash": "sha256:227a54f5f3b410012b2df1a17ff01e018ea736b65084a2e729150808f9b6b892",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/mission-results.ts",
+      "hash": "sha256:2cd4bcc210aca2d6d851202e4581006476a749d29e272d72ef25323c163e37bd",
       "task": "types"
     },
     {
@@ -48,7 +73,7 @@
     },
     {
       "path": "src/supabase/tables/worlds.ts",
-      "hash": "sha256:ddc1767108ed1d5cfc479122a5c933bf0e4be521754b4741eb13017ae0295236",
+      "hash": "sha256:2be0bb1db798c66bb11562e33616465b0c62ef8252433819bf308125fe4079cc",
       "task": "types"
     }
   ]
