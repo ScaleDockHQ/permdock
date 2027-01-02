@@ -1,6 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { expect } from "@playwright/test";
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 
@@ -77,6 +78,39 @@ export async function seat(
   if (error !== null) {
     throw error;
   }
+}
+
+/**
+ * Waits until a database broadcast reaches a client. After a cold start or a
+ * reset, Realtime confirms a join before its listener on the database is up,
+ * and a broadcast sent in between is lost.
+ */
+export async function realtimeReady(): Promise<void> {
+  const owner = await person("probe-owner");
+  const probe = await person("probe");
+  const id = await world(owner, "Probe");
+  await seat(id, probe, "player");
+  await probe.client.realtime.setAuth();
+  let arrived = false;
+  const channel = probe.client.channel(`authz:${probe.id}`, {
+    config: { private: true },
+  });
+  channel.on("broadcast", { event: "*" }, () => {
+    arrived = true;
+  });
+  channel.subscribe();
+  let role: Role = "player";
+  await expect
+    .poll(
+      async () => {
+        role = role === "player" ? "helper" : "player";
+        await seat(id, probe, role);
+        return arrived;
+      },
+      { timeout: 40_000, intervals: [1000] },
+    )
+    .toBe(true);
+  await probe.client.removeAllChannels();
 }
 
 export async function signIn(page: Page, who: Person): Promise<void> {

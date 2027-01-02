@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { admin, person, seat, signIn, world } from "./people.ts";
+import { admin, person, realtimeReady, seat, signIn, world } from "./people.ts";
 
 test("the sign-in page loads no PermDock code", async ({ page }) => {
   const scripts: string[] = [];
@@ -120,6 +120,7 @@ test("two worlds on one screen, and switching without a reload", async ({
 });
 
 test("a role change and a removal reach an open tab", async ({ page }) => {
+  await realtimeReady();
   const owner = await person("owner");
   const member = await person("member");
   const id = await world(owner, "Island");

@@ -69,6 +69,10 @@ export type Database = {
     }
     Functions: {
       create_world: { Args: { p_name: string }; Returns: string }
+      take_seat: {
+        Args: { p_map: string; p_world: string }
+        Returns: undefined
+      }
     }
     Enums: {
       [_ in never]: never

@@ -85,6 +85,13 @@ export type Functions = {
     };
     Returns: string | null;
   };
+  take_seat: {
+    Args: {
+      p_map: string | null;
+      p_world: string | null;
+    };
+    Returns: undefined;
+  };
 };
 
 export type TableName = keyof Models;

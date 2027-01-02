@@ -233,6 +233,12 @@
     },
     "tableReads": [
       {
+        "table": "app.world_seats",
+        "share": "row",
+        "rules": ["unknown"],
+        "reason": "row level security is on and no permissive select policy applies to authenticated or public, so the table is not read through PostgREST by a signed-in role; inspect does not read grants, so a table grant is not checked"
+      },
+      {
         "table": "public.world_members",
         "share": "row",
         "column": "world_id",

@@ -11,5 +11,13 @@ export default {
     "returns": "uuid",
     "returnsSet": false,
     "volatility": "volatile"
+  },
+  "take_seat": {
+    "name": "take_seat",
+    "schema": "public",
+    "args": [{"name":"p_map","type":"text"},{"name":"p_world","type":"uuid"}],
+    "returns": "void",
+    "returnsSet": false,
+    "volatility": "volatile"
   }
 };

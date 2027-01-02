@@ -3,7 +3,7 @@
   "entries": [
     {
       "path": "src/supabase/database.types.ts",
-      "hash": "sha256:b26f78175f7869b033583be5515a3ee7d45cf5471a7a71ba5f43f186cb1c9b45",
+      "hash": "sha256:4274a21c3e2cba17233a3d88c53f5bc1fe685cc09fa43808f8d3488e8ca402a1",
       "task": "types"
     },
     {
@@ -18,7 +18,7 @@
     },
     {
       "path": "src/supabase/generated.functions.js",
-      "hash": "sha256:4d8a1d18c84eac5e195ea34f3fe4687036690ce67bf2338889773d4a26fbd83c",
+      "hash": "sha256:fec865191c19a2e2a711e54d6cae7e6a50384a7ca3087b386f4224700f1ddf83",
       "task": "types"
     },
     {
@@ -33,7 +33,7 @@
     },
     {
       "path": "src/supabase/generated.ts",
-      "hash": "sha256:d60537b3c3579e4f31f90aa4805a988ac8c37ef1c30a38b173bb7ce40024090f",
+      "hash": "sha256:d65d5db3bfeb167b9ef53742c32ee185b6b14f67ae8c745bac09c079f467a175",
       "task": "types"
     },
     {

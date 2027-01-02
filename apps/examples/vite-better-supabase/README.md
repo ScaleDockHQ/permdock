@@ -31,7 +31,13 @@ A world keeps at least one owner (`min: 1`). `create_world()` lets a user own th
 - `src/snapshot.ts`: `localSnapshot` over the user's own `world_members` rows, with `tenants: "all"`.
 - `src/app.tsx`: the sign-in form. It loads `src/worlds.tsx`, and PermDock with it, through `import()` after sign-in.
 - `src/worlds.tsx`: `PermDockProvider` with `endpoint={false}` and `supabaseRealtimeRefresh`, which reads the memberships again when one changes.
-- `supabase/service/realtime/authz.sql`: the policy for that Realtime topic. A migration applies it, because the declarative sync covers `public` and `permdock` only.
+- `supabase/service/realtime/authz.sql`: the policy for that Realtime topic. A migration applies it, because the declarative sync covers `public`, `permdock` and `app` only.
+
+## Realtime topic
+
+`src/topics.ts` defines `world:{worldId}:{map}:down`. `scripts/topics.ts` writes its policies with `topicPolicy`: a member who holds `world.play` joins, and one who holds `world.update` sends. Both also need a live seat on the map, which `take_seat()` gives for a minute and the app's own restrictive policies in `supabase/service/realtime/world_down_seat.sql` check.
+
+Realtime keeps its answer until the client sends a new token, so a removed member receives for at most `jwt_expiry` (900 seconds in `supabase/config.jsonc`). See [Realtime topics](https://permdock.com/docs/adapters/better-supabase#realtime-topics).
 
 ## Size
 
@@ -51,4 +57,4 @@ pnpm --filter @permdock/example-vite-better-supabase supabase:test
 pnpm --filter @permdock/example-vite-better-supabase test:e2e
 ```
 
-Both need the running stack. `supabase:test` runs pgTAP over the policies. `test:e2e` builds the app and runs Playwright: a player's direct calls are refused and the rows stay as they were, two worlds are checked on one screen, a role change and a removal reach an open tab, and the sign-in page loads no PermDock code. Install Chromium once with `pnpm --filter @permdock/example-vite-better-supabase exec playwright install chromium`.
+Both need the running stack. `supabase:test` runs pgTAP over the policies. `test:e2e` builds the app and runs Playwright: a player's direct calls are refused and the rows stay as they were, two worlds are checked on one screen, a role change and a removal reach an open tab, the sign-in page loads no PermDock code, and Realtime closes a removed member's channel when the token refreshes. Install Chromium once with `pnpm --filter @permdock/example-vite-better-supabase exec playwright install chromium`.

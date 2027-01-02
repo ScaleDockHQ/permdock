@@ -1,6 +1,7 @@
 import type { Snapshot } from "permdock";
 
 import {
+  focusRefresh,
   PermDockProvider,
   Protected,
   useMemberships,
@@ -156,7 +157,11 @@ function connect(userId: string) {
     snapshotPromise: read(),
     fetchSnapshot: read,
     // The generated trigger on world_members sends to `authz:<uid>` on every change.
-    refreshOn: [supabaseRealtimeRefresh(bsb.supabase, { userId })],
+    // Focus catches a broadcast sent while Realtime was away.
+    refreshOn: [
+      supabaseRealtimeRefresh(bsb.supabase, { userId }),
+      focusRefresh(),
+    ],
   };
 }
 
