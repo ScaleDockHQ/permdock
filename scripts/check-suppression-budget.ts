@@ -51,7 +51,7 @@ const SKIP_PATH: readonly RegExp[] = [
   /\/routeTree\.gen\.ts$/u,
   /\/generated(?:\.[^/]+)?\.(?:[cm]?[jt]s|d\.ts)$/u,
   /\/generated-schema\.ts$/u,
-  /\/src\/lib\/supabase\/tables\//u,
+  /\/src\/(?:lib\/)?supabase\/tables\//u,
   /\/reui\//u,
   /(?:^|\/)(?:dist|\.next|\.source|coverage|node_modules)\//u,
 ];
