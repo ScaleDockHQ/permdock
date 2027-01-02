@@ -4,10 +4,10 @@ import { ActionForm, field } from "./action-form.tsx";
 import { bsb } from "./supabase/client.ts";
 
 // Everything that imports PermDock sits behind this import, so the sign-in page loads none of it.
-const Worlds = lazy(
-  // oxlint-disable-next-line typescript/promise-function-async -- React.lazy takes the import promise itself
-  () => import("./worlds.tsx"),
-);
+const Worlds = lazy(async () => {
+  const page = await import("./worlds.tsx");
+  return page;
+});
 
 const credentials = (
   form: FormData,
