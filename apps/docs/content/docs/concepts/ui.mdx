@@ -372,7 +372,7 @@ What a client component imports to name a permission counts too. The `definePerm
 
 `permdock/react` ships the snapshot evaluator in its entry, so a provider with a synchronous `snapshot` answers every check on the first render and in a server render. The `saas client react` fixture in `tests/bundle` measures `PermDockProvider`, `Protected` and `usePermission` at about 29.3 KB gzip, excluding React.
 
-`permdock/react/lazy` has the same exports. Its initial download includes the snapshot reader and validation, about 18.0 KB gzip for the same fixture. The evaluator, role bundle expansion and snapshot writer load in a separate chunk. Choose this entry when the page can render from the snapshot's [typeLevel table](/docs/concepts/wire-formats#snapshot). `usePermission(permission)` and `<Protected permission>` answer from that table without loading the chunk.
+`permdock/react/lazy` has the same exports except the local snapshot ones. Its initial download includes the snapshot reader and validation, about 18.0 KB gzip for the same fixture. The evaluator, role bundle expansion and snapshot writer load in a separate chunk. Choose this entry when the page can render from the snapshot's [typeLevel table](/docs/concepts/wire-formats#snapshot). `usePermission(permission)` and `<Protected permission>` answer from that table without loading the chunk.
 
 | Call on `permdock/react/lazy`                                                                              | Needs the evaluator |
 | ---------------------------------------------------------------------------------------------------------- | ------------------- |

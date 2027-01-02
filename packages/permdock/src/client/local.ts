@@ -2,10 +2,12 @@ import type { Condition } from "../conditions/ast.ts";
 import type { Grantee } from "../core/grantee.ts";
 import type { SnapshotSource } from "../core/interfaces.ts";
 import type {
+  LocalAssignable,
   LocalCustomRoleTable,
   LocalSnapshotManifest,
   ExpandedSnapshot,
   Snapshot,
+  SnapshotAssignable,
   SnapshotGrant,
 } from "../core/snapshot-types.ts";
 import type { CustomRole, Membership, Subject } from "../core/subject.ts";
@@ -28,7 +30,11 @@ import {
 } from "../core/scopes.ts";
 import { compactSnapshot } from "../core/snapshot-compact.ts";
 import { heldRoleNames } from "../core/snapshot-subject.ts";
-import { isMembershipExpired, resolveActiveTenant } from "../core/tenancy.ts";
+import {
+  isMembershipExpired,
+  resolveActiveTenant,
+  tenantsOf,
+} from "../core/tenancy.ts";
 import { rfc3339, secondsAt } from "../core/time.ts";
 import {
   entryReach,
@@ -70,6 +76,12 @@ export type LocalSnapshotOptions = {
    * unsubscribe.
    */
   readonly subscribe?: (listener: () => void) => () => void;
+  /**
+   * `"all"` lists every tenant the user has a live membership in, so `switchTo`
+   * and a check in another tenant answer without a new read. Without it, the
+   * snapshot lists the active tenant.
+   */
+  readonly tenants?: "all";
 };
 
 const CARRIED: ReadonlySet<string> = new Set([
@@ -232,6 +244,7 @@ export function buildLocalSnapshot(
   manifest: LocalSnapshotManifest,
   data: LocalSnapshotData,
   at?: Instant,
+  options: Pick<LocalSnapshotOptions, "tenants"> = {},
 ): Snapshot {
   const now = secondsAt(at);
   if (
@@ -273,7 +286,7 @@ export function buildLocalSnapshot(
   const declared = new Set(manifest.roles);
   const globalRoles = new Set(input?.roles ?? []);
   const grants: SnapshotGrant[] = [];
-  const held: HeldGrant[] = [];
+  const attached: HeldGrant[] = [];
   const attach = (
     grant: SnapshotGrant,
     membership?: Membership,
@@ -284,13 +297,7 @@ export function buildLocalSnapshot(
       subject,
     );
     grants.push(bound);
-    if (
-      membership === undefined ||
-      (tenantOf(membership, scopes) === tenant &&
-        !isMembershipExpired(membership, now))
-    ) {
-      held.push({ grant: bound, reach });
-    }
+    attached.push({ grant: bound, reach });
   };
   const grantReach = manifest.assignable?.grants;
   for (const [index, grant] of manifest.grants.entries()) {
@@ -349,8 +356,10 @@ export function buildLocalSnapshot(
       role.scope === "global" ||
       !sharedNames.has(role.name),
   );
-  const tenantCustom: LocalCustomRole[] = [];
-  const tenantRoles = new Set<string>();
+  const customRoles: {
+    readonly role: LocalCustomRole;
+    readonly tenant: string | undefined;
+  }[] = [];
   for (const role of custom) {
     const scope = customScope(role, scopes);
     const table =
@@ -376,19 +385,10 @@ export function buildLocalSnapshot(
       }
       continue;
     }
-    if (
-      tenant !== undefined &&
-      (role.shared === true
-        ? role.tenant === undefined
-        : role.tenant === tenant) &&
-      !tenantRoles.has(role.name)
-    ) {
-      tenantRoles.add(role.name);
-      tenantCustom.push({
-        name: role.name,
-        scope,
-        shared: role.shared === true,
-        allows,
+    if ((role.shared === true) === (role.tenant === undefined)) {
+      customRoles.push({
+        role: { name: role.name, scope, shared: role.shared === true, allows },
+        tenant: role.tenant,
       });
     }
     const id = role.team ?? role.id;
@@ -410,38 +410,53 @@ export function buildLocalSnapshot(
       }
     }
   }
-  const roles =
+  const rolesIn = (id: string | undefined): readonly string[] =>
     subject.principal === null
       ? []
-      : heldRoleNames(
-          subject,
-          tenant,
-          scopes,
-          { rank: manifest.rank ?? [] },
-          now,
-        );
+      : heldRoleNames(subject, id, scopes, { rank: manifest.rank ?? [] }, now);
   const rules = manifest.assignable;
+  const assignableAt = (
+    id: string,
+    localRules: LocalAssignable,
+  ): SnapshotAssignable => {
+    const byName = new Map<string, LocalCustomRole>();
+    for (const item of customRoles) {
+      if (
+        (item.role.shared || item.tenant === id) &&
+        !byName.has(item.role.name)
+      ) {
+        byName.set(item.role.name, item.role);
+      }
+    }
+    return localAssignableFor({
+      rules: localRules,
+      custom: manifest.custom,
+      tenant: id,
+      heldNames: rolesIn(id),
+      held: attached.filter(
+        ({ grant: { membership } }) =>
+          membership === undefined ||
+          (tenantOf(membership, scopes) === id &&
+            !isMembershipExpired(membership, now)),
+      ),
+      customRoles: [...byName.values()],
+    });
+  };
+  const active = tenant === undefined ? [] : [tenant];
+  const tenants =
+    options.tenants === "all" ? tenantsOf(principal, scopes, now) : active;
   return compactSnapshot(
     compact<ExpandedSnapshot>({
       v: 3 as const,
       issuedAt: rfc3339(now),
       subject: { principal, context: {} },
-      roles,
+      roles: rolesIn(tenant),
       grants,
-      tenants: tenant === undefined ? [] : [tenant],
+      tenants,
       assignable:
-        tenant === undefined || rules === undefined
+        rules === undefined || tenants.length === 0
           ? undefined
-          : [
-              localAssignableFor({
-                rules,
-                custom: manifest.custom,
-                tenant,
-                heldNames: roles,
-                held,
-                customRoles: tenantCustom,
-              }),
-            ],
+          : tenants.map((id) => assignableAt(id, rules)),
       scopes: manifest.scopes,
       vocabulary: manifest.vocabulary,
       local: true,
@@ -455,12 +470,19 @@ export function buildLocalSnapshot(
 }
 
 /**
- * A snapshot source over the device's own membership rows (SQLite, a PowerSync
- * or Electric replica): offline, the UI guards answer from them.
+ * A snapshot source over membership rows the client can read itself: a local
+ * database (SQLite, a PowerSync or Electric replica), or a query under row
+ * security in an app with no server. It drives UI guards only.
  */
 export function localSnapshot(options: LocalSnapshotOptions): SnapshotSource {
   return compact<SnapshotSource>({
-    get: async () => buildLocalSnapshot(options.manifest, await options.read()),
+    get: async () =>
+      buildLocalSnapshot(
+        options.manifest,
+        await options.read(),
+        undefined,
+        options,
+      ),
     subscribe: options.subscribe,
   });
 }

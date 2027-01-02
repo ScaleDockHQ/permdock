@@ -5,9 +5,9 @@ import type { PowerSyncWatchable } from "../../src/react-native/powersync.ts";
 
 import { localRows } from "../../src/cli/powersync/rows.ts";
 import { POSTGRES, powersyncPlan } from "../../src/cli/powersync/streams.ts";
+import { buildLocalSnapshot } from "../../src/client/local.ts";
 import { localSnapshotManifest } from "../../src/core/local-manifest.ts";
 import { parseLocalSnapshotManifest } from "../../src/core/parse-local-manifest.ts";
-import { buildLocalSnapshot } from "../../src/react-native/local.ts";
 import { powerSyncSource } from "../../src/react-native/powersync.ts";
 import { policy } from "../fixtures/quick-start.ts";
 

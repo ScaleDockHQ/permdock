@@ -483,7 +483,7 @@ export type SnapshotGrant = {
 /**
  * What a policy grants, as JSON a client builds snapshots from without the
  * policy: `localSnapshotManifest(policy)` writes it, `localSnapshot` in
- * `permdock/react-native` reads it.
+ * `permdock/react` and `permdock/react-native` reads it.
  */
 export type LocalSnapshotManifest = {
   readonly v: 1;

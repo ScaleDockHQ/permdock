@@ -1,0 +1,46 @@
+{
+  "name": "@permdock/example-vite-better-supabase",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build",
+    "dev": "node scripts/stack.ts vite",
+    "doctor": "permdock doctor",
+    "gen": "permdock collect && permdock generate && permdock supabase inspect --out && node scripts/manifest.ts && node scripts/topics.ts",
+    "gen:check": "permdock collect --check && permdock generate --check && permdock supabase inspect --check && node scripts/manifest.ts --check && node scripts/topics.ts --check && better-supabase upgrade --check",
+    "gen:check:stack": "node scripts/stack.ts better-supabase gen --check",
+    "gen:types": "node scripts/stack.ts better-supabase gen",
+    "lint": "oxlint --disable-nested-config --type-aware",
+    "preview": "vite preview",
+    "supabase:check": "supabase db lint -s public,permdock,app --fail-on warning && permdock doctor",
+    "supabase:diff": "supabase db schema declarative sync --schema public,permdock,app --no-apply -f",
+    "supabase:diff:check": "supabase db schema declarative sync --schema public,permdock,app --strict-coverage --fail-on-destructive --exit-code",
+    "supabase:start": "supabase start --runtime native",
+    "supabase:stop": "supabase stop",
+    "supabase:test": "supabase test db",
+    "test:e2e": "playwright test",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "catalog:",
+    "better-supabase": "catalog:",
+    "permdock": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@permdock/typescript-config": "workspace:*",
+    "@playwright/test": "catalog:",
+    "@types/node": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "oxlint": "catalog:",
+    "oxlint-tsgolint": "catalog:",
+    "supabase": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:"
+  }
+}

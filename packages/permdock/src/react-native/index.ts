@@ -46,8 +46,11 @@ export type {
 export type { PermDockDefaults, ProtectedProps } from "../react/types.ts";
 export { parseLocalSnapshotManifest } from "../core/parse-local-manifest.ts";
 export { useSnapshotReady, usePermissionGuard } from "./guards.ts";
-export { buildLocalSnapshot, localSnapshot } from "./local.ts";
-export type { LocalSnapshotData, LocalSnapshotOptions } from "./local.ts";
+export { buildLocalSnapshot, localSnapshot } from "../client/local.ts";
+export type {
+  LocalSnapshotData,
+  LocalSnapshotOptions,
+} from "../client/local.ts";
 export { powerSyncSource, powerSyncSourceCache } from "./powersync.ts";
 export type {
   PowerSyncQuery,

@@ -9,6 +9,9 @@ export {
   visibilityRefresh,
   broadcastChannelRefresh,
   authzChangeRefresh,
+  buildLocalSnapshot,
+  localSnapshot,
+  parseLocalSnapshotManifest,
 } from "../client/kit.ts";
 
 export {
@@ -61,4 +64,10 @@ export type {
   EventSourceRefreshOptions,
   RefreshTrigger,
 } from "../client/refresh-on.ts";
+export type {
+  LocalSnapshotData,
+  LocalSnapshotOptions,
+} from "../client/local.ts";
+export type { SnapshotSource } from "../core/interfaces.ts";
+export type { LocalSnapshotManifest } from "../core/snapshot-types.ts";
 export type { ActionResult, ProtectedAction } from "../core/action-result.ts";

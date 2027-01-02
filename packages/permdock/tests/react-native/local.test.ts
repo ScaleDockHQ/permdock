@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 
+import type { LocalSnapshotData } from "../../src/client/local.ts";
 import type { Snapshot } from "../../src/core/snapshot-types.ts";
 import type { CustomRole, Principal } from "../../src/core/subject.ts";
-import type { LocalSnapshotData } from "../../src/react-native/local.ts";
 
+import { buildLocalSnapshot, localSnapshot } from "../../src/client/local.ts";
 import { assignablePermissionsView } from "../../src/client/views.ts";
 import { principal } from "../../src/conditions/refs.ts";
 import { fromSnapshot } from "../../src/core/from-snapshot.ts";
@@ -18,10 +19,6 @@ import { definePolicy } from "../../src/core/policy.ts";
 import { role } from "../../src/core/role-builder.ts";
 import { parseSnapshot } from "../../src/core/snapshot.ts";
 import { defineRoles } from "../../src/core/vocabulary.ts";
-import {
-  buildLocalSnapshot,
-  localSnapshot,
-} from "../../src/react-native/local.ts";
 import { memorySnapshotStorage } from "../../src/react-native/storage.ts";
 import { connectSource, nativeStore } from "../../src/react-native/store.ts";
 import { testSnapshotSource } from "../../src/testing/conformance/runtime-stores.ts";
@@ -348,6 +345,64 @@ describe(localSnapshot, () => {
             `${label} ${permission.key}`,
           ).toStrictEqual(server.assignableLevels(permission));
         }
+      }
+    }
+  });
+
+  it('lists every tenant the way snapshot({ tenants: "all" }) does', () => {
+    const both: Principal = {
+      id: "both",
+      memberships: [
+        { scope: "tenant", id: "acme", roles: ["dispatcher", "reader"] },
+        { scope: "tenant", id: "globex", roles: ["admin"] },
+        {
+          scope: "tenant",
+          id: "initech",
+          roles: ["admin"],
+          expiresAt: 1_577_836_800,
+        },
+      ],
+    };
+    for (const user of [...users, both]) {
+      for (const tenant of ["acme", "globex", undefined]) {
+        const server = parseSnapshot(
+          JSON.stringify(
+            getPermDockSync(
+              policy,
+              { ...user, claims },
+              {
+                ...(tenant === undefined ? {} : { tenant }),
+                customRoles: memoryCustomRoleSource(customRoles),
+              },
+            ).snapshot({ tenants: "all" }),
+          ),
+        );
+        const device = parseSnapshot(
+          JSON.stringify(
+            buildLocalSnapshot(manifest, local(user, tenant), undefined, {
+              tenants: "all",
+            }),
+          ),
+        );
+        const label = `${user.id} in ${String(tenant)}`;
+        expect(device.tenants, `${label} tenants`).toStrictEqual(
+          server.tenants,
+        );
+        expect(device.assignable, `${label} assignable`).toStrictEqual(
+          server.assignable,
+        );
+        const answers = (snapshot: Snapshot): readonly string[] =>
+          ["acme", "globex", "initech"].flatMap((id) => {
+            const permdock = fromSnapshot(snapshot, { tenant: id });
+            return checks.flatMap((permission) =>
+              rows
+                .filter((row) => permdock.can(permission, row))
+                .map((row) => `${permission.key} ${row.id} at ${id}`),
+            );
+          });
+        expect(answers(device), `${label} checks`).toStrictEqual(
+          answers(server),
+        );
       }
     }
   });

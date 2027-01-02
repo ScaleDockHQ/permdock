@@ -321,6 +321,47 @@ The transfer-only trigger looks at each statement, so write a transfer in one of
 
 supabase-js and PostgREST run each request in its own transaction, so a two-statement transfer from the client commits after the demotion and fails `min` with hint `last-holder`. Put the transfer in a database function and call it with `rpc()`; the function body runs in one transaction. `tests/integration/src/rls-ownership.test.ts` runs all three orders.
 
+### Join links
+
+A join link names no invitee: whoever opens it gets the role. `decideJoin` needs an invitee or a verified domain, so an app with no server decides a link in the database. The app owns the table and both functions.
+
+List the table in `rls.assignments`, so the trigger refuses a link for a role its creator may not hand out:
+
+```ts title="permdock.config.ts"
+rls: {
+  assignments: {
+    tables: [
+      { table: "world_join_links", scope: "world", id: "world_id", role: "role" },
+    ],
+  },
+},
+```
+
+The trigger guards client writes only. The function that accepts a link is `security definer`, because the joiner may not write memberships, and the triggers trust every role it inserts. It has to ask for the creator itself, each time a link is used:
+
+```sql
+select * into link from public.world_join_links l
+where l.token_hash = sha256(convert_to(p_token, 'UTF8'))
+for update;
+if link.id is null
+  or link.revoked_at is not null
+  or link.expires_at <= now()
+  or link.role = 'owner'
+  or not permdock.permdock_can_assign_any_for(
+    link.created_by, link.role, link.world_id, 'world', link.world_id::text
+  ) then
+  raise exception 'this link does not work' using errcode = '22023';
+end if;
+```
+
+- Store the SHA-256 hash of a random token, and grant no client `select` on it.
+- `for update` makes two people wait for each other on the last use.
+- Raise one error for every reason, so a caller learns nothing about a link.
+- Refuse the owner role by name. A `min` rule does not stop a second owner, and a row a trusted role wrote never met the trigger.
+- A link stops when its creator is demoted or removed, and works again if the creator gets the role back. Revoke it to stop it for good.
+
+`apps/examples/vite-better-supabase` has the table, `create_join_link()`, `accept_join_link()` and pgTAP tests for each refusal.
+
 ## Catalog, Cloud and doctor
 
 The [catalog](/docs/concepts/wire-formats) lists each role's `min`, `max`, `transferOnly`, `assigns`, `for`, `exclusiveWith` and `audience`, so PermDock Cloud applies the same rules in its assignment checks.

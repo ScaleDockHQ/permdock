@@ -378,6 +378,10 @@ Don't let the block write the claims. `better-supabase add memberships` stops wh
 
 With the provider set, the entitlements module reads membership through `member_<scope>_ids` and its `_for` form, so an expired membership or a suspended organization loses its features in the same token that loses the membership ([claims other packages own](/docs/adapters/supabase-hook#claims-other-packages-own)).
 
+#### Join through a link
+
+better-supabase 0.131.0 has no join-link block, so the link table and its two functions belong to the app. [Join links](/docs/concepts/ownership#join-links) shows them. `assignmentGuard: "external"` does not cover the accepting function: PermDock's assignment trigger and better-supabase's insert guard both trust a `security definer` function, whatever role it inserts, so that function calls `permdock_can_assign_any_for` with the link's creator.
+
 ### SSO role order
 
 The SSO block's `roleOrder` lists the roles an identity-provider group may map to, highest first, without the owner role. `roleOrderFromCatalog` derives it from the catalog's `assigns`: a role that assigns another comes before it, and roles `assigns` does not order keep catalog order. Roles that assign each other stay together at the first one's place. `scope` keeps the roles declared on that scope, and `owner` leaves that role out.
@@ -736,6 +740,63 @@ Pass `policy` when the bucket file can import the app's policy: no JSON file is 
 A permission's row conditions (such as `ownerId = principal.id`) are applied by the table policies, not by the helpers, so `bucketPolicy` refuses a key the catalog marks `rowConditions: true`. Grant browse-style permissions per scope with no row condition for objects. `permdock doctor` PD037 reports a `storage.objects` or `realtime.messages` policy that calls a helper for such a key.
 
 An allow whose only condition is an `assurance()` grantee, such as `supabaseRecentSignIn({ maxAge: 600 })` on `organization.transferOwnership`, is not a row condition here: `permitted_<scope>_ids_by_permission` checks the caller's token itself ([MFA and passkeys](/docs/adapters/supabase#mfa-and-passkeys)), so the catalog marks the key `rowConditions: false`, the provider marks it `sqlComplete`, and `member_can` refuses it to an owner whose sign-in is too old. Checks for another user (`idsWithFor`) leave such a grant out.
+
+### Realtime topics
+
+```ts
+import { defineTopic } from "better-supabase/realtime";
+import { topicPolicy } from "permdock/better-supabase";
+
+export const worldDown = defineTopic("world:{worldId}:{map}:down", {
+  name: "world_down",
+  events: { state: z.object({ tick: z.number().int() }) },
+  send: true,
+  access: topicPolicy(
+    { receive: permissions.world.play, send: permissions.world.update },
+    { policy, scope: "world", segment: 2 },
+  ),
+});
+```
+
+`segment` is the 1-based part of the topic that holds the scope id. `worldDown.sql()` returns two policies on `realtime.messages`: one to join, for a member who holds `world.play` in that world, and one to send, for a member who holds `world.update`. Set `send` in `topicPolicy` whenever the topic has `send: true`; without it, whoever may receive may also send.
+
+A browser app that imports this file bundles the policy. `apps/examples/vite-better-supabase` keeps the topic without `access` in `src/topics.ts`, and `scripts/topics.ts` adds `access` and writes the SQL.
+
+#### Add a condition of your own
+
+`topicPolicy` checks role and scope only. It takes no other condition, such as a live seat on the map ([decision 0128](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0128-topic-conditions-stay-app-owned.md)). Write that condition as a restrictive policy, which Postgres combines with the generated ones by `and`:
+
+```sql
+create policy world_down_needs_seat on realtime.messages
+  as restrictive for select to authenticated
+  using (
+    coalesce((select realtime.topic()), '') !~ '^world:[^:]+:[^:]+:down$'
+    or (select app.has_live_seat((select realtime.topic())))
+  );
+
+create policy world_down_send_needs_seat on realtime.messages
+  as restrictive for insert to authenticated
+  with check (
+    coalesce((select realtime.topic()), '') !~ '^world:[^:]+:[^:]+:down$'
+    or (select app.has_live_seat((select realtime.topic())))
+  );
+```
+
+A restrictive policy applies to every topic. The pattern lets the others through, `authz:<uid>` included; without it, no client joins any other private topic.
+
+#### A removed member keeps receiving
+
+Realtime asks the policies when a client joins and when it sends a new token, and keeps the answer in between. A member removed from a world therefore receives on an open channel until the token refreshes, which is at most `jwt_expiry`. After the refresh Realtime closes the channel, and a new join is refused. `tests/e2e/topic.e2e.ts` in the example shows both on a running Realtime service.
+
+To shorten that time:
+
+| Option                                                                                        | Holds against a modified client |
+| --------------------------------------------------------------------------------------------- | ------------------------------- |
+| Lower `jwt_expiry`; the example uses 900 seconds                                              | yes, after at most `jwt_expiry` |
+| Put an epoch in the topic name, raise it on a removal and send on the new topic               | yes, from the next message      |
+| Leave the channel when `authz:<uid>` reports a change ([refresh triggers](/docs/concepts/ui)) | no, the client decides to leave |
+
+After a cold start or a `supabase db reset`, Realtime can confirm a join before it listens to the database again, and a version broadcast sent in between is lost. Add `focusRefresh()` to `refreshOn`, so the tab reads the snapshot again when it gets focus.
 
 ## API keys
 
@@ -1716,6 +1777,15 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 - `src/app/[locale]/share/[token]/page.tsx` is the guest quote page. `src/lib/share.ts` resolves the token with `subjectFromShareLink`, checks `quotes.read` for the link-only `guest` role and reads the quote under RLS with the `exchangeCapability` claims (`rls.capabilities`). The seed's link opens at `/en/share/acme-initech-rollout`.
 - `rls.approvals.delegations` writes `approval_delegations`, and the seed gives Mason a 30-day cover for Olivia's Acme approvals.
 - `supabase/tests` holds pgTAP tests over the seeded tenants, and `tests/claims.test.ts` maps every claim fixture through better-supabase's `createServer`.
+
+### Browser-only example
+
+`apps/examples/vite-better-supabase`: Vite and React 19 with no server, on `http://127.0.0.1:3491`. A world is the tenant, with the roles `owner`, `helper` and `player`.
+
+- `src/snapshot.ts` builds the snapshot in the browser with [`localSnapshot`](/docs/adapters/react#local-snapshot) from the user's own `world_members` rows. It uses `bsb.supabase` and `bsb.db` from `createClient`, and no better-supabase session provider, which expects a session the server verified.
+- `src/app.tsx` loads PermDock with `import()` after sign-in.
+- `supabaseRealtimeRefresh` reads the memberships again when one changes, so a role change or a removal reaches an open tab.
+- `tests/e2e` calls update, kick and delete past the page as a player, and reads the unchanged rows with the secret key. The browser's checks hide buttons; row security decides.
 
 ## Related
 

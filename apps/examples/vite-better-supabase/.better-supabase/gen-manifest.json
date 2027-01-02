@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "src/supabase/database.types.ts",
+      "hash": "sha256:00a8c8200e26f38fd3c5c8afa1b1690db26e16ea6a52f83ccc64c63c1d89599d",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated-schema.ts",
+      "hash": "sha256:bd2609dc3206727846b1b4f4735d6d88c9762ba84ee2601327372e637cf009b5",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.functions.d.ts",
+      "hash": "sha256:6a09b841ef505c1ed0f5462470f9963791e1aa1f37de5dfb396a07d74f2cdbc9",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.functions.js",
+      "hash": "sha256:b201cfcad7b2d33f541384d6e92fc766314eca87e4dc18836ac71ee4f45c8ee7",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.meta.d.ts",
+      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.meta.js",
+      "hash": "sha256:f2df2abb8db14874cd79c73eab27e8ce8513356c5456a50780a63f929cf1e916",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.ts",
+      "hash": "sha256:62accaa79125186405d2e7c082074db6c372bdf308367e4a21fc47e8355916f0",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/class-pupils.ts",
+      "hash": "sha256:3f5add66e445066023528faf9fd89e781ac2edc4031eb495bab6a1c4b1c21d86",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/class-teachers.ts",
+      "hash": "sha256:265c181a23a56decfb64057ad5ac8cb3dcd9c11dbac479ddd152a7f482c3b5fa",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/classes.ts",
+      "hash": "sha256:8ca1f2c6ffe11de8a0448a06ee63100228e1dd8cd9bd35759112973226716af5",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/lessons.ts",
+      "hash": "sha256:227a54f5f3b410012b2df1a17ff01e018ea736b65084a2e729150808f9b6b892",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/mission-results.ts",
+      "hash": "sha256:2cd4bcc210aca2d6d851202e4581006476a749d29e272d72ef25323c163e37bd",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/world-join-links.ts",
+      "hash": "sha256:9038e9aaaa319710b03b5b49ed531a6a052fe8156b20c37598a580f138b8d1c4",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/world-members.ts",
+      "hash": "sha256:08084aac2f633636c0f10411ad1a875850d6927b08351dc2105dac25e29577eb",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/worlds.ts",
+      "hash": "sha256:2be0bb1db798c66bb11562e33616465b0c62ef8252433819bf308125fe4079cc",
+      "task": "types"
+    }
+  ]
+}

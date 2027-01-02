@@ -1,0 +1,788 @@
+{
+  "v": 1,
+  "scopes": [
+    {
+      "name": "world",
+      "key": "world_id",
+      "resources": [
+        "world",
+        "progress"
+      ],
+      "fields": {
+        "world": "id"
+      }
+    }
+  ],
+  "vocabulary": {},
+  "roles": [
+    "helper",
+    "owner",
+    "player",
+    "teacher"
+  ],
+  "rank": [
+    "owner",
+    "teacher",
+    "helper",
+    "player"
+  ],
+  "grants": [
+    {
+      "permission": "world.play",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.update",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.invite",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.kick",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.delete",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.play",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.update",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.invite",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.kick",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.play",
+      "effect": "allow",
+      "role": "player",
+      "to": {
+        "kind": "role",
+        "role": "player",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "progress.create",
+      "effect": "allow",
+      "role": "player",
+      "to": {
+        "kind": "role",
+        "role": "player",
+        "scope": "world"
+      },
+      "check": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "class.read",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.read",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.create",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "lesson.update",
+      "effect": "allow",
+      "role": "teacher",
+      "to": {
+        "kind": "role",
+        "role": "teacher",
+        "scope": {
+          "resource": "class"
+        }
+      },
+      "scope": {
+        "resource": "class"
+      }
+    },
+    {
+      "permission": "progress.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "where": {
+        "op": "eq",
+        "field": "user_id",
+        "value": {
+          "ref": "principal.id"
+        }
+      }
+    },
+    {
+      "permission": "progress.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "where": {
+        "op": "sqlFunction",
+        "name": "app.my_pupil_ids",
+        "args": [],
+        "set": {
+          "column": "user_id"
+        },
+        "twin": {
+          "op": "in",
+          "field": "user_id",
+          "value": []
+        }
+      }
+    },
+    {
+      "permission": "lesson.read",
+      "effect": "allow",
+      "role": null,
+      "to": {
+        "kind": "authenticated"
+      },
+      "where": {
+        "op": "sqlFunction",
+        "name": "app.my_class_ids",
+        "args": [],
+        "set": {
+          "column": "class_id"
+        },
+        "twin": {
+          "op": "in",
+          "field": "class_id",
+          "value": []
+        }
+      }
+    }
+  ],
+  "custom": {
+    "world": {
+      "permissions": {
+        "world.play": {
+          "all": [
+            {
+              "permission": "world.play",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.play",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.play",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.update": {
+          "all": [
+            {
+              "permission": "world.update",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.update",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.invite": {
+          "all": [
+            {
+              "permission": "world.invite",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.invite",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.kick": {
+          "all": [
+            {
+              "permission": "world.kick",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.kick",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.delete": {
+          "all": [
+            {
+              "permission": "world.delete",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "progress.create": {
+          "all": [
+            {
+              "permission": "progress.create",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "check": {
+                "op": "eq",
+                "field": "user_id",
+                "value": {
+                  "ref": "principal.id"
+                }
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "progress.create",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "check": {
+                "op": "eq",
+                "field": "user_id",
+                "value": {
+                  "ref": "principal.id"
+                }
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "progress.create",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "check": {
+                "op": "eq",
+                "field": "user_id",
+                "value": {
+                  "ref": "principal.id"
+                }
+              },
+              "scope": "world"
+            }
+          ]
+        }
+      },
+      "includes": {
+        "helper": [
+          {
+            "permission": "world.play",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.update",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.invite",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.kick",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "progress.create",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "check": {
+              "op": "eq",
+              "field": "user_id",
+              "value": {
+                "ref": "principal.id"
+              }
+            },
+            "scope": "world"
+          }
+        ],
+        "owner": [
+          {
+            "permission": "world.play",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.update",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.invite",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.kick",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.delete",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "progress.create",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "check": {
+              "op": "eq",
+              "field": "user_id",
+              "value": {
+                "ref": "principal.id"
+              }
+            },
+            "scope": "world"
+          }
+        ],
+        "player": [
+          {
+            "permission": "world.play",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "progress.create",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "check": {
+              "op": "eq",
+              "field": "user_id",
+              "value": {
+                "ref": "principal.id"
+              }
+            },
+            "scope": "world"
+          }
+        ]
+      }
+    }
+  },
+  "assignable": {
+    "roles": [
+      {
+        "name": "owner",
+        "on": "world",
+        "allows": [
+          "progress.create",
+          "world.delete",
+          "world.invite",
+          "world.kick",
+          "world.play",
+          "world.update"
+        ]
+      },
+      {
+        "name": "teacher",
+        "on": "world",
+        "allows": [
+          "class.read",
+          "lesson.create",
+          "lesson.read",
+          "lesson.update"
+        ]
+      },
+      {
+        "name": "helper",
+        "on": "world",
+        "allows": [
+          "progress.create",
+          "world.invite",
+          "world.kick",
+          "world.play",
+          "world.update"
+        ]
+      },
+      {
+        "name": "player",
+        "on": "world",
+        "allows": [
+          "progress.create",
+          "world.play"
+        ]
+      }
+    ],
+    "manage": {
+      "roles": [],
+      "permissions": []
+    },
+    "assigns": {
+      "helper": [
+        "player"
+      ],
+      "owner": [
+        "helper",
+        "player"
+      ],
+      "player": [],
+      "teacher": []
+    },
+    "permissions": [
+      {
+        "key": "world.play",
+        "scope": "world:play",
+        "resource": "world",
+        "action": "play",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.update",
+        "scope": "world:update",
+        "resource": "world",
+        "action": "update",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.invite",
+        "scope": "world:invite",
+        "resource": "world",
+        "action": "invite",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.kick",
+        "scope": "world:kick",
+        "resource": "world",
+        "action": "kick",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.delete",
+        "scope": "world:delete",
+        "resource": "world",
+        "action": "delete",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "progress.create",
+        "scope": "progress:create",
+        "resource": "progress",
+        "action": "create",
+        "meta": {},
+        "kind": "instance"
+      }
+    ]
+  }
+}

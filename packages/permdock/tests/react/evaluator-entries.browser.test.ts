@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { Snapshot } from "../../src/core/snapshot-types.ts";
 import type * as Entry from "../../src/react/index.ts";
+import type * as Lazy from "../../src/react/lazy.ts";
 
 import { getPermDockSync } from "../../src/core/permdock.ts";
 import {
@@ -37,7 +38,7 @@ const settled =
 type Loaded = {
   readonly react: typeof React;
   readonly dom: typeof ReactDomClient;
-  readonly entry: typeof Entry;
+  readonly entry: Pick<typeof Entry, keyof typeof Lazy>;
 };
 
 async function fresh(lazy: boolean): Promise<Loaded> {
