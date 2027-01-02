@@ -2,6 +2,11 @@
 
 Every PermDock release, newest first. Per-package detail is in [`packages/permdock/CHANGELOG.md`](https://github.com/ScaleDockHQ/PermDock/blob/main/packages/permdock/CHANGELOG.md).
 
+## 0.57.0 (2027-01-02)
+
+- Export `localSnapshot`, `buildLocalSnapshot` and `parseLocalSnapshotManifest` from `permdock/react`, so an app with no server builds its snapshot from rows it reads under row security. `localSnapshot({ tenants: "all" })` lists every tenant the user belongs to, and `useTenant().switchTo` then needs no new read.
+- Record optional `durationMs` on `DecisionEvent` (and `decision-event-v1.json`) when a listener or sink is attached, add `otel` and `wrap` options on `permdock/workflow`, and extend `withOtel` to trace workflow `getPermDock(ticket)`.
+
 ## 0.56.0 (2026-12-30)
 
 - Breaking: `permdock/better-supabase` raises its `better-supabase` peer minimum from `>=0.121.0` to `>=0.131.0`. Upgrade `better-supabase` to 0.131.0 or later, run `better-supabase upgrade`, then generate and apply a migration. better-supabase 0.128.0 changed the error format its own CLI prints; `permdock --json` keeps its format, so a script that reads both CLIs has to handle each.
