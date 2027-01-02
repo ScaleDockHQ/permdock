@@ -93,7 +93,7 @@ describe("api keys", () => {
       expect(
         await verifier({
           user_id: USER,
-          expires_at: "2027-01-01T00:00:00Z",
+          expires_at: "2099-01-01T00:00:00Z",
         }).verify(await token()),
       ).toStrictEqual({
         v: 1,
@@ -104,7 +104,7 @@ describe("api keys", () => {
         permissions: [{ permission: "deals.read" }],
         createdBy: USER,
         createdAt: "2026-10-06T09:00:00.000Z",
-        expiresAt: "2027-01-01T00:00:00.000Z",
+        expiresAt: "2099-01-01T00:00:00.000Z",
         name: "CI",
       });
       const unlimited = await verifier({
@@ -171,25 +171,25 @@ describe("api keys", () => {
     });
 
     it("expires a rotated key's credential when its grace period ends", async () => {
-      const graceEnds = "2027-01-01T00:00:00.000Z";
+      const graceEnds = "2099-01-01T00:00:00.000Z";
       expect(
         await verifier({
           user_id: USER,
-          revoked_at: "2027-01-01T00:00:00Z",
-          expires_at: "2028-01-01T00:00:00Z",
+          revoked_at: "2099-01-01T00:00:00Z",
+          expires_at: "2100-01-01T00:00:00Z",
         }).verify(await token()),
       ).toMatchObject({ kind: "user", expiresAt: graceEnds });
       expect(
         await verifier({
           user_id: USER,
-          revoked_at: "2027-01-01T00:00:00Z",
+          revoked_at: "2099-01-01T00:00:00Z",
         }).verify(await token()),
       ).toMatchObject({ expiresAt: graceEnds });
       expect(
         await verifier({
           user_id: USER,
-          revoked_at: "2028-01-01T00:00:00Z",
-          expires_at: "2027-01-01T00:00:00Z",
+          revoked_at: "2100-01-01T00:00:00Z",
+          expires_at: "2099-01-01T00:00:00Z",
         }).verify(await token()),
       ).toMatchObject({ expiresAt: graceEnds });
     });
