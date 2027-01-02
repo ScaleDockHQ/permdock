@@ -1,3 +1,4 @@
+import type { LocalSnapshotData } from "../client/local.ts";
 import type {
   LocalMembershipRows,
   LocalRowColumn,
@@ -8,7 +9,6 @@ import type {
   CustomRoleGrant,
   Membership,
 } from "../core/subject.ts";
-import type { LocalSnapshotData } from "./local.ts";
 
 import { compact, isRecord } from "../core/compact.ts";
 

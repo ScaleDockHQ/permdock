@@ -39,3 +39,5 @@ export {
 export { compact } from "../core/compact.ts";
 export { describe, requiredPlans } from "../core/describe.ts";
 export { emptySnapshot } from "../core/snapshot-empty.ts";
+export { buildLocalSnapshot, localSnapshot } from "./local.ts";
+export { parseLocalSnapshotManifest } from "../core/parse-local-manifest.ts";

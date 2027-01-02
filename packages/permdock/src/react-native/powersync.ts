@@ -1,14 +1,14 @@
+import type { LocalSnapshotData } from "../client/local.ts";
 import type { SnapshotSource } from "../core/interfaces.ts";
 import type {
   LocalSnapshotManifest,
   Snapshot,
 } from "../core/snapshot-types.ts";
-import type { LocalSnapshotData } from "./local.ts";
 import type { RowPrincipal } from "./powersync-rows.ts";
 
+import { buildLocalSnapshot } from "../client/local.ts";
 import { compact, isRecord } from "../core/compact.ts";
 import { isMembershipExpired } from "../core/tenancy.ts";
-import { buildLocalSnapshot } from "./local.ts";
 import { quoted, readRows, rowQuery, rowTables } from "./powersync-rows.ts";
 
 /** The `PowerSyncDatabase` methods `powerSyncSource` calls. */

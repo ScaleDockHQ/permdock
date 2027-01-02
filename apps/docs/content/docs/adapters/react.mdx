@@ -69,9 +69,49 @@ const { principal, actor, simulated } = useSubject()
 
 ## Lazy evaluator
 
-`permdock/react` ships the snapshot evaluator in its entry: with a synchronous `snapshot`, every hook and `<Protected>` answers on the first render and in a server render, and only `suspend` with a `snapshotPromise` suspends. `permdock/react/lazy` has the same exports and loads the evaluator as a separate chunk: `usePermission(permission)` and `<Protected permission>` answer from the snapshot's `typeLevel` table, and `usePermission(permission, data)`, `useDecision`, `useGate`, `usePermDock` and `useFilter` suspend until the chunk arrives, so they need a `<Suspense>` boundary. See [client weight](/docs/concepts/ui#client-weight) for the measured initial download of each entry and [decision 0058](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0058-react-evaluator-split.md) for the trade-off.
+`permdock/react` ships the snapshot evaluator in its entry: with a synchronous `snapshot`, every hook and `<Protected>` answers on the first render and in a server render, and only `suspend` with a `snapshotPromise` suspends. `permdock/react/lazy` has the same exports except the [local snapshot](#local-snapshot) ones and loads the evaluator as a separate chunk: `usePermission(permission)` and `<Protected permission>` answer from the snapshot's `typeLevel` table, and `usePermission(permission, data)`, `useDecision`, `useGate`, `usePermDock` and `useFilter` suspend until the chunk arrives, so they need a `<Suspense>` boundary. See [client weight](/docs/concepts/ui#client-weight) for the measured initial download of each entry and [decision 0058](https://github.com/ScaleDockHQ/permdock/blob/main/docs/decisions/0058-react-evaluator-split.md) for the trade-off.
 
 Why: a menu or a hidden button needs a yes or no that the server computed, and shipping the evaluator for it costs 6 KB. A permission missing from the table is denied (invariant 1), and the table is absent when an answer depends on the clock, so the evaluator decides.
+
+## Local snapshot
+
+An app with no server of its own can build the snapshot in the browser from the rows it reads under row security. `localSnapshotManifest(policy)` from `permdock` writes a JSON manifest at build time, and `localSnapshot` evaluates it, so the bundle holds no policy and no policy builder.
+
+```tsx
+import {
+  localSnapshot,
+  type LocalSnapshotManifest,
+  PermDockProvider,
+} from "permdock/react";
+import manifest from "./permdock-manifest.json";
+
+// Built once per signed-in user. readMemberships is the app's own query.
+const source = localSnapshot({
+  manifest: manifest as LocalSnapshotManifest, // a JSON import widens `v: 1` to number
+  tenants: "all",
+  read: async () => ({
+    principal: { id: userId, memberships: await readMemberships(userId) },
+  }),
+});
+const snapshotPromise = source.get();
+const fetchSnapshot = () => source.get();
+
+<PermDockProvider
+  snapshotPromise={snapshotPromise}
+  fetchSnapshot={fetchSnapshot}
+  refreshOn={refreshOn}
+  endpoint={false}
+  tenant={worldId}
+>
+  {children}
+</PermDockProvider>;
+```
+
+`tenants: "all"` lists every tenant the user has a live membership in, as `snapshot({ tenants: "all" })` does on the server: `useTenant().switchTo` answers without a read, and `usePermDock().tenant(id)` checks a second tenant on the same screen. Without it the snapshot lists the active tenant. A `fetchSnapshot` with a new identity rebuilds the store, so create it once per user and not on every render.
+
+The user controls the browser, so this snapshot hides buttons and grants nothing: [generated row security](/docs/cli/rls) decides each request. The limits of a [local snapshot on React Native](/docs/adapters/react-native#local-snapshot) apply here too.
+
+`PermDockProvider`, `usePermission` and `localSnapshot` are 30,986 bytes gzip together, excluding React, against 28,806 bytes without `localSnapshot` (`tests/bundle/src/consumers.json`).
 
 ## Request lifecycle
 
