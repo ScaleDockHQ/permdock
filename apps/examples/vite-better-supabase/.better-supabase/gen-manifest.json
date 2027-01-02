@@ -1,0 +1,50 @@
+{
+  "version": 2,
+  "entries": [
+    {
+      "path": "src/supabase/database.types.ts",
+      "hash": "sha256:b26f78175f7869b033583be5515a3ee7d45cf5471a7a71ba5f43f186cb1c9b45",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated-schema.ts",
+      "hash": "sha256:71cb3267b23bf0c72a78401a847b1339c1fc5e7d738c2d6ffbe716660acc5df1",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.functions.d.ts",
+      "hash": "sha256:6a09b841ef505c1ed0f5462470f9963791e1aa1f37de5dfb396a07d74f2cdbc9",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.functions.js",
+      "hash": "sha256:4d8a1d18c84eac5e195ea34f3fe4687036690ce67bf2338889773d4a26fbd83c",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.meta.d.ts",
+      "hash": "sha256:4d704abd47e30486ceda7fd4867825866d3819581c593089734140a37c71f13a",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.meta.js",
+      "hash": "sha256:f2df2abb8db14874cd79c73eab27e8ce8513356c5456a50780a63f929cf1e916",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/generated.ts",
+      "hash": "sha256:d60537b3c3579e4f31f90aa4805a988ac8c37ef1c30a38b173bb7ce40024090f",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/world-members.ts",
+      "hash": "sha256:08084aac2f633636c0f10411ad1a875850d6927b08351dc2105dac25e29577eb",
+      "task": "types"
+    },
+    {
+      "path": "src/supabase/tables/worlds.ts",
+      "hash": "sha256:3819f1328b5c59c21061a67e368ca7cccaac8d0b8fa46169eaa11f2ec9c58b40",
+      "task": "types"
+    }
+  ]
+}

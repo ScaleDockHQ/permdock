@@ -1,0 +1,34 @@
+import { defineConfig } from "permdock/cli";
+import { rls } from "permdock/cli/plugins/rls";
+
+export default defineConfig({
+  permissions: "./src/permissions.ts",
+  policy: "./src/policy.ts",
+  plugins: [
+    rls({
+      target: "sql",
+      split: ["helpers", "seeds", "indexes", "policies", "hook"],
+    }),
+  ],
+  rls: {
+    authorize: "database",
+    seeds: "view",
+    scopeTypes: { world: "uuid" },
+    tables: { world: "worlds" },
+    actions: { play: "select" },
+    // One session works in several worlds, so no token claim narrows the helpers.
+    tenants: "all",
+    memberships: {
+      scopes: {
+        world: {
+          table: "world_members",
+          user: "user_id",
+          role: "role",
+          columns: { world: "world_id" },
+        },
+      },
+    },
+    assignments: true,
+  },
+  supabase: { hook: {} },
+});

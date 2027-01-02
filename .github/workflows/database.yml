@@ -6,18 +6,24 @@ on:
     paths:
       - apps/examples/next-better-supabase/**
       - apps/examples/supabase/**
+      - apps/examples/vite-better-supabase/**
       - packages/permdock/src/cli/**
       - packages/permdock/src/supabase/**
       - packages/permdock/src/better-supabase/**
+      - packages/permdock/src/client/**
+      - packages/permdock/src/react/**
       - .github/workflows/database.yml
   pull_request:
     branches: [main]
     paths:
       - apps/examples/next-better-supabase/**
       - apps/examples/supabase/**
+      - apps/examples/vite-better-supabase/**
       - packages/permdock/src/cli/**
       - packages/permdock/src/supabase/**
       - packages/permdock/src/better-supabase/**
+      - packages/permdock/src/client/**
+      - packages/permdock/src/react/**
       - .github/workflows/database.yml
 
 permissions: {}
@@ -93,6 +99,63 @@ jobs:
       # Signed agent tokens through the hook, permdock/ai-sdk and RLS.
       - name: Agent stack test
         run: pnpm run test:stack
+
+      - name: Stop the local stack
+        if: always()
+        run: pnpm run supabase:stop
+
+  supabase-browser:
+    # A browser with no server of its own: pgTAP, then Playwright against the same stack.
+    name: Supabase stack (vite-better-supabase)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: apps/examples/vite-better-supabase
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: $/.github/actions/setup
+        with:
+          turbo-team: ${{ vars.TURBO_TEAM }}
+
+      # Native runtime; Postgres comes up while permdock builds.
+      - name: Start the local stack
+        id: stack
+        background: true
+        run: pnpm run supabase:start
+
+      - name: Build permdock
+        run: pnpm --filter permdock build
+        working-directory: .
+
+      - name: Supabase config is valid
+        run: pnpm exec supabase config validate
+
+      - wait: stack
+
+      - name: Generated SQL, manifests and types are current
+        run: pnpm run gen:check && pnpm run gen:check:database
+
+      - name: Declarative schemas match the migrations
+        run: pnpm run supabase:diff:check
+
+      - name: Lint and doctor
+        run: pnpm run supabase:check
+
+      - name: pgTAP
+        run: pnpm run supabase:test
+
+      - name: Browser
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Playwright
+        run: pnpm run test:e2e
 
       - name: Stop the local stack
         if: always()

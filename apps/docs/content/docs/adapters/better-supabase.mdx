@@ -1717,6 +1717,15 @@ Each `permdock` release fills the provider fields its better-supabase peer floor
 - `rls.approvals.delegations` writes `approval_delegations`, and the seed gives Mason a 30-day cover for Olivia's Acme approvals.
 - `supabase/tests` holds pgTAP tests over the seeded tenants, and `tests/claims.test.ts` maps every claim fixture through better-supabase's `createServer`.
 
+### Browser-only example
+
+`apps/examples/vite-better-supabase`: Vite and React 19 with no server, on `http://127.0.0.1:3491`. A world is the tenant, with the roles `owner`, `helper` and `player`.
+
+- `src/snapshot.ts` builds the snapshot in the browser with [`localSnapshot`](/docs/adapters/react#local-snapshot) from the user's own `world_members` rows. It uses `bsb.supabase` and `bsb.db` from `createClient`, and no better-supabase session provider, which expects a session the server verified.
+- `src/app.tsx` loads PermDock with `import()` after sign-in.
+- `supabaseRealtimeRefresh` reads the memberships again when one changes, so a role change or a removal reaches an open tab.
+- `tests/e2e` calls update, kick and delete past the page as a player, and reads the unchanged rows with the secret key. The browser's checks hide buttons; row security decides.
+
 ## Related
 
 - [Supabase](/docs/adapters/supabase): the claims, helpers and middleware this entry builds on.

@@ -40,6 +40,9 @@ export default defineConfig({
     "apps/examples/next-better-supabase/src/generated/**",
     "tests/integration/fixtures/*/permdock-manifest.json",
     "apps/examples/supabase/src/database.types.ts",
+    "apps/examples/vite-better-supabase/src/supabase/{generated.*,generated-schema.ts,database.types.ts}",
+    "apps/examples/vite-better-supabase/src/supabase/tables/**",
+    "apps/examples/vite-better-supabase/src/permdock-manifest.json",
   ],
   sortImports: {
     internalPattern: ["@/", "@permdock/"],

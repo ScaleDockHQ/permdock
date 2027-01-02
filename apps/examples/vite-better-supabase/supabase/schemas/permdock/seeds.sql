@@ -1,0 +1,2 @@
+-- permdock:seeds v1 schema=permdock
+-- rls.seeds: 'view': the role_permissions rows are in the helpers part

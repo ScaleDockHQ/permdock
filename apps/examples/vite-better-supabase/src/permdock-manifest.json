@@ -1,0 +1,480 @@
+{
+  "v": 1,
+  "scopes": [
+    {
+      "name": "world",
+      "key": "world_id",
+      "resources": [
+        "world"
+      ],
+      "fields": {
+        "world": "id"
+      }
+    }
+  ],
+  "vocabulary": {},
+  "roles": [
+    "helper",
+    "owner",
+    "player"
+  ],
+  "rank": [
+    "owner",
+    "helper",
+    "player"
+  ],
+  "grants": [
+    {
+      "permission": "world.play",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.update",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.invite",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.kick",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.delete",
+      "effect": "allow",
+      "role": "owner",
+      "to": {
+        "kind": "role",
+        "role": "owner",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.play",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.update",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.invite",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.kick",
+      "effect": "allow",
+      "role": "helper",
+      "to": {
+        "kind": "role",
+        "role": "helper",
+        "scope": "world"
+      },
+      "scope": "world"
+    },
+    {
+      "permission": "world.play",
+      "effect": "allow",
+      "role": "player",
+      "to": {
+        "kind": "role",
+        "role": "player",
+        "scope": "world"
+      },
+      "scope": "world"
+    }
+  ],
+  "custom": {
+    "world": {
+      "permissions": {
+        "world.play": {
+          "all": [
+            {
+              "permission": "world.play",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.play",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.play",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.update": {
+          "all": [
+            {
+              "permission": "world.update",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.update",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.invite": {
+          "all": [
+            {
+              "permission": "world.invite",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.invite",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.kick": {
+          "all": [
+            {
+              "permission": "world.kick",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            },
+            {
+              "permission": "world.kick",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        },
+        "world.delete": {
+          "all": [
+            {
+              "permission": "world.delete",
+              "effect": "allow",
+              "role": "\u0000custom",
+              "to": {
+                "kind": "role",
+                "role": "\u0000custom",
+                "scope": "world"
+              },
+              "scope": "world"
+            }
+          ]
+        }
+      },
+      "includes": {
+        "helper": [
+          {
+            "permission": "world.play",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.update",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.invite",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.kick",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          }
+        ],
+        "owner": [
+          {
+            "permission": "world.play",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.update",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.invite",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.kick",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          },
+          {
+            "permission": "world.delete",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          }
+        ],
+        "player": [
+          {
+            "permission": "world.play",
+            "effect": "allow",
+            "role": "\u0000custom",
+            "to": {
+              "kind": "role",
+              "role": "\u0000custom",
+              "scope": "world"
+            },
+            "scope": "world"
+          }
+        ]
+      }
+    }
+  },
+  "assignable": {
+    "roles": [
+      {
+        "name": "owner",
+        "on": "world",
+        "allows": [
+          "world.delete",
+          "world.invite",
+          "world.kick",
+          "world.play",
+          "world.update"
+        ]
+      },
+      {
+        "name": "helper",
+        "on": "world",
+        "allows": [
+          "world.invite",
+          "world.kick",
+          "world.play",
+          "world.update"
+        ]
+      },
+      {
+        "name": "player",
+        "on": "world",
+        "allows": [
+          "world.play"
+        ]
+      }
+    ],
+    "manage": {
+      "roles": [],
+      "permissions": []
+    },
+    "assigns": {
+      "helper": [
+        "player"
+      ],
+      "owner": [
+        "helper",
+        "player"
+      ],
+      "player": []
+    },
+    "permissions": [
+      {
+        "key": "world.play",
+        "scope": "world:play",
+        "resource": "world",
+        "action": "play",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.update",
+        "scope": "world:update",
+        "resource": "world",
+        "action": "update",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.invite",
+        "scope": "world:invite",
+        "resource": "world",
+        "action": "invite",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.kick",
+        "scope": "world:kick",
+        "resource": "world",
+        "action": "kick",
+        "meta": {},
+        "kind": "instance"
+      },
+      {
+        "key": "world.delete",
+        "scope": "world:delete",
+        "resource": "world",
+        "action": "delete",
+        "meta": {},
+        "kind": "instance"
+      }
+    ]
+  }
+}

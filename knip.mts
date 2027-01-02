@@ -59,6 +59,15 @@ const config: KnipConfig = {
       // scripts/next-baseline.ts loads perf/routes.ts by path and reads `offline`.
       ignoreIssues: { "perf/routes.ts": ["exports"] },
     },
+    "apps/examples/vite-better-supabase": {
+      entry: [
+        "permdock.config.ts",
+        "better-supabase.config.ts",
+        "scripts/*.ts",
+        "src/**/*.{ts,tsx}",
+        "tests/e2e/*.e2e.ts",
+      ],
+    },
     "packages/*": {},
     "packages/ui": {
       // shadcn and ReUI registry code is vendored whole, used or not.
