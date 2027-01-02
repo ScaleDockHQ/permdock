@@ -140,7 +140,7 @@ jobs:
       - wait: stack
 
       - name: Generated SQL, manifests and types are current
-        run: pnpm run gen:check && pnpm run gen:check:database
+        run: pnpm run gen:check && pnpm run gen:check:stack
 
       - name: Declarative schemas match the migrations
         run: pnpm run supabase:diff:check

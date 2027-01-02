@@ -9,7 +9,7 @@
     "doctor": "permdock doctor",
     "gen": "permdock collect && permdock generate && permdock supabase inspect --out && node scripts/manifest.ts && node scripts/topics.ts",
     "gen:check": "permdock collect --check && permdock generate --check && permdock supabase inspect --check && node scripts/manifest.ts --check && node scripts/topics.ts --check && better-supabase upgrade --check",
-    "gen:check:database": "node scripts/stack.ts better-supabase gen --check",
+    "gen:check:stack": "node scripts/stack.ts better-supabase gen --check",
     "gen:types": "node scripts/stack.ts better-supabase gen",
     "lint": "oxlint --disable-nested-config --type-aware",
     "preview": "vite preview",
