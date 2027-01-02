@@ -24,7 +24,7 @@ export function stackStatus(): z.infer<typeof Status>["env"] {
 }
 
 /** What the browser bundle reads: the URL and the publishable key. */
-export function browserEnv(): NodeJS.ProcessEnv {
+function browserEnv(): NodeJS.ProcessEnv {
   const stack = stackStatus();
   return {
     ...process.env,
